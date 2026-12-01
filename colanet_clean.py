@@ -3703,6 +3703,25 @@ class App(tk.Tk):
         ttk.Button(haut, text="Effacer", style="Ghost.TButton",
                   command=self._term_effacer).pack(side="right", padx=(0, 8))
 
+        # La barre de saisie doit être empaquetée AVANT la zone de sortie :
+        # en pack(), le premier widget à réclamer un côté (ici "bottom") voit
+        # sa place réservée en priorité. Dans l'autre sens, la zone de sortie
+        # (fill="both", expand=True) prend tout l'espace disponible en premier
+        # et écrase la barre de saisie à hauteur nulle — invisible, impossible
+        # d'y taper quoi que ce soit, bien que le code du champ soit correct.
+        bas = tk.Frame(self.page_terminal, bg=BG)
+        bas.pack(side="bottom", fill="x", pady=(6, 0))
+        self.term_prompt_var = tk.StringVar()
+        tk.Label(bas, textvariable=self.term_prompt_var, bg=BG, fg=ACCENT,
+                 font=(MONO, 10, "bold")).pack(side="left")
+        self.term_entry = ttk.Entry(bas, font=(MONO, 10))
+        self.term_entry.pack(side="left", fill="x", expand=True, padx=(6, 8))
+        self.term_entry.bind("<Return>", self._term_execute)
+        self.term_entry.bind("<Up>", self._term_hist_haut)
+        self.term_entry.bind("<Down>", self._term_hist_bas)
+        ttk.Button(bas, text="Exécuter", style="Accent.TButton",
+                  command=self._term_execute).pack(side="right")
+
         enveloppe = tk.Frame(self.page_terminal, bg=PANEL, highlightbackground=BORDER,
                              highlightthickness=1)
         enveloppe.pack(fill="both", expand=True)
@@ -3720,18 +3739,6 @@ class App(tk.Tk):
         self.term_out.tag_configure("prompt", foreground=ACCENT, font=(MONO, 10, "bold"))
         self.term_out.tag_configure("erreur", foreground=RISK_COLORS["ÉLEVÉ"])
 
-        bas = tk.Frame(self.page_terminal, bg=BG)
-        bas.pack(fill="x", pady=(6, 0))
-        self.term_prompt_var = tk.StringVar()
-        tk.Label(bas, textvariable=self.term_prompt_var, bg=BG, fg=ACCENT,
-                 font=(MONO, 10, "bold")).pack(side="left")
-        self.term_entry = ttk.Entry(bas, font=(MONO, 10))
-        self.term_entry.pack(side="left", fill="x", expand=True, padx=(6, 8))
-        self.term_entry.bind("<Return>", self._term_execute)
-        self.term_entry.bind("<Up>", self._term_hist_haut)
-        self.term_entry.bind("<Down>", self._term_hist_bas)
-        ttk.Button(bas, text="Exécuter", style="Accent.TButton",
-                  command=self._term_execute).pack(side="right")
         self._term_maj_prompt()
         self._term_ecrit(f"Terminal prêt. Dossier de départ : {self.term_cwd}\n", "muted")
         if sys.platform == "win32" and not self._wsl_ok:
@@ -3999,14 +4006,85 @@ class App(tk.Tk):
             "nb_ouverts": len(self.results),
         }
 
+    def _installer_reportlab(self):
+        self.btn_pdf.configure(state="disabled")
+        self.status.set("Installation de reportlab en cours…")
+        threading.Thread(target=self._installer_reportlab_worker, daemon=True).start()
+
+    def _installer_reportlab_worker(self):
+        try:
+            r = subprocess.run([sys.executable, "-m", "pip", "install", "reportlab"],
+                              capture_output=True, text=True, timeout=180)
+            succes = (r.returncode == 0)
+            sortie = (r.stdout or "") + (r.stderr or "")
+            if not succes:
+                # Certains environnements Python (ex. version Microsoft Store)
+                # refusent l'installation globale : on retente en mode --user.
+                r2 = subprocess.run([sys.executable, "-m", "pip", "install", "--user",
+                                    "reportlab"], capture_output=True, text=True, timeout=180)
+                succes = (r2.returncode == 0)
+                sortie += "\n--- Nouvel essai avec --user ---\n" + (r2.stdout or "") + (r2.stderr or "")
+        except Exception as e:
+            succes = False
+            sortie = f"{type(e).__name__}: {e}"
+        self.after(0, self._installer_reportlab_fin, succes, sortie)
+
+    def _installer_reportlab_fin(self, succes, sortie):
+        self.btn_pdf.configure(state="normal")
+        if not succes:
+            self.status.set("Échec de l'installation de reportlab")
+            messagebox.showerror(
+                "Échec de l'installation",
+                "L'installation automatique de reportlab a échoué.\n\n"
+                f"Détail :\n{sortie[-1500:]}\n\n"
+                "Essaie manuellement, dans une invite de commandes :\n"
+                f"\"{sys.executable}\" -m pip install reportlab")
+            return
+        # Recharge reportlab à chaud pour l'activer sans avoir à redémarrer
+        # ColaNet : on remplace les symboles globaux du module par les vrais.
+        global HAS_REPORTLAB, A4, MM_PDF, ImageReader, _pdfcanvas, PDF_IMPORT_ERROR
+        try:
+            from reportlab.lib.pagesizes import A4 as _A4
+            from reportlab.lib.units import mm as _MM
+            from reportlab.lib.utils import ImageReader as _IR
+            from reportlab.pdfgen import canvas as _canvas
+            A4, MM_PDF, ImageReader, _pdfcanvas = _A4, _MM, _IR, _canvas
+            HAS_REPORTLAB = True
+            PDF_IMPORT_ERROR = ""
+        except Exception as e:
+            self.status.set("Installation réussie, mais redémarrage nécessaire")
+            messagebox.showwarning(
+                "Redémarrage nécessaire",
+                "reportlab a bien été installé, mais ColaNet n'arrive pas à le charger "
+                "sans redémarrer. Ferme et relance ColaNet, puis réessaie l'export PDF.\n\n"
+                f"Détail : {type(e).__name__}: {e}")
+            return
+        self.status.set("reportlab installé avec succès — génération du rapport…")
+        self._exporter_pdf()
+
     def _exporter_pdf(self):
         if not HAS_REPORTLAB:
-            messagebox.showerror(
+            if getattr(sys, "frozen", False):
+                # Un .exe PyInstaller n'embarque pas pip : impossible de
+                # s'auto-installer le paquet manquant depuis l'intérieur.
+                messagebox.showerror(
+                    "Bibliothèque manquante",
+                    "Cette version (.exe) a été construite sans le paquet « reportlab », "
+                    "et un .exe ne peut pas installer de paquet lui-même.\n\n"
+                    "Reconstruis ColaNet.exe avec build_exe_windows.bat (il installe "
+                    "maintenant reportlab automatiquement), ou lance colanet_clean.py "
+                    "directement avec Python pour que l'installation automatique "
+                    "fonctionne.")
+                return
+            reponse = messagebox.askyesno(
                 "Bibliothèque manquante",
                 "La génération de rapport PDF nécessite le paquet « reportlab », "
                 f"absent de cet environnement Python ({sys.executable}).\n\n"
-                f"Installe-le avec :\n\"{sys.executable}\" -m pip install reportlab\n\n"
+                "Veux-tu que ColaNet l'installe automatiquement maintenant ? "
+                "(une connexion Internet est nécessaire, ça prend quelques secondes)\n\n"
                 f"Détail de l'erreur : {PDF_IMPORT_ERROR or '(aucun détail disponible)'}")
+            if reponse:
+                self._installer_reportlab()
             return
         if not self.results and not self.hosts_info:
             messagebox.showinfo("Rien à exporter",
