@@ -16,6 +16,8 @@ Cette version :
 Lancer : python colanet.py
 """
 
+VERSION = "0.1-beta"
+
 import base64
 import csv
 import http.client
@@ -2811,7 +2813,7 @@ class App(tk.Tk):
     def __init__(self):
         charge_cache_oui()
         super().__init__()
-        self.title("ColaNet · inventaire réseau")
+        self.title(f"ColaNet · inventaire réseau · v{VERSION}")
         self.geometry("1440x900")
         self.minsize(1160, 740)
         self.configure(bg=BG)
