@@ -1857,13 +1857,52 @@ def _capture_interfaces_windows():
     return out
 
 
-def _capture_ouvrir_socket(interface=""):
+SOL_PACKET = 263
+PACKET_ADD_MEMBERSHIP = 1
+PACKET_MR_PROMISC = 1
+
+
+def _capture_active_promiscuite(sock, interface):
+    """Active le mode promiscuité (celui de la case « Promiscuous mode » de
+    Wireshark) sur une ou plusieurs interfaces Linux : le NIC remonte aussi
+    les trames qui transitent sur le support physique sans être adressées à
+    cette machine. Si `interface` est vide (mode automatique), on l'active
+    sur toutes les interfaces non-loopback détectées.
+
+    Important à savoir, honnêtement : sur un réseau filaire avec un
+    commutateur (switch) moderne — la quasi-totalité des box/routeurs
+    domestiques — chaque port ne reçoit QUE le trafic qui lui est destiné ;
+    le mode promiscuité n'y change rien, ce n'est pas un défaut de ColaNet,
+    c'est le fonctionnement même d'un switch (contrairement à un vieux hub).
+    Sur le Wi-Fi, le trafic des autres appareils est en plus chiffré
+    individuellement (WPA2/WPA3) : même reçu, il reste illisible sans leur
+    clé. Pour voir réellement le trafic d'autres appareils, la méthode
+    légitime est de configurer un port miroir/SPAN sur son propre routeur ou
+    switch (s'il le permet) — ColaNet ne cherche jamais à rediriger ou
+    intercepter le trafic d'autres appareils à leur insu (ex. usurpation
+    ARP) : ce serait une technique d'interception, pas un outil d'audit."""
+    noms = [interface] if interface else [n for _i, n in socket.if_nameindex() if n != "lo"]
+    actif = False
+    for nom in noms:
+        try:
+            ifindex = socket.if_nametoindex(nom)
+            mreq = struct.pack("iHH8s", ifindex, PACKET_MR_PROMISC, 0, b"\x00" * 8)
+            sock.setsockopt(SOL_PACKET, PACKET_ADD_MEMBERSHIP, mreq)
+            actif = True
+        except Exception:
+            continue
+    return actif
+
+
+def _capture_ouvrir_socket(interface="", promiscuite=False):
     """Ouvre la socket brute adaptée à l'OS. Retourne (socket, avec_ethernet).
     Lève PermissionError si les droits sont insuffisants (root/Administrateur),
     exactement comme le ferait Wireshark/Npcap dans la même situation.
 
     Sur Windows, `interface` (une adresse IPv4) filtre déjà au niveau du
-    système d'exploitation : la socket est liée à cette IP précise.
+    système d'exploitation : la socket est liée à cette IP précise ;
+    RCVALL_ON est déjà le mode le plus large que l'API Windows permette
+    (`promiscuite` n'a donc pas d'effet supplémentaire ici).
 
     Sur Linux/Unix, la socket n'est volontairement PAS liée à l'interface via
     bind() : ce filtrage par interface s'est révélé peu fiable selon les
@@ -1880,6 +1919,8 @@ def _capture_ouvrir_socket(interface=""):
         s.ioctl(socket.SIO_RCVALL, socket.RCVALL_ON)
         return s, False
     s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.ntohs(3))
+    if promiscuite:
+        _capture_active_promiscuite(s, interface)
     return s, True
 
 
@@ -4345,6 +4386,10 @@ class App(tk.Tk):
         self.cap_cb_interface.pack(side="left")
         ttk.Button(haut, text="🔄", style="Ghost.TButton", width=3,
                   command=self._capture_actualiser_interfaces).pack(side="left", padx=(4, 0))
+        self.cap_promisc_var = tk.BooleanVar(value=False)
+        if sys.platform not in ("win32", "darwin"):
+            ttk.Checkbutton(haut, text="Mode promiscuité",
+                            variable=self.cap_promisc_var).pack(side="left", padx=(10, 0))
         self.cap_filtre_var = tk.StringVar()
         self.cap_filtre_var.trace_add("write", lambda *_: self._capture_filtrer())
         tk.Label(haut, text="Filtre :", bg=BG, fg=MUTED, font=(FONT, 9)).pack(
@@ -4364,7 +4409,16 @@ class App(tk.Tk):
             aide = message_indispo
         else:
             aide = ("Capture complète (trames Ethernet), droits root/sudo requis — "
-                    "exactement comme Wireshark sur Linux/Unix.")
+                    "exactement comme Wireshark sur Linux/Unix. Le « mode promiscuité » "
+                    "fait remonter aussi les trames non adressées à cette machine : sur "
+                    "un réseau avec un simple hub, cela montre le trafic des autres "
+                    "appareils. Sur un switch moderne (la quasi-totalité des box "
+                    "domestiques) et sur le Wi-Fi (chiffré par appareil en WPA2/WPA3), "
+                    "ça ne change rien — ce n'est pas une limite de ColaNet, c'est le "
+                    "matériel réseau qui ne laisse tout simplement pas passer ce trafic "
+                    "ailleurs que vers son destinataire. Pour analyser le trafic d'autres "
+                    "appareils, il faut un port miroir/SPAN configuré sur ton routeur ou "
+                    "switch (si disponible), pas un réglage logiciel.")
         tk.Label(self.page_capture, text=aide, bg=BG, fg=MUTED, font=(FONT, 9),
                  wraplength=1100, justify="left").pack(anchor="w", pady=(0, 6))
         if not disponible:
@@ -4450,16 +4504,18 @@ class App(tk.Tk):
             messagebox.showerror("Capture indisponible", message_indispo)
             return
         interface = self._capture_interface_choisie()
+        promiscuite = bool(self.cap_promisc_var.get())
         self.capture_stop.clear()
         self.btn_cap_demarrer.configure(state="disabled")
         self.btn_cap_arreter.configure(state="normal")
         self.cap_cb_interface.configure(state="disabled")
         self.capture_t0 = time.time()
-        threading.Thread(target=self._capture_worker, args=(interface,), daemon=True).start()
+        threading.Thread(target=self._capture_worker, args=(interface, promiscuite),
+                         daemon=True).start()
 
-    def _capture_worker(self, interface=""):
+    def _capture_worker(self, interface="", promiscuite=False):
         try:
-            sock, avec_ethernet = _capture_ouvrir_socket(interface)
+            sock, avec_ethernet = _capture_ouvrir_socket(interface, promiscuite)
         except PermissionError:
             if sys.platform == "win32":
                 msg = ("Droits insuffisants pour capturer des paquets : relance "
