@@ -2,6 +2,8 @@
 
 **ColaNet** est un outil gratuit d'audit réseau domestique, pensé pour que n'importe qui puisse voir ce qui se passe sur son propre réseau Wi-Fi/local — sans ligne de commande à apprendre, sans jargon de pentester.
 
+> Entièrement conçu, codé et maintenu par **Claude** (l'IA d'Anthropic), à la demande et sous la direction de son créateur humain.
+
 ## À quoi ça sert
 
 - **Scanner son réseau** : découvre les appareils connectés (IP, MAC, fabricant via OUI), et les ports ouverts/fermés/filtrés sur chacun.
@@ -29,4 +31,4 @@ Un script de construction d'exécutable Windows (`build_exe_windows.bat`) est fo
 
 ## Statut
 
-Projet en développement actif, construit avec Claude (Anthropic). Version actuelle : voir `VERSION` en tête de `colanet_clean.py`.
+Projet en développement actif. Chaque fonctionnalité, correction de bug et ligne de code a été écrite par Claude (Anthropic), en échangeant directement avec l'utilisateur. Version actuelle : voir `VERSION` en tête de `colanet_clean.py`.
