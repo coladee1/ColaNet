@@ -12,6 +12,7 @@
 - **Scanner le Wi-Fi alentour** : réseaux visibles, MAC/BSSID, sécurité, canal — avec prise en charge native de Windows, Linux et macOS.
 - **Vérifier sa façade publique** : ce qui est visible depuis Internet sur sa propre connexion.
 - **Terminal intégré** : un vrai shell (cmd.exe ou, sur Windows, un shell Linux via WSL) directement dans l'application.
+- **Capture de paquets** façon Wireshark : liste des paquets en direct, détail par couche (Ethernet/ARP/IPv4/TCP/UDP/ICMP) et dump hexadécimal — nécessite les droits root/Administrateur, comme Wireshark lui-même.
 - **Exporter un rapport PDF** complet et soigné (logo, résumé, détail des ports, appareils, vulnérabilités), généré en un clic.
 
 ## Philosophie
