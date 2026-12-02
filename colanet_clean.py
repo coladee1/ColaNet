@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.2-beta"
+VERSION = "0.3-beta"
 
 import base64
 import csv
@@ -32,6 +32,7 @@ import shutil
 import signal
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import threading
@@ -1769,6 +1770,241 @@ def _wsl_disponible():
         return False
 
 
+# ── Capture de paquets (onglet « Capture », façon Wireshark) ────────────────
+# Implémenté à la main avec struct (pas de dépendance scapy) : scapy aurait de
+# toute façon besoin de Npcap sur Windows, donc ça n'évite aucune installation,
+# et ça ajoute une dépendance externe pour un travail que struct fait très bien.
+#
+# Niveau d'accès nécessaire : exactement le même que pour Wireshark lui-même.
+#   • Linux/Unix : droits root (socket brute AF_PACKET).
+#   • Windows    : droits Administrateur (socket brute + SIO_RCVALL), et on ne
+#     voit que la couche IP (pas les trames Ethernet) — limite de l'API Windows,
+#     pas de ColaNet.
+#   • macOS      : non pris en charge nativement ici (accès bas niveau verrouillé
+#     par le système) — message clair plutôt qu'une implémentation bancale.
+
+IP_PROTO_NOMS = {1: "ICMP", 2: "IGMP", 6: "TCP", 17: "UDP", 41: "IPv6", 47: "GRE",
+                 50: "ESP", 51: "AH", 58: "ICMPv6", 89: "OSPF", 132: "SCTP"}
+ICMP_TYPES = {0: "Echo (ping) reply", 3: "Destination unreachable", 4: "Source quench",
+             5: "Redirect", 8: "Echo (ping) request", 9: "Router advertisement",
+             11: "Time exceeded", 12: "Parameter problem", 13: "Timestamp request",
+             14: "Timestamp reply"}
+
+
+def _capture_disponible():
+    """(possible, message_si_impossible)."""
+    if sys.platform == "darwin":
+        return False, ("La capture de paquets n'est pas prise en charge nativement sur "
+                       "macOS par ColaNet : l'accès bas niveau aux interfaces réseau y "
+                       "est verrouillé par le système au-delà de ce qu'un script Python "
+                       "simple peut obtenir proprement. Utilise Wireshark directement "
+                       "sur Mac pour ce besoin.")
+    return True, ""
+
+
+def _capture_ouvrir_socket():
+    """Ouvre la socket brute adaptée à l'OS. Retourne (socket, avec_ethernet).
+    Lève PermissionError si les droits sont insuffisants (root/Administrateur),
+    exactement comme le ferait Wireshark/Npcap dans la même situation."""
+    if sys.platform == "win32":
+        hote = socket.gethostbyname(socket.gethostname())
+        s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_IP)
+        s.bind((hote, 0))
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_HDRINCL, 1)
+        s.ioctl(socket.SIO_RCVALL, socket.RCVALL_ON)
+        return s, False
+    s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.ntohs(3))
+    return s, True
+
+
+def _capture_fermer_socket(s, avec_ethernet):
+    try:
+        if not avec_ethernet and sys.platform == "win32":
+            s.ioctl(socket.SIO_RCVALL, socket.RCVALL_OFF)
+    except Exception:
+        pass
+    try:
+        s.close()
+    except Exception:
+        pass
+
+
+def _mac_format(brut):
+    return ":".join(f"{x:02x}" for x in brut)
+
+
+def _analyse_ethernet(data):
+    if len(data) < 14:
+        return None, None, None, data
+    dest, src, ethertype = struct.unpack("!6s6sH", data[:14])
+    return _mac_format(dest), _mac_format(src), ethertype, data[14:]
+
+
+def _analyse_arp(data):
+    if len(data) < 28:
+        return None
+    _hw_type, _proto_type, _hw_len, _proto_len, opcode = struct.unpack("!HHBBH", data[:8])
+    return {"opcode": opcode, "sender_mac": _mac_format(data[8:14]),
+           "sender_ip": socket.inet_ntoa(data[14:18]),
+           "target_mac": _mac_format(data[18:24]),
+           "target_ip": socket.inet_ntoa(data[24:28])}
+
+
+def _analyse_ipv4(data):
+    if len(data) < 20:
+        return None, data
+    premier = data[0]
+    version = premier >> 4
+    ihl = (premier & 0x0F) * 4
+    tos, longueur_totale, _ident, _flags_frag, ttl, proto, somme = struct.unpack(
+        "!BHHHBBH", data[1:12])
+    src = socket.inet_ntoa(data[12:16])
+    dst = socket.inet_ntoa(data[16:20])
+    entete = {"version": version, "ihl": ihl, "tos": tos, "longueur_totale": longueur_totale,
+             "ttl": ttl, "proto": proto, "somme": somme, "src": src, "dst": dst}
+    coupe = ihl if ihl >= 20 else 20
+    return entete, data[coupe:]
+
+
+def _analyse_tcp(data):
+    if len(data) < 20:
+        return None
+    sport, dport, seq, ack, decalage_res, flags, fenetre, _somme, _urg = struct.unpack(
+        "!HHIIBBHHH", data[:20])
+    decalage = (decalage_res >> 4) * 4
+    drapeaux = [nom for bit, nom in ((0x01, "FIN"), (0x02, "SYN"), (0x04, "RST"),
+                                     (0x08, "PSH"), (0x10, "ACK"), (0x20, "URG"))
+               if flags & bit]
+    return {"sport": sport, "dport": dport, "seq": seq, "ack": ack, "flags": drapeaux,
+           "fenetre": fenetre, "charge_len": max(0, len(data) - decalage)}
+
+
+def _analyse_udp(data):
+    if len(data) < 8:
+        return None
+    sport, dport, longueur, _somme = struct.unpack("!HHHH", data[:8])
+    return {"sport": sport, "dport": dport, "longueur": longueur}
+
+
+def _analyse_icmp(data):
+    if len(data) < 4:
+        return None
+    type_, code, _somme = struct.unpack("!BBH", data[:4])
+    id_, seq = 0, 0
+    if len(data) >= 8 and type_ in (0, 8):
+        id_, seq = struct.unpack("!HH", data[4:8])
+    return {"type": type_, "code": code, "id": id_, "seq": seq}
+
+
+def _hexdump(data, par_ligne=16):
+    if not data:
+        return "(paquet vide)"
+    lignes = []
+    for i in range(0, len(data), par_ligne):
+        morceau = data[i:i + par_ligne]
+        hexa = " ".join(f"{b:02x}" for b in morceau).ljust(par_ligne * 3 - 1)
+        ascii_ = "".join(chr(b) if 32 <= b < 127 else "." for b in morceau)
+        lignes.append(f"{i:04x}   {hexa}   {ascii_}")
+    return "\n".join(lignes)
+
+
+def _analyse_paquet(data, numero, t_ecoule, avec_ethernet):
+    """Construit un dict décrivant un paquet capturé, façon Wireshark :
+    colonnes de la liste + lignes de détail par couche + octets bruts."""
+    longueur = len(data)
+    detail = [f"Trame n°{numero} : {longueur} octet(s) capturé(s)"]
+    src = dst = ""
+    proto_nom = "Inconnu"
+    info = ""
+    charge_ip = data
+
+    if avec_ethernet:
+        dest_mac, src_mac, ethertype, reste = _analyse_ethernet(data)
+        if dest_mac is None:
+            detail.append("(trame trop courte pour être décodée)")
+            return {"no": numero, "temps": f"{t_ecoule:.6f}", "src": "—", "dst": "—",
+                   "proto": "?", "longueur": longueur, "info": "Trame trop courte",
+                   "detail": detail, "brut": bytes(data)}
+        detail.append(f"Ethernet II, Src: {src_mac}, Dst: {dest_mac}")
+        if ethertype == 0x0806:
+            arp = _analyse_arp(reste)
+            proto_nom = "ARP"
+            if arp:
+                src, dst = arp["sender_ip"], arp["target_ip"]
+                if arp["opcode"] == 1:
+                    info = f"Who has {arp['target_ip']}? Tell {arp['sender_ip']}"
+                else:
+                    info = f"{arp['sender_ip']} is at {arp['sender_mac']}"
+                detail.append("  Type : ARP (0x0806) — " +
+                              ("requête" if arp["opcode"] == 1 else "réponse"))
+                detail.append(f"  Expéditeur : {arp['sender_ip']} ({arp['sender_mac']})")
+                detail.append(f"  Cible      : {arp['target_ip']} ({arp['target_mac']})")
+            else:
+                info = "Trame ARP (trop courte pour être décodée)"
+            return {"no": numero, "temps": f"{t_ecoule:.6f}", "src": src or "—",
+                   "dst": dst or "—", "proto": proto_nom, "longueur": longueur,
+                   "info": info, "detail": detail, "brut": bytes(data)}
+        if ethertype != 0x0800:
+            detail.append(f"  Type : 0x{ethertype:04x} (non décodé par ColaNet)")
+            return {"no": numero, "temps": f"{t_ecoule:.6f}", "src": "—", "dst": "—",
+                   "proto": f"0x{ethertype:04x}", "longueur": longueur,
+                   "info": "Protocole Ethernet non décodé", "detail": detail,
+                   "brut": bytes(data)}
+        detail.append("  Type : IPv4 (0x0800)")
+        charge_ip = reste
+
+    entete_ip, charge = _analyse_ipv4(charge_ip)
+    if entete_ip is None:
+        detail.append("(paquet trop court ou non IPv4)")
+        return {"no": numero, "temps": f"{t_ecoule:.6f}", "src": "—", "dst": "—",
+               "proto": "?", "longueur": longueur, "info": "Non décodé", "detail": detail,
+               "brut": bytes(data)}
+    src, dst = entete_ip["src"], entete_ip["dst"]
+    proto_num = entete_ip["proto"]
+    proto_nom = IP_PROTO_NOMS.get(proto_num, f"IP-{proto_num}")
+    detail.append(f"Internet Protocol Version 4, Src: {src}, Dst: {dst}")
+    detail.append(f"  Longueur d'en-tête : {entete_ip['ihl']} octets")
+    detail.append(f"  Longueur totale    : {entete_ip['longueur_totale']} octets")
+    detail.append(f"  TTL                : {entete_ip['ttl']}")
+    detail.append(f"  Protocole          : {proto_nom} ({proto_num})")
+
+    if proto_num == 6:
+        tcp = _analyse_tcp(charge)
+        if tcp:
+            drapeaux = ",".join(tcp["flags"]) or "—"
+            info = (f"{tcp['sport']} → {tcp['dport']} [{drapeaux}] "
+                    f"Seq={tcp['seq']} Win={tcp['fenetre']} Len={tcp['charge_len']}")
+            detail.append(f"Transmission Control Protocol, Src Port: {tcp['sport']}, "
+                          f"Dst Port: {tcp['dport']}")
+            detail.append(f"  Numéro de séquence              : {tcp['seq']}")
+            detail.append(f"  Numéro d'accusé de réception     : {tcp['ack']}")
+            detail.append(f"  Drapeaux                         : {drapeaux}")
+            detail.append(f"  Fenêtre                          : {tcp['fenetre']}")
+            src, dst = f"{src}:{tcp['sport']}", f"{dst}:{tcp['dport']}"
+    elif proto_num == 17:
+        udp = _analyse_udp(charge)
+        if udp:
+            info = f"{udp['sport']} → {udp['dport']} Len={udp['longueur']}"
+            detail.append(f"User Datagram Protocol, Src Port: {udp['sport']}, "
+                          f"Dst Port: {udp['dport']}")
+            detail.append(f"  Longueur : {udp['longueur']}")
+            src, dst = f"{src}:{udp['sport']}", f"{dst}:{udp['dport']}"
+    elif proto_num == 1:
+        icmp = _analyse_icmp(charge)
+        if icmp:
+            info = ICMP_TYPES.get(icmp["type"], f"Type {icmp['type']}, Code {icmp['code']}")
+            detail.append("Internet Control Message Protocol (ICMP)")
+            detail.append(f"  Type : {icmp['type']} ({info})")
+            detail.append(f"  Code : {icmp['code']}")
+
+    if not info:
+        info = f"{proto_nom}, {entete_ip['longueur_totale']} octet(s)"
+
+    return {"no": numero, "temps": f"{t_ecoule:.6f}", "src": src or "—", "dst": dst or "—",
+           "proto": proto_nom, "longueur": longueur, "info": info, "detail": detail,
+           "brut": bytes(data)}
+
+
 def _scan_wifi_windows(timeout):
     _declenche_scan_actif_windows()
     try:
@@ -2841,10 +3077,21 @@ class App(tk.Tk):
         self.facade = {}
         self.facade_state = ("", 0, "", [])
 
+        self.capture_actif = False
+        self.capture_sock = None
+        self.capture_avec_ethernet = True
+        self.capture_stop = threading.Event()
+        self.capture_q = queue.Queue()
+        self.capture_paquets = {}
+        self.capture_no = 0
+        self.capture_t0 = 0.0
+        self.capture_tronques = 0
+
         self._style()
         self._build()
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.after(80, self._poll)
+        self.after(150, self._capture_poll)
         threading.Thread(target=self._resout_ip_pub, daemon=True).start()
 
     # ── logo ──────────────────────────────────────────────────────────────────
@@ -2967,14 +3214,14 @@ class App(tk.Tk):
         icones_nav = {
             "analyse": "🔎", "appareils": "💻", "vulns": "⚠️", "fiche": "📋",
             "facade": "🌐", "plan": "🗺️", "monde": "🌍", "wifi": "📶",
-            "terminal": "⌨️", "reseau": "🏠", "json": "🗂️", "csv": "🗂️",
+            "terminal": "⌨️", "reseau": "🏠", "json": "🗂️", "csv": "🗂️", "capture": "🦈",
         }
         for groupe, items in (
             ("EXPLORER", (("analyse", "Analyse"), ("appareils", "Appareils"),
                           ("vulns", "Vulnérabilités"), ("fiche", "Fiche"), ("facade", "Façade"),
                           ("plan", "Carte réseau"), ("monde", "Carte du monde"),
                           ("wifi", "Wi-Fi à proximité"))),
-            ("OUTILS", (("terminal", "Terminal"),)),
+            ("OUTILS", (("terminal", "Terminal"), ("capture", "Capture"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORTER", (("json", "JSON"), ("csv", "CSV"))),
         ):
@@ -2983,7 +3230,7 @@ class App(tk.Tk):
             for cle, libelle in items:
                 texte = f"{icones_nav.get(cle, '•')}  {libelle}"
                 if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan", "monde",
-                          "wifi", "terminal"):
+                          "wifi", "terminal", "capture"):
                     b = ttk.Button(rail, text=texte, style="Nav.TButton",
                                    command=lambda k=cle: self._nav(k))
                     self.nav_btns[cle] = b
@@ -3012,6 +3259,7 @@ class App(tk.Tk):
         self.page_monde = tk.Frame(self.pages, bg=BG)
         self.page_wifi = tk.Frame(self.pages, bg=BG)
         self.page_terminal = tk.Frame(self.pages, bg=BG)
+        self.page_capture = tk.Frame(self.pages, bg=BG)
         self._build_analyse()
         self._build_appareils()
         self._build_vulns()
@@ -3021,6 +3269,7 @@ class App(tk.Tk):
         self._build_monde()
         self._build_wifi()
         self._build_terminal()
+        self._build_capture()
         self._nav("analyse")
 
         self.progress = ttk.Progressbar(self.centre, mode="determinate", maximum=100)
@@ -4005,6 +4254,232 @@ class App(tk.Tk):
                 pass
         self._term_ecrit("[Commande interrompue]\n", "erreur")
 
+    # ── Capture de paquets (façon Wireshark) ────────────────────────────────
+    def _build_capture(self):
+        tk.Label(self.page_capture, text="🦈  Capture de paquets", bg=BG, fg=FG,
+                 font=(FONT, 13, "bold")).pack(anchor="w", pady=(0, 8))
+        haut = tk.Frame(self.page_capture, bg=BG)
+        haut.pack(fill="x", pady=(0, 6))
+        self.btn_cap_demarrer = ttk.Button(haut, text="▶ Démarrer la capture",
+                                           style="Accent.TButton",
+                                           command=self._capture_demarrer)
+        self.btn_cap_demarrer.pack(side="left")
+        self.btn_cap_arreter = ttk.Button(haut, text="■ Arrêter", style="Danger.TButton",
+                                          command=self._capture_arreter, state="disabled")
+        self.btn_cap_arreter.pack(side="left", padx=(6, 0))
+        ttk.Button(haut, text="Effacer", style="Ghost.TButton",
+                  command=self._capture_effacer).pack(side="left", padx=(6, 0))
+        self.cap_filtre_var = tk.StringVar()
+        self.cap_filtre_var.trace_add("write", lambda *_: self._capture_filtrer())
+        tk.Label(haut, text="Filtre :", bg=BG, fg=MUTED, font=(FONT, 9)).pack(
+            side="left", padx=(16, 4))
+        ttk.Entry(haut, textvariable=self.cap_filtre_var, font=(MONO, 10), width=24).pack(
+            side="left")
+        self.cap_compteur_var = tk.StringVar(value="0 paquet")
+        tk.Label(haut, textvariable=self.cap_compteur_var, bg=BG, fg=MUTED,
+                 font=(FONT, 9)).pack(side="right")
+
+        disponible, message_indispo = _capture_disponible()
+        if sys.platform == "win32":
+            aide = ("Capture au niveau IP, droits Administrateur requis — exactement "
+                    "comme Wireshark/Npcap sur Windows. Relance ColaNet en administrateur "
+                    "si la capture refuse de démarrer.")
+        elif not disponible:
+            aide = message_indispo
+        else:
+            aide = ("Capture complète (trames Ethernet), droits root/sudo requis — "
+                    "exactement comme Wireshark sur Linux/Unix.")
+        tk.Label(self.page_capture, text=aide, bg=BG, fg=MUTED, font=(FONT, 9),
+                 wraplength=1100, justify="left").pack(anchor="w", pady=(0, 6))
+        if not disponible:
+            self.btn_cap_demarrer.configure(state="disabled")
+
+        pan = tk.PanedWindow(self.page_capture, orient="vertical", bg=BG, bd=0,
+                             sashwidth=5, sashrelief="flat")
+        pan.pack(fill="both", expand=True)
+
+        haut_pan = tk.Frame(pan, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        cols = ("no", "temps", "src", "dst", "proto", "longueur", "info")
+        libelles = {"no": "N°", "temps": "Heure", "src": "Source", "dst": "Destination",
+                   "proto": "Protocole", "longueur": "Long.", "info": "Info"}
+        largeurs = {"no": 55, "temps": 90, "src": 170, "dst": 170, "proto": 80,
+                   "longueur": 60, "info": 420}
+        self.cap_tree = ttk.Treeview(haut_pan, columns=cols, show="headings", height=12)
+        for c in cols:
+            self.cap_tree.heading(c, text=libelles[c])
+            self.cap_tree.column(c, width=largeurs[c], anchor="w",
+                                 stretch=(c == "info"))
+        sb1 = ttk.Scrollbar(haut_pan, orient="vertical", command=self.cap_tree.yview)
+        self.cap_tree.configure(yscrollcommand=sb1.set)
+        self.cap_tree.grid(row=0, column=0, sticky="nsew")
+        sb1.grid(row=0, column=1, sticky="ns")
+        haut_pan.rowconfigure(0, weight=1)
+        haut_pan.columnconfigure(0, weight=1)
+        self.cap_tree.bind("<<TreeviewSelect>>", self._capture_afficher_detail)
+        for proto, coul in (("TCP", ACCENT), ("UDP", "#fbbf24"), ("ICMP", "#fb923c"),
+                            ("ARP", "#a78bfa")):
+            self.cap_tree.tag_configure(proto, foreground=coul)
+        pan.add(haut_pan, stretch="always")
+
+        bas_pan = tk.Frame(pan, bg=BG)
+        notebook_bas = tk.Frame(bas_pan, bg=BG)
+        notebook_bas.pack(fill="both", expand=True)
+        notebook_bas.columnconfigure(0, weight=1)
+        notebook_bas.columnconfigure(1, weight=1)
+        notebook_bas.rowconfigure(1, weight=1)
+
+        tk.Label(notebook_bas, text="DÉTAIL DU PAQUET", bg=BG, fg=MUTED,
+                 font=(FONT, 8, "bold")).grid(row=0, column=0, sticky="w", pady=(4, 2))
+        env_detail = tk.Frame(notebook_bas, bg=PANEL, highlightbackground=BORDER,
+                              highlightthickness=1)
+        env_detail.grid(row=1, column=0, sticky="nsew", padx=(0, 4))
+        self.cap_detail = tk.Text(env_detail, bg="#05080e", fg="#c9d6e8", bd=0,
+                                  highlightthickness=0, padx=8, pady=6, wrap="word",
+                                  font=(MONO, 9), state="disabled")
+        self.cap_detail.pack(fill="both", expand=True)
+
+        tk.Label(notebook_bas, text="DUMP HEXADÉCIMAL", bg=BG, fg=MUTED,
+                 font=(FONT, 8, "bold")).grid(row=0, column=1, sticky="w", pady=(4, 2))
+        env_hex = tk.Frame(notebook_bas, bg=PANEL, highlightbackground=BORDER,
+                           highlightthickness=1)
+        env_hex.grid(row=1, column=1, sticky="nsew", padx=(4, 0))
+        self.cap_hex = tk.Text(env_hex, bg="#05080e", fg="#c9d6e8", bd=0,
+                               highlightthickness=0, padx=8, pady=6, wrap="none",
+                               font=(MONO, 9), state="disabled")
+        self.cap_hex.pack(fill="both", expand=True)
+        pan.add(bas_pan, stretch="always")
+
+    def _capture_demarrer(self):
+        if self.capture_actif:
+            return
+        disponible, message_indispo = _capture_disponible()
+        if not disponible:
+            messagebox.showerror("Capture indisponible", message_indispo)
+            return
+        self.capture_stop.clear()
+        self.btn_cap_demarrer.configure(state="disabled")
+        self.btn_cap_arreter.configure(state="normal")
+        self.capture_t0 = time.time()
+        threading.Thread(target=self._capture_worker, daemon=True).start()
+
+    def _capture_worker(self):
+        try:
+            sock, avec_ethernet = _capture_ouvrir_socket()
+        except PermissionError:
+            if sys.platform == "win32":
+                msg = ("Droits insuffisants pour capturer des paquets : relance "
+                      "ColaNet en tant qu'Administrateur (clic droit → « Exécuter "
+                      "en tant qu'administrateur »). C'est exactement la même "
+                      "exigence que pour Wireshark/Npcap sur Windows.")
+            else:
+                msg = ("Droits insuffisants pour capturer des paquets : relance "
+                      "ColaNet avec sudo (ou en root). C'est exactement la même "
+                      "exigence que pour Wireshark sur Linux/Unix.")
+            self.capture_q.put(("erreur", msg))
+            return
+        except Exception as e:
+            self.capture_q.put(("erreur", f"Impossible d'ouvrir la capture : {e}"))
+            return
+        self.capture_sock = sock
+        self.capture_avec_ethernet = avec_ethernet
+        self.capture_q.put(("demarre", None))
+        try:
+            sock.settimeout(0.5)
+            while not self.capture_stop.is_set():
+                try:
+                    data, _addr = sock.recvfrom(65535)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                if not avec_ethernet:
+                    # Windows : IP_HDRINCL ne restitue que la couche IP, sans
+                    # en-tête Ethernet — c'est une limite de l'API Windows,
+                    # pas de ColaNet (Wireshark/Npcap contourne ça avec un
+                    # pilote dédié, que ColaNet ne requiert pas ici).
+                    pass
+                self.capture_q.put(("paquet", (bytes(data), time.time() - self.capture_t0)))
+        finally:
+            _capture_fermer_socket(sock, avec_ethernet)
+            self.capture_sock = None
+            self.capture_q.put(("arretee", None))
+
+    def _capture_arreter(self):
+        if not self.capture_actif and self.capture_sock is None:
+            return
+        self.capture_stop.set()
+        self.btn_cap_arreter.configure(state="disabled")
+
+    def _capture_poll(self):
+        try:
+            while True:
+                genre, data = self.capture_q.get_nowait()
+                if genre == "demarre":
+                    self.capture_actif = True
+                elif genre == "paquet":
+                    self._capture_ajoute_paquet(*data)
+                elif genre == "erreur":
+                    messagebox.showerror("Capture de paquets", data)
+                    self.capture_actif = False
+                    self.btn_cap_demarrer.configure(state="normal")
+                    self.btn_cap_arreter.configure(state="disabled")
+                elif genre == "arretee":
+                    self.capture_actif = False
+                    self.btn_cap_demarrer.configure(state="normal")
+                    self.btn_cap_arreter.configure(state="disabled")
+        except queue.Empty:
+            pass
+        self.after(150, self._capture_poll)
+
+    def _capture_ajoute_paquet(self, brut, t_ecoule):
+        if len(self.capture_paquets) >= 4000:
+            self.capture_tronques += 1
+            return
+        self.capture_no += 1
+        paquet = _analyse_paquet(brut, self.capture_no, t_ecoule, self.capture_avec_ethernet)
+        iid = f"p{self.capture_no}"
+        self.capture_paquets[iid] = paquet
+        tag = paquet["proto"] if paquet["proto"] in ("TCP", "UDP", "ICMP", "ARP") else ""
+        self.cap_tree.insert("", "end", iid=iid, values=(
+            paquet["no"], paquet["temps"], paquet["src"], paquet["dst"],
+            paquet["proto"], paquet["longueur"], paquet["info"]), tags=(tag,))
+        self.cap_tree.see(iid)
+        total = len(self.capture_paquets)
+        texte = f"{total} paquet(s)"
+        if self.capture_tronques:
+            texte += f" ({self.capture_tronques} non affiché(s), limite atteinte)"
+        self.cap_compteur_var.set(texte)
+
+    def _capture_filtrer(self):
+        foin = self.cap_filtre_var.get().strip().lower()
+        for iid in self.cap_tree.get_children(""):
+            vals = self.cap_tree.item(iid, "values")
+            texte = " ".join(str(v) for v in vals).lower()
+            self.cap_tree.reattach(iid, "", "end") if not foin or foin in texte \
+                else self.cap_tree.detach(iid)
+
+    def _capture_afficher_detail(self, _=None):
+        sel = self.cap_tree.selection()
+        self.cap_detail.configure(state="normal")
+        self.cap_hex.configure(state="normal")
+        self.cap_detail.delete("1.0", "end")
+        self.cap_hex.delete("1.0", "end")
+        if sel:
+            paquet = self.capture_paquets.get(sel[0])
+            if paquet:
+                self.cap_detail.insert("end", "\n".join(paquet["detail"]))
+                self.cap_hex.insert("end", _hexdump(paquet["brut"]))
+        self.cap_detail.configure(state="disabled")
+        self.cap_hex.configure(state="disabled")
+
+    def _capture_effacer(self):
+        self.cap_tree.delete(*self.cap_tree.get_children(""))
+        self.capture_paquets.clear()
+        self.capture_no = 0
+        self.capture_tronques = 0
+        self.cap_compteur_var.set("0 paquet")
+        self._capture_afficher_detail()
+
     # ── Export PDF ───────────────────────────────────────────────────────────
     def _construire_instantane_pdf(self):
         """Fige tout ce dont le rapport a besoin en simples types Python, pour
@@ -4192,12 +4667,13 @@ class App(tk.Tk):
     def _nav(self, cle):
         for p in (self.page_analyse, self.page_appareils, self.page_vulns, self.page_fiche,
                  self.page_facade, self.page_plan, self.page_monde, self.page_wifi,
-                 self.page_terminal):
+                 self.page_terminal, self.page_capture):
             p.pack_forget()
         {"analyse": self.page_analyse, "appareils": self.page_appareils,
          "vulns": self.page_vulns, "fiche": self.page_fiche, "facade": self.page_facade,
          "plan": self.page_plan, "monde": self.page_monde, "wifi": self.page_wifi,
-         "terminal": self.page_terminal}[cle].pack(fill="both", expand=True)
+         "terminal": self.page_terminal, "capture": self.page_capture}[cle].pack(
+            fill="both", expand=True)
         for nom, b in self.nav_btns.items():
             b.configure(style="NavOn.TButton" if nom == cle else "Nav.TButton")
         if cle == "appareils":
@@ -4919,6 +5395,7 @@ class App(tk.Tk):
 
     def _close(self):
         self.stop_evt.set()
+        self.capture_stop.set()
         sauve_cache_oui()
         self.destroy()
 
