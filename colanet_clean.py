@@ -1802,12 +1802,78 @@ def _capture_disponible():
     return True, ""
 
 
-def _capture_ouvrir_socket():
+def _capture_interfaces():
+    """Liste les interfaces proposées dans le sélecteur de l'onglet Capture,
+    sous la forme [{"id": ..., "label": ...}, ...]. "id" est ce qui sera
+    transmis à _capture_ouvrir_socket() ; "" désigne l'option automatique
+    (toutes les interfaces), qui reproduit le comportement d'origine."""
+    interfaces = [{"id": "", "label": "Toutes les interfaces (automatique)"}]
+    try:
+        if sys.platform == "win32":
+            interfaces += _capture_interfaces_windows()
+        elif sys.platform != "darwin":
+            interfaces += _capture_interfaces_posix()
+    except Exception:
+        pass
+    return interfaces
+
+
+def _capture_interfaces_posix():
+    """eth0, wlan0, lo, etc. — socket.if_nameindex() est fourni nativement par
+    le module socket sur les systèmes POSIX, pas besoin de dépendance externe."""
+    out = []
+    try:
+        for _idx, nom in socket.if_nameindex():
+            libelle = nom + ("  (boucle locale)" if nom == "lo" else "")
+            out.append({"id": nom, "label": libelle})
+    except Exception:
+        pass
+    return out
+
+
+def _capture_interfaces_windows():
+    """Sur Windows, une socket brute IP s'ouvre en se liant à l'adresse IPv4
+    d'une carte (pas à un nom d'interface façon eth0) : on récupère donc le
+    nom de la carte ET son IPv4 en parsant `ipconfig /all`, pour afficher un
+    libellé clair (« Wi-Fi (192.168.1.23) ») tout en gardant l'IP comme
+    identifiant technique réel transmis à la socket."""
+    out = []
+    try:
+        r = subprocess.run(["ipconfig", "/all"], capture_output=True, timeout=5,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        texte = _decode_sortie_console_windows(r.stdout)
+    except Exception:
+        return out
+    carte_courante = None
+    for brute in texte.splitlines():
+        ligne = brute.rstrip()
+        if ligne and not ligne[0].isspace() and ligne.strip().endswith(":"):
+            carte_courante = ligne.strip().rstrip(":")
+            continue
+        m = re.search(r"IPv4[^:]*:\s*([\d.]+)", ligne)
+        if m and carte_courante:
+            out.append({"id": m.group(1), "label": f"{carte_courante}  ({m.group(1)})"})
+            carte_courante = None  # une adresse IPv4 par carte suffit ici
+    return out
+
+
+def _capture_ouvrir_socket(interface=""):
     """Ouvre la socket brute adaptée à l'OS. Retourne (socket, avec_ethernet).
     Lève PermissionError si les droits sont insuffisants (root/Administrateur),
-    exactement comme le ferait Wireshark/Npcap dans la même situation."""
+    exactement comme le ferait Wireshark/Npcap dans la même situation.
+
+    Sur Windows, `interface` (une adresse IPv4) filtre déjà au niveau du
+    système d'exploitation : la socket est liée à cette IP précise.
+
+    Sur Linux/Unix, la socket n'est volontairement PAS liée à l'interface via
+    bind() : ce filtrage par interface s'est révélé peu fiable selon les
+    environnements (machines virtuelles, conteneurs) — bind() réussit sans
+    erreur mais ne filtre rien. recvfrom() indique de toute façon l'interface
+    d'origine de chaque paquet (premier élément de l'adresse renvoyée), donc
+    _capture_worker() filtre lui-même ensuite sur cette valeur, ce qui est
+    fiable partout."""
     if sys.platform == "win32":
-        hote = socket.gethostbyname(socket.gethostname())
+        hote = interface or socket.gethostbyname(socket.gethostname())
         s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_IP)
         s.bind((hote, 0))
         s.setsockopt(socket.IPPROTO_IP, socket.IP_HDRINCL, 1)
@@ -4269,6 +4335,16 @@ class App(tk.Tk):
         self.btn_cap_arreter.pack(side="left", padx=(6, 0))
         ttk.Button(haut, text="Effacer", style="Ghost.TButton",
                   command=self._capture_effacer).pack(side="left", padx=(6, 0))
+        tk.Label(haut, text="Interface :", bg=BG, fg=MUTED, font=(FONT, 9)).pack(
+            side="left", padx=(16, 4))
+        self.cap_interfaces = _capture_interfaces()
+        self.cap_interface_var = tk.StringVar(value=self.cap_interfaces[0]["label"])
+        self.cap_cb_interface = ttk.Combobox(
+            haut, textvariable=self.cap_interface_var, state="readonly", width=28,
+            values=[i["label"] for i in self.cap_interfaces])
+        self.cap_cb_interface.pack(side="left")
+        ttk.Button(haut, text="🔄", style="Ghost.TButton", width=3,
+                  command=self._capture_actualiser_interfaces).pack(side="left", padx=(4, 0))
         self.cap_filtre_var = tk.StringVar()
         self.cap_filtre_var.trace_add("write", lambda *_: self._capture_filtrer())
         tk.Label(haut, text="Filtre :", bg=BG, fg=MUTED, font=(FONT, 9)).pack(
@@ -4349,6 +4425,23 @@ class App(tk.Tk):
         self.cap_hex.pack(fill="both", expand=True)
         pan.add(bas_pan, stretch="always")
 
+    def _capture_actualiser_interfaces(self):
+        if self.capture_actif:
+            return
+        choix_actuel = self.cap_interface_var.get()
+        self.cap_interfaces = _capture_interfaces()
+        libelles = [i["label"] for i in self.cap_interfaces]
+        self.cap_cb_interface.configure(values=libelles)
+        if choix_actuel not in libelles:
+            self.cap_interface_var.set(libelles[0])
+
+    def _capture_interface_choisie(self):
+        choix = self.cap_interface_var.get()
+        for i in self.cap_interfaces:
+            if i["label"] == choix:
+                return i["id"]
+        return ""
+
     def _capture_demarrer(self):
         if self.capture_actif:
             return
@@ -4356,15 +4449,17 @@ class App(tk.Tk):
         if not disponible:
             messagebox.showerror("Capture indisponible", message_indispo)
             return
+        interface = self._capture_interface_choisie()
         self.capture_stop.clear()
         self.btn_cap_demarrer.configure(state="disabled")
         self.btn_cap_arreter.configure(state="normal")
+        self.cap_cb_interface.configure(state="disabled")
         self.capture_t0 = time.time()
-        threading.Thread(target=self._capture_worker, daemon=True).start()
+        threading.Thread(target=self._capture_worker, args=(interface,), daemon=True).start()
 
-    def _capture_worker(self):
+    def _capture_worker(self, interface=""):
         try:
-            sock, avec_ethernet = _capture_ouvrir_socket()
+            sock, avec_ethernet = _capture_ouvrir_socket(interface)
         except PermissionError:
             if sys.platform == "win32":
                 msg = ("Droits insuffisants pour capturer des paquets : relance "
@@ -4387,7 +4482,7 @@ class App(tk.Tk):
             sock.settimeout(0.5)
             while not self.capture_stop.is_set():
                 try:
-                    data, _addr = sock.recvfrom(65535)
+                    data, addr = sock.recvfrom(65535)
                 except socket.timeout:
                     continue
                 except OSError:
@@ -4396,8 +4491,14 @@ class App(tk.Tk):
                     # Windows : IP_HDRINCL ne restitue que la couche IP, sans
                     # en-tête Ethernet — c'est une limite de l'API Windows,
                     # pas de ColaNet (Wireshark/Npcap contourne ça avec un
-                    # pilote dédié, que ColaNet ne requiert pas ici).
+                    # pilote dédié, que ColaNet ne requiert pas ici). Le
+                    # filtrage par interface y est déjà fait par bind() sur
+                    # l'IP choisie, donc rien à filtrer ici.
                     pass
+                elif interface and addr and addr[0] != interface:
+                    # Linux/Unix : voir le commentaire de _capture_ouvrir_socket
+                    # — on filtre ici par interface plutôt que via bind().
+                    continue
                 self.capture_q.put(("paquet", (bytes(data), time.time() - self.capture_t0)))
         finally:
             _capture_fermer_socket(sock, avec_ethernet)
@@ -4423,10 +4524,12 @@ class App(tk.Tk):
                     self.capture_actif = False
                     self.btn_cap_demarrer.configure(state="normal")
                     self.btn_cap_arreter.configure(state="disabled")
+                    self.cap_cb_interface.configure(state="readonly")
                 elif genre == "arretee":
                     self.capture_actif = False
                     self.btn_cap_demarrer.configure(state="normal")
                     self.btn_cap_arreter.configure(state="disabled")
+                    self.cap_cb_interface.configure(state="readonly")
         except queue.Empty:
             pass
         self.after(150, self._capture_poll)
