@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.1-beta"
+VERSION = "0.2-beta"
 
 import base64
 import csv
@@ -2419,9 +2419,9 @@ def parallel(items, fn, workers, stop, on_result, on_progress=None):
 #  PALETTE & STYLE
 # ══════════════════════════════════════════════════════════════════════════════
 
-BG, PANEL, PANEL2, PANEL3 = "#080d17", "#0f1827", "#162234", "#1e2d44"
-BORDER, FG, MUTED, ACCENT = "#26374f", "#e9effa", "#8296b4", "#22d3ee"
-ACCENT_DIM = "#155e70"
+BG, PANEL, PANEL2, PANEL3 = "#060a12", "#0c1420", "#121e2d", "#1a2838"
+BORDER, FG, MUTED, ACCENT = "#24374d", "#eef4fb", "#869ab3", "#2dd4bf"
+ACCENT_DIM = "#0e4a43"
 RISK_COLORS = {"CRITIQUE": "#fb7185", "ÉLEVÉ": "#fb923c", "MOYEN": "#fbbf24",
                "FAIBLE": "#60a5fa", "INFO": "#8ba0bd"}
 RISK_BG = {"CRITIQUE": "#2b141d", "ÉLEVÉ": "#2b1c12", "MOYEN": "#2b2410",
@@ -2817,6 +2817,7 @@ class App(tk.Tk):
         self.geometry("1440x900")
         self.minsize(1160, 740)
         self.configure(bg=BG)
+        self._charge_logo()
 
         self.q = queue.Queue()
         self.stop_evt = threading.Event()
@@ -2845,6 +2846,23 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.after(80, self._poll)
         threading.Thread(target=self._resout_ip_pub, daemon=True).start()
+
+    # ── logo ──────────────────────────────────────────────────────────────────
+    def _charge_logo(self):
+        """Charge le logo (même image que la page de garde des rapports PDF)
+        pour l'icône de fenêtre et l'en-tête. tk.PhotoImage lit le PNG nativement
+        depuis Tk 8.6 — pas besoin de Pillow pour ça, donc rien à installer en
+        plus juste pour afficher le logo dans l'appli."""
+        self._logo_icone = None
+        self._logo_entete = None
+        try:
+            brut = base64.b64decode(LOGO_PNG_B64)
+            img = tk.PhotoImage(data=brut)  # source : 480x480
+            self._logo_icone = img.subsample(4, 4)   # ~120x120, pour la barre des tâches
+            self._logo_entete = img.subsample(11, 11)  # ~44x44, pour l'en-tête
+            self.iconphoto(True, self._logo_icone)
+        except Exception:
+            pass
 
     # ── style ─────────────────────────────────────────────────────────────────
     def _style(self):
@@ -2912,14 +2930,19 @@ class App(tk.Tk):
 
     # ── construction ──────────────────────────────────────────────────────────
     def _build(self):
-        top = tk.Frame(self, bg=PANEL2, height=60)
+        top = tk.Frame(self, bg=PANEL2, height=68)
         top.pack(fill="x")
         top.pack_propagate(False)
         tk.Frame(top, bg=ACCENT, width=4).pack(side="left", fill="y")
-        tk.Label(top, text="ColaNet", bg=PANEL2, fg=FG,
-                 font=(FONT, 16, "bold")).pack(side="left", padx=(16, 8))
-        tk.Label(top, text="inventaire · ports · MAC · CVE · façade", bg=PANEL2, fg=MUTED,
-                 font=(FONT, 9)).pack(side="left", pady=(6, 0))
+        if self._logo_entete is not None:
+            tk.Label(top, image=self._logo_entete, bg=PANEL2).pack(
+                side="left", padx=(16, 10), pady=10)
+        titre = tk.Frame(top, bg=PANEL2)
+        titre.pack(side="left", pady=(10, 0))
+        tk.Label(titre, text="ColaNet", bg=PANEL2, fg=FG,
+                 font=(FONT, 17, "bold")).pack(anchor="w")
+        tk.Label(titre, text="inventaire · ports · MAC · CVE · façade", bg=PANEL2, fg=MUTED,
+                 font=(FONT, 9)).pack(anchor="w")
         self.status = tk.StringVar(value="Prêt.")
         tk.Label(top, textvariable=self.status, bg=PANEL2, fg=MUTED,
                  font=(FONT, 9), anchor="e").pack(side="right", padx=18)
@@ -2941,6 +2964,11 @@ class App(tk.Tk):
         rail.pack(side="left", fill="y")
         rail.pack_propagate(False)
         self.nav_btns = {}
+        icones_nav = {
+            "analyse": "🔎", "appareils": "💻", "vulns": "⚠️", "fiche": "📋",
+            "facade": "🌐", "plan": "🗺️", "monde": "🌍", "wifi": "📶",
+            "terminal": "⌨️", "reseau": "🏠", "json": "🗂️", "csv": "🗂️",
+        }
         for groupe, items in (
             ("EXPLORER", (("analyse", "Analyse"), ("appareils", "Appareils"),
                           ("vulns", "Vulnérabilités"), ("fiche", "Fiche"), ("facade", "Façade"),
@@ -2953,16 +2981,17 @@ class App(tk.Tk):
             tk.Label(rail, text=groupe, bg=PANEL, fg=MUTED,
                      font=(FONT, 8, "bold")).pack(anchor="w", padx=18, pady=(16, 5))
             for cle, libelle in items:
+                texte = f"{icones_nav.get(cle, '•')}  {libelle}"
                 if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan", "monde",
                           "wifi", "terminal"):
-                    b = ttk.Button(rail, text="   " + libelle, style="Nav.TButton",
+                    b = ttk.Button(rail, text=texte, style="Nav.TButton",
                                    command=lambda k=cle: self._nav(k))
                     self.nav_btns[cle] = b
                 elif cle == "reseau":
-                    b = ttk.Button(rail, text="   " + libelle, style="Nav.TButton",
+                    b = ttk.Button(rail, text=texte, style="Nav.TButton",
                                    command=self._fill_local)
                 else:
-                    b = ttk.Button(rail, text="   " + libelle, style="Nav.TButton",
+                    b = ttk.Button(rail, text=texte, style="Nav.TButton",
                                    command=lambda k=cle: self.export(k))
                 b.pack(fill="x", padx=10, pady=1)
 
@@ -3074,19 +3103,28 @@ class App(tk.Tk):
         bande = tk.Frame(self.centre, bg=BG)
         bande.pack(fill="x", padx=14, pady=(0, 4))
         self.stats = {}
-        specs = [("hotes", "appareils", FG), ("ouverts", "ports ouverts", STATE_COLORS[ST_OPEN]),
-                 ("CRITIQUE", "critique", RISK_COLORS["CRITIQUE"]),
-                 ("ÉLEVÉ", "élevé", RISK_COLORS["ÉLEVÉ"]),
-                 ("MOYEN", "moyen", RISK_COLORS["MOYEN"])]
-        for i, (cle, lib, coul) in enumerate(specs):
+        specs = [("hotes", "appareils", "📡", ACCENT),
+                 ("ouverts", "ports ouverts", "🔓", STATE_COLORS[ST_OPEN]),
+                 ("CRITIQUE", "critique", "🟥", RISK_COLORS["CRITIQUE"]),
+                 ("ÉLEVÉ", "élevé", "🟧", RISK_COLORS["ÉLEVÉ"]),
+                 ("MOYEN", "moyen", "🟨", RISK_COLORS["MOYEN"])]
+        for i, (cle, lib, icone, coul) in enumerate(specs):
             bande.columnconfigure(i, weight=1, uniform="s")
             c = self._carte(bande)
             c.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 5, 0))
+            inner = tk.Frame(c, bg=PANEL)
+            inner.pack(fill="both", expand=True)
+            tk.Frame(inner, bg=coul, width=3).pack(side="left", fill="y")
+            contenu = tk.Frame(inner, bg=PANEL)
+            contenu.pack(side="left", fill="both", expand=True, padx=(9, 11))
+            entete = tk.Frame(contenu, bg=PANEL)
+            entete.pack(anchor="w", pady=(8, 0))
+            tk.Label(entete, text=icone, bg=PANEL, font=(FONT, 10)).pack(side="left")
             v = tk.StringVar(value="0")
-            tk.Label(c, textvariable=v, bg=PANEL, fg=coul,
-                     font=(FONT, 19, "bold")).pack(anchor="w", padx=11, pady=(7, 0))
-            tk.Label(c, text=lib, bg=PANEL, fg=MUTED,
-                     font=(FONT, 8)).pack(anchor="w", padx=11, pady=(0, 7))
+            tk.Label(contenu, textvariable=v, bg=PANEL, fg=coul,
+                     font=(FONT, 20, "bold")).pack(anchor="w")
+            tk.Label(contenu, text=lib, bg=PANEL, fg=MUTED,
+                     font=(FONT, 8)).pack(anchor="w", pady=(0, 8))
             self.stats[cle] = v
         self.repartition = tk.Canvas(bande, height=4, bg=BG, highlightthickness=0)
         self.repartition.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(4, 0))
