@@ -4438,7 +4438,15 @@ class App(tk.Tk):
                 session = _SessionTermWindows(["wsl.exe", "--", "bash", "-lc", script],
                                               cwd=None)
             elif sys.platform == "win32":
-                session = _SessionTermWindows(commande, cwd)
+                # Important : passer par "cmd.exe /c", pas juste la commande
+                # brute. Beaucoup de commandes usuelles (dir, copy, del, cd,
+                # echo, set...) ne sont PAS des .exe : ce sont des commandes
+                # internes à cmd.exe lui-même (il n'existe pas de dir.exe sur
+                # Windows). Sans "cmd.exe /c" devant, pywinpty essaie de les
+                # exécuter directement comme un programme et échoue aussitôt
+                # ("fichier introuvable"), même si le vieux code (avec
+                # subprocess shell=True) s'en chargeait automatiquement.
+                session = _SessionTermWindows(["cmd.exe", "/c", commande], cwd)
             else:
                 # start_new_session=True (= setsid) place la commande dans son
                 # propre groupe de processus : indispensable pour pouvoir tuer
