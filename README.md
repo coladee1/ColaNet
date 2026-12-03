@@ -11,7 +11,7 @@
 - **Visualiser** : une carte du réseau local (qui est où) et une vraie carte du monde (géolocalisation de l'IP publique).
 - **Scanner le Wi-Fi alentour** : réseaux visibles, MAC/BSSID, sécurité, canal — avec prise en charge native de Windows, Linux et macOS.
 - **Vérifier sa façade publique** : ce qui est visible depuis Internet sur sa propre connexion.
-- **Terminal intégré** : un vrai shell (cmd.exe ou, sur Windows, un shell Linux via WSL) directement dans l'application.
+- **Terminal intégré** : un vrai shell (cmd.exe ou, sur Windows, un shell Linux via WSL) directement dans l'application, avec un vrai pseudo-terminal (ssh, sudo et les mots de passe interactifs fonctionnent). `nmap` s'installe automatiquement à la demande s'il est absent.
 - **Capture de paquets** façon Wireshark : liste des paquets en direct, détail par couche (Ethernet/ARP/IPv4/TCP/UDP/ICMP) et dump hexadécimal — nécessite les droits root/Administrateur, comme Wireshark lui-même.
 - **Exporter un rapport PDF** complet et soigné (logo, résumé, détail des ports, appareils, vulnérabilités), généré en un clic.
 

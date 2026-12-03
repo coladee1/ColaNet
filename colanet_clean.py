@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.4-beta"
+VERSION = "0.5-beta"
 
 import base64
 import csv
@@ -1781,6 +1781,42 @@ def _wsl_disponible():
         return r.returncode == 0
     except Exception:
         return False
+
+
+def _commande_install_nmap(mode):
+    """Retourne la commande d'installation automatique de nmap adaptée au
+    système (liste prête pour Popen/shell), ou None si aucune méthode connue
+    n'est disponible ici — l'utilisateur doit alors l'installer lui-même.
+    nmap est un outil de scan réseau standard, dans le même esprit que ce
+    que ColaNet fait déjà lui-même (découverte d'hôtes, ports ouverts) : pas
+    un outil d'exploitation."""
+    if mode == "wsl":
+        # La distribution WSL par défaut (Ubuntu/Debian) utilise apt ; si ce
+        # n'est pas le cas ici, l'échec reste visible dans le terminal et
+        # l'utilisateur peut adapter la commande lui-même.
+        return ["sudo", "apt-get", "install", "-y", "nmap"]
+    if sys.platform == "win32":
+        if shutil.which("winget"):
+            return ["winget", "install", "-e", "--id", "Insecure.Nmap", "--silent",
+                    "--accept-source-agreements", "--accept-package-agreements"]
+        if shutil.which("choco"):
+            return ["choco", "install", "nmap", "-y"]
+        return None
+    if sys.platform == "darwin":
+        if shutil.which("brew"):
+            return ["brew", "install", "nmap"]
+        return None
+    for gestionnaire, args in (
+        ("apt-get", ["sudo", "apt-get", "install", "-y", "nmap"]),
+        ("dnf", ["sudo", "dnf", "install", "-y", "nmap"]),
+        ("yum", ["sudo", "yum", "install", "-y", "nmap"]),
+        ("pacman", ["sudo", "pacman", "-S", "--noconfirm", "nmap"]),
+        ("zypper", ["sudo", "zypper", "install", "-y", "nmap"]),
+        ("apk", ["sudo", "apk", "add", "nmap"]),
+    ):
+        if shutil.which(gestionnaire):
+            return args
+    return None
 
 
 # ── Session de terminal avec un vrai pseudo-terminal (TTY) ──────────────────
@@ -4375,6 +4411,18 @@ class App(tk.Tk):
             self._term_proposer_winpty()
             return
 
+        # nmap : outil de scan réseau standard (même famille que ce que
+        # ColaNet fait déjà lui-même), souvent absent par défaut. On propose
+        # de l'installer automatiquement plutôt que de laisser échouer avec
+        # une erreur "commande introuvable" peu claire. Pas de vérification
+        # en mode WSL (il faudrait interroger l'instance Linux à chaque
+        # frappe) : si absent là-bas, bash l'indique clairement lui-même, et
+        # `sudo apt-get install -y nmap` (tapé directement) fonctionne
+        # maintenant très bien grâce au vrai terminal.
+        if mots and mots[0].lower() == "nmap" and mode != "wsl" and not shutil.which("nmap"):
+            self._term_proposer_nmap(mode)
+            return
+
         if self.term_cb_mode is not None:
             self.term_cb_mode.configure(state="disabled")
         self.btn_term_stop.configure(state="normal")
@@ -4532,6 +4580,36 @@ class App(tk.Tk):
             f"Detail de l'erreur : {WINPTY_IMPORT_ERROR or '(aucun detail disponible)'}")
         if reponse:
             threading.Thread(target=self._installer_winpty_worker, daemon=True).start()
+
+    def _term_proposer_nmap(self, mode):
+        install = _commande_install_nmap(mode)
+        if install is None:
+            self._term_ecrit(
+                "nmap n'est pas installé et je ne connais pas de gestionnaire de "
+                "paquets pour l'installer automatiquement sur ce système. "
+                "Installe-le manuellement depuis https://nmap.org/download.html "
+                "puis réessaie.\n", "erreur")
+            return
+        reponse = messagebox.askyesno(
+            "nmap introuvable",
+            "nmap n'est pas installé sur ce poste (ou pas dans le PATH).\n\n"
+            "Veux-tu que ColaNet l'installe maintenant avec :\n" +
+            " ".join(install) +
+            "\n\n(une connexion Internet est nécessaire ; si une demande de mot "
+            "de passe administrateur/sudo apparaît, tape-la directement dans le "
+            "terminal, ça fonctionne maintenant comme un vrai terminal.)")
+        if not reponse:
+            return
+        commande = " ".join(install)
+        self.term_historique.append(commande)
+        self.term_hist_pos = len(self.term_historique)
+        self._term_ecrit(self.term_cwd + " > ", "prompt")
+        self._term_ecrit(commande + "\n")
+        if self.term_cb_mode is not None:
+            self.term_cb_mode.configure(state="disabled")
+        self.btn_term_stop.configure(state="normal")
+        threading.Thread(target=self._term_worker, args=(commande, self.term_cwd, mode),
+                         daemon=True).start()
 
     def _installer_winpty_worker(self):
         try:
