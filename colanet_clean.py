@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.3-beta"
+VERSION = "0.4-beta"
 
 import base64
 import csv
@@ -70,6 +70,19 @@ except Exception as _e:
     _pdfcanvas = None
     HAS_REPORTLAB = False
     PDF_IMPORT_ERROR = f"{type(_e).__name__}: {_e}"
+
+WINPTY_IMPORT_ERROR = ""
+if sys.platform == "win32":
+    try:
+        import winpty as _winpty
+        HAS_WINPTY = True
+    except Exception as _e:
+        _winpty = None
+        HAS_WINPTY = False
+        WINPTY_IMPORT_ERROR = f"{type(_e).__name__}: {_e}"
+else:
+    _winpty = None
+    HAS_WINPTY = False
 
 PDF_FONT = "Helvetica"
 
@@ -1768,6 +1781,109 @@ def _wsl_disponible():
         return r.returncode == 0
     except Exception:
         return False
+
+
+# ── Session de terminal avec un vrai pseudo-terminal (TTY) ──────────────────
+# Sans ça, des programmes comme ssh, sudo ou tout ce qui demande un mot de
+# passe interactif refusent de fonctionner (« Pseudo-terminal will not be
+# allocated because stdin is not a terminal. ») : ils exigent un vrai
+# terminal, pas un simple tube stdin/stdout. Un vrai terminal (cmd.exe, bash,
+# PowerShell...) en fournit toujours un ; un Popen avec de simples pipes, non.
+#
+# POSIX (Linux/Unix, et le shell natif à l'intérieur de WSL) : le module
+# standard `pty` suffit, aucune dépendance à ajouter.
+# Windows : il n'existe pas d'équivalent dans la bibliothèque standard, il
+# faut passer par l'API ConPTY de Windows via le paquet `pywinpty` — installé
+# automatiquement au besoin, comme reportlab pour les rapports PDF.
+
+class _SessionTermPosix:
+    """Pseudo-terminal POSIX (pty.openpty) : utilisé pour le shell natif sur
+    Linux/Unix. Une seule commande à la fois, comme avant, mais avec un vrai
+    TTY cette fois."""
+
+    def __init__(self, commande, cwd):
+        import pty
+        self.master_fd, esclave_fd = pty.openpty()
+        self.proc = subprocess.Popen(commande, shell=True, cwd=cwd,
+                                     stdin=esclave_fd, stdout=esclave_fd,
+                                     stderr=esclave_fd, start_new_session=True)
+        os.close(esclave_fd)
+
+    def lire(self, delai=0.2):
+        import select
+        try:
+            prets, _e, _x = select.select([self.master_fd], [], [], delai)
+        except Exception:
+            return ""
+        if not prets:
+            return ""
+        try:
+            donnees = os.read(self.master_fd, 65536)
+        except OSError:
+            return ""
+        return donnees.decode("utf-8", errors="replace")
+
+    def ecrire(self, texte):
+        try:
+            os.write(self.master_fd, texte.encode("utf-8", "replace"))
+        except OSError:
+            pass
+
+    def vivant(self):
+        return self.proc.poll() is None
+
+    def pid(self):
+        return self.proc.pid
+
+    def fermer(self):
+        try:
+            os.close(self.master_fd)
+        except Exception:
+            pass
+
+
+class _SessionTermWindows:
+    """Pseudo-console Windows (ConPTY, via pywinpty) : utilisé pour cmd.exe
+    natif et pour wsl.exe (qui est lui-même un exécutable Windows normal du
+    point de vue de ColaNet, même s'il lance un shell Linux)."""
+
+    def __init__(self, commande, cwd):
+        self.p = _winpty.PtyProcess.spawn(commande, cwd=cwd)
+
+    def lire(self, delai=0.2):
+        try:
+            if not self.p.isalive() and not self._reste_a_lire():
+                return ""
+            return self.p.read(65536)
+        except Exception:
+            return ""
+
+    def _reste_a_lire(self):
+        try:
+            return self.p.isalive()
+        except Exception:
+            return False
+
+    def ecrire(self, texte):
+        try:
+            self.p.write(texte)
+        except Exception:
+            pass
+
+    def vivant(self):
+        try:
+            return self.p.isalive()
+        except Exception:
+            return False
+
+    def pid(self):
+        try:
+            return self.p.pid
+        except Exception:
+            return None
+
+    def fermer(self):
+        pass
 
 
 # ── Capture de paquets (onglet « Capture », façon Wireshark) ────────────────
@@ -4063,7 +4179,8 @@ class App(tk.Tk):
         self.term_cwd_natif = os.path.expanduser("~") or os.getcwd()
         self.term_cwd_wsl = "~"
         self.term_cwd = self.term_cwd_natif
-        self.term_proc = None
+        self.term_session = None
+        self.term_q = queue.Queue()
         self.term_historique = []
         self.term_hist_pos = 0
         self._wsl_ok = _wsl_disponible()
@@ -4140,6 +4257,12 @@ class App(tk.Tk):
         if sys.platform == "win32" and not self._wsl_ok:
             self._term_ecrit("WSL non détecté : « Linux (WSL) » restera indisponible tant "
                              "qu'il n'est pas installé.\n", "muted")
+        if sys.platform == "win32" and not HAS_WINPTY:
+            self._term_ecrit("Le paquet « pywinpty » n'est pas installé : les commandes "
+                             "interactives (ssh avec mot de passe, sudo...) proposeront "
+                             "de l'installer automatiquement dès que tu en lances une.\n",
+                             "muted")
+        self.after(80, self._term_poll)
 
     def _term_mode_actuel(self):
         if sys.platform != "win32":
@@ -4192,18 +4315,26 @@ class App(tk.Tk):
         return "break"
 
     def _term_execute(self, _=None):
-        commande = self.term_entry.get()
-        if not commande.strip():
+        saisie = self.term_entry.get()
+        self.term_entry.delete(0, "end")
+        if self.term_session is not None and self.term_session.vivant():
+            # Une commande tourne déjà dans un vrai pseudo-terminal : ce qui
+            # est tapé sert à répondre à ce qu'elle demande (mot de passe
+            # ssh/sudo, confirmation y/n...), pas à lancer une nouvelle
+            # commande. On ne l'affiche pas nous-mêmes dans le journal : le
+            # pseudo-terminal le fait déjà lui-même s'il y a écho local, et
+            # ne le fait justement PAS pour un mot de passe (ECHO désactivé
+            # par le programme) — exactement comme un vrai terminal.
+            self.term_session.ecrire(saisie + "\n")
             return
-        if self.term_proc is not None:
-            self._term_ecrit("Une commande est déjà en cours.\n", "erreur")
+        commande = saisie
+        if not commande.strip():
             return
         mode = self._term_mode_actuel()
         if mode == "wsl" and not self._wsl_ok:
             self._term_ecrit("WSL n'est pas disponible sur ce PC : repasse sur "
                              "« Windows (cmd.exe) » ou installe WSL.\n", "erreur")
             return
-        self.term_entry.delete(0, "end")
         self.term_historique.append(commande)
         self.term_hist_pos = len(self.term_historique)
         self._term_ecrit(self.term_cwd + " > ", "prompt")
@@ -4219,6 +4350,10 @@ class App(tk.Tk):
                 self._term_cd_wsl(cible)
             else:
                 self._term_cd_natif(cible)
+            return
+
+        if sys.platform == "win32" and not HAS_WINPTY:
+            self._term_proposer_winpty()
             return
 
         if self.term_cb_mode is not None:
@@ -4272,94 +4407,158 @@ class App(tk.Tk):
             self._term_ecrit(f"Dossier introuvable (WSL) : {erreur_cible}\n", "erreur")
 
     def _term_worker(self, commande, cwd, mode="natif"):
+        # Chaque commande obtient maintenant un vrai pseudo-terminal (TTY),
+        # pas de simples tubes stdin/stdout : indispensable pour ssh, sudo,
+        # et tout programme qui refuse de fonctionner sans terminal reel
+        # (message typique : « Pseudo-terminal will not be allocated »).
         try:
             if mode == "wsl":
-                # wsl.exe est un process Windows normal : taskkill /T (voir
-                # _term_stop) peut cibler tout son arbre, d'où le même
-                # drapeau CREATE_NEW_PROCESS_GROUP que pour cmd.exe natif.
+                # wsl.exe est un process Windows normal, donc ConPTY (via
+                # pywinpty) s'applique a lui comme a n'importe quel .exe.
                 script = f"cd {shlex.quote(cwd)} 2>/dev/null; {commande}"
-                drapeaux = (getattr(subprocess, "CREATE_NO_WINDOW", 0) |
-                           getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-                proc = subprocess.Popen(["wsl.exe", "--", "bash", "-lc", script],
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                        creationflags=drapeaux)
+                session = _SessionTermWindows(["wsl.exe", "--", "bash", "-lc", script],
+                                              cwd=None)
             elif sys.platform == "win32":
-                # CREATE_NEW_PROCESS_GROUP est nécessaire pour pouvoir tuer
-                # proprement tout l'arbre de processus via taskkill /T plus
-                # tard (sans ça, taskkill risque de rater les enfants créés
-                # dans le même groupe que ColaNet lui-même).
-                drapeaux = (getattr(subprocess, "CREATE_NO_WINDOW", 0) |
-                           getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-                proc = subprocess.Popen(commande, shell=True, cwd=cwd,
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                        creationflags=drapeaux)
+                session = _SessionTermWindows(commande, cwd)
             else:
                 # start_new_session=True (= setsid) place la commande dans son
                 # propre groupe de processus : indispensable pour pouvoir tuer
-                # non seulement le shell lancé par Popen, mais aussi les
-                # processus qu'il a lui-même démarrés (ex. « sleep 10 »,
-                # orphelin sinon et qui garde le tube stdout ouvert pour
-                # toujours, empêchant le bouton Arrêter de faire quoi que ce
+                # non seulement le shell lance par Popen, mais aussi les
+                # processus qu'il a lui-meme demarres (ex. « sleep 10 »,
+                # orphelin sinon, qui garde le pseudo-terminal ouvert pour
+                # toujours, empechant le bouton Arreter de faire quoi que ce
                 # soit de concret).
-                proc = subprocess.Popen(commande, shell=True, cwd=cwd,
-                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                        start_new_session=True)
+                session = _SessionTermPosix(commande, cwd)
         except Exception as e:
-            self.after(0, self._term_fin, f"{type(e).__name__}: {e}\n", True)
+            self.term_q.put(("erreur", f"{type(e).__name__}: {e}\n"))
             return
-        self.term_proc = proc
-        try:
-            donnees = proc.stdout.read()
-        except Exception as e:
-            donnees = str(e).encode("utf-8", "replace")
-        proc.wait()
-        if mode == "wsl":
-            # Sortie Linux (WSL) : toujours UTF-8, pas de page de code Windows
-            # à gérer ici contrairement à cmd.exe.
-            texte = donnees.decode("utf-8", errors="replace")
-        elif sys.platform == "win32":
-            texte = _decode_sortie_console_windows(donnees)
-            texte = re.sub("[\xa0\u202f\u2007\u2060]", " ", texte)
-        else:
-            texte = donnees.decode("utf-8", errors="replace")
-        self.after(0, self._term_fin, texte, False)
+        self.term_session = session
+        while session.vivant():
+            morceau = session.lire(0.2)
+            if morceau:
+                morceau = self._term_normalise_sortie(morceau, mode)
+                self.term_q.put(("sortie", morceau))
+        # Dernieres donnees arrivees juste avant la fin du processus : sans
+        # cette relecture, la toute fin de la sortie peut etre perdue.
+        reste = session.lire(0.05)
+        while reste:
+            self.term_q.put(("sortie", self._term_normalise_sortie(reste, mode)))
+            reste = session.lire(0.05)
+        session.fermer()
+        self.term_q.put(("fin", None))
 
-    def _term_fin(self, texte, erreur):
-        self.term_proc = None
+    def _term_normalise_sortie(self, texte, mode):
+        # Sur Windows en mode cmd.exe natif, winpty/ConPTY renvoie deja du
+        # texte Unicode decode, mais certains caracteres d'espacement
+        # exotiques (espaces insecables, etc.) restent a nettoyer comme pour
+        # l'ancienne sortie par tube. En WSL/Linux, c'est deja de l'UTF-8
+        # propre, rien a faire.
+        if sys.platform == "win32" and mode != "wsl":
+            return re.sub("[\xa0\u202f\u2007\u2060]", " ", texte)
+        return texte
+
+    def _term_poll(self):
+        try:
+            while True:
+                genre, data = self.term_q.get_nowait()
+                if genre == "sortie":
+                    self._term_ecrit(data)
+                elif genre == "erreur":
+                    self._term_ecrit(data, "erreur")
+                    self._term_commande_terminee()
+                elif genre == "fin":
+                    self._term_commande_terminee()
+        except queue.Empty:
+            pass
+        self.after(80, self._term_poll)
+
+    def _term_commande_terminee(self):
+        self.term_session = None
         self.btn_term_stop.configure(state="disabled")
         if self.term_cb_mode is not None:
             self.term_cb_mode.configure(state="readonly")
-        if texte:
-            self._term_ecrit(texte if texte.endswith("\n") else texte + "\n",
-                            "erreur" if erreur else None)
+
+    def _term_proposer_winpty(self):
+        if getattr(sys, "frozen", False):
+            messagebox.showerror(
+                "Terminal interactif",
+                "Cette version (.exe) a ete construite sans le paquet « pywinpty », "
+                "necessaire pour les commandes interactives (ssh, sudo...), et un "
+                ".exe ne peut pas installer de paquet lui-meme.\n\n"
+                "Reconstruis ColaNet.exe avec build_exe_windows.bat (il installe "
+                "maintenant pywinpty automatiquement), ou lance colanet_clean.py "
+                "directement avec Python pour que l'installation automatique "
+                "fonctionne.")
+            return
+        reponse = messagebox.askyesno(
+            "Terminal interactif",
+            "Les commandes interactives (ssh avec mot de passe, sudo, etc.) ont "
+            "besoin d'un vrai terminal (pseudo-console), fourni par le paquet "
+            f"« pywinpty », absent de cet environnement Python ({sys.executable}).\n\n"
+            "Veux-tu que ColaNet l'installe automatiquement maintenant ? (une "
+            "connexion Internet est necessaire, ca prend quelques secondes)\n\n"
+            f"Detail de l'erreur : {WINPTY_IMPORT_ERROR or '(aucun detail disponible)'}")
+        if reponse:
+            threading.Thread(target=self._installer_winpty_worker, daemon=True).start()
+
+    def _installer_winpty_worker(self):
+        try:
+            r = subprocess.run([sys.executable, "-m", "pip", "install", "pywinpty"],
+                               capture_output=True, text=True, timeout=120)
+            if r.returncode != 0:
+                r = subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "--user", "pywinpty"],
+                    capture_output=True, text=True, timeout=120)
+            self.after(0, self._installer_winpty_fin, r.returncode == 0,
+                      (r.stdout or "") + (r.stderr or ""))
+        except Exception as e:
+            self.after(0, self._installer_winpty_fin, False, f"{type(e).__name__}: {e}")
+
+    def _installer_winpty_fin(self, succes, sortie):
+        global HAS_WINPTY, WINPTY_IMPORT_ERROR, _winpty
+        if succes:
+            try:
+                import winpty as _w
+                _winpty = _w
+                HAS_WINPTY = True
+                WINPTY_IMPORT_ERROR = ""
+                self._term_ecrit("pywinpty installe : relance ta commande, le terminal "
+                                 "interactif est pret.\n", "muted")
+                return
+            except Exception as e:
+                succes = False
+                sortie = (sortie or "") + f"\n{type(e).__name__}: {e}"
+        self._term_ecrit("Echec de l'installation automatique de pywinpty :\n" +
+                         sortie[-1500:] + "\nInstalle-le manuellement avec : "
+                         f"{sys.executable} -m pip install pywinpty\n", "erreur")
 
     def _term_stop(self):
-        if self.term_proc is None:
+        if self.term_session is None:
             return
-        pid = self.term_proc.pid
+        pid = self.term_session.pid()
         try:
-            if sys.platform == "win32":
-                # terminate() seul ne tue que le process lancé par Popen
-                # (le shell, ou wsl.exe en mode Linux/WSL), pas les commandes
-                # qu'il a lui-même démarrées. taskkill /T tue tout l'arbre
-                # Windows, /F force sans confirmation. En mode WSL, ceci
-                # arrête toujours le lanceur wsl.exe ; dans de rares cas une
-                # commande déjà détachée en arrière-plan côté Linux peut
-                # continuer à tourner dans l'instance WSL elle-même (limite
+            if pid is None:
+                pass
+            elif sys.platform == "win32":
+                # terminate() seul ne tue que le process lance (le shell, ou
+                # wsl.exe en mode Linux/WSL), pas les commandes qu'il a
+                # lui-meme demarrees. taskkill /T tue tout l'arbre Windows,
+                # /F force sans confirmation. En mode WSL, ceci arrete
+                # toujours le lanceur wsl.exe ; dans de rares cas une
+                # commande deja detachee en arriere-plan cote Linux peut
+                # continuer a tourner dans l'instance WSL elle-meme (limite
                 # connue de WSL, pas de ColaNet).
                 subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)],
                                capture_output=True,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             else:
-                # Même raison : on tue tout le groupe de processus (voir
+                # Meme raison : on tue tout le groupe de processus (voir
                 # start_new_session=True ci-dessus), pas seulement le shell.
                 os.killpg(os.getpgid(pid), signal.SIGTERM)
         except Exception:
-            try:
-                self.term_proc.terminate()
-            except Exception:
-                pass
+            pass
         self._term_ecrit("[Commande interrompue]\n", "erreur")
+
 
     # ── Capture de paquets (façon Wireshark) ────────────────────────────────
     def _build_capture(self):
