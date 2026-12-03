@@ -1796,6 +1796,25 @@ def _wsl_disponible():
 # faut passer par l'API ConPTY de Windows via le paquet `pywinpty` — installé
 # automatiquement au besoin, comme reportlab pour les rapports PDF.
 
+_RE_ANSI = re.compile(
+    "\x1b\\[[0-?]*[ -/]*[@-~]"        # séquences CSI : couleurs, curseur, modes
+    "|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)"  # séquences OSC : titre de fenêtre...
+    "|\x1b[@-Z\\\\-_]"                # séquences courtes à 2 caractères
+)
+
+
+def _term_filtre_ansi(texte):
+    """Retire les séquences d'échappement terminal (couleurs, positionnement
+    du curseur, modes spéciaux comme le collage entre parenthèses...) que
+    ssh/bash envoient normalement à un VRAI terminal pour qu'il les
+    interprète. La zone de sortie de ColaNet est une simple zone de texte,
+    pas un émulateur de terminal complet (pas de couleurs, pas de
+    repositionnement du curseur) : sans ce filtre, ces codes s'affichent
+    tels quels (illisibles) plutôt que d'être exécutés silencieusement
+    comme le ferait un vrai terminal."""
+    return _RE_ANSI.sub("", texte)
+
+
 class _SessionTermPosix:
     """Pseudo-terminal POSIX (pty.openpty) : utilisé pour le shell natif sur
     Linux/Unix. Une seule commande à la fois, comme avant, mais avec un vrai
@@ -4448,11 +4467,16 @@ class App(tk.Tk):
         self.term_q.put(("fin", None))
 
     def _term_normalise_sortie(self, texte, mode):
+        # Retire d'abord les s\u00e9quences d'\u00e9chappement terminal (couleurs,
+        # curseur, modes...) : voir _term_filtre_ansi. Utile sur toutes les
+        # plateformes d\u00e8s qu'un vrai shell/ssh est en face, pas seulement
+        # Windows.
+        texte = _term_filtre_ansi(texte)
         # Sur Windows en mode cmd.exe natif, winpty/ConPTY renvoie deja du
         # texte Unicode decode, mais certains caracteres d'espacement
         # exotiques (espaces insecables, etc.) restent a nettoyer comme pour
         # l'ancienne sortie par tube. En WSL/Linux, c'est deja de l'UTF-8
-        # propre, rien a faire.
+        # propre, rien a faire de plus.
         if sys.platform == "win32" and mode != "wsl":
             return re.sub("[\xa0\u202f\u2007\u2060]", " ", texte)
         return texte
