@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.5-beta"
+VERSION = "0.6-beta"
 
 import base64
 import csv
@@ -38,6 +38,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 import traceback
 import urllib.request
 from dataclasses import dataclass, field, asdict
@@ -1134,6 +1135,25 @@ MAC_ALEATOIRES = {"02004c", "02420a", "0242ac", "0a580a", "0a0027"}
 OUI_CACHE = {}
 OUI_CACHE_PATH = os.path.join(os.path.expanduser("~"), ".colanet_oui.json")
 _OUI_LOCK = threading.Lock()
+
+PREFS_PATH = os.path.join(os.path.expanduser("~"), ".colanet_prefs.json")
+
+
+def charger_prefs():
+    try:
+        with open(PREFS_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def sauver_prefs(prefs):
+    try:
+        with open(PREFS_PATH, "w", encoding="utf-8") as f:
+            json.dump(prefs, f, ensure_ascii=False)
+        return True
+    except OSError:
+        return False
 
 
 def charge_cache_oui():
@@ -2952,6 +2972,18 @@ elif sys.platform == "darwin":
 else:
     FONT, MONO = "DejaVu Sans", "DejaVu Sans Mono"
 
+# Police choisie manuellement par l'utilisateur (page Réglages > Apparence),
+# s'il y en a une d'enregistrée : elle remplace la police par défaut de la
+# plateforme. Appliquée ici, avant toute construction de l'interface, car de
+# très nombreux widgets utilisent déjà (FONT, taille) au moment où ils sont
+# créés — les changer après coup un par un serait beaucoup plus fragile
+# qu'appliquer la préférence une bonne fois, tout en haut, avant le départ.
+_PREFS_POLICE = charger_prefs()
+if _PREFS_POLICE.get("font"):
+    FONT = _PREFS_POLICE["font"]
+if _PREFS_POLICE.get("mono"):
+    MONO = _PREFS_POLICE["mono"]
+
 # ══════════════════════════════════════════════════════════════════════════════
 #  RAPPORT PDF
 # ══════════════════════════════════════════════════════════════════════════════
@@ -3493,6 +3525,7 @@ class App(tk.Tk):
             "analyse": "🔎", "appareils": "💻", "vulns": "⚠️", "fiche": "📋",
             "facade": "🌐", "plan": "🗺️", "monde": "🌍", "wifi": "📶",
             "terminal": "⌨️", "reseau": "🏠", "json": "🗂️", "csv": "🗂️", "capture": "🦈",
+            "reglages": "🎨",
         }
         for groupe, items in (
             ("EXPLORER", (("analyse", "Analyse"), ("appareils", "Appareils"),
@@ -3502,13 +3535,14 @@ class App(tk.Tk):
             ("OUTILS", (("terminal", "Terminal"), ("capture", "Capture"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORTER", (("json", "JSON"), ("csv", "CSV"))),
+            ("RÉGLAGES", (("reglages", "Apparence"),)),
         ):
             tk.Label(rail, text=groupe, bg=PANEL, fg=MUTED,
                      font=(FONT, 8, "bold")).pack(anchor="w", padx=18, pady=(16, 5))
             for cle, libelle in items:
                 texte = f"{icones_nav.get(cle, '•')}  {libelle}"
                 if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan", "monde",
-                          "wifi", "terminal", "capture"):
+                          "wifi", "terminal", "capture", "reglages"):
                     b = ttk.Button(rail, text=texte, style="Nav.TButton",
                                    command=lambda k=cle: self._nav(k))
                     self.nav_btns[cle] = b
@@ -3519,6 +3553,7 @@ class App(tk.Tk):
                     b = ttk.Button(rail, text=texte, style="Nav.TButton",
                                    command=lambda k=cle: self.export(k))
                 b.pack(fill="x", padx=10, pady=1)
+                b.configure(cursor="hand2")
 
         self.centre = tk.Frame(corps, bg=BG)
         self.centre.pack(side="left", fill="both", expand=True)
@@ -3538,6 +3573,7 @@ class App(tk.Tk):
         self.page_wifi = tk.Frame(self.pages, bg=BG)
         self.page_terminal = tk.Frame(self.pages, bg=BG)
         self.page_capture = tk.Frame(self.pages, bg=BG)
+        self.page_reglages = tk.Frame(self.pages, bg=BG)
         self._build_analyse()
         self._build_appareils()
         self._build_vulns()
@@ -3548,6 +3584,7 @@ class App(tk.Tk):
         self._build_wifi()
         self._build_terminal()
         self._build_capture()
+        self._build_reglages()
         self._nav("analyse")
 
         self.progress = ttk.Progressbar(self.centre, mode="determinate", maximum=100)
@@ -4948,6 +4985,106 @@ class App(tk.Tk):
         self.cap_compteur_var.set("0 paquet")
         self._capture_afficher_detail()
 
+    # ── Réglages > Apparence ─────────────────────────────────────────────────
+    def _build_reglages(self):
+        tk.Label(self.page_reglages, text="🎨  Apparence", bg=BG, fg=FG,
+                 font=(FONT, 13, "bold")).pack(anchor="w", pady=(0, 4))
+        tk.Label(self.page_reglages, text="Choisis les polices utilisées dans toute "
+                 "l'application. Le changement s'applique après un redémarrage "
+                 "automatique de ColaNet, déclenché par le bouton ci-dessous.",
+                 bg=BG, fg=MUTED, font=(FONT, 9), wraplength=700,
+                 justify="left").pack(anchor="w", pady=(0, 14))
+
+        carte = self._carte(self.page_reglages)
+        carte.pack(fill="x")
+        inner = tk.Frame(carte, bg=PANEL)
+        inner.pack(fill="both", expand=True, padx=18, pady=16)
+
+        try:
+            polices = sorted({p for p in tkfont.families() if p and not p.startswith("@")},
+                             key=str.lower)
+        except Exception:
+            polices = sorted({FONT, MONO})
+
+        tk.Label(inner, text="Police d'interface (textes, menus, boutons...)",
+                 bg=PANEL, fg=FG, font=(FONT, 10)).grid(row=0, column=0, sticky="w",
+                                                        pady=(0, 4))
+        self.reglage_police_var = tk.StringVar(value=FONT)
+        cb1 = ttk.Combobox(inner, textvariable=self.reglage_police_var, values=polices,
+                           width=34, font=(FONT, 10))
+        cb1.grid(row=1, column=0, sticky="w", pady=(0, 14))
+
+        tk.Label(inner, text="Police du terminal / zones de code (à chasse fixe de "
+                 "préférence, ex. Consolas, Cascadia Mono, DejaVu Sans Mono)",
+                 bg=PANEL, fg=FG, font=(FONT, 10), wraplength=500,
+                 justify="left").grid(row=2, column=0, sticky="w", pady=(0, 4))
+        self.reglage_mono_var = tk.StringVar(value=MONO)
+        cb2 = ttk.Combobox(inner, textvariable=self.reglage_mono_var, values=polices,
+                           width=34, font=(MONO, 10))
+        cb2.grid(row=3, column=0, sticky="w", pady=(0, 14))
+
+        tk.Label(inner, text="APERÇU", bg=PANEL, fg=MUTED,
+                 font=(FONT, 8, "bold")).grid(row=4, column=0, sticky="w", pady=(4, 4))
+        self.reglage_apercu1 = tk.Label(inner, text="ColaNet — inventaire réseau",
+                                        bg=PANEL2, fg=FG, anchor="w")
+        self.reglage_apercu1.grid(row=5, column=0, sticky="ew", pady=(0, 6), ipady=6,
+                                  ipadx=8)
+        self.reglage_apercu2 = tk.Label(inner, text="192.168.1.1   TCP  22  OPEN  ssh",
+                                        bg=PANEL2, fg=FG, anchor="w")
+        self.reglage_apercu2.grid(row=6, column=0, sticky="ew", pady=(0, 14), ipady=6,
+                                  ipadx=8)
+        self._reglage_maj_apercu()
+        cb1.bind("<<ComboboxSelected>>", lambda _=None: self._reglage_maj_apercu())
+        cb2.bind("<<ComboboxSelected>>", lambda _=None: self._reglage_maj_apercu())
+        self.reglage_police_var.trace_add("write", lambda *_: self._reglage_maj_apercu())
+        self.reglage_mono_var.trace_add("write", lambda *_: self._reglage_maj_apercu())
+
+        boutons = tk.Frame(inner, bg=PANEL)
+        boutons.grid(row=7, column=0, sticky="w")
+        ttk.Button(boutons, text="Appliquer et redémarrer", style="Accent.TButton",
+                  command=self._reglage_appliquer).pack(side="left")
+        ttk.Button(boutons, text="Réinitialiser par défaut", style="Ghost.TButton",
+                  command=self._reglage_reinitialiser).pack(side="left", padx=(8, 0))
+
+    def _reglage_maj_apercu(self):
+        try:
+            self.reglage_apercu1.configure(font=(self.reglage_police_var.get() or FONT, 12))
+            self.reglage_apercu2.configure(font=(self.reglage_mono_var.get() or MONO, 11))
+        except Exception:
+            pass
+
+    def _reglage_appliquer(self):
+        police = self.reglage_police_var.get().strip()
+        mono = self.reglage_mono_var.get().strip()
+        if not police or not mono:
+            messagebox.showerror("Apparence", "Choisis une police dans les deux champs.")
+            return
+        sauver_prefs({"font": police, "mono": mono})
+        self._redemarrer()
+
+    def _reglage_reinitialiser(self):
+        try:
+            if os.path.exists(PREFS_PATH):
+                os.remove(PREFS_PATH)
+        except OSError:
+            pass
+        self._redemarrer()
+
+    def _redemarrer(self):
+        sauve_cache_oui()
+        try:
+            self.destroy()
+        except Exception:
+            pass
+        try:
+            os.execv(sys.executable, [sys.executable] + sys.argv)
+        except Exception as e:
+            messagebox.showerror(
+                "Redémarrage",
+                "Impossible de redémarrer automatiquement "
+                f"({type(e).__name__}: {e}).\nRelance ColaNet manuellement pour "
+                "appliquer le changement.")
+
     # ── Export PDF ───────────────────────────────────────────────────────────
     def _construire_instantane_pdf(self):
         """Fige tout ce dont le rapport a besoin en simples types Python, pour
@@ -5135,12 +5272,13 @@ class App(tk.Tk):
     def _nav(self, cle):
         for p in (self.page_analyse, self.page_appareils, self.page_vulns, self.page_fiche,
                  self.page_facade, self.page_plan, self.page_monde, self.page_wifi,
-                 self.page_terminal, self.page_capture):
+                 self.page_terminal, self.page_capture, self.page_reglages):
             p.pack_forget()
         {"analyse": self.page_analyse, "appareils": self.page_appareils,
          "vulns": self.page_vulns, "fiche": self.page_fiche, "facade": self.page_facade,
          "plan": self.page_plan, "monde": self.page_monde, "wifi": self.page_wifi,
-         "terminal": self.page_terminal, "capture": self.page_capture}[cle].pack(
+         "terminal": self.page_terminal, "capture": self.page_capture,
+         "reglages": self.page_reglages}[cle].pack(
             fill="both", expand=True)
         for nom, b in self.nav_btns.items():
             b.configure(style="NavOn.TButton" if nom == cle else "Nav.TButton")
