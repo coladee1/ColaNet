@@ -14,6 +14,7 @@
 - **Terminal intégré** : un vrai shell (cmd.exe ou, sur Windows, un shell Linux via WSL) directement dans l'application, avec un vrai pseudo-terminal (ssh, sudo et les mots de passe interactifs fonctionnent). `nmap` s'installe automatiquement à la demande s'il est absent.
 - **Capture de paquets** façon Wireshark : liste des paquets en direct, détail par couche (Ethernet/ARP/IPv4/TCP/UDP/ICMP) et dump hexadécimal — nécessite les droits root/Administrateur, comme Wireshark lui-même.
 - **Exporter un rapport PDF** complet et soigné (logo, résumé, détail des ports, appareils, vulnérabilités), généré en un clic.
+- **Interface animée** : chiffres des cartes de stats qui s'incrémentent en douceur, bandes de répartition des risques qui se dessinent progressivement, indicateur animé pendant les opérations longues (scan, façade, export PDF), petit flash sur le bouton de navigation sélectionné.
 
 ## Philosophie
 

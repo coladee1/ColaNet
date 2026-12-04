@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.6-beta"
+VERSION = "0.7-beta"
 
 import base64
 import csv
@@ -3460,6 +3460,9 @@ class App(tk.Tk):
         st.configure("NavOn.TButton", background=ACCENT_DIM, foreground=FG,
                      font=(FONT, 10, "bold"), padding=(18, 11), anchor="w", borderwidth=0)
         st.map("NavOn.TButton", background=[("active", ACCENT_DIM)])
+        st.configure("NavFlash.TButton", background=ACCENT, foreground="#06252b",
+                     font=(FONT, 10, "bold"), padding=(18, 11), anchor="w", borderwidth=0)
+        st.map("NavFlash.TButton", background=[("active", ACCENT)])
         st.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=PANEL2,
                      borderwidth=0, thickness=4)
         st.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
@@ -3502,7 +3505,13 @@ class App(tk.Tk):
                  font=(FONT, 9)).pack(anchor="w")
         self.status = tk.StringVar(value="Prêt.")
         tk.Label(top, textvariable=self.status, bg=PANEL2, fg=MUTED,
-                 font=(FONT, 9), anchor="e").pack(side="right", padx=18)
+                 font=(FONT, 9), anchor="e").pack(side="right", padx=(0, 18))
+        self.spinner_txt = tk.StringVar(value="")
+        tk.Label(top, textvariable=self.spinner_txt, bg=PANEL2, fg=ACCENT,
+                 font=(FONT, 10), anchor="e", width=2).pack(side="right", padx=(0, 2))
+        self._spinner_compte = 0
+        self._spinner_id = None
+        self._spinner_frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
         self.bandeau_pub = tk.Frame(self, bg=PANEL2)
         self.bandeau_pub.pack(fill="x")
@@ -5128,6 +5137,7 @@ class App(tk.Tk):
 
     def _installer_reportlab(self):
         self.btn_pdf.configure(state="disabled")
+        self._spinner_start()
         self.status.set("Installation de reportlab en cours…")
         threading.Thread(target=self._installer_reportlab_worker, daemon=True).start()
 
@@ -5151,6 +5161,7 @@ class App(tk.Tk):
 
     def _installer_reportlab_fin(self, succes, sortie):
         self.btn_pdf.configure(state="normal")
+        self._spinner_stop()
         if not succes:
             self.status.set("Échec de l'installation de reportlab")
             messagebox.showerror(
@@ -5221,6 +5232,7 @@ class App(tk.Tk):
             return
         instantane = self._construire_instantane_pdf()
         self.btn_pdf.configure(state="disabled")
+        self._spinner_start()
         self.status.set("Génération du rapport PDF…")
         threading.Thread(target=self._pdf_worker, args=(chemin, instantane),
                          daemon=True).start()
@@ -5236,6 +5248,7 @@ class App(tk.Tk):
 
     def _pdf_fin(self, chemin, erreur):
         self.btn_pdf.configure(state="normal")
+        self._spinner_stop()
         if erreur:
             self.status.set("Échec de l'export PDF")
             messagebox.showerror("Échec de l'export PDF", erreur)
@@ -5269,6 +5282,38 @@ class App(tk.Tk):
         for w in (self.d_cve, self.d_mac, self.d_raw, self.d_adv, self.d_ident):
             self._write(w, [("—", "muted")])
 
+    def _spinner_start(self):
+        """Démarre (ou prolonge) l'indicateur animé en haut à droite. Compteur de
+        réentrance : plusieurs opérations longues peuvent se chevaucher (scan +
+        façade + export PDF...), le spinner ne s'arrête que quand la dernière finit."""
+        self._spinner_compte += 1
+        if self._spinner_id is None:
+            self._spinner_anime(0)
+
+    def _spinner_stop(self):
+        self._spinner_compte = max(0, self._spinner_compte - 1)
+        if self._spinner_compte == 0 and self._spinner_id is not None:
+            self.after_cancel(self._spinner_id)
+            self._spinner_id = None
+            self.spinner_txt.set("")
+
+    def _spinner_anime(self, i):
+        if self._spinner_compte <= 0:
+            self._spinner_id = None
+            self.spinner_txt.set("")
+            return
+        self.spinner_txt.set(self._spinner_frames[i % len(self._spinner_frames)])
+        self._spinner_id = self.after(90, self._spinner_anime, i + 1)
+
+    def _anime_nav_flash(self, cle):
+        """Petit flash de couleur sur le bouton de nav qui vient d'être sélectionné,
+        pour que le changement de page se sente répondu plutôt qu'instantané."""
+        b = self.nav_btns.get(cle)
+        if b is None:
+            return
+        b.configure(style="NavFlash.TButton")
+        self.after(140, lambda: b.configure(style="NavOn.TButton"))
+
     def _nav(self, cle):
         for p in (self.page_analyse, self.page_appareils, self.page_vulns, self.page_fiche,
                  self.page_facade, self.page_plan, self.page_monde, self.page_wifi,
@@ -5282,6 +5327,7 @@ class App(tk.Tk):
             fill="both", expand=True)
         for nom, b in self.nav_btns.items():
             b.configure(style="NavOn.TButton" if nom == cle else "Nav.TButton")
+        self._anime_nav_flash(cle)
         if cle == "appareils":
             self._refresh_ports(force=True)
         if cle == "vulns":
@@ -5340,6 +5386,7 @@ class App(tk.Tk):
             return
         self._nav("facade")
         self.btn_facade.configure(state="disabled")
+        self._spinner_start()
         self._write(self.facade_txt, [("Contrôle en cours…\n", "h1"), (ip, "mono")])
         threading.Thread(target=self._facade_worker, args=(ip,), daemon=True).start()
 
@@ -5390,6 +5437,7 @@ class App(tk.Tk):
 
     def _affiche_facade(self, ip, verdict, score, notes, conseils, generiques):
         self.btn_facade.configure(state="normal")
+        self._spinner_stop()
         self.facade_state = (verdict, score, notes, conseils)
         niveau = ("CRITIQUE" if score >= 70 else "ÉLEVÉ" if score >= 40 else
                   "MOYEN" if score >= 15 else "INFO")
@@ -5423,6 +5471,7 @@ class App(tk.Tk):
             return
 
         self.scanning = True
+        self._spinner_start()
         self.stop_evt = threading.Event()
         self.results.clear()
         self.alive.clear()
@@ -5578,6 +5627,7 @@ class App(tk.Tk):
 
     def _termine(self):
         self.scanning = False
+        self._spinner_stop()
         self.btn_scan.configure(state="normal")
         self.btn_stop.configure(state="disabled")
         self.progress.stop()
@@ -5601,26 +5651,87 @@ class App(tk.Tk):
                         + f" · {duree:.1f} s")
 
     # ── tableaux ──────────────────────────────────────────────────────────────
+    def _anime_valeur(self, cle, cible):
+        """Anime la StringVar self.stats[cle] vers la valeur `cible` par petits pas,
+        au lieu d'un changement instantané — rend les cartes de stats plus vivantes
+        sans rien complexifier côté logique (pas de vrai état, juste l'affichage)."""
+        cible = int(cible)
+        if not hasattr(self, "_anim_stats_ids"):
+            self._anim_stats_ids = {}
+        try:
+            actuelle = int(self.stats[cle].get())
+        except (ValueError, tk.TclError):
+            actuelle = 0
+        ancien_id = self._anim_stats_ids.get(cle)
+        if ancien_id is not None:
+            try:
+                self.after_cancel(ancien_id)
+            except (ValueError, tk.TclError):
+                pass
+            self._anim_stats_ids.pop(cle, None)
+        if actuelle == cible:
+            self.stats[cle].set(str(cible))
+            return
+        ecart = cible - actuelle
+        pas = max(1, abs(ecart) // 8)
+
+        def tick(valeur):
+            if valeur == cible:
+                self.stats[cle].set(str(cible))
+                self._anim_stats_ids.pop(cle, None)
+                return
+            valeur = min(cible, valeur + pas) if ecart > 0 else max(cible, valeur - pas)
+            self.stats[cle].set(str(valeur))
+            self._anim_stats_ids[cle] = self.after(20, tick, valeur)
+
+        tick(actuelle)
+
     def _maj_stats(self):
         vivants = self.vivants
-        self.stats["hotes"].set(str(len(vivants)))
+        self._anime_valeur("hotes", len(vivants))
         ouverts = sum(1 for r in self.results if r.ip in vivants)
-        self.stats["ouverts"].set(str(ouverts))
+        self._anime_valeur("ouverts", ouverts)
         for niveau in ("CRITIQUE", "ÉLEVÉ", "MOYEN"):
-            self.stats[niveau].set(str(sum(1 for r in self.results
-                                          if r.risk == niveau and r.ip in vivants)))
-        self.repartition.delete("all")
+            self._anime_valeur(niveau, sum(1 for r in self.results
+                                          if r.risk == niveau and r.ip in vivants))
+        self._anime_repartition(ouverts, vivants)
+
+    def _anime_repartition(self, ouverts, vivants):
+        """Fait grandir les bandes colorées de répartition des risques en douceur
+        plutôt que de les dessiner d'un coup à leur largeur finale."""
         largeur = self.repartition.winfo_width() or 900
         base = max(1, ouverts)
-        x = 0
+        cibles = []
         for niveau in ("CRITIQUE", "ÉLEVÉ", "MOYEN", "FAIBLE", "INFO"):
             n = sum(1 for r in self.results if r.risk == niveau and r.ip in vivants)
-            if not n:
-                continue
-            w = int(largeur * n / base)
-            self.repartition.create_rectangle(x, 0, x + w, 4, fill=RISK_COLORS[niveau],
-                                              outline="")
-            x += w
+            if n:
+                cibles.append((niveau, int(largeur * n / base)))
+        ancien_id = getattr(self, "_anim_repartition_id", None)
+        if ancien_id is not None:
+            try:
+                self.after_cancel(ancien_id)
+            except (ValueError, tk.TclError):
+                pass
+            self._anim_repartition_id = None
+
+        etapes = 10
+
+        def tick(etape):
+            self.repartition.delete("all")
+            facteur = etape / etapes
+            x = 0
+            for niveau, w_final in cibles:
+                w = int(w_final * facteur)
+                if w > 0:
+                    self.repartition.create_rectangle(x, 0, x + w, 4,
+                                                      fill=RISK_COLORS[niveau], outline="")
+                x += w
+            if etape < etapes:
+                self._anim_repartition_id = self.after(18, tick, etape + 1)
+            else:
+                self._anim_repartition_id = None
+
+        tick(1)
 
     def _ajoute_ligne(self, res):
         iid = f"{res.ip}|{res.port}"
