@@ -1970,20 +1970,50 @@ class _SessionTermWindows:
 
     def __init__(self, commande, cwd):
         self.p = _winpty.PtyProcess.spawn(commande, cwd=cwd)
+        self._reste_octets = b""
 
     def lire(self, delai=0.2):
+        # Volontairement SANS passer par PtyProcess.read() de pywinpty : sa
+        # version 3.1.2 décode en UTF-8 et, si un bloc lu se termine au milieu
+        # d'un caractère multi-octets (ou contient un octet qui n'est tout
+        # simplement pas de l'UTF-8 valide), elle boucle à lire UN octet à la
+        # fois pour essayer de compléter la séquence — et si le processus a
+        # déjà fini d'écrire (plus rien ne viendra jamais), ce recv(1) reste
+        # bloqué pour de bon. C'est exactement ce qui faisait « geler » le
+        # terminal juste après une ligne accentuée (ex. un "dir" qui s'arrête
+        # net après "Répertoire de ..."). On lit donc nous-mêmes directement
+        # la prise réseau locale que pywinpty utilise en coulisses, avec un
+        # timeout, et on gère nous-mêmes la coupure en fin de bloc.
         try:
-            if not self.p.isalive() and not self._reste_a_lire():
+            sock = getattr(self.p, "fileobj", None)
+            if sock is None:
+                return self.p.read(65536)
+            try:
+                sock.settimeout(delai)
+                data = sock.recv(65536)
+            except socket.timeout:
                 return ""
-            return self.p.read(65536)
+            except OSError:
+                return ""
+            if not data:
+                return ""
+            data = self._reste_octets + data
+            for n_a_garder in (0, 1, 2, 3):
+                bloc = data if n_a_garder == 0 else data[:-n_a_garder]
+                try:
+                    texte = bloc.decode("utf-8")
+                except UnicodeDecodeError:
+                    continue
+                self._reste_octets = data[len(bloc):]
+                return texte
+            # Même en gardant jusqu'à 3 octets de côté, toujours pas décodable :
+            # ce n'est pas qu'une coupure en fin de bloc, il y a un octet
+            # vraiment invalide quelque part dedans. On l'affiche quand même
+            # (remplacé par �) plutôt que de rester bloqué dessus.
+            self._reste_octets = b""
+            return data.decode("utf-8", errors="replace")
         except Exception:
             return ""
-
-    def _reste_a_lire(self):
-        try:
-            return self.p.isalive()
-        except Exception:
-            return False
 
     def ecrire(self, texte):
         try:
