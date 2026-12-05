@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.7-beta"
+VERSION = "0.8-beta"
 
 import base64
 import csv
@@ -27,6 +27,7 @@ import json
 import os
 import queue
 import re
+import webbrowser
 import shlex
 import shutil
 import signal
@@ -863,6 +864,21 @@ PORT_RULES = {
     27017: ("MongoDB", "CRITIQUE", "MongoDB souvent sans auth.", "Auth, bindIp local."),
 }
 
+# Ports de services/appareils fréquemment laissés avec un identifiant par défaut
+# (admin/admin, aucun mot de passe, etc.) sur le matériel grand public bas de
+# gamme. Purement informatif : ColaNet ne tente jamais de se connecter avec ces
+# identifiants, il signale juste que c'est un point à vérifier soi-même.
+DEFAULT_CREDS_PORTS = {
+    23:    "accès console (Telnet) d'appareils IoT/routeurs bas de gamme",
+    80:    "interface d'administration web (routeur, caméra, imprimante...)",
+    8080:  "interface d'administration web alternative",
+    8000:  "interface d'administration web alternative (souvent caméra/DVR)",
+    8888:  "interface d'administration web alternative",
+    1883:  "broker MQTT d'objets connectés",
+    37777: "DVR/NVR de vidéosurveillance",
+    2323:  "accès console (Telnet) alternatif, souvent laissé ouvert sur des box/IoT",
+}
+
 BANNER_RULES = [
     (r"vsftpd 2\.3\.4", "CRITIQUE", "Version de vsftpd connue pour une faille historique grave.", "Mettre à jour."),
     (r"proftpd 1\.3\.[0-3]\b", "ÉLEVÉ", "ProFTPD ancien, failles connues.", "Mettre à jour."),
@@ -1151,6 +1167,36 @@ def sauver_prefs(prefs):
     try:
         with open(PREFS_PATH, "w", encoding="utf-8") as f:
             json.dump(prefs, f, ensure_ascii=False)
+        return True
+    except OSError:
+        return False
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  HISTORIQUE DES SCANS
+# ══════════════════════════════════════════════════════════════════════════════
+# Un « profil » est simplement identifié par la cible saisie (ex. "192.168.1.0/24")
+# : c'est la façon la plus simple de retrouver "mon réseau maison" d'un scan à
+# l'autre sans demander à l'utilisateur de nommer quoi que ce soit en plus.
+HIST_PATH = os.path.join(os.path.expanduser("~"), ".colanet_historique.json")
+MAX_SNAPSHOTS_PAR_PROFIL = 60
+
+
+def charger_historique():
+    try:
+        with open(HIST_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("profils"), dict):
+                return data
+    except (OSError, ValueError):
+        pass
+    return {"profils": {}}
+
+
+def sauver_historique(hist):
+    try:
+        with open(HIST_PATH, "w", encoding="utf-8") as f:
+            json.dump(hist, f, ensure_ascii=False)
         return True
     except OSError:
         return False
@@ -2852,6 +2898,12 @@ def analyze(ip, port, banner, web):
         issues.append((r, f"{cve} : {msg}"))
         advices.append(f"Correctif {cve} à appliquer.")
 
+    defaut = DEFAULT_CREDS_PORTS.get(port)
+    if defaut:
+        issues.append(("MOYEN", f"Ce type de service ({defaut}) est fréquemment laissé "
+                                "avec un identifiant par défaut (admin/admin ou similaire)."))
+        advices.append("Vérifier et changer l'identifiant/mot de passe par défaut de cet appareil.")
+
     top = max(issues, key=lambda x: RISK_ORDER[x[0]])[0]
     return Result(ip, port, service, top, banner, issues, advices, extra)
 
@@ -2965,6 +3017,17 @@ CONF_COLORS = {CONF_FACT: "#34d399", CONF_DECL: "#fbbf24", CONF_NET: "#60a5fa",
                CONF_EXT: "#c084fc"}
 MAX_PORT_ROWS = 4000
 
+# Thème clair, choisi dans Réglages > Apparence (par défaut : thème sombre
+# ci-dessus). Les couleurs de risque/état restent les mêmes (déjà lisibles sur
+# fond clair), seules les couleurs de fond/texte/bordure changent.
+THEME_CLAIR = {
+    "BG": "#eef1f6", "PANEL": "#ffffff", "PANEL2": "#f3f5f9", "PANEL3": "#e6eaf1",
+    "BORDER": "#d4dae3", "FG": "#111827", "MUTED": "#5b6472", "ACCENT": "#0d9488",
+    "ACCENT_DIM": "#cdf3ed",
+}
+RISK_BG_CLAIR = {"CRITIQUE": "#fde2e6", "ÉLEVÉ": "#fde8d6", "MOYEN": "#fdf3d1",
+                "FAIBLE": "#dbeafe", "INFO": "#e7ecf3"}
+
 if sys.platform == "win32":
     FONT, MONO = "Segoe UI", "Consolas"
 elif sys.platform == "darwin":
@@ -2983,6 +3046,17 @@ if _PREFS_POLICE.get("font"):
     FONT = _PREFS_POLICE["font"]
 if _PREFS_POLICE.get("mono"):
     MONO = _PREFS_POLICE["mono"]
+
+# Thème clair/sombre choisi dans Réglages > Apparence, appliqué pour la même
+# raison et de la même façon que la police ci-dessus : avant toute construction
+# de widget, en remplaçant les constantes de palette par défaut.
+if _PREFS_POLICE.get("theme") == "clair":
+    BG, PANEL, PANEL2, PANEL3 = (THEME_CLAIR["BG"], THEME_CLAIR["PANEL"],
+                                 THEME_CLAIR["PANEL2"], THEME_CLAIR["PANEL3"])
+    BORDER, FG, MUTED, ACCENT = (THEME_CLAIR["BORDER"], THEME_CLAIR["FG"],
+                                 THEME_CLAIR["MUTED"], THEME_CLAIR["ACCENT"])
+    ACCENT_DIM = THEME_CLAIR["ACCENT_DIM"]
+    RISK_BG = RISK_BG_CLAIR
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  RAPPORT PDF
@@ -3387,6 +3461,11 @@ class App(tk.Tk):
         self.facade = {}
         self.facade_state = ("", 0, "", [])
 
+        self.historique = charger_historique()
+        self.auto_scan_actif = False
+        self.auto_scan_id = None
+        self.auto_scan_prochain = 0.0
+
         self.capture_actif = False
         self.capture_sock = None
         self.capture_avec_ethernet = True
@@ -3523,6 +3602,16 @@ class App(tk.Tk):
                                      state="disabled")
         self.btn_facade.pack(side="right", padx=14, pady=4)
 
+        self.bandeau_alerte = tk.Frame(self, bg=RISK_COLORS["ÉLEVÉ"])
+        self.alerte_txt = tk.StringVar(value="")
+        tk.Label(self.bandeau_alerte, textvariable=self.alerte_txt, bg=RISK_COLORS["ÉLEVÉ"],
+                 fg="#2b1405", font=(FONT, 9, "bold"), anchor="w", justify="left",
+                 wraplength=1000).pack(side="left", padx=16, pady=7, fill="x", expand=True)
+        ttk.Button(self.bandeau_alerte, text="OK", style="Ghost.TButton",
+                  command=self._masquer_alerte).pack(side="right", padx=14, pady=4)
+        # Pas de .pack() ici : la bannière reste cachée tant qu'il n'y a rien à signaler
+        # (voir _bannière_alerte / _masquer_alerte).
+
         corps = tk.Frame(self, bg=BG)
         corps.pack(fill="both", expand=True)
 
@@ -3534,13 +3623,13 @@ class App(tk.Tk):
             "analyse": "🔎", "appareils": "💻", "vulns": "⚠️", "fiche": "📋",
             "facade": "🌐", "plan": "🗺️", "monde": "🌍", "wifi": "📶",
             "terminal": "⌨️", "reseau": "🏠", "json": "🗂️", "csv": "🗂️", "capture": "🦈",
-            "reglages": "🎨",
+            "reglages": "🎨", "historique": "📈",
         }
         for groupe, items in (
             ("EXPLORER", (("analyse", "Analyse"), ("appareils", "Appareils"),
                           ("vulns", "Vulnérabilités"), ("fiche", "Fiche"), ("facade", "Façade"),
                           ("plan", "Carte réseau"), ("monde", "Carte du monde"),
-                          ("wifi", "Wi-Fi à proximité"))),
+                          ("wifi", "Wi-Fi à proximité"), ("historique", "Historique"))),
             ("OUTILS", (("terminal", "Terminal"), ("capture", "Capture"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORTER", (("json", "JSON"), ("csv", "CSV"))),
@@ -3551,7 +3640,7 @@ class App(tk.Tk):
             for cle, libelle in items:
                 texte = f"{icones_nav.get(cle, '•')}  {libelle}"
                 if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan", "monde",
-                          "wifi", "terminal", "capture", "reglages"):
+                          "wifi", "terminal", "capture", "reglages", "historique"):
                     b = ttk.Button(rail, text=texte, style="Nav.TButton",
                                    command=lambda k=cle: self._nav(k))
                     self.nav_btns[cle] = b
@@ -3583,6 +3672,7 @@ class App(tk.Tk):
         self.page_terminal = tk.Frame(self.pages, bg=BG)
         self.page_capture = tk.Frame(self.pages, bg=BG)
         self.page_reglages = tk.Frame(self.pages, bg=BG)
+        self.page_historique = tk.Frame(self.pages, bg=BG)
         self._build_analyse()
         self._build_appareils()
         self._build_vulns()
@@ -3594,6 +3684,7 @@ class App(tk.Tk):
         self._build_terminal()
         self._build_capture()
         self._build_reglages()
+        self._build_historique()
         self._nav("analyse")
 
         self.progress = ttk.Progressbar(self.centre, mode="determinate", maximum=100)
@@ -3672,15 +3763,31 @@ class App(tk.Tk):
                                  command=self._exporter_pdf)
         self.btn_pdf.pack(side="right", padx=(0, 8))
 
+        auto = tk.Frame(cfg, bg=PANEL)
+        auto.pack(fill="x", padx=14, pady=(0, 12))
+        self.auto_scan_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(auto, text="Scan automatique toutes les", variable=self.auto_scan_var,
+                       command=self._auto_scan_bascule).pack(side="left")
+        self.auto_scan_heures = tk.StringVar(value="6")
+        ttk.Spinbox(auto, from_=1, to=72, increment=1, textvariable=self.auto_scan_heures,
+                   width=4, command=self._auto_scan_reprogrammer).pack(side="left", padx=(6, 4))
+        tk.Label(auto, text="heure(s) (l'appli doit rester ouverte)", bg=PANEL, fg=MUTED,
+                font=(FONT, 9)).pack(side="left")
+        self.auto_scan_statut = tk.StringVar(value="")
+        tk.Label(auto, textvariable=self.auto_scan_statut, bg=PANEL, fg=MUTED,
+                font=(FONT, 9)).pack(side="left", padx=(12, 0))
+
     def _build_stats(self):
         bande = tk.Frame(self.centre, bg=BG)
         bande.pack(fill="x", padx=14, pady=(0, 4))
         self.stats = {}
+        self.stats_lbl = {}
         specs = [("hotes", "appareils", "📡", ACCENT),
                  ("ouverts", "ports ouverts", "🔓", STATE_COLORS[ST_OPEN]),
                  ("CRITIQUE", "critique", "🟥", RISK_COLORS["CRITIQUE"]),
                  ("ÉLEVÉ", "élevé", "🟧", RISK_COLORS["ÉLEVÉ"]),
-                 ("MOYEN", "moyen", "🟨", RISK_COLORS["MOYEN"])]
+                 ("MOYEN", "moyen", "🟨", RISK_COLORS["MOYEN"]),
+                 ("sante", "santé réseau", "💚", STATE_COLORS[ST_OPEN])]
         for i, (cle, lib, icone, coul) in enumerate(specs):
             bande.columnconfigure(i, weight=1, uniform="s")
             c = self._carte(bande)
@@ -3693,14 +3800,16 @@ class App(tk.Tk):
             entete = tk.Frame(contenu, bg=PANEL)
             entete.pack(anchor="w", pady=(8, 0))
             tk.Label(entete, text=icone, bg=PANEL, font=(FONT, 10)).pack(side="left")
-            v = tk.StringVar(value="0")
-            tk.Label(contenu, textvariable=v, bg=PANEL, fg=coul,
-                     font=(FONT, 20, "bold")).pack(anchor="w")
+            v = tk.StringVar(value="—" if cle == "sante" else "0")
+            lbl = tk.Label(contenu, textvariable=v, bg=PANEL, fg=coul,
+                          font=(FONT, 20, "bold"))
+            lbl.pack(anchor="w")
             tk.Label(contenu, text=lib, bg=PANEL, fg=MUTED,
                      font=(FONT, 8)).pack(anchor="w", pady=(0, 8))
             self.stats[cle] = v
+            self.stats_lbl[cle] = lbl
         self.repartition = tk.Canvas(bande, height=4, bg=BG, highlightthickness=0)
-        self.repartition.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(4, 0))
+        self.repartition.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(4, 0))
 
     def _build_analyse(self):
         barre = tk.Frame(self.page_analyse, bg=BG)
@@ -3761,6 +3870,9 @@ class App(tk.Tk):
         w.tag_configure("mono", font=(MONO, 9), foreground=FG)
         w.tag_configure("bad", foreground=RISK_COLORS["ÉLEVÉ"])
         w.tag_configure("bon", foreground=STATE_COLORS[ST_OPEN])
+        w.tag_configure("lien", foreground=ACCENT, underline=True)
+        w.tag_bind("lien", "<Enter>", lambda e, w=w: w.configure(cursor="hand2"))
+        w.tag_bind("lien", "<Leave>", lambda e, w=w: w.configure(cursor=""))
         for r, coul in RISK_COLORS.items():
             w.tag_configure("r_" + r, foreground=coul, font=(FONT, 10, "bold"))
         for conf, coul in CONF_COLORS.items():
@@ -3772,10 +3884,15 @@ class App(tk.Tk):
         pw.pack(fill="both", expand=True)
 
         gauche = tk.Frame(pw, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
-        cols = ("ip", "label", "mac", "ouverts", "fermes", "filtres")
+        barre_confiance = tk.Frame(gauche, bg=PANEL)
+        barre_confiance.pack(fill="x", padx=8, pady=(8, 0))
+        ttk.Button(barre_confiance, text="Marquer comme connu", style="Ghost.TButton",
+                  command=self._basculer_confiance).pack(side="left")
+        cols = ("ip", "label", "mac", "ouverts", "fermes", "filtres", "confiance")
         self.host_tree = ttk.Treeview(gauche, columns=cols, show="headings", selectmode="browse")
-        entetes = {"ip": ("ADRESSE", 108), "label": ("NOM / TYPE", 132), "mac": ("MAC", 122),
-                   "ouverts": ("OUV.", 42), "fermes": ("FERM.", 48), "filtres": ("FILTR.", 48)}
+        entetes = {"ip": ("ADRESSE", 108), "label": ("NOM / TYPE", 118), "mac": ("MAC", 122),
+                   "ouverts": ("OUV.", 42), "fermes": ("FERM.", 48), "filtres": ("FILTR.", 48),
+                   "confiance": ("CONFIANCE", 86)}
         for c in cols:
             self.host_tree.heading(c, text=entetes[c][0])
             self.host_tree.column(c, width=entetes[c][1],
@@ -3785,6 +3902,7 @@ class App(tk.Tk):
         self.host_tree.tag_configure("froid", foreground=MUTED)
         self.host_tree.tag_configure("mac_bof", foreground=RISK_COLORS["MOYEN"])
         self.host_tree.tag_configure("attente", foreground=PANEL3)
+        self.host_tree.tag_configure("inconnu", foreground=RISK_COLORS["ÉLEVÉ"])
         sb = ttk.Scrollbar(gauche, orient="vertical", command=self.host_tree.yview)
         self.host_tree.configure(yscrollcommand=sb.set)
         self.host_tree.pack(side="left", fill="both", expand=True)
@@ -3892,6 +4010,8 @@ class App(tk.Tk):
                  "ciblé(s)", bg=BG, fg=MUTED, font=(FONT, 9)).pack(side="left")
         ttk.Button(haut, text="Rafraîchir", style="Ghost.TButton",
                    command=self._render_plan).pack(side="right")
+        ttk.Button(haut, text="Exporter en image (SVG)", style="Ghost.TButton",
+                   command=self._plan_exporter).pack(side="right", padx=(0, 8))
 
         enveloppe = tk.Frame(self.page_plan, bg=PANEL, highlightbackground=BORDER,
                              highlightthickness=1)
@@ -3974,6 +4094,197 @@ class App(tk.Tk):
                        text="● passerelle / équipement réseau probable     "
                             "● hôte ordinaire     couleur = risque le plus élevé détecté",
                        anchor="w", fill=MUTED, font=(FONT, 8))
+
+    def _canvas_vers_svg(self, cv, fond=None):
+        """Convertit le contenu d'un Canvas Tkinter (lignes, ovales, rectangles,
+        texte — tout ce que dessinent _render_plan/_render_monde) en SVG, sans
+        dépendance externe (pas de Pillow/Ghostscript nécessaires)."""
+        largeur = cv.winfo_width() or 900
+        hauteur = cv.winfo_height() or 500
+        morceaux = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{largeur}" '
+                    f'height="{hauteur}" viewBox="0 0 {largeur} {hauteur}">']
+        if fond:
+            morceaux.append(f'<rect x="0" y="0" width="{largeur}" height="{hauteur}" '
+                            f'fill="{fond}"/>')
+        ancre_svg = {"w": "start", "nw": "start", "sw": "start",
+                    "e": "end", "ne": "end", "se": "end"}
+        for item in cv.find_all():
+            genre = cv.type(item)
+            coords = cv.coords(item)
+            try:
+                if genre == "line" and len(coords) >= 4:
+                    coul = cv.itemcget(item, "fill") or "#000000"
+                    larg = cv.itemcget(item, "width") or "1"
+                    pts = " ".join(f"{coords[i]:.1f},{coords[i+1]:.1f}"
+                                  for i in range(0, len(coords), 2))
+                    morceaux.append(f'<polyline points="{pts}" stroke="{coul}" '
+                                    f'stroke-width="{larg}" fill="none"/>')
+                elif genre == "oval" and len(coords) == 4:
+                    x0, y0, x1, y1 = coords
+                    coul = cv.itemcget(item, "fill") or "none"
+                    contour = cv.itemcget(item, "outline") or "none"
+                    lc = cv.itemcget(item, "width") or "1"
+                    morceaux.append(f'<ellipse cx="{(x0+x1)/2:.1f}" cy="{(y0+y1)/2:.1f}" '
+                                    f'rx="{abs(x1-x0)/2:.1f}" ry="{abs(y1-y0)/2:.1f}" '
+                                    f'fill="{coul}" stroke="{contour}" stroke-width="{lc}"/>')
+                elif genre == "rectangle" and len(coords) == 4:
+                    x0, y0, x1, y1 = coords
+                    coul = cv.itemcget(item, "fill") or "none"
+                    contour = cv.itemcget(item, "outline") or "none"
+                    morceaux.append(f'<rect x="{min(x0,x1):.1f}" y="{min(y0,y1):.1f}" '
+                                    f'width="{abs(x1-x0):.1f}" height="{abs(y1-y0):.1f}" '
+                                    f'fill="{coul}" stroke="{contour}"/>')
+                elif genre == "text" and coords:
+                    x, y = coords[:2]
+                    texte = (cv.itemcget(item, "text") or "")
+                    texte = (texte.replace("&", "&amp;").replace("<", "&lt;")
+                             .replace(">", "&gt;"))
+                    if not texte:
+                        continue
+                    coul = cv.itemcget(item, "fill") or "#000000"
+                    police = cv.itemcget(item, "font") or ""
+                    m = re.search(r"\d+", police)
+                    taille = int(m.group()) if m else 10
+                    anc = ancre_svg.get(cv.itemcget(item, "anchor") or "", "middle")
+                    for i, ligne in enumerate(texte.split("\n")):
+                        morceaux.append(f'<text x="{x:.1f}" y="{y + i * (taille + 3):.1f}" '
+                                        f'fill="{coul}" font-size="{taille}" '
+                                        f'text-anchor="{anc}" dominant-baseline="middle" '
+                                        f'font-family="sans-serif">{ligne}</text>')
+            except (tk.TclError, ValueError):
+                continue
+        morceaux.append("</svg>")
+        return "\n".join(morceaux)
+
+    def _plan_exporter(self):
+        chemin = filedialog.asksaveasfilename(
+            title="Exporter la carte réseau",
+            defaultextension=".svg",
+            initialfile="ColaNet_carte_reseau.svg",
+            filetypes=[("Image vectorielle SVG", "*.svg")])
+        if not chemin:
+            return
+        try:
+            svg = self._canvas_vers_svg(self.plan_canvas, fond=PANEL)
+            with open(chemin, "w", encoding="utf-8") as f:
+                f.write(svg)
+            self.status.set(f"Carte réseau exportée : {chemin}")
+        except Exception as e:
+            messagebox.showerror("Export de la carte",
+                                 f"Échec de l'export : {type(e).__name__}: {e}")
+
+    # ── historique des scans ─────────────────────────────────────────────────
+    def _build_historique(self):
+        haut = tk.Frame(self.page_historique, bg=BG)
+        haut.pack(fill="x", pady=(0, 8))
+        tk.Label(haut, text="Profil (réseau / cible)", bg=BG, fg=MUTED,
+                 font=(FONT, 9)).pack(side="left")
+        self.hist_profil_var = tk.StringVar(value="")
+        self.hist_combo = ttk.Combobox(haut, textvariable=self.hist_profil_var,
+                                       state="readonly", width=34)
+        self.hist_combo.pack(side="left", padx=8)
+        self.hist_combo.bind("<<ComboboxSelected>>", lambda e: self._historique_rafraichir())
+        ttk.Button(haut, text="Rafraîchir", style="Ghost.TButton",
+                  command=lambda: (self._historique_rafraichir_profils(),
+                                   self._historique_rafraichir())).pack(side="left")
+
+        pw = tk.PanedWindow(self.page_historique, orient="vertical", bg=BG, bd=0, sashwidth=7)
+        pw.pack(fill="both", expand=True)
+
+        cadre_graphe = tk.Frame(pw, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        self.hist_canvas = tk.Canvas(cadre_graphe, bg=PANEL, highlightthickness=0, height=260)
+        self.hist_canvas.pack(fill="both", expand=True, padx=4, pady=4)
+        self.hist_canvas.bind("<Configure>", lambda e: self._historique_rafraichir())
+        pw.add(cadre_graphe, minsize=180, height=260)
+
+        cadre_texte = tk.Frame(pw, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        self.hist_txt = tk.Text(cadre_texte, bg=PANEL, fg=FG, bd=0, highlightthickness=0,
+                                padx=14, pady=10, wrap="word", font=(FONT, 9), state="normal")
+        self.hist_txt.tag_configure("h1", font=(FONT, 12, "bold"), foreground=FG)
+        self.hist_txt.tag_configure("muted", foreground=MUTED)
+        self.hist_txt.pack(fill="both", expand=True)
+        pw.add(cadre_texte, minsize=100)
+
+    def _historique_rafraichir_profils(self):
+        profils = sorted(self.historique.get("profils", {}))
+        self.hist_combo["values"] = profils
+        if not self.hist_profil_var.get() and profils:
+            cible_actuelle = self._cibles or self.target.get()
+            self.hist_profil_var.set(cible_actuelle if cible_actuelle in profils else profils[0])
+
+    def _historique_rafraichir(self):
+        cv = self.hist_canvas
+        cv.delete("all")
+        cle = self.hist_profil_var.get()
+        profil = self.historique.get("profils", {}).get(cle)
+        scans = (profil or {}).get("scans", [])
+        largeur = cv.winfo_width() or 900
+        hauteur = cv.winfo_height() or 260
+        if not scans:
+            cv.create_text(largeur / 2, hauteur / 2,
+                           text="Aucun historique pour ce profil pour l'instant — "
+                                "lance au moins deux analyses de ce réseau pour voir "
+                                "son évolution ici.",
+                           fill=MUTED, font=(FONT, 10), width=largeur - 80, justify="center")
+            self._write(self.hist_txt, [("Historique\n", "h1"),
+                                        ("Rien à afficher pour l'instant.", "muted")])
+            return
+
+        marge_g, marge_d, marge_h, marge_b = 46, 20, 16, 24
+        x0, x1 = marge_g, largeur - marge_d
+        y0, y1 = marge_h, hauteur - marge_b
+        n = len(scans)
+        pas_x = (x1 - x0) / max(1, n - 1)
+        max_val = max(1, max(max(s["nb_hotes"], s["nb_ouverts"]) for s in scans))
+
+        cv.create_line(x0, y1, x1, y1, fill=BORDER, width=1)
+        cv.create_line(x0, y0, x0, y1, fill=BORDER, width=1)
+        for frac in (0, 0.25, 0.5, 0.75, 1.0):
+            gy = y1 - (y1 - y0) * frac
+            cv.create_line(x0, gy, x1, gy, fill=BORDER, width=1)
+            cv.create_text(x0 - 6, gy, text=str(round(max_val * frac)), fill=MUTED,
+                           font=(FONT, 7), anchor="e")
+
+        def trace(cle_valeur, couleur, libelle):
+            pts = []
+            for i, s in enumerate(scans):
+                gx = x0 + i * pas_x
+                gy = y1 - (y1 - y0) * (s.get(cle_valeur, 0) / max_val)
+                pts.append((gx, gy))
+            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                cv.create_line(ax, ay, bx, by, fill=couleur, width=2)
+            for gx, gy in pts:
+                cv.create_oval(gx - 3, gy - 3, gx + 3, gy + 3, fill=couleur, outline=PANEL)
+            if pts:
+                cv.create_text(pts[-1][0], pts[-1][1] - 12, text=libelle, fill=couleur,
+                               font=(FONT, 8, "bold"), anchor="s")
+
+        trace("nb_hotes", ACCENT, "appareils")
+        trace("nb_ouverts", RISK_COLORS["FAIBLE"], "ports ouverts")
+
+        for i, s in enumerate(scans):
+            if i == 0 or i == n - 1 or n <= 8 or i % max(1, n // 8) == 0:
+                gx = x0 + i * pas_x
+                horodatage = s.get("horodatage", "")[5:16].replace(" ", "\n")
+                cv.create_text(gx, y1 + 6, text=horodatage, fill=MUTED, font=(FONT, 7),
+                               anchor="n", justify="center")
+
+        dernier = scans[-1]
+        morceaux = [(f"Historique — {cle}\n", "h1"),
+                    (f"{len(scans)} scan(s) enregistré(s).\n\n", "muted"),
+                    (f"Dernier scan : {dernier.get('horodatage', '—')}\n", ""),
+                    (f"{dernier['nb_hotes']} appareil(s) · {dernier['nb_ouverts']} port(s) "
+                     f"ouvert(s) · {dernier.get('CRITIQUE', 0)} critique · "
+                     f"{dernier.get('ÉLEVÉ', 0)} élevé · {dernier.get('MOYEN', 0)} moyen\n\n", "")]
+        if n >= 2:
+            precedent = scans[-2]
+            diff_hotes = dernier["nb_hotes"] - precedent["nb_hotes"]
+            diff_ports = dernier["nb_ouverts"] - precedent["nb_ouverts"]
+            morceaux.append((f"Depuis le scan précédent : "
+                            f"{'+' if diff_hotes >= 0 else ''}{diff_hotes} appareil(s), "
+                            f"{'+' if diff_ports >= 0 else ''}{diff_ports} port(s) ouvert(s).\n",
+                            "muted"))
+        self._write(self.hist_txt, morceaux)
 
     def _build_monde(self):
         """Carte du monde (vraies tuiles OpenStreetMap). Important : les adresses
@@ -4180,6 +4491,8 @@ class App(tk.Tk):
         self.wifi_tree.tag_configure("ouvert", foreground=RISK_COLORS["ÉLEVÉ"])
         self.wifi_tree.tag_configure("faible", foreground=RISK_COLORS["MOYEN"])
         self.wifi_tree.tag_configure("ok", foreground=FG)
+        self.wifi_tree.tag_configure("suspect", foreground=RISK_COLORS["CRITIQUE"],
+                                     font=(FONT, 9, "bold"))
         sb = ttk.Scrollbar(enveloppe, orient="vertical", command=self.wifi_tree.yview)
         # Barre horizontale : sans elle, sur une fenêtre réduite/un petit écran,
         # les colonnes de droite (ou de gauche selon le défilement) peuvent
@@ -4197,6 +4510,14 @@ class App(tk.Tk):
         self.wifi_msg = tk.StringVar(value="Aucun scan effectué pour l'instant.")
         tk.Label(bas, textvariable=self.wifi_msg, bg=BG, fg=MUTED, font=(FONT, 9),
                  wraplength=900, justify="left", anchor="w").pack(fill="x")
+
+    def _wifi_niveau_sec(self, sec):
+        sec = (sec or "").strip().lower()
+        if not sec or "ouvert" in sec or sec in ("none", "open", "--", "aucun") or "wep" in sec:
+            return "ouvert"
+        if "wpa3" in sec or "wpa2" in sec:
+            return "ok"
+        return "faible"
 
     def _scan_wifi_async(self):
         self.btn_wifi.configure(state="disabled")
@@ -4240,20 +4561,31 @@ class App(tk.Tk):
             self.wifi_msg.set("Aucun réseau Wi-Fi détecté à portée.")
             return
         reseaux = sorted(reseaux, key=lambda r: (r["signal"] is None, -(r["signal"] or -999)))
+
+        # Détection de jumeau / usurpation de SSID : un même nom de réseau annoncé
+        # par plusieurs BSSID avec des niveaux de sécurité différents (p. ex. un
+        # point d'accès ouvert qui imite un réseau WPA2 connu) est un signe
+        # classique d'Evil Twin. On reste purement informatif : aucune action,
+        # juste un signalement visuel pour inciter à vérifier.
+        par_ssid = {}
         for r in reseaux:
+            nom = (r.get("ssid") or "").strip()
+            if nom and nom != "(SSID masqué)":
+                par_ssid.setdefault(nom, set()).add(self._wifi_niveau_sec(r.get("securite")))
+        ssids_suspects = {nom for nom, niveaux in par_ssid.items() if len(niveaux) > 1}
+
+        for r in reseaux:
+            nom = (r.get("ssid") or "").strip()
             vendeur = mac_to_vendor(r["bssid"]) if r["bssid"] else ""
             sec = (r.get("securite") or "").strip()
-            bas = sec.lower()
-            if not sec or "ouvert" in bas or bas in ("none", "open", "--", "aucun"):
-                tag = "ouvert"
-            elif "wep" in bas:
-                tag = "ouvert"
-            elif "wpa3" in bas or "wpa2" in bas:
-                tag = "ok"
-            else:
-                tag = "faible"
+            niveau = self._wifi_niveau_sec(sec)
+            tag = {"ouvert": "ouvert", "faible": "faible", "ok": "ok"}[niveau]
+            suspect = nom in ssids_suspects
+            if suspect:
+                tag = "suspect"
+            libelle = ("⚠ " + nom) if suspect else (nom or "(SSID masqué)")
             self.wifi_tree.insert("", "end", values=(
-                (r.get("ssid") or "").strip() or "(SSID masqué)", r["bssid"] or "—", vendeur or "—",
+                libelle, r["bssid"] or "—", vendeur or "—",
                 f"{r['signal']}%" if isinstance(r["signal"], int) and r["signal"] >= 0
                 else (str(r["signal"]) if r["signal"] is not None else "—"),
                 r.get("canal") or "—", sec or "Ouvert / inconnue"), tags=(tag,))
@@ -4264,6 +4596,11 @@ class App(tk.Tk):
         if n_ouverts:
             msg += (f" {n_ouverts} sans sécurité visible (ouvert/WEP) — en rouge : à "
                    "éviter pour s'y connecter, pas forcément anormal pour un réseau public.")
+        if ssids_suspects:
+            msg += ("\n⚠ Jumeau suspect : " + ", ".join(sorted(ssids_suspects)) +
+                   " — le même nom de réseau est annoncé avec des niveaux de sécurité "
+                   "différents. Ça peut être un point d'accès qui imite un réseau connu "
+                   "(Evil Twin) : vérifie avant de t'y connecter.")
         if erreur:
             msg += " (Note : " + erreur + ")"
         if len(reseaux) <= 1 and "[ColaNet]" in (sortie_brute or ""):
@@ -5032,15 +5369,26 @@ class App(tk.Tk):
                            width=34, font=(MONO, 10))
         cb2.grid(row=3, column=0, sticky="w", pady=(0, 14))
 
+        tk.Label(inner, text="Thème", bg=PANEL, fg=FG,
+                 font=(FONT, 10)).grid(row=4, column=0, sticky="w", pady=(0, 4))
+        self.reglage_theme_var = tk.StringVar(
+            value=("clair" if _PREFS_POLICE.get("theme") == "clair" else "sombre"))
+        theme_frame = tk.Frame(inner, bg=PANEL)
+        theme_frame.grid(row=5, column=0, sticky="w", pady=(0, 14))
+        ttk.Radiobutton(theme_frame, text="Sombre", value="sombre",
+                       variable=self.reglage_theme_var).pack(side="left")
+        ttk.Radiobutton(theme_frame, text="Clair", value="clair",
+                       variable=self.reglage_theme_var).pack(side="left", padx=(14, 0))
+
         tk.Label(inner, text="APERÇU", bg=PANEL, fg=MUTED,
-                 font=(FONT, 8, "bold")).grid(row=4, column=0, sticky="w", pady=(4, 4))
+                 font=(FONT, 8, "bold")).grid(row=6, column=0, sticky="w", pady=(4, 4))
         self.reglage_apercu1 = tk.Label(inner, text="ColaNet — inventaire réseau",
                                         bg=PANEL2, fg=FG, anchor="w")
-        self.reglage_apercu1.grid(row=5, column=0, sticky="ew", pady=(0, 6), ipady=6,
+        self.reglage_apercu1.grid(row=7, column=0, sticky="ew", pady=(0, 6), ipady=6,
                                   ipadx=8)
         self.reglage_apercu2 = tk.Label(inner, text="192.168.1.1   TCP  22  OPEN  ssh",
                                         bg=PANEL2, fg=FG, anchor="w")
-        self.reglage_apercu2.grid(row=6, column=0, sticky="ew", pady=(0, 14), ipady=6,
+        self.reglage_apercu2.grid(row=8, column=0, sticky="ew", pady=(0, 14), ipady=6,
                                   ipadx=8)
         self._reglage_maj_apercu()
         cb1.bind("<<ComboboxSelected>>", lambda _=None: self._reglage_maj_apercu())
@@ -5049,7 +5397,7 @@ class App(tk.Tk):
         self.reglage_mono_var.trace_add("write", lambda *_: self._reglage_maj_apercu())
 
         boutons = tk.Frame(inner, bg=PANEL)
-        boutons.grid(row=7, column=0, sticky="w")
+        boutons.grid(row=9, column=0, sticky="w")
         ttk.Button(boutons, text="Appliquer et redémarrer", style="Accent.TButton",
                   command=self._reglage_appliquer).pack(side="left")
         ttk.Button(boutons, text="Réinitialiser par défaut", style="Ghost.TButton",
@@ -5068,7 +5416,7 @@ class App(tk.Tk):
         if not police or not mono:
             messagebox.showerror("Apparence", "Choisis une police dans les deux champs.")
             return
-        sauver_prefs({"font": police, "mono": mono})
+        sauver_prefs({"font": police, "mono": mono, "theme": self.reglage_theme_var.get()})
         self._redemarrer()
 
     def _reglage_reinitialiser(self):
@@ -5269,6 +5617,21 @@ class App(tk.Tk):
         except Exception:
             pass
 
+    def _write_cve(self, cves):
+        """Affiche la liste de CVE avec un lien cliquable vers la fiche officielle NVD
+        pour chacune (ouvre le navigateur par défaut, rien n'est téléchargé ici)."""
+        w = self.d_cve
+        w.configure(state="normal")
+        w.delete("1.0", "end")
+        w.insert("end", "CVE\n", "h1")
+        for cve, risque, resume in cves:
+            w.insert("end", cve + " · " + risque + "\n", "r_" + risque)
+            tag_lien = f"lien_{cve}"
+            url = f"https://nvd.nist.gov/vuln/detail/{cve}"
+            w.insert("end", "↗ fiche NVD officielle", ("lien", tag_lien))
+            w.tag_bind(tag_lien, "<Button-1>", lambda e, u=url: webbrowser.open(u))
+            w.insert("end", "\n" + resume + "\n\n", "")
+
     def _write(self, w, morceaux):
         w.configure(state="normal")
         w.delete("1.0", "end")
@@ -5305,6 +5668,14 @@ class App(tk.Tk):
         self.spinner_txt.set(self._spinner_frames[i % len(self._spinner_frames)])
         self._spinner_id = self.after(90, self._spinner_anime, i + 1)
 
+    def _banniere_alerte(self, texte):
+        self.alerte_txt.set(texte)
+        if not self.bandeau_alerte.winfo_ismapped():
+            self.bandeau_alerte.pack(fill="x", after=self.bandeau_pub)
+
+    def _masquer_alerte(self):
+        self.bandeau_alerte.pack_forget()
+
     def _anime_nav_flash(self, cle):
         """Petit flash de couleur sur le bouton de nav qui vient d'être sélectionné,
         pour que le changement de page se sente répondu plutôt qu'instantané."""
@@ -5317,13 +5688,14 @@ class App(tk.Tk):
     def _nav(self, cle):
         for p in (self.page_analyse, self.page_appareils, self.page_vulns, self.page_fiche,
                  self.page_facade, self.page_plan, self.page_monde, self.page_wifi,
-                 self.page_terminal, self.page_capture, self.page_reglages):
+                 self.page_terminal, self.page_capture, self.page_reglages,
+                 self.page_historique):
             p.pack_forget()
         {"analyse": self.page_analyse, "appareils": self.page_appareils,
          "vulns": self.page_vulns, "fiche": self.page_fiche, "facade": self.page_facade,
          "plan": self.page_plan, "monde": self.page_monde, "wifi": self.page_wifi,
          "terminal": self.page_terminal, "capture": self.page_capture,
-         "reglages": self.page_reglages}[cle].pack(
+         "reglages": self.page_reglages, "historique": self.page_historique}[cle].pack(
             fill="both", expand=True)
         for nom, b in self.nav_btns.items():
             b.configure(style="NavOn.TButton" if nom == cle else "Nav.TButton")
@@ -5340,6 +5712,9 @@ class App(tk.Tk):
             self._render_monde()
         if cle == "terminal":
             self.term_entry.focus_set()
+        if cle == "historique":
+            self._historique_rafraichir_profils()
+            self._historique_rafraichir()
 
     def _fill_local(self):
         nets = local_networks()
@@ -5454,6 +5829,48 @@ class App(tk.Tk):
                          ("Vérifier depuis un mobile en 4G/5G, hors du Wi-Fi.\n", "muted")]
         self._write(self.facade_txt, morceaux)
         self.status.set(f"Façade : {verdict} ({score}/100)")
+
+    # ── scan automatique programmé ───────────────────────────────────────────
+    def _auto_scan_bascule(self):
+        if self.auto_scan_var.get():
+            self._auto_scan_reprogrammer()
+        else:
+            self._auto_scan_arreter()
+
+    def _auto_scan_reprogrammer(self):
+        if self.auto_scan_id is not None:
+            try:
+                self.after_cancel(self.auto_scan_id)
+            except (ValueError, tk.TclError):
+                pass
+            self.auto_scan_id = None
+        if not self.auto_scan_var.get():
+            return
+        try:
+            heures = max(1, int(float(self.auto_scan_heures.get())))
+        except (ValueError, tk.TclError):
+            heures = 6
+        self.auto_scan_prochain = time.time() + heures * 3600
+        self.auto_scan_id = self.after(heures * 3600 * 1000, self._auto_scan_tick)
+        self.auto_scan_statut.set(f"prochain scan auto dans {heures} h")
+
+    def _auto_scan_arreter(self):
+        if self.auto_scan_id is not None:
+            try:
+                self.after_cancel(self.auto_scan_id)
+            except (ValueError, tk.TclError):
+                pass
+            self.auto_scan_id = None
+        self.auto_scan_statut.set("")
+
+    def _auto_scan_tick(self):
+        self.auto_scan_id = None
+        if not self.auto_scan_var.get():
+            return
+        if not self.scanning:
+            self.status.set("Scan automatique programmé : démarrage…")
+            self.start()
+        self._auto_scan_reprogrammer()
 
     # ── scan principal ────────────────────────────────────────────────────────
     def start(self):
@@ -5646,9 +6063,80 @@ class App(tk.Tk):
         self._sort("risk")
         self._render_plan()
         self._render_vulns()
+        if not interrompu:
+            self._historique_enregistrer()
         self.status.set(("Analyse interrompue" if interrompu else "Analyse terminée")
                         + f" · {len(self.results)} constat(s) · {len(self.vivants)} appareil(s)"
                         + f" · {duree:.1f} s")
+
+    def _historique_enregistrer(self):
+        """Enregistre un instantané du scan qui vient de se terminer et le compare
+        au précédent du même profil (la cible saisie sert d'identifiant simple du
+        réseau) : nouveaux/disparus appareils, nouveaux/fermés ports, appareils
+        non reconnus comme habituels. Purement informatif, affiché dans la
+        bannière d'alerte en haut de la fenêtre si quelque chose a changé."""
+        cle = self._cibles or self.target.get()
+        if not cle:
+            return
+        appareils = {ip: (self.hosts_info[ip].mac or "") for ip in self.vivants
+                    if ip in self.hosts_info}
+        ports_ouverts = sorted(f"{r.ip}:{r.port}" for r in self.results if r.ip in self.vivants)
+        snapshot = {
+            "horodatage": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "nb_hotes": len(self.vivants),
+            "nb_ouverts": len(ports_ouverts),
+            "CRITIQUE": sum(1 for r in self.results if r.risk == "CRITIQUE" and r.ip in self.vivants),
+            "ÉLEVÉ": sum(1 for r in self.results if r.risk == "ÉLEVÉ" and r.ip in self.vivants),
+            "MOYEN": sum(1 for r in self.results if r.risk == "MOYEN" and r.ip in self.vivants),
+            "appareils": appareils,
+            "ports_ouverts": ports_ouverts,
+        }
+        profils = self.historique.setdefault("profils", {})
+        profil = profils.setdefault(cle, {"scans": [], "confiance": []})
+        precedents = profil["scans"]
+        messages = []
+        if not precedents:
+            # Bootstrap : on fait confiance par défaut à tous les appareils vus lors
+            # du tout premier scan de ce réseau, pour ne pas signaler tout le monde
+            # comme "inconnu" dès le départ.
+            confiance = set(profil.get("confiance", []))
+            confiance.update(mac.lower() for mac in appareils.values() if mac)
+            profil["confiance"] = sorted(confiance)
+        else:
+            precedent = precedents[-1]
+            anciens_ip = set(precedent.get("appareils", {}))
+            nouveaux_ip = sorted(set(appareils) - anciens_ip)
+            partis_ip = sorted(anciens_ip - set(appareils))
+            anciens_ports = set(precedent.get("ports_ouverts", []))
+            nouveaux_ports = sorted(set(ports_ouverts) - anciens_ports)
+            fermes_ports = sorted(anciens_ports - set(ports_ouverts))
+            confiance = set(profil.get("confiance", []))
+            inconnus = sorted(ip for ip, mac in appareils.items()
+                             if mac and mac.lower() not in confiance)
+            if nouveaux_ip:
+                messages.append(f"{len(nouveaux_ip)} nouvel(aux) appareil(s) : "
+                               + ", ".join(nouveaux_ip))
+            if partis_ip:
+                messages.append(f"{len(partis_ip)} appareil(s) absent(s) depuis le "
+                               "dernier scan : " + ", ".join(partis_ip))
+            if nouveaux_ports:
+                apercu = ", ".join(nouveaux_ports[:10]) + ("…" if len(nouveaux_ports) > 10 else "")
+                messages.append(f"{len(nouveaux_ports)} nouveau(x) port(s) ouvert(s) : " + apercu)
+            if fermes_ports:
+                messages.append(f"{len(fermes_ports)} port(s) refermé(s) depuis le dernier scan.")
+            if inconnus:
+                messages.append(f"{len(inconnus)} appareil(s) non reconnu(s) comme habituel(s) "
+                               "(marque-les comme connus dans l'onglet Appareils si c'est "
+                               "normal) : " + ", ".join(inconnus))
+        precedents.append(snapshot)
+        del precedents[:-MAX_SNAPSHOTS_PAR_PROFIL]
+        sauver_historique(self.historique)
+        if messages:
+            self._banniere_alerte("⚠ Depuis le dernier scan de ce réseau :\n"
+                                 + "\n".join("• " + m for m in messages))
+        if hasattr(self, "hist_combo"):
+            self._historique_rafraichir_profils()
+            self._historique_rafraichir()
 
     # ── tableaux ──────────────────────────────────────────────────────────────
     def _anime_valeur(self, cle, cible):
@@ -5691,10 +6179,37 @@ class App(tk.Tk):
         self._anime_valeur("hotes", len(vivants))
         ouverts = sum(1 for r in self.results if r.ip in vivants)
         self._anime_valeur("ouverts", ouverts)
+        comptes = {}
         for niveau in ("CRITIQUE", "ÉLEVÉ", "MOYEN"):
-            self._anime_valeur(niveau, sum(1 for r in self.results
-                                          if r.risk == niveau and r.ip in vivants))
+            n = sum(1 for r in self.results if r.risk == niveau and r.ip in vivants)
+            comptes[niveau] = n
+            self._anime_valeur(niveau, n)
         self._anime_repartition(ouverts, vivants)
+        self._maj_sante(comptes)
+
+    def _maj_sante(self, comptes):
+        """Score de santé réseau (0-100) : part de 100 et retire des points selon
+        la gravité et le nombre de constats, plus un bonus/malus si un contrôle de
+        façade a déjà été fait. Purement indicatif, pour donner un repère d'un
+        coup d'œil plutôt qu'il faille lire tout le détail."""
+        score = 100
+        score -= comptes.get("CRITIQUE", 0) * 15
+        score -= comptes.get("ÉLEVÉ", 0) * 8
+        score -= comptes.get("MOYEN", 0) * 3
+        if getattr(self, "facade_state", None):
+            _, score_facade, _, _ = self.facade_state
+            score -= round(score_facade * 0.3)
+        score = max(0, min(100, score))
+        if score >= 80:
+            coul = STATE_COLORS[ST_OPEN]
+        elif score >= 50:
+            coul = RISK_COLORS["MOYEN"]
+        elif score >= 25:
+            coul = RISK_COLORS["ÉLEVÉ"]
+        else:
+            coul = RISK_COLORS["CRITIQUE"]
+        self.stats_lbl["sante"].configure(fg=coul)
+        self._anime_valeur("sante", score)
 
     def _anime_repartition(self, ouverts, vivants):
         """Fait grandir les bandes colorées de répartition des risques en douceur
@@ -5760,9 +6275,47 @@ class App(tk.Tk):
             rap = inspecte_mac(info.mac, info)
             if rap["score"] < 55:
                 tag = "mac_bof"
+        if info.mac and info.mac.lower() not in self._macs_confiance():
+            confiance_lbl = "⚠ inconnu"
+            tag = "inconnu"
+        elif info.mac:
+            confiance_lbl = "✓ connu"
+        else:
+            confiance_lbl = "—"
         self.host_tree.item(ip, values=(ip, info.device_label(), info.mac or "—",
-                                        ouverts, fermes, filtres), tags=(tag,))
+                                        ouverts, fermes, filtres, confiance_lbl), tags=(tag,))
         self._dirty = True
+
+    def _macs_confiance(self):
+        """MAC considérées comme connues pour le profil (cible) courant, en minuscules."""
+        profil = self.historique.get("profils", {}).get(self._cibles or self.target.get())
+        return set((profil or {}).get("confiance", []))
+
+    def _basculer_confiance(self):
+        sel = self.host_tree.selection()
+        if not sel:
+            messagebox.showinfo("Confiance", "Sélectionne d'abord un appareil dans la liste.")
+            return
+        ip = sel[0]
+        info = self.hosts_info.get(ip)
+        if not info or not info.mac:
+            messagebox.showinfo("Confiance", "Cet appareil n'a pas d'adresse MAC connue : "
+                                             "impossible de le reconnaître d'un scan à l'autre.")
+            return
+        cle = self._cibles or self.target.get()
+        profils = self.historique.setdefault("profils", {})
+        profil = profils.setdefault(cle, {"scans": [], "confiance": []})
+        confiance = set(profil.get("confiance", []))
+        mac = info.mac.lower()
+        if mac in confiance:
+            confiance.discard(mac)
+            self.status.set(f"{ip} ({info.mac}) retiré des appareils connus.")
+        else:
+            confiance.add(mac)
+            self.status.set(f"{ip} ({info.mac}) marqué comme appareil connu.")
+        profil["confiance"] = sorted(confiance)
+        sauver_historique(self.historique)
+        self._maj_ligne_hote(ip)
 
     def _refresh_ports(self, force=False):
         sel = self.host_tree.selection()
@@ -5870,10 +6423,7 @@ class App(tk.Tk):
                                    (r.risk + " — " + r.service + "\n\n", "r_" + r.risk)] +
                     [("• " + t + "\n\n", "") for _, t in r.issues])
         if r.extra.get("cve"):
-            m = [("CVE\n", "h1")]
-            for cve, risque, resume in r.extra["cve"]:
-                m += [(cve + " · " + risque + "\n", "r_" + risque), (resume + "\n\n", "")]
-            self._write(self.d_cve, m)
+            self._write_cve(r.extra["cve"])
         else:
             self._write(self.d_cve, [("Aucune CVE concluante\n", "h1"),
                                      ("La correspondance se fait sur le produit et la version "
