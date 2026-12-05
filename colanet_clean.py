@@ -6053,6 +6053,14 @@ class App(tk.Tk):
         interrompu = self.stop_evt.is_set()
         duree = time.time() - self.t0
         self._maj_stats()
+        # L'historique (et donc la liste des appareils « de confiance ») doit être
+        # enregistré AVANT de peindre les lignes de l'onglet Appareils : sinon, au
+        # tout premier scan d'un réseau, la confiance n'est pas encore connue au
+        # moment de dessiner les lignes et tout apparaît comme "⚠ inconnu" (en
+        # orange) le temps d'un scan, même des appareils qu'on vient de découvrir
+        # pour la première fois et qui n'ont donc rien d'anormal.
+        if not interrompu:
+            self._historique_enregistrer()
         # Les ports fermés/filtrés sont marqués directement dans self.states par
         # probe() sans message de file d'attente (seuls les ports OUVERTS en
         # déclenchent un) : sans ce rafraîchissement final, les colonnes
@@ -6063,8 +6071,6 @@ class App(tk.Tk):
         self._sort("risk")
         self._render_plan()
         self._render_vulns()
-        if not interrompu:
-            self._historique_enregistrer()
         self.status.set(("Analyse interrompue" if interrompu else "Analyse terminée")
                         + f" · {len(self.results)} constat(s) · {len(self.vivants)} appareil(s)"
                         + f" · {duree:.1f} s")
