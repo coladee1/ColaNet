@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.8-beta"
+VERSION = "0.9-beta"
 
 import base64
 import csv
@@ -2037,6 +2037,362 @@ class _SessionTermWindows:
         pass
 
 
+# ── Client VNC (RFB) : onglet « VNC » ───────────────────────────────────────
+# Implémenté à la main (socket + struct), sans dépendance externe : un client
+# RFB minimal, encodages Raw et CopyRect seulement (pas de compression — ça
+# suffit largement pour un usage ponctuel d'administration sur son propre
+# réseau, et ça évite d'embarquer un décodeur zlib/Tight/Hextile). Comme pour
+# le Terminal (ssh) : on se CONNECTE à un service qu'on administre, on ne
+# contourne ni ne casse aucune authentification — le mot de passe doit être
+# fourni par l'utilisateur, exactement comme avec n'importe quel client VNC
+# du commerce (RealVNC, TightVNC, TigerVNC...).
+#
+# L'authentification "VNC Authentication" (RFC 6143 §7.2.2) chiffre un défi
+# de 16 octets avec DES, en utilisant le mot de passe (tronqué/complété à 8
+# octets) comme clé — mais avec les bits de chaque octet de la clé inversés,
+# une bizarrerie historique de l'implémentation d'origine que tous les
+# clients/serveurs VNC reproduisent depuis pour rester compatibles entre eux.
+# Python n'a pas DES dans sa bibliothèque standard : implémentation complète
+# ci-dessous (vérifiée contre le vecteur de test DES officiel).
+
+_DES_IP = [58,50,42,34,26,18,10,2, 60,52,44,36,28,20,12,4,
+          62,54,46,38,30,22,14,6, 64,56,48,40,32,24,16,8,
+          57,49,41,33,25,17,9,1, 59,51,43,35,27,19,11,3,
+          61,53,45,37,29,21,13,5, 63,55,47,39,31,23,15,7]
+_DES_FP = [40,8,48,16,56,24,64,32, 39,7,47,15,55,23,63,31,
+          38,6,46,14,54,22,62,30, 37,5,45,13,53,21,61,29,
+          36,4,44,12,52,20,60,28, 35,3,43,11,51,19,59,27,
+          34,2,42,10,50,18,58,26, 33,1,41,9,49,17,57,25]
+_DES_PC1 = [57,49,41,33,25,17,9, 1,58,50,42,34,26,18,
+           10,2,59,51,43,35,27, 19,11,3,60,52,44,36,
+           63,55,47,39,31,23,15, 7,62,54,46,38,30,22,
+           14,6,61,53,45,37,29, 21,13,5,28,20,12,4]
+_DES_PC2 = [14,17,11,24,1,5, 3,28,15,6,21,10,
+           23,19,12,4,26,8, 16,7,27,20,13,2,
+           41,52,31,37,47,55, 30,40,51,45,33,48,
+           44,49,39,56,34,53, 46,42,50,36,29,32]
+_DES_E = [32,1,2,3,4,5, 4,5,6,7,8,9,
+         8,9,10,11,12,13, 12,13,14,15,16,17,
+         16,17,18,19,20,21, 20,21,22,23,24,25,
+         24,25,26,27,28,29, 28,29,30,31,32,1]
+_DES_P = [16,7,20,21, 29,12,28,17, 1,15,23,26, 5,18,31,10,
+         2,8,24,14, 32,27,3,9, 19,13,30,6, 22,11,4,25]
+_DES_SBOXES = [
+ [14,4,13,1,2,15,11,8,3,10,6,12,5,9,0,7,
+  0,15,7,4,14,2,13,1,10,6,12,11,9,5,3,8,
+  4,1,14,8,13,6,2,11,15,12,9,7,3,10,5,0,
+  15,12,8,2,4,9,1,7,5,11,3,14,10,0,6,13],
+ [15,1,8,14,6,11,3,4,9,7,2,13,12,0,5,10,
+  3,13,4,7,15,2,8,14,12,0,1,10,6,9,11,5,
+  0,14,7,11,10,4,13,1,5,8,12,6,9,3,2,15,
+  13,8,10,1,3,15,4,2,11,6,7,12,0,5,14,9],
+ [10,0,9,14,6,3,15,5,1,13,12,7,11,4,2,8,
+  13,7,0,9,3,4,6,10,2,8,5,14,12,11,15,1,
+  13,6,4,9,8,15,3,0,11,1,2,12,5,10,14,7,
+  1,10,13,0,6,9,8,7,4,15,14,3,11,5,2,12],
+ [7,13,14,3,0,6,9,10,1,2,8,5,11,12,4,15,
+  13,8,11,5,6,15,0,3,4,7,2,12,1,10,14,9,
+  10,6,9,0,12,11,7,13,15,1,3,14,5,2,8,4,
+  3,15,0,6,10,1,13,8,9,4,5,11,12,7,2,14],
+ [2,12,4,1,7,10,11,6,8,5,3,15,13,0,14,9,
+  14,11,2,12,4,7,13,1,5,0,15,10,3,9,8,6,
+  4,2,1,11,10,13,7,8,15,9,12,5,6,3,0,14,
+  11,8,12,7,1,14,2,13,6,15,0,9,10,4,5,3],
+ [12,1,10,15,9,2,6,8,0,13,3,4,14,7,5,11,
+  10,15,4,2,7,12,9,5,6,1,13,14,0,11,3,8,
+  9,14,15,5,2,8,12,3,7,0,4,10,1,13,11,6,
+  4,3,2,12,9,5,15,10,11,14,1,7,6,0,8,13],
+ [4,11,2,14,15,0,8,13,3,12,9,7,5,10,6,1,
+  13,0,11,7,4,9,1,10,14,3,5,12,2,15,8,6,
+  1,4,11,13,12,3,7,14,10,15,6,8,0,5,9,2,
+  6,11,13,8,1,4,10,7,9,5,0,15,14,2,3,12],
+ [13,2,8,4,6,15,11,1,10,9,3,14,5,0,12,7,
+  1,15,13,8,10,3,7,4,12,5,6,11,0,14,9,2,
+  7,11,4,1,9,12,14,2,0,6,10,13,15,3,5,8,
+  2,1,14,7,4,10,8,13,15,12,9,0,3,5,6,11],
+]
+_DES_SHIFTS = [1,1,2,2,2,2,2,2,1,2,2,2,2,2,2,1]
+
+
+def _des_bits_from_bytes(data):
+    bits = []
+    for octet in data:
+        for i in range(7, -1, -1):
+            bits.append((octet >> i) & 1)
+    return bits
+
+
+def _des_bytes_from_bits(bits):
+    out = bytearray(len(bits) // 8)
+    for i, b in enumerate(bits):
+        if b:
+            out[i // 8] |= (1 << (7 - (i % 8)))
+    return bytes(out)
+
+
+def _des_permute(bits, table):
+    return [bits[p - 1] for p in table]
+
+
+def _des_key_schedule(cle8):
+    bits = _des_permute(_des_bits_from_bytes(cle8), _DES_PC1)
+    C, D = bits[:28], bits[28:]
+    sous_cles = []
+    for decalage in _DES_SHIFTS:
+        C = C[decalage:] + C[:decalage]
+        D = D[decalage:] + D[:decalage]
+        sous_cles.append(_des_permute(C + D, _DES_PC2))
+    return sous_cles
+
+
+def _des_sbox(bits48):
+    out = []
+    for i in range(8):
+        bloc = bits48[i * 6:(i + 1) * 6]
+        ligne = (bloc[0] << 1) | bloc[5]
+        colonne = (bloc[1] << 3) | (bloc[2] << 2) | (bloc[3] << 1) | bloc[4]
+        val = _DES_SBOXES[i][ligne * 16 + colonne]
+        out += [(val >> 3) & 1, (val >> 2) & 1, (val >> 1) & 1, val & 1]
+    return out
+
+
+def _des_encrypt_block(cle8, bloc8):
+    """Chiffre un unique bloc de 8 octets avec DES (mode ECB, un seul bloc —
+    exactement ce qu'il faut pour le défi VNC, qui chiffre ses deux moitiés de
+    8 octets indépendamment, sans chaînage)."""
+    sous_cles = _des_key_schedule(cle8)
+    bits = _des_permute(_des_bits_from_bytes(bloc8), _DES_IP)
+    L, R = bits[:32], bits[32:]
+    for i in range(16):
+        etendu = _des_permute(R, _DES_E)
+        xore = [a ^ b for a, b in zip(etendu, sous_cles[i])]
+        substitue = _des_permute(_des_sbox(xore), _DES_P)
+        nouveau_R = [a ^ b for a, b in zip(L, substitue)]
+        L, R = R, nouveau_R
+    return _des_bytes_from_bits(_des_permute(R + L, _DES_FP))
+
+
+def _vnc_inverse_bits_octet(b):
+    b = ((b & 0xF0) >> 4) | ((b & 0x0F) << 4)
+    b = ((b & 0xCC) >> 2) | ((b & 0x33) << 2)
+    b = ((b & 0xAA) >> 1) | ((b & 0x55) << 1)
+    return b
+
+
+def _vnc_cle_depuis_mdp(mdp):
+    brut = mdp.encode("latin-1", errors="replace")[:8]
+    brut = brut + b"\x00" * (8 - len(brut))
+    return bytes(_vnc_inverse_bits_octet(b) for b in brut)
+
+
+def _vnc_chiffrer_defi(mdp, defi16):
+    cle = _vnc_cle_depuis_mdp(mdp)
+    return _des_encrypt_block(cle, defi16[:8]) + _des_encrypt_block(cle, defi16[8:])
+
+
+# Table des touches spéciales (nom Tkinter → keysym X11, cf. RFC 6143 §7.5.4).
+# Les touches imprimables ordinaires (lettres, chiffres, ponctuation) n'ont
+# pas besoin d'être listées : leur keysym X11 est simplement leur code
+# Latin-1, géré directement dans _keysym_vnc_depuis_event.
+_X11_KEYSYMS = {
+    "BackSpace": 0xff08, "Tab": 0xff09, "Return": 0xff0d, "Escape": 0xff1b,
+    "Delete": 0xffff, "Home": 0xff50, "Left": 0xff51, "Up": 0xff52,
+    "Right": 0xff53, "Down": 0xff54, "Prior": 0xff55, "Page_Up": 0xff55,
+    "Next": 0xff56, "Page_Down": 0xff56, "End": 0xff57, "Insert": 0xff63,
+    "Shift_L": 0xffe1, "Shift_R": 0xffe2, "Control_L": 0xffe3, "Control_R": 0xffe4,
+    "Caps_Lock": 0xffe5, "Alt_L": 0xffe9, "Alt_R": 0xffea,
+    "Super_L": 0xffeb, "Super_R": 0xffec, "Menu": 0xff67,
+    "F1": 0xffbe, "F2": 0xffbf, "F3": 0xffc0, "F4": 0xffc1, "F5": 0xffc2,
+    "F6": 0xffc3, "F7": 0xffc4, "F8": 0xffc5, "F9": 0xffc6, "F10": 0xffc7,
+    "F11": 0xffc8, "F12": 0xffc9, "space": 0x0020,
+}
+
+
+def _keysym_vnc_depuis_event(event):
+    sym = event.keysym
+    if sym in _X11_KEYSYMS:
+        return _X11_KEYSYMS[sym]
+    if event.char and 0x20 <= ord(event.char) < 0x100:
+        return ord(event.char)
+    if len(sym) == 1:
+        return ord(sym)
+    return None
+
+
+class VncErreur(Exception):
+    pass
+
+
+class VncClient:
+    """Client RFB minimal, tourne dans son propre thread. Décode uniquement
+    les encodages Raw et CopyRect (annoncés comme les deux seuls acceptés dans
+    SetEncodings, donc un serveur correct ne doit jamais en envoyer d'autre).
+    Le framebuffer décodé est accessible (sous verrou) en BGRX 32 bits par
+    pixel — format imposé au serveur via SetPixelFormat pour ne jamais avoir à
+    gérer les autres formats possibles."""
+
+    def __init__(self, host, port, mot_de_passe="", on_pret=None, on_frame=None, on_erreur=None):
+        self.host = host
+        self.port = port
+        self.mot_de_passe = mot_de_passe
+        self.on_pret = on_pret
+        self.on_frame = on_frame
+        self.on_erreur = on_erreur
+        self.sock = None
+        self.largeur = 0
+        self.hauteur = 0
+        self.framebuffer = bytearray()
+        self.verrou = threading.Lock()
+        self.arret = threading.Event()
+
+    def demarrer(self):
+        threading.Thread(target=self._boucle, daemon=True).start()
+
+    def arreter(self):
+        self.arret.set()
+        try:
+            if self.sock:
+                self.sock.close()
+        except OSError:
+            pass
+
+    def envoyer_pointeur(self, x, y, masque_boutons):
+        if not self.sock:
+            return
+        try:
+            self.sock.sendall(struct.pack(">BBHH", 5, masque_boutons,
+                                          max(0, min(0xffff, int(x))),
+                                          max(0, min(0xffff, int(y)))))
+        except OSError:
+            pass
+
+    def envoyer_touche(self, keysym, appui):
+        if not self.sock:
+            return
+        try:
+            self.sock.sendall(struct.pack(">BBxxI", 4, 1 if appui else 0, keysym))
+        except OSError:
+            pass
+
+    def _recv_exact(self, n):
+        buf = b""
+        while len(buf) < n:
+            if self.arret.is_set():
+                raise VncErreur("arrêté")
+            morceau = self.sock.recv(n - len(buf))
+            if not morceau:
+                raise VncErreur("connexion fermée par le serveur")
+            buf += morceau
+        return buf
+
+    def _boucle(self):
+        try:
+            self.sock = socket.create_connection((self.host, self.port), timeout=8)
+            self.sock.settimeout(8)
+            version = self._recv_exact(12)
+            if not version.startswith(b"RFB "):
+                raise VncErreur("réponse inattendue : ce n'est probablement pas un port VNC.")
+            self.sock.sendall(b"RFB 003.008\n")
+            n_types = self._recv_exact(1)[0]
+            if n_types == 0:
+                raison = self.sock.recv(4096)
+                raise VncErreur("connexion refusée par le serveur" +
+                                (f" : {raison.decode(errors='replace')}" if raison else "."))
+            types = self._recv_exact(n_types)
+            if 2 in types:
+                if not self.mot_de_passe:
+                    raise VncErreur("ce serveur demande un mot de passe.")
+                self.sock.sendall(bytes([2]))
+                defi = self._recv_exact(16)
+                self.sock.sendall(_vnc_chiffrer_defi(self.mot_de_passe, defi))
+            elif 1 in types:
+                self.sock.sendall(bytes([1]))
+            else:
+                raise VncErreur("aucune méthode d'authentification compatible "
+                                f"({list(types)}).")
+            resultat = struct.unpack(">I", self._recv_exact(4))[0]
+            if resultat != 0:
+                raison = ""
+                try:
+                    taille = struct.unpack(">I", self._recv_exact(4))[0]
+                    raison = self._recv_exact(taille).decode(errors="replace")
+                except VncErreur:
+                    pass
+                raise VncErreur("authentification refusée" +
+                                (f" : {raison}" if raison else " (mot de passe incorrect ?)"))
+            self.sock.sendall(bytes([1]))  # ClientInit : accès partagé
+            w, h = struct.unpack(">HH", self._recv_exact(4))
+            self._recv_exact(16)  # format de pixel du serveur : ignoré, on impose le nôtre
+            taille_nom = struct.unpack(">I", self._recv_exact(4))[0]
+            nom = self._recv_exact(taille_nom).decode(errors="replace")
+            self.largeur, self.hauteur = w, h
+            with self.verrou:
+                self.framebuffer = bytearray(w * h * 4)
+            pixfmt = struct.pack(">BBBBHHHBBBxxx", 32, 24, 0, 1, 255, 255, 255, 16, 8, 0)
+            self.sock.sendall(struct.pack(">Bxxx", 0) + pixfmt)
+            self.sock.sendall(struct.pack(">BxH", 2, 2) + struct.pack(">ii", 0, 1))
+            if self.on_pret:
+                self.on_pret(w, h, nom)
+            self.sock.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
+            while not self.arret.is_set():
+                self._traiter_message()
+        except Exception as e:
+            if not self.arret.is_set() and self.on_erreur:
+                self.on_erreur(str(e) if isinstance(e, VncErreur) else f"{type(e).__name__}: {e}")
+        finally:
+            try:
+                if self.sock:
+                    self.sock.close()
+            except OSError:
+                pass
+
+    def _traiter_message(self):
+        type_msg = self._recv_exact(1)[0]
+        if type_msg == 0:
+            self._traiter_framebuffer_update()
+        elif type_msg == 1:  # SetColourMapEntries — ne devrait pas arriver (true-colour demandé)
+            self._recv_exact(5)
+            n = struct.unpack(">H", self._recv_exact(2))[0]
+            self._recv_exact(n * 6)
+        elif type_msg == 2:  # Bell
+            pass
+        elif type_msg == 3:  # ServerCutText (presse-papiers) — ignoré
+            self._recv_exact(3)
+            taille = struct.unpack(">I", self._recv_exact(4))[0]
+            self._recv_exact(taille)
+        else:
+            raise VncErreur(f"message serveur inconnu ({type_msg}).")
+
+    def _traiter_framebuffer_update(self):
+        self._recv_exact(1)
+        n_rects = struct.unpack(">H", self._recv_exact(2))[0]
+        w = self.largeur
+        for _ in range(n_rects):
+            rx, ry, rw, rh, enc = struct.unpack(">HHHHi", self._recv_exact(12))
+            if enc == 0:  # Raw
+                data = self._recv_exact(rw * rh * 4)
+                with self.verrou:
+                    for ligne in range(rh):
+                        src = ligne * rw * 4
+                        dst = ((ry + ligne) * w + rx) * 4
+                        self.framebuffer[dst:dst + rw * 4] = data[src:src + rw * 4]
+            elif enc == 1:  # CopyRect
+                sx, sy = struct.unpack(">HH", self._recv_exact(4))
+                with self.verrou:
+                    ordre = range(rh) if sy >= ry else range(rh - 1, -1, -1)
+                    for ligne in ordre:
+                        dst = ((ry + ligne) * w + rx) * 4
+                        src = ((sy + ligne) * w + sx) * 4
+                        self.framebuffer[dst:dst + rw * 4] = bytes(
+                            self.framebuffer[src:src + rw * 4])
+            else:
+                raise VncErreur(f"encodage non pris en charge ({enc}).")
+            if self.on_frame:
+                self.on_frame(rx, ry, rw, rh)
+        # Redemande la suite en incrémental : ne renvoie que ce qui a changé.
+        self.sock.sendall(struct.pack(">BBHHHH", 3, 1, 0, 0, w, self.hauteur))
+
+
 # ── Capture de paquets (onglet « Capture », façon Wireshark) ────────────────
 # Implémenté à la main avec struct (pas de dépendance scapy) : scapy aurait de
 # toute façon besoin de Npcap sur Windows, donc ça n'évite aucune installation,
@@ -3458,6 +3814,121 @@ def construire_rapport_pdf(chemin, instantane):
     c.save()
 
 
+class VncViewer(tk.Toplevel):
+    """Fenêtre de visualisation/contrôle VNC : affiche le framebuffer décodé
+    par VncClient et lui relaie souris + clavier. Une nouvelle PhotoImage est
+    reconstruite à chaque rafraîchissement (simple, mais largement suffisant
+    pour un usage d'administration ponctuel, pas du jeu vidéo en direct)."""
+
+    def __init__(self, master, host, port, mot_de_passe):
+        super().__init__(master)
+        self.title(f"VNC — {host}:{port}")
+        self.configure(bg=PANEL)
+        self.geometry("900x620")
+        self._photo = None
+        self._dirty = True
+        self._fermeture = False
+        self._masque_boutons = 0
+
+        barre = tk.Frame(self, bg=PANEL2)
+        barre.pack(fill="x")
+        self.statut_var = tk.StringVar(value=f"Connexion à {host}:{port}…")
+        tk.Label(barre, textvariable=self.statut_var, bg=PANEL2, fg=MUTED,
+                font=(FONT, 9)).pack(side="left", padx=10, pady=6)
+
+        enveloppe = tk.Frame(self, bg="#000000")
+        enveloppe.pack(fill="both", expand=True)
+        self.canvas = tk.Canvas(enveloppe, bg="#000000", highlightthickness=0, cursor="tcross")
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Motion>", self._sur_mouvement)
+        for bouton in (1, 2, 3):
+            self.canvas.bind(f"<ButtonPress-{bouton}>",
+                             lambda e, b=bouton: self._sur_bouton(e, b, True))
+            self.canvas.bind(f"<ButtonRelease-{bouton}>",
+                             lambda e, b=bouton: self._sur_bouton(e, b, False))
+        self.canvas.bind("<MouseWheel>",
+                         lambda e: self._sur_molette(e, 1 if e.delta > 0 else -1))
+        self.canvas.bind("<Button-4>", lambda e: self._sur_molette(e, 1))
+        self.canvas.bind("<Button-5>", lambda e: self._sur_molette(e, -1))
+        self.bind("<KeyPress>", lambda e: self._sur_touche(e, True))
+        self.bind("<KeyRelease>", lambda e: self._sur_touche(e, False))
+        self.canvas.focus_set()
+        self.protocol("WM_DELETE_WINDOW", self._fermer)
+
+        self.client = VncClient(host, port, mot_de_passe, on_pret=self._sur_pret,
+                                on_frame=self._sur_frame, on_erreur=self._sur_erreur)
+        self.client.demarrer()
+        self.after(100, self._rafraichir)
+
+    def _sur_pret(self, w, h, nom):
+        self.after(0, self._appliquer_pret, w, h, nom)
+
+    def _appliquer_pret(self, w, h, nom):
+        try:
+            self.canvas.configure(width=min(w, 1600), height=min(h, 1000))
+            self.statut_var.set(f"Connecté — {nom or '(sans nom)'} ({w}×{h})")
+        except tk.TclError:
+            pass
+
+    def _sur_frame(self, x, y, w, h):
+        self._dirty = True
+
+    def _sur_erreur(self, message):
+        self.after(0, self._appliquer_erreur, message)
+
+    def _appliquer_erreur(self, message):
+        if self._fermeture:
+            return
+        self.statut_var.set("Erreur : " + message)
+        messagebox.showerror("Connexion VNC", message, parent=self)
+
+    def _rafraichir(self):
+        if self._fermeture:
+            return
+        if self._dirty and self.client.largeur:
+            self._dirty = False
+            w, h = self.client.largeur, self.client.hauteur
+            with self.client.verrou:
+                data = bytes(self.client.framebuffer)
+            if len(data) == w * h * 4:
+                rgb = bytearray(w * h * 3)
+                rgb[0::3] = data[2::4]  # R
+                rgb[1::3] = data[1::4]  # G
+                rgb[2::3] = data[0::4]  # B
+                ppm = b"P6\n%d %d\n255\n" % (w, h) + bytes(rgb)
+                try:
+                    self._photo = tk.PhotoImage(data=ppm, format="PPM")
+                    self.canvas.delete("all")
+                    self.canvas.create_image(0, 0, anchor="nw", image=self._photo)
+                except tk.TclError:
+                    pass
+        self.after(150, self._rafraichir)
+
+    def _sur_mouvement(self, event):
+        self.client.envoyer_pointeur(event.x, event.y, self._masque_boutons)
+
+    def _sur_bouton(self, event, bouton, appui):
+        masque = 1 << (bouton - 1)
+        self._masque_boutons = (self._masque_boutons | masque) if appui \
+            else (self._masque_boutons & ~masque)
+        self.client.envoyer_pointeur(event.x, event.y, self._masque_boutons)
+
+    def _sur_molette(self, event, direction):
+        bit_molette = 0x08 if direction > 0 else 0x10
+        self.client.envoyer_pointeur(event.x, event.y, self._masque_boutons | bit_molette)
+        self.client.envoyer_pointeur(event.x, event.y, self._masque_boutons)
+
+    def _sur_touche(self, event, appui):
+        keysym = _keysym_vnc_depuis_event(event)
+        if keysym is not None:
+            self.client.envoyer_touche(keysym, appui)
+        return "break"
+
+    def _fermer(self):
+        self._fermeture = True
+        self.client.arreter()
+        self.destroy()
+
 
 class App(tk.Tk):
     def __init__(self):
@@ -3653,14 +4124,14 @@ class App(tk.Tk):
             "analyse": "🔎", "appareils": "💻", "vulns": "⚠️", "fiche": "📋",
             "facade": "🌐", "plan": "🗺️", "monde": "🌍", "wifi": "📶",
             "terminal": "⌨️", "reseau": "🏠", "json": "🗂️", "csv": "🗂️", "capture": "🦈",
-            "reglages": "🎨", "historique": "📈",
+            "reglages": "🎨", "historique": "📈", "vnc": "🖥️",
         }
         for groupe, items in (
             ("EXPLORER", (("analyse", "Analyse"), ("appareils", "Appareils"),
                           ("vulns", "Vulnérabilités"), ("fiche", "Fiche"), ("facade", "Façade"),
                           ("plan", "Carte réseau"), ("monde", "Carte du monde"),
                           ("wifi", "Wi-Fi à proximité"), ("historique", "Historique"))),
-            ("OUTILS", (("terminal", "Terminal"), ("capture", "Capture"))),
+            ("OUTILS", (("terminal", "Terminal"), ("capture", "Capture"), ("vnc", "VNC"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORTER", (("json", "JSON"), ("csv", "CSV"))),
             ("RÉGLAGES", (("reglages", "Apparence"),)),
@@ -3670,7 +4141,7 @@ class App(tk.Tk):
             for cle, libelle in items:
                 texte = f"{icones_nav.get(cle, '•')}  {libelle}"
                 if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan", "monde",
-                          "wifi", "terminal", "capture", "reglages", "historique"):
+                          "wifi", "terminal", "capture", "reglages", "historique", "vnc"):
                     b = ttk.Button(rail, text=texte, style="Nav.TButton",
                                    command=lambda k=cle: self._nav(k))
                     self.nav_btns[cle] = b
@@ -3703,6 +4174,7 @@ class App(tk.Tk):
         self.page_capture = tk.Frame(self.pages, bg=BG)
         self.page_reglages = tk.Frame(self.pages, bg=BG)
         self.page_historique = tk.Frame(self.pages, bg=BG)
+        self.page_vnc = tk.Frame(self.pages, bg=BG)
         self._build_analyse()
         self._build_appareils()
         self._build_vulns()
@@ -3715,6 +4187,7 @@ class App(tk.Tk):
         self._build_capture()
         self._build_reglages()
         self._build_historique()
+        self._build_vnc()
         self._nav("analyse")
 
         self.progress = ttk.Progressbar(self.centre, mode="determinate", maximum=100)
@@ -4315,6 +4788,60 @@ class App(tk.Tk):
                             f"{'+' if diff_ports >= 0 else ''}{diff_ports} port(s) ouvert(s).\n",
                             "muted"))
         self._write(self.hist_txt, morceaux)
+
+    # ── client VNC ────────────────────────────────────────────────────────────
+    def _build_vnc(self):
+        tk.Label(self.page_vnc, text="🖥️  Connexion VNC", bg=BG, fg=FG,
+                 font=(FONT, 13, "bold")).pack(anchor="w", pady=(0, 4))
+        tk.Label(self.page_vnc, text="Se connecte à un serveur VNC — le tien, ou un autre avec "
+                 "une autorisation — pour voir et piloter son écran à distance. Client RFB "
+                 "intégré à ColaNet, rien à installer. Comme pour le Terminal (ssh) : on se "
+                 "connecte à un service qu'on administre, le mot de passe doit être le bon.",
+                 bg=BG, fg=MUTED, font=(FONT, 9), wraplength=700,
+                 justify="left").pack(anchor="w", pady=(0, 14))
+
+        carte = self._carte(self.page_vnc)
+        carte.pack(fill="x")
+        inner = tk.Frame(carte, bg=PANEL)
+        inner.pack(fill="both", expand=True, padx=18, pady=16)
+
+        tk.Label(inner, text="HÔTE", bg=PANEL, fg=MUTED,
+                 font=(FONT, 8, "bold")).grid(row=0, column=0, sticky="w")
+        self.vnc_hote = tk.StringVar(value="")
+        ttk.Entry(inner, textvariable=self.vnc_hote, font=(MONO, 10), width=28).grid(
+            row=1, column=0, sticky="w", pady=(2, 12), padx=(0, 14))
+
+        tk.Label(inner, text="PORT", bg=PANEL, fg=MUTED,
+                 font=(FONT, 8, "bold")).grid(row=0, column=1, sticky="w")
+        self.vnc_port = tk.StringVar(value="5900")
+        ttk.Entry(inner, textvariable=self.vnc_port, font=(MONO, 10), width=8).grid(
+            row=1, column=1, sticky="w", pady=(2, 12))
+
+        tk.Label(inner, text="MOT DE PASSE (si demandé par le serveur)", bg=PANEL, fg=MUTED,
+                 font=(FONT, 8, "bold")).grid(row=2, column=0, sticky="w", columnspan=2)
+        self.vnc_mdp = tk.StringVar(value="")
+        ttk.Entry(inner, textvariable=self.vnc_mdp, font=(FONT, 10), show="•", width=28).grid(
+            row=3, column=0, sticky="w", pady=(2, 14), columnspan=2)
+
+        ttk.Button(inner, text="Se connecter", style="Accent.TButton",
+                  command=self._vnc_se_connecter).grid(row=4, column=0, sticky="w")
+
+        self.vnc_statut = tk.StringVar(value="")
+        tk.Label(self.page_vnc, textvariable=self.vnc_statut, bg=BG, fg=MUTED,
+                font=(FONT, 9)).pack(anchor="w", pady=(10, 0))
+
+    def _vnc_se_connecter(self):
+        hote = self.vnc_hote.get().strip()
+        if not hote:
+            messagebox.showerror("VNC", "Indique une adresse IP ou un nom d'hôte.")
+            return
+        try:
+            port = int(self.vnc_port.get().strip())
+        except ValueError:
+            messagebox.showerror("VNC", "Port invalide.")
+            return
+        self.vnc_statut.set(f"Connexion à {hote}:{port}…")
+        VncViewer(self, hote, port, self.vnc_mdp.get())
 
     def _build_monde(self):
         """Carte du monde (vraies tuiles OpenStreetMap). Important : les adresses
@@ -5731,13 +6258,14 @@ class App(tk.Tk):
         for p in (self.page_analyse, self.page_appareils, self.page_vulns, self.page_fiche,
                  self.page_facade, self.page_plan, self.page_monde, self.page_wifi,
                  self.page_terminal, self.page_capture, self.page_reglages,
-                 self.page_historique):
+                 self.page_historique, self.page_vnc):
             p.pack_forget()
         {"analyse": self.page_analyse, "appareils": self.page_appareils,
          "vulns": self.page_vulns, "fiche": self.page_fiche, "facade": self.page_facade,
          "plan": self.page_plan, "monde": self.page_monde, "wifi": self.page_wifi,
          "terminal": self.page_terminal, "capture": self.page_capture,
-         "reglages": self.page_reglages, "historique": self.page_historique}[cle].pack(
+         "reglages": self.page_reglages, "historique": self.page_historique,
+         "vnc": self.page_vnc}[cle].pack(
             fill="both", expand=True)
         for nom, b in self.nav_btns.items():
             b.configure(style="NavOn.TButton" if nom == cle else "Nav.TButton")
@@ -6422,6 +6950,12 @@ class App(tk.Tk):
         try:
             port = int(str(vals[0]).split("-")[0])
         except (ValueError, IndexError):
+            return
+        service = str(vals[3]) if len(vals) > 3 else ""
+        if "vnc" in service.lower() or port in (5900, 5901, 5902, 5903, 5904, 5905):
+            self.vnc_hote.set(hote[0])
+            self.vnc_port.set(str(port))
+            self._nav("vnc")
             return
         iid = f"{hote[0]}|{port}"
         self._nav("analyse")

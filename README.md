@@ -22,6 +22,7 @@
 - **Score de santé réseau** et liens directs vers la fiche NVD officielle de chaque CVE détectée.
 - **Export de la carte réseau** en image vectorielle (SVG).
 - **Thème clair** disponible en plus du thème sombre (Réglages > Apparence).
+- **Client VNC intégré** : se connecte à un serveur VNC (le tien, ou un autre avec une autorisation) pour voir et piloter son écran à distance — client RFB codé à la main (authentification par mot de passe comprise), rien à installer. Un double-clic sur un port VNC détecté lors d'un scan pré-remplit directement l'hôte et le port.
 
 ## Philosophie
 
