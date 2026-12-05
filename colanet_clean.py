@@ -4877,7 +4877,19 @@ class App(tk.Tk):
                 # exécuter directement comme un programme et échoue aussitôt
                 # ("fichier introuvable"), même si le vieux code (avec
                 # subprocess shell=True) s'en chargeait automatiquement.
-                session = _SessionTermWindows(["cmd.exe", "/c", commande], cwd)
+                #
+                # "chcp 65001" d'abord : par défaut, cmd.exe écrit dans la page
+                # de code OEM du système (ex. CP850 en français), alors que
+                # pywinpty suppose que tout ce qu'il lit est de l'UTF-8. Dès
+                # qu'un accent (é, à, œ...) ou le nom d'un fichier/dossier non-
+                # ASCII sort dans cette page de code, pywinpty le prend pour un
+                # UTF-8 tronqué et reste bloqué à lire des octets qui ne
+                # viendront jamais : la commande semble "figée" après la
+                # première ligne accentuée (ex. "dir" qui s'arrête net après
+                # "Répertoire de ..."). Forcer l'UTF-8 côté console avant la
+                # vraie commande règle ça à la source.
+                commande_cp = f"chcp 65001>nul & {commande}"
+                session = _SessionTermWindows(["cmd.exe", "/c", commande_cp], cwd)
             else:
                 # start_new_session=True (= setsid) place la commande dans son
                 # propre groupe de processus : indispensable pour pouvoir tuer
