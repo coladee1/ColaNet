@@ -16,10 +16,12 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.9-beta"
+VERSION = "0.9.1-beta"
 
 import base64
 import csv
+import hashlib
+import hmac
 import http.client
 import io
 import ipaddress
@@ -27,6 +29,7 @@ import json
 import os
 import queue
 import re
+import secrets
 import webbrowser
 import shlex
 import shutil
@@ -2190,6 +2193,340 @@ def _vnc_chiffrer_defi(mdp, defi16):
     return _des_encrypt_block(cle, defi16[:8]) + _des_encrypt_block(cle, defi16[8:])
 
 
+# ── Authentification « RSA-AES » (type de sécurité RFB 129, alias RA2_256) ──
+# Pas dans la RFC 6143 d'origine : extension créée par RealVNC et reprise par
+# UltraVNC/libvncserver/TigerVNC/noVNC pour la compatibilité, documentée dans
+# la spec communautaire rfbproto.rst (dépôt GitHub rfbproto/rfbproto, §7.2.6
+# à 7.2.11). C'est ce que propose un serveur RealVNC moderne en mode « secure
+# methods only » (avec VeNCrypt 19 et RA2 5, non pris en charge ici : VeNCrypt
+# ajoute une couche TLS complète, RA2 est la variante SHA-1/AES-128, bien
+# moins répandue que RA2_256 sur les serveurs RealVNC actuels — 129 est de
+# loin le choix le plus rentable des trois).
+#
+# Déroulé (handshake) :
+#   1. Serveur envoie sa clé publique RSA (longueur en bits, puis module N et
+#      exposant E, chacun sur ceil(bits/8) octets, en big-endian).
+#   2. Client génère sa propre paire RSA (2048 bits, exposant 65537 — valeurs
+#      fixes attendues par les serveurs, cf. implémentation TigerVNC/noVNC) et
+#      renvoie sa clé publique au même format.
+#   3. Serveur tire un nombre aléatoire de 16 octets, le chiffre avec la clé
+#      publique du client (PKCS#1 v1.5) et l'envoie (longueur U16 + chiffré).
+#   4. Client fait de même avec son propre aléa, chiffré avec la clé publique
+#      du serveur.
+#   5. Chaque côté dérive deux clés de session de 32 octets (variante _256 :
+#      SHA-256) : clé_client = SHA256(aléa_serveur ‖ aléa_client), clé_serveur
+#      = SHA256(aléa_client ‖ aléa_serveur). La clé « client » chiffre tout ce
+#      que le client envoie, la clé « serveur » tout ce que le serveur envoie.
+#   6. À partir de là, TOUT le reste de la session (confirmation des clés
+#      publiques par hash, sous-type, identifiants, SecurityResult, puis tout
+#      le trafic RFB habituel — ClientInit/ServerInit/FramebufferUpdate/
+#      évènements souris-clavier) passe par un tunnel chiffré AES-256-EAX :
+#      chaque message est encadré par une longueur U16 (qui sert aussi de
+#      donnée authentifiée associée EAX) puis le chiffré puis une empreinte
+#      (tag) de 16 octets ; le nonce est un compteur de 16 octets (little-
+#      endian), un par sens, qui démarre à 0 et s'incrémente à chaque message.
+#
+# Chiffrement implémenté intégralement à la main (AES, CMAC/OMAC1, EAX, RSA —
+# aucune bibliothèque crypto externe) et vérifié avant tout usage réel contre
+# des vecteurs de test officiels : AES-128/256 (FIPS-197 annexes B/C), CMAC-
+# AES-128/256 (NIST SP 800-38B), et EAX/RSA par comparaison croisée avec une
+# implémentation tierce indépendante (voir les tests effectués pendant le
+# développement — non inclus ici pour ne pas alourdir l'appli livrée).
+
+_VNC_AES_SBOX = [
+    0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
+    0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
+    0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
+    0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
+    0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
+    0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
+    0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
+    0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
+    0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
+    0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
+    0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
+    0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
+    0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
+    0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
+    0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
+    0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16,
+]
+_VNC_AES_RCON = [0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36,0x6c,0xd8,0xab,0x4d]
+
+
+def _vnc_aes_gmul(a, b):
+    """Multiplication dans GF(2^8) (polynôme réducteur 0x11b), pour MixColumns."""
+    p = 0
+    for _ in range(8):
+        if b & 1:
+            p ^= a
+        hi = a & 0x80
+        a = (a << 1) & 0xff
+        if hi:
+            a ^= 0x1b
+        b >>= 1
+    return p
+
+
+def _vnc_aes_etendre_cle(cle):
+    """Key schedule AES (FIPS-197). cle : 16 ou 32 octets (AES-128/AES-256).
+    Retourne (mots_de_cle, nb_tours)."""
+    nk = len(cle) // 4
+    nr = {4: 10, 8: 14}[nk]
+    w = [list(cle[4 * i:4 * i + 4]) for i in range(nk)]
+    for i in range(nk, 4 * (nr + 1)):
+        temp = list(w[i - 1])
+        if i % nk == 0:
+            temp = temp[1:] + temp[:1]
+            temp = [_VNC_AES_SBOX[b] for b in temp]
+            temp[0] ^= _VNC_AES_RCON[i // nk - 1]
+        elif nk > 6 and i % nk == 4:
+            temp = [_VNC_AES_SBOX[b] for b in temp]
+        w.append([a ^ b for a, b in zip(w[i - nk], temp)])
+    return w, nr
+
+
+def _vnc_aes_chiffrer_bloc(ctx, bloc16):
+    """Chiffre un unique bloc de 16 octets. ctx = (mots_de_cle, nb_tours), tel
+    que renvoyé par _vnc_aes_etendre_cle(). Sens direct uniquement : CTR et
+    CMAC/EAX n'ont besoin que de « chiffrer », jamais de « déchiffrer » un
+    bloc AES isolé."""
+    w, nr = ctx
+    etat = [[bloc16[r + 4 * c] for c in range(4)] for r in range(4)]
+
+    def ajouter_cle_ronde(ronde):
+        for c in range(4):
+            mot = w[ronde * 4 + c]
+            for r in range(4):
+                etat[r][c] ^= mot[r]
+
+    def sub_bytes():
+        for r in range(4):
+            for c in range(4):
+                etat[r][c] = _VNC_AES_SBOX[etat[r][c]]
+
+    def shift_rows():
+        for r in range(1, 4):
+            etat[r] = etat[r][r:] + etat[r][:r]
+
+    def mix_columns():
+        for c in range(4):
+            a0, a1, a2, a3 = (etat[0][c], etat[1][c], etat[2][c], etat[3][c])
+            g = _vnc_aes_gmul
+            etat[0][c] = g(a0, 2) ^ g(a1, 3) ^ a2 ^ a3
+            etat[1][c] = a0 ^ g(a1, 2) ^ g(a2, 3) ^ a3
+            etat[2][c] = a0 ^ a1 ^ g(a2, 2) ^ g(a3, 3)
+            etat[3][c] = g(a0, 3) ^ a1 ^ a2 ^ g(a3, 2)
+
+    ajouter_cle_ronde(0)
+    for ronde in range(1, nr):
+        sub_bytes()
+        shift_rows()
+        mix_columns()
+        ajouter_cle_ronde(ronde)
+    sub_bytes()
+    shift_rows()
+    ajouter_cle_ronde(nr)
+    return bytes(etat[r][c] for c in range(4) for r in range(4))
+
+
+def _vnc_aes_cmac_decaler(bloc16):
+    """Doublement dans GF(2^128) (polynôme 0x87), utilisé par CMAC/OMAC1."""
+    n = (int.from_bytes(bloc16, "big") << 1)
+    if n >> 128:
+        n ^= 0x87
+    return (n & ((1 << 128) - 1)).to_bytes(16, "big")
+
+
+def _vnc_aes_xor(a, b):
+    return bytes(x ^ y for x, y in zip(a, b))
+
+
+def _vnc_aes_cmac(ctx, message):
+    """CMAC-AES, alias OMAC1 (RFC 4493 / NIST SP 800-38B)."""
+    l = _vnc_aes_chiffrer_bloc(ctx, b"\x00" * 16)
+    k1 = _vnc_aes_cmac_decaler(l)
+    k2 = _vnc_aes_cmac_decaler(k1)
+    if message:
+        n = (len(message) + 15) // 16
+        dernier_complet = (len(message) % 16 == 0)
+    else:
+        n, dernier_complet = 1, False
+    blocs = [message[i * 16:(i + 1) * 16] for i in range(n)] if message else [b""]
+    if dernier_complet:
+        blocs[-1] = _vnc_aes_xor(blocs[-1], k1)
+    else:
+        bloc = blocs[-1] + b"\x80"
+        bloc = bloc + b"\x00" * (16 - len(bloc))
+        blocs[-1] = _vnc_aes_xor(bloc, k2)
+    x = b"\x00" * 16
+    for bloc in blocs:
+        x = _vnc_aes_chiffrer_bloc(ctx, _vnc_aes_xor(x, bloc))
+    return x
+
+
+def _vnc_aes_omac_t(ctx, t, message):
+    """OMAC avec distinction (« tweak ») : utilisé trois fois par EAX, une
+    fois par rôle (nonce / en-tête / texte chiffré), avec t = 0, 1, 2."""
+    return _vnc_aes_cmac(ctx, b"\x00" * 15 + bytes([t]) + message)
+
+
+def _vnc_aes_ctr_xor(ctx, compteur16, data):
+    """Chiffrement/déchiffrement CTR (symétrique) : compteur16 = bloc de
+    compteur initial (128 bits, incrémenté en big-endian comme un AES-CTR
+    classique — indépendant du nonce 16 octets petit-boutiste du protocole
+    RSA-AES, qui ne sert qu'à produire ce compteur initial via OMAC)."""
+    out = bytearray(len(data))
+    compteur = int.from_bytes(compteur16, "big")
+    masque = (1 << 128) - 1
+    for i in range(0, len(data), 16):
+        flux = _vnc_aes_chiffrer_bloc(ctx, compteur.to_bytes(16, "big"))
+        morceau = data[i:i + 16]
+        for j, o in enumerate(morceau):
+            out[i + j] = o ^ flux[j]
+        compteur = (compteur + 1) & masque
+    return bytes(out)
+
+
+def _vnc_eax_chiffrer(ctx, nonce16, entete, clair):
+    """Chiffrement authentifié EAX (Bellare/Rogaway/Wagner). Retourne
+    (chiffré, tag16)."""
+    n_prime = _vnc_aes_omac_t(ctx, 0, nonce16)
+    h_prime = _vnc_aes_omac_t(ctx, 1, entete)
+    chiffre = _vnc_aes_ctr_xor(ctx, n_prime, clair)
+    c_prime = _vnc_aes_omac_t(ctx, 2, chiffre)
+    tag = _vnc_aes_xor(_vnc_aes_xor(n_prime, h_prime), c_prime)
+    return chiffre, tag
+
+
+def _vnc_eax_dechiffrer(ctx, nonce16, entete, chiffre, tag):
+    """Déchiffrement + vérification EAX. Lève ValueError si le tag ne
+    correspond pas (message altéré ou mauvaise clé) : ne jamais renvoyer de
+    texte en clair tant que le tag n'est pas vérifié."""
+    n_prime = _vnc_aes_omac_t(ctx, 0, nonce16)
+    h_prime = _vnc_aes_omac_t(ctx, 1, entete)
+    c_prime = _vnc_aes_omac_t(ctx, 2, chiffre)
+    tag_attendu = _vnc_aes_xor(_vnc_aes_xor(n_prime, h_prime), c_prime)
+    if not hmac.compare_digest(tag_attendu, tag):
+        raise ValueError("tag EAX invalide")
+    return _vnc_aes_ctr_xor(ctx, n_prime, chiffre)
+
+
+# RSA : les entiers Python étant de précision arbitraire, l'exponentiation
+# modulaire est simplement pow(base, exposant, module) — pas besoin de
+# bibliothèque de grands nombres. Reste à écrire : test de primalité
+# (Miller-Rabin) pour générer la paire de clés du client, et le bourrage
+# PKCS#1 v1.5 (EME) qu'utilise ce protocole pour chiffrer les aléas de 16
+# octets échangés pendant le handshake.
+
+_VNC_RSA_PETITS_PREMIERS = [
+    2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97,
+    101,103,107,109,113,127,131,137,139,149,151,157,163,167,173,179,181,191,
+    193,197,199,211,223,227,229,233,239,241,251,257,263,269,271,277,281,283,
+    293,307,311,313,317,331,337,347,349,353,359,367,373,379,383,389,397,401,
+    409,419,421,431,433,439,443,449,457,461,463,467,479,487,491,499,503,509,
+]
+
+
+def _vnc_rsa_est_probable_premier(n, rounds=40):
+    """Test de primalité de Miller-Rabin (probabiliste, 40 passes — marge
+    très confortable : la probabilité qu'un composé passe est <= 4^-40)."""
+    if n < 2:
+        return False
+    for p in _VNC_RSA_PETITS_PREMIERS:
+        if n == p:
+            return True
+        if n % p == 0:
+            return False
+    d = n - 1
+    r = 0
+    while d % 2 == 0:
+        d //= 2
+        r += 1
+    for _ in range(rounds):
+        a = secrets.randbelow(n - 3) + 2
+        x = pow(a, d, n)
+        if x == 1 or x == n - 1:
+            continue
+        for _ in range(r - 1):
+            x = pow(x, 2, n)
+            if x == n - 1:
+                break
+        else:
+            return False
+    return True
+
+
+def _vnc_rsa_nombre_premier(bits):
+    """Tire un nombre premier aléatoire de la taille demandée (en bits)."""
+    while True:
+        n = secrets.randbits(bits) | (1 << (bits - 1)) | 1
+        if any(n % p == 0 and n != p for p in _VNC_RSA_PETITS_PREMIERS):
+            continue
+        if _vnc_rsa_est_probable_premier(n):
+            return n
+
+
+def _vnc_rsa_pgcd_etendu(a, b):
+    if a == 0:
+        return (b, 0, 1)
+    g, x1, y1 = _vnc_rsa_pgcd_etendu(b % a, a)
+    return (g, y1 - (b // a) * x1, x1)
+
+
+def _vnc_rsa_inverse_mod(a, m):
+    g, x, _ = _vnc_rsa_pgcd_etendu(a % m, m)
+    if g != 1:
+        raise ValueError("pas d'inverse modulaire")
+    return x % m
+
+
+def _vnc_rsa_generer_cle(bits=2048, exposant=65537):
+    """Génère une paire de clés RSA « à la volée » pour l'échange de clé du
+    client (une par connexion — RSA-AES exige que le client ait lui aussi une
+    paire, pas seulement le serveur, pour un échange mutuel façon Diffie-
+    Hellman qui empêche un tiers de rejouer ou de forcer une clé de session).
+    Retourne (n, e, d)."""
+    while True:
+        p = _vnc_rsa_nombre_premier(bits // 2)
+        q = _vnc_rsa_nombre_premier(bits // 2)
+        if p == q:
+            continue
+        n = p * q
+        if n.bit_length() != bits:
+            continue
+        phi = (p - 1) * (q - 1)
+        try:
+            d = _vnc_rsa_inverse_mod(exposant, phi)
+        except ValueError:
+            continue
+        return n, exposant, d
+
+
+def _vnc_rsa_pkcs1_chiffrer(n, e, taille_octets, message):
+    """Chiffrement RSA avec bourrage EME-PKCS#1 v1.5 (celui qu'utilise ce
+    protocole, pas OAEP) : 0x00 0x02 PS 0x00 M, PS = octets aléatoires non
+    nuls complétant jusqu'à taille_octets."""
+    if len(message) > taille_octets - 11:
+        raise ValueError("message trop long pour ce module RSA")
+    ps_len = taille_octets - len(message) - 3
+    ps = bytearray()
+    while len(ps) < ps_len:
+        ps.extend(b for b in secrets.token_bytes(ps_len - len(ps)) if b != 0)
+    bloc = b"\x00\x02" + bytes(ps[:ps_len]) + b"\x00" + message
+    return pow(int.from_bytes(bloc, "big"), e, n).to_bytes(taille_octets, "big")
+
+
+def _vnc_rsa_pkcs1_dechiffrer(n, d, taille_octets, chiffre):
+    bloc = pow(int.from_bytes(chiffre, "big"), d, n).to_bytes(taille_octets, "big")
+    if bloc[0:2] != b"\x00\x02":
+        raise ValueError("bourrage PKCS#1 invalide")
+    idx = bloc.find(b"\x00", 2)
+    if idx < 0:
+        raise ValueError("bourrage PKCS#1 invalide (pas de séparateur)")
+    return bloc[idx + 1:]
+
+
 # Table des touches spéciales (nom Tkinter → keysym X11, cf. RFC 6143 §7.5.4).
 # Les touches imprimables ordinaires (lettres, chiffres, ponctuation) n'ont
 # pas besoin d'être listées : leur keysym X11 est simplement leur code
@@ -2223,6 +2560,15 @@ class VncErreur(Exception):
     pass
 
 
+# Taille maximale d'une trame EAX envoyée (bien en dessous de la limite U16 —
+# 65535 — imposée par le format de trame RSA-AES) : un rectangle Raw peut
+# largement dépasser cette taille (ex. 800x600x4 ~ 1,9 Mo), donc une fois le
+# chiffrement actif, _envoyer() découpe en plusieurs trames ; côté lecture,
+# _recv_exact() reconstitue un flux continu à partir d'autant de trames que
+# nécessaire — exactement comme le ferait une couche TLS sous la couche RFB.
+_VNC_EAX_TAILLE_TRAME_MAX = 32768
+
+
 class VncClient:
     """Client RFB minimal, tourne dans son propre thread. Décode uniquement
     les encodages Raw et CopyRect (annoncés comme les deux seuls acceptés dans
@@ -2244,6 +2590,21 @@ class VncClient:
         self.framebuffer = bytearray()
         self.verrou = threading.Lock()
         self.arret = threading.Event()
+        # État de la couche de transport chiffrée RSA-AES (type 129) : tant
+        # que _chiffre_actif est False, _envoyer()/_recv_exact() sont de
+        # simples passe-plats vers la socket, à l'identique du comportement
+        # d'origine (None / VNC Authentication). Dès que RSA-AES a dérivé ses
+        # clés de session, _chiffre_actif passe à True et TOUT le reste de la
+        # conversation (y compris le SecurityResult qui suit immédiatement)
+        # passe par le tunnel AES-EAX, sans que le reste du code n'ait besoin
+        # de le savoir — un seul endroit (ici) connaît la différence.
+        self._chiffre_actif = False
+        self._eax_ctx_lecture = None
+        self._eax_ctx_ecriture = None
+        self._eax_compteur_lecture = 0
+        self._eax_compteur_ecriture = 0
+        self._eax_tampon_lecture = b""
+        self._verrou_ecriture = threading.Lock()
 
     def demarrer(self):
         threading.Thread(target=self._boucle, daemon=True).start()
@@ -2260,9 +2621,9 @@ class VncClient:
         if not self.sock:
             return
         try:
-            self.sock.sendall(struct.pack(">BBHH", 5, masque_boutons,
-                                          max(0, min(0xffff, int(x))),
-                                          max(0, min(0xffff, int(y)))))
+            self._envoyer(struct.pack(">BBHH", 5, masque_boutons,
+                                      max(0, min(0xffff, int(x))),
+                                      max(0, min(0xffff, int(y)))))
         except OSError:
             pass
 
@@ -2270,11 +2631,34 @@ class VncClient:
         if not self.sock:
             return
         try:
-            self.sock.sendall(struct.pack(">BBxxI", 4, 1 if appui else 0, keysym))
+            self._envoyer(struct.pack(">BBxxI", 4, 1 if appui else 0, keysym))
         except OSError:
             pass
 
-    def _recv_exact(self, n):
+    def _envoyer(self, data):
+        """Écrit sur la socket — en clair, ou (une fois RSA-AES négocié) sous
+        forme d'une ou plusieurs trames AES-EAX. Seul endroit qui écrit sur
+        self.sock après le handshake initial : à la fois le thread de fond
+        (_boucle) et le thread Tk (envoyer_pointeur/envoyer_touche) peuvent
+        appeler cette méthode, d'où le verrou — le compteur de nonce doit
+        rester cohérent avec l'ordre réel des octets envoyés sur le fil."""
+        if not self._chiffre_actif:
+            self.sock.sendall(data)
+            return
+        with self._verrou_ecriture:
+            for i in range(0, len(data), _VNC_EAX_TAILLE_TRAME_MAX):
+                morceau = data[i:i + _VNC_EAX_TAILLE_TRAME_MAX]
+                entete = struct.pack(">H", len(morceau))
+                nonce = self._eax_compteur_ecriture.to_bytes(16, "little")
+                chiffre, tag = _vnc_eax_chiffrer(self._eax_ctx_ecriture, nonce, entete, morceau)
+                self.sock.sendall(entete + chiffre + tag)
+                self._eax_compteur_ecriture += 1
+
+    def _recv_exact_brut(self, n):
+        """Lecture bas niveau, directement sur la socket — utilisée pour tout
+        ce qui précède l'activation du chiffrement (y compris par le
+        handshake RSA-AES lui-même, qui doit lire en clair jusqu'à avoir
+        dérivé ses clés de session)."""
         buf = b""
         while len(buf) < n:
             if self.arret.is_set():
@@ -2284,6 +2668,108 @@ class VncClient:
                 raise VncErreur("connexion fermée par le serveur")
             buf += morceau
         return buf
+
+    def _lire_trame_chiffree(self):
+        entete = self._recv_exact_brut(2)
+        longueur = struct.unpack(">H", entete)[0]
+        chiffre = self._recv_exact_brut(longueur)
+        tag = self._recv_exact_brut(16)
+        nonce = self._eax_compteur_lecture.to_bytes(16, "little")
+        try:
+            clair = _vnc_eax_dechiffrer(self._eax_ctx_lecture, nonce, entete, chiffre, tag)
+        except ValueError:
+            raise VncErreur("message chiffré invalide (intégrité RSA-AES) : "
+                            "connexion abandonnée par précaution.")
+        self._eax_compteur_lecture += 1
+        return clair
+
+    def _recv_exact(self, n):
+        """Lit exactement n octets du flux logique RFB — en clair tant que
+        RSA-AES n'est pas actif, sinon reconstitué à partir d'autant de
+        trames AES-EAX que nécessaire (une trame ne correspond pas forcément
+        à un message RFB : _envoyer() découpe, donc on tamponne ici)."""
+        if not self._chiffre_actif:
+            return self._recv_exact_brut(n)
+        while len(self._eax_tampon_lecture) < n:
+            self._eax_tampon_lecture += self._lire_trame_chiffree()
+        morceau = self._eax_tampon_lecture[:n]
+        self._eax_tampon_lecture = self._eax_tampon_lecture[n:]
+        return morceau
+
+    def _negocier_rsa_aes(self):
+        """Handshake complet du type de sécurité 129 (RSA-AES / RA2_256), cf.
+        le commentaire détaillé au-dessus de _vnc_aes_etendre_cle(). Jusqu'à
+        la dérivation des clés de session, tout passe par _recv_exact_brut
+        (lecture brute) et self.sock.sendall via _envoyer (encore en clair à
+        ce stade) ; dès que les clés sont dérivées, _chiffre_actif passe à
+        True et la suite du handshake (ServerHash/ClientHash/sous-type/
+        identifiants) réutilise _envoyer()/_recv_exact() normalement — ce qui
+        a pour effet, sans rien faire de spécial, de faire aussi passer le
+        SecurityResult qui suit (lu par le code commun à tous les types de
+        sécurité, juste après l'appel à cette méthode) par le même tunnel."""
+        bits_serveur = struct.unpack(">I", self._recv_exact_brut(4))[0]
+        if not (512 <= bits_serveur <= 8192):
+            raise VncErreur(f"clé publique du serveur de taille suspecte "
+                            f"({bits_serveur} bits) : RSA-AES abandonné par précaution.")
+        taille_serveur = (bits_serveur + 7) // 8
+        n_serveur_b = self._recv_exact_brut(taille_serveur)
+        e_serveur_b = self._recv_exact_brut(taille_serveur)
+        cle_serveur_brute = n_serveur_b + e_serveur_b
+        n_serveur = int.from_bytes(n_serveur_b, "big")
+        e_serveur = int.from_bytes(e_serveur_b, "big")
+
+        bits_client = 2048  # taille fixe attendue par les serveurs (RealVNC/TigerVNC/noVNC)
+        taille_client = bits_client // 8
+        n_client, e_client, d_client = _vnc_rsa_generer_cle(bits_client, 65537)
+        n_client_b = n_client.to_bytes(taille_client, "big")
+        e_client_b = e_client.to_bytes(taille_client, "big")
+        cle_client_brute = n_client_b + e_client_b
+        self._envoyer(struct.pack(">I", bits_client) + n_client_b + e_client_b)
+
+        taille_alea_serveur = struct.unpack(">H", self._recv_exact_brut(2))[0]
+        chiffre_alea_serveur = self._recv_exact_brut(taille_alea_serveur)
+        try:
+            alea_serveur = _vnc_rsa_pkcs1_dechiffrer(n_client, d_client, taille_client,
+                                                      chiffre_alea_serveur)
+        except ValueError as e:
+            raise VncErreur(f"aléa du serveur illisible (RSA-AES) : {e}.")
+        if len(alea_serveur) != 16:
+            raise VncErreur("aléa du serveur de taille invalide (RSA-AES).")
+
+        alea_client = secrets.token_bytes(16)
+        chiffre_alea_client = _vnc_rsa_pkcs1_chiffrer(n_serveur, e_serveur, taille_serveur,
+                                                       alea_client)
+        self._envoyer(struct.pack(">H", len(chiffre_alea_client)) + chiffre_alea_client)
+
+        # Dérivation des clés de session (variante _256 : SHA-256, clés de 32
+        # octets -> AES-256) et activation du tunnel chiffré.
+        cle_session_client = hashlib.sha256(alea_serveur + alea_client).digest()
+        cle_session_serveur = hashlib.sha256(alea_client + alea_serveur).digest()
+        self._eax_ctx_ecriture = _vnc_aes_etendre_cle(cle_session_client)
+        self._eax_ctx_lecture = _vnc_aes_etendre_cle(cle_session_serveur)
+        self._eax_compteur_lecture = 0
+        self._eax_compteur_ecriture = 0
+        self._eax_tampon_lecture = b""
+        self._chiffre_actif = True
+
+        hash_serveur_recu = self._recv_exact(32)
+        hash_serveur_attendu = hashlib.sha256(cle_serveur_brute + cle_client_brute).digest()
+        if not hmac.compare_digest(hash_serveur_recu, hash_serveur_attendu):
+            raise VncErreur("vérification de la clé du serveur échouée (RSA-AES) — "
+                            "possible interception (MITM), connexion abandonnée.")
+        hash_client = hashlib.sha256(cle_client_brute + cle_serveur_brute).digest()
+        self._envoyer(hash_client)
+
+        sous_type = self._recv_exact(1)[0]
+        if sous_type not in (1, 2):
+            raise VncErreur(f"sous-type d'authentification RSA-AES inconnu ({sous_type}).")
+        if not self.mot_de_passe:
+            raise VncErreur("ce serveur demande un mot de passe.")
+        # ColaNet ne demande qu'un mot de passe : nom d'utilisateur vide même
+        # si le serveur annonce le sous-type 1 (utilisateur + mot de passe).
+        mdp_brut = self.mot_de_passe.encode("utf-8")[:255]
+        identifiants = bytes([0]) + bytes([len(mdp_brut)]) + mdp_brut
+        self._envoyer(identifiants)
 
     def _boucle(self):
         try:
@@ -2305,6 +2791,11 @@ class VncClient:
                 self.sock.sendall(bytes([2]))
                 defi = self._recv_exact(16)
                 self.sock.sendall(_vnc_chiffrer_defi(self.mot_de_passe, defi))
+            elif 129 in types:
+                if not self.mot_de_passe:
+                    raise VncErreur("ce serveur demande un mot de passe.")
+                self.sock.sendall(bytes([129]))
+                self._negocier_rsa_aes()
             elif 1 in types:
                 self.sock.sendall(bytes([1]))
             else:
@@ -2320,7 +2811,7 @@ class VncClient:
                     pass
                 raise VncErreur("authentification refusée" +
                                 (f" : {raison}" if raison else " (mot de passe incorrect ?)"))
-            self.sock.sendall(bytes([1]))  # ClientInit : accès partagé
+            self._envoyer(bytes([1]))  # ClientInit : accès partagé
             w, h = struct.unpack(">HH", self._recv_exact(4))
             self._recv_exact(16)  # format de pixel du serveur : ignoré, on impose le nôtre
             taille_nom = struct.unpack(">I", self._recv_exact(4))[0]
@@ -2329,11 +2820,11 @@ class VncClient:
             with self.verrou:
                 self.framebuffer = bytearray(w * h * 4)
             pixfmt = struct.pack(">BBBBHHHBBBxxx", 32, 24, 0, 1, 255, 255, 255, 16, 8, 0)
-            self.sock.sendall(struct.pack(">Bxxx", 0) + pixfmt)
-            self.sock.sendall(struct.pack(">BxH", 2, 2) + struct.pack(">ii", 0, 1))
+            self._envoyer(struct.pack(">Bxxx", 0) + pixfmt)
+            self._envoyer(struct.pack(">BxH", 2, 2) + struct.pack(">ii", 0, 1))
             if self.on_pret:
                 self.on_pret(w, h, nom)
-            self.sock.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
+            self._envoyer(struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
             while not self.arret.is_set():
                 self._traiter_message()
         except Exception as e:
@@ -2390,7 +2881,7 @@ class VncClient:
             if self.on_frame:
                 self.on_frame(rx, ry, rw, rh)
         # Redemande la suite en incrémental : ne renvoie que ce qui a changé.
-        self.sock.sendall(struct.pack(">BBHHHH", 3, 1, 0, 0, w, self.hauteur))
+        self._envoyer(struct.pack(">BBHHHH", 3, 1, 0, 0, w, self.hauteur))
 
 
 # ── Capture de paquets (onglet « Capture », façon Wireshark) ────────────────
