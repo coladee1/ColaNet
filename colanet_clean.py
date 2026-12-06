@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.9.1-beta"
+VERSION = "0.9.2-beta"
 
 import base64
 import csv
@@ -2733,10 +2733,21 @@ class VncClient:
                                                       chiffre_alea_serveur)
         except ValueError as e:
             raise VncErreur(f"aléa du serveur illisible (RSA-AES) : {e}.")
-        if len(alea_serveur) != 16:
-            raise VncErreur("aléa du serveur de taille invalide (RSA-AES).")
+        # La taille exacte de l'aléa (16 octets d'après la documentation
+        # communautaire du protocole) varie apparemment selon les
+        # implémentations réelles : on accepte toute taille plausible plutôt
+        # que d'exiger pile 16, et on ne bloque que si c'est vraiment
+        # aberrant — avec, dans ce cas, assez de détails dans le message pour
+        # corriger le code sans deviner (taille annoncée du chiffré, taille
+        # et contenu obtenus après déchiffrement).
+        if not (8 <= len(alea_serveur) <= 64):
+            raise VncErreur(
+                "aléa du serveur de taille invalide (RSA-AES) : "
+                f"{len(alea_serveur)} octets après déchiffrement "
+                f"(clé serveur {bits_serveur} bits, chiffré de {taille_alea_serveur} octets) — "
+                f"contenu : {alea_serveur[:64].hex()}")
 
-        alea_client = secrets.token_bytes(16)
+        alea_client = secrets.token_bytes(len(alea_serveur))
         chiffre_alea_client = _vnc_rsa_pkcs1_chiffrer(n_serveur, e_serveur, taille_serveur,
                                                        alea_client)
         self._envoyer(struct.pack(">H", len(chiffre_alea_client)) + chiffre_alea_client)
