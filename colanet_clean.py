@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.9.4-beta"
+VERSION = "0.9.5-beta"
 
 import base64
 import csv
@@ -2707,13 +2707,25 @@ class VncClient:
         a pour effet, sans rien faire de spécial, de faire aussi passer le
         SecurityResult qui suit (lu par le code commun à tous les types de
         sécurité, juste après l'appel à cette méthode) par le même tunnel."""
-        bits_serveur = struct.unpack(">I", self._recv_exact_brut(4))[0]
+        def _lire_etape(nom, n, brut=True):
+            """Comme _recv_exact_brut/_recv_exact, mais précise l'étape en
+            cours dans le message si la connexion se ferme ici — utile sur ce
+            protocole non normalisé où plusieurs variantes réelles circulent."""
+            try:
+                return self._recv_exact_brut(n) if brut else self._recv_exact(n)
+            except VncErreur as e:
+                if "fermée par le serveur" in str(e):
+                    raise VncErreur(f"connexion fermée par le serveur pendant « {nom} » "
+                                    "(RSA-AES).")
+                raise
+
+        bits_serveur = struct.unpack(">I", _lire_etape("clé publique du serveur (taille)", 4))[0]
         if not (512 <= bits_serveur <= 8192):
             raise VncErreur(f"clé publique du serveur de taille suspecte "
                             f"({bits_serveur} bits) : RSA-AES abandonné par précaution.")
         taille_serveur = (bits_serveur + 7) // 8
-        n_serveur_b = self._recv_exact_brut(taille_serveur)
-        e_serveur_b = self._recv_exact_brut(taille_serveur)
+        n_serveur_b = _lire_etape("clé publique du serveur (modulus)", taille_serveur)
+        e_serveur_b = _lire_etape("clé publique du serveur (exposant)", taille_serveur)
         cle_serveur_brute = n_serveur_b + e_serveur_b
         n_serveur = int.from_bytes(n_serveur_b, "big")
         e_serveur = int.from_bytes(e_serveur_b, "big")
@@ -2726,8 +2738,10 @@ class VncClient:
         cle_client_brute = n_client_b + e_client_b
         self._envoyer(struct.pack(">I", bits_client) + n_client_b + e_client_b)
 
-        taille_alea_serveur = struct.unpack(">H", self._recv_exact_brut(2))[0]
-        chiffre_alea_serveur = self._recv_exact_brut(taille_alea_serveur)
+        taille_alea_serveur = struct.unpack(
+            ">H", _lire_etape("aléa du serveur (taille)", 2))[0]
+        chiffre_alea_serveur = _lire_etape("aléa du serveur (contenu chiffré)",
+                                           taille_alea_serveur)
         try:
             alea_serveur = _vnc_rsa_pkcs1_dechiffrer(n_client, d_client, taille_client,
                                                       chiffre_alea_serveur)
@@ -2763,7 +2777,8 @@ class VncClient:
         self._eax_tampon_lecture = b""
         self._chiffre_actif = True
 
-        hash_serveur_recu = self._recv_exact(32)
+        hash_serveur_recu = _lire_etape("ServerHash (vérification de la clé du serveur)",
+                                        32, brut=False)
         hash_serveur_attendu = hashlib.sha256(cle_serveur_brute + cle_client_brute).digest()
         if not hmac.compare_digest(hash_serveur_recu, hash_serveur_attendu):
             raise VncErreur("vérification de la clé du serveur échouée (RSA-AES) — "
@@ -2771,7 +2786,7 @@ class VncClient:
         hash_client = hashlib.sha256(cle_client_brute + cle_serveur_brute).digest()
         self._envoyer(hash_client)
 
-        sous_type = self._recv_exact(1)[0]
+        sous_type = _lire_etape("sous-type d'authentification", 1, brut=False)[0]
         if sous_type not in (1, 2):
             raise VncErreur(f"sous-type d'authentification RSA-AES inconnu ({sous_type}).")
         if not self.mot_de_passe:
@@ -2812,7 +2827,13 @@ class VncClient:
             else:
                 raise VncErreur("aucune méthode d'authentification compatible "
                                 f"({list(types)}).")
-            resultat = struct.unpack(">I", self._recv_exact(4))[0]
+            try:
+                resultat = struct.unpack(">I", self._recv_exact(4))[0]
+            except VncErreur as e:
+                if self._chiffre_actif and "fermée par le serveur" in str(e):
+                    raise VncErreur("connexion fermée par le serveur pendant « SecurityResult "
+                                    "(après envoi des identifiants) » (RSA-AES).")
+                raise
             if resultat != 0:
                 raison = ""
                 try:
