@@ -22,7 +22,8 @@
 - **Score de santé réseau** et liens directs vers la fiche NVD officielle de chaque CVE détectée.
 - **Export de la carte réseau** en image vectorielle (SVG).
 - **Thème clair** disponible en plus du thème sombre (Réglages > Apparence).
-- **Client VNC intégré** : se connecte à un serveur VNC (le tien, ou un autre avec une autorisation) pour voir et piloter son écran à distance — client RFB codé à la main, rien à installer. Compatible à la fois avec l'authentification par mot de passe classique et avec l'authentification sécurisée « RSA-AES » utilisée par défaut par les serveurs RealVNC récents (chiffrement de bout en bout AES-256, implémenté entièrement à la main, vérifié face à des vecteurs de test officiels). Un double-clic sur un port VNC détecté lors d'un scan pré-remplit directement l'hôte et le port. Si le serveur utilise une variante de chiffrement non prise en charge, un bouton « Ouvrir avec RealVNC Viewer » lance en un clic le vrai logiciel RealVNC Viewer s'il est installé sur la machine.
+- **Client VNC intégré** : se connecte à un serveur VNC (le tien, ou un autre avec une autorisation) pour voir et piloter son écran à distance — client RFB codé à la main, rien à installer. Compatible à la fois avec l'authentification par mot de passe classique et avec l'authentification sécurisée « RSA-AES » utilisée par défaut par les serveurs RealVNC récents (chiffrement de bout en bout AES-256, implémenté entièrement à la main, vérifié face à des vecteurs de test officiels). Un double-clic sur un port VNC détecté lors d'un scan pré-remplit directement l'hôte et le port.
+- **Onglet RealVNC Viewer** : repli pratique si le client intégré ne reconnaît pas la variante de chiffrement d'un serveur — lance en un clic le vrai logiciel RealVNC Viewer (séparé, de RealVNC Ltd) sur l'hôte:port saisi ; propose directement la page de téléchargement officielle s'il n'est pas installé.
 
 ## Philosophie
 

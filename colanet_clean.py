@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.9.3-beta"
+VERSION = "0.9.4-beta"
 
 import base64
 import csv
@@ -4626,14 +4626,15 @@ class App(tk.Tk):
             "analyse": "🔎", "appareils": "💻", "vulns": "⚠️", "fiche": "📋",
             "facade": "🌐", "plan": "🗺️", "monde": "🌍", "wifi": "📶",
             "terminal": "⌨️", "reseau": "🏠", "json": "🗂️", "csv": "🗂️", "capture": "🦈",
-            "reglages": "🎨", "historique": "📈", "vnc": "🖥️",
+            "reglages": "🎨", "historique": "📈", "vnc": "🖥️", "realvnc": "📺",
         }
         for groupe, items in (
             ("EXPLORER", (("analyse", "Analyse"), ("appareils", "Appareils"),
                           ("vulns", "Vulnérabilités"), ("fiche", "Fiche"), ("facade", "Façade"),
                           ("plan", "Carte réseau"), ("monde", "Carte du monde"),
                           ("wifi", "Wi-Fi à proximité"), ("historique", "Historique"))),
-            ("OUTILS", (("terminal", "Terminal"), ("capture", "Capture"), ("vnc", "VNC"))),
+            ("OUTILS", (("terminal", "Terminal"), ("capture", "Capture"), ("vnc", "VNC"),
+                        ("realvnc", "RealVNC Viewer"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORTER", (("json", "JSON"), ("csv", "CSV"))),
             ("RÉGLAGES", (("reglages", "Apparence"),)),
@@ -4643,7 +4644,8 @@ class App(tk.Tk):
             for cle, libelle in items:
                 texte = f"{icones_nav.get(cle, '•')}  {libelle}"
                 if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan", "monde",
-                          "wifi", "terminal", "capture", "reglages", "historique", "vnc"):
+                          "wifi", "terminal", "capture", "reglages", "historique", "vnc",
+                          "realvnc"):
                     b = ttk.Button(rail, text=texte, style="Nav.TButton",
                                    command=lambda k=cle: self._nav(k))
                     self.nav_btns[cle] = b
@@ -4677,6 +4679,7 @@ class App(tk.Tk):
         self.page_reglages = tk.Frame(self.pages, bg=BG)
         self.page_historique = tk.Frame(self.pages, bg=BG)
         self.page_vnc = tk.Frame(self.pages, bg=BG)
+        self.page_realvnc = tk.Frame(self.pages, bg=BG)
         self._build_analyse()
         self._build_appareils()
         self._build_vulns()
@@ -4690,6 +4693,7 @@ class App(tk.Tk):
         self._build_reglages()
         self._build_historique()
         self._build_vnc()
+        self._build_realvnc()
         self._nav("analyse")
 
         self.progress = ttk.Progressbar(self.centre, mode="determinate", maximum=100)
@@ -5325,20 +5329,15 @@ class App(tk.Tk):
         ttk.Entry(inner, textvariable=self.vnc_mdp, font=(FONT, 10), show="•", width=28).grid(
             row=3, column=0, sticky="w", pady=(2, 14), columnspan=2)
 
-        boutons = tk.Frame(inner, bg=PANEL)
-        boutons.grid(row=4, column=0, columnspan=2, sticky="w")
-        ttk.Button(boutons, text="Se connecter", style="Accent.TButton",
-                  command=self._vnc_se_connecter).pack(side="left")
-        ttk.Button(boutons, text="Ouvrir avec RealVNC Viewer",
-                  command=self._vnc_ouvrir_externe).pack(side="left", padx=(10, 0))
+        ttk.Button(inner, text="Se connecter", style="Accent.TButton",
+                  command=self._vnc_se_connecter).grid(row=4, column=0, sticky="w")
 
         self.vnc_statut = tk.StringVar(value="")
         tk.Label(self.page_vnc, textvariable=self.vnc_statut, bg=BG, fg=MUTED,
                 font=(FONT, 9)).pack(anchor="w", pady=(10, 0))
-        tk.Label(self.page_vnc, text="Si le client intégré refuse la connexion (serveur avec une "
-                 "variante de chiffrement non prise en charge), \"Ouvrir avec RealVNC Viewer\" "
-                 "lance le vrai logiciel RealVNC Viewer installé sur cette machine, qui gère "
-                 "nativement tous ses propres modes d'authentification.",
+        tk.Label(self.page_vnc, text="Si le serveur utilise une variante de chiffrement non "
+                 "prise en charge, l'onglet « RealVNC Viewer » permet de se connecter avec le "
+                 "vrai logiciel RealVNC Viewer à la place.",
                  bg=BG, fg=MUTED, font=(FONT, 9), wraplength=700,
                  justify="left").pack(anchor="w", pady=(2, 0))
 
@@ -5355,7 +5354,43 @@ class App(tk.Tk):
         self.vnc_statut.set(f"Connexion à {hote}:{port}…")
         VncViewer(self, hote, port, self.vnc_mdp.get())
 
-    def _vnc_chemin_realvnc(self):
+    # ── visionneuse externe (RealVNC Viewer) ──────────────────────────────────
+    def _build_realvnc(self):
+        tk.Label(self.page_realvnc, text="📺  RealVNC Viewer", bg=BG, fg=FG,
+                 font=(FONT, 13, "bold")).pack(anchor="w", pady=(0, 4))
+        tk.Label(self.page_realvnc, text="Si le client VNC intégré à ColaNet refuse la connexion "
+                 "(serveur avec une variante de chiffrement non prise en charge), lance le vrai "
+                 "logiciel RealVNC Viewer sur cet hôte:port — il gère nativement tous ses propres "
+                 "modes d'authentification. RealVNC Viewer reste un logiciel séparé, de RealVNC "
+                 "Ltd, pas intégré à ColaNet.",
+                 bg=BG, fg=MUTED, font=(FONT, 9), wraplength=700,
+                 justify="left").pack(anchor="w", pady=(0, 14))
+
+        carte = self._carte(self.page_realvnc)
+        carte.pack(fill="x")
+        inner = tk.Frame(carte, bg=PANEL)
+        inner.pack(fill="both", expand=True, padx=18, pady=16)
+
+        tk.Label(inner, text="HÔTE", bg=PANEL, fg=MUTED,
+                 font=(FONT, 8, "bold")).grid(row=0, column=0, sticky="w")
+        self.extvnc_hote = tk.StringVar(value="")
+        ttk.Entry(inner, textvariable=self.extvnc_hote, font=(MONO, 10), width=28).grid(
+            row=1, column=0, sticky="w", pady=(2, 12), padx=(0, 14))
+
+        tk.Label(inner, text="PORT", bg=PANEL, fg=MUTED,
+                 font=(FONT, 8, "bold")).grid(row=0, column=1, sticky="w")
+        self.extvnc_port = tk.StringVar(value="5900")
+        ttk.Entry(inner, textvariable=self.extvnc_port, font=(MONO, 10), width=8).grid(
+            row=1, column=1, sticky="w", pady=(2, 12))
+
+        ttk.Button(inner, text="Lancer RealVNC Viewer", style="Accent.TButton",
+                  command=self._realvnc_lancer).grid(row=2, column=0, sticky="w")
+
+        self.extvnc_statut = tk.StringVar(value="")
+        tk.Label(self.page_realvnc, textvariable=self.extvnc_statut, bg=BG, fg=MUTED,
+                font=(FONT, 9)).pack(anchor="w", pady=(10, 0))
+
+    def _realvnc_chemin(self):
         """Cherche RealVNC Viewer sur la machine : d'abord dans le PATH, puis
         dans ses emplacements d'installation habituels sous Windows et macOS.
         Retourne le chemin trouvé, ou None."""
@@ -5374,27 +5409,24 @@ class App(tk.Tk):
                 return chemin
         return None
 
-    def _vnc_ouvrir_externe(self):
-        hote = self.vnc_hote.get().strip()
+    def _realvnc_lancer(self):
+        hote = self.extvnc_hote.get().strip()
         if not hote:
-            messagebox.showerror("VNC", "Indique une adresse IP ou un nom d'hôte.")
+            messagebox.showerror("RealVNC Viewer", "Indique une adresse IP ou un nom d'hôte.")
             return
-        port = self.vnc_port.get().strip() or "5900"
-        chemin = self._vnc_chemin_realvnc()
+        port = self.extvnc_port.get().strip() or "5900"
+        chemin = self._realvnc_chemin()
         if not chemin:
-            reponse = messagebox.askyesno(
-                "RealVNC Viewer introuvable",
-                "RealVNC Viewer ne semble pas installé sur cette machine.\n\n"
-                "Ouvrir la page de téléchargement officielle ?")
-            if reponse:
-                webbrowser.open("https://www.realvnc.com/fr/connect/download/viewer/")
+            self.extvnc_statut.set("RealVNC Viewer introuvable sur cette machine — "
+                                   "ouverture de la page de téléchargement…")
+            webbrowser.open("https://www.realvnc.com/fr/connect/download/viewer/")
             return
         try:
             # ':: ' force l'interprétation du nombre comme un port TCP
             # explicite plutôt que comme un numéro d'affichage X11 (sinon
             # "hote:5900" serait lu comme le port 5900+5900).
             subprocess.Popen([chemin, f"{hote}::{port}"])
-            self.vnc_statut.set(f"RealVNC Viewer lancé pour {hote}:{port}…")
+            self.extvnc_statut.set(f"RealVNC Viewer lancé pour {hote}:{port}…")
         except Exception as e:
             messagebox.showerror("RealVNC Viewer", f"Impossible de lancer RealVNC Viewer : {e}")
 
@@ -6813,14 +6845,14 @@ class App(tk.Tk):
         for p in (self.page_analyse, self.page_appareils, self.page_vulns, self.page_fiche,
                  self.page_facade, self.page_plan, self.page_monde, self.page_wifi,
                  self.page_terminal, self.page_capture, self.page_reglages,
-                 self.page_historique, self.page_vnc):
+                 self.page_historique, self.page_vnc, self.page_realvnc):
             p.pack_forget()
         {"analyse": self.page_analyse, "appareils": self.page_appareils,
          "vulns": self.page_vulns, "fiche": self.page_fiche, "facade": self.page_facade,
          "plan": self.page_plan, "monde": self.page_monde, "wifi": self.page_wifi,
          "terminal": self.page_terminal, "capture": self.page_capture,
          "reglages": self.page_reglages, "historique": self.page_historique,
-         "vnc": self.page_vnc}[cle].pack(
+         "vnc": self.page_vnc, "realvnc": self.page_realvnc}[cle].pack(
             fill="both", expand=True)
         for nom, b in self.nav_btns.items():
             b.configure(style="NavOn.TButton" if nom == cle else "Nav.TButton")
