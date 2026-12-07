@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.9.2-beta"
+VERSION = "0.9.3-beta"
 
 import base64
 import csv
@@ -5325,12 +5325,22 @@ class App(tk.Tk):
         ttk.Entry(inner, textvariable=self.vnc_mdp, font=(FONT, 10), show="•", width=28).grid(
             row=3, column=0, sticky="w", pady=(2, 14), columnspan=2)
 
-        ttk.Button(inner, text="Se connecter", style="Accent.TButton",
-                  command=self._vnc_se_connecter).grid(row=4, column=0, sticky="w")
+        boutons = tk.Frame(inner, bg=PANEL)
+        boutons.grid(row=4, column=0, columnspan=2, sticky="w")
+        ttk.Button(boutons, text="Se connecter", style="Accent.TButton",
+                  command=self._vnc_se_connecter).pack(side="left")
+        ttk.Button(boutons, text="Ouvrir avec RealVNC Viewer",
+                  command=self._vnc_ouvrir_externe).pack(side="left", padx=(10, 0))
 
         self.vnc_statut = tk.StringVar(value="")
         tk.Label(self.page_vnc, textvariable=self.vnc_statut, bg=BG, fg=MUTED,
                 font=(FONT, 9)).pack(anchor="w", pady=(10, 0))
+        tk.Label(self.page_vnc, text="Si le client intégré refuse la connexion (serveur avec une "
+                 "variante de chiffrement non prise en charge), \"Ouvrir avec RealVNC Viewer\" "
+                 "lance le vrai logiciel RealVNC Viewer installé sur cette machine, qui gère "
+                 "nativement tous ses propres modes d'authentification.",
+                 bg=BG, fg=MUTED, font=(FONT, 9), wraplength=700,
+                 justify="left").pack(anchor="w", pady=(2, 0))
 
     def _vnc_se_connecter(self):
         hote = self.vnc_hote.get().strip()
@@ -5344,6 +5354,49 @@ class App(tk.Tk):
             return
         self.vnc_statut.set(f"Connexion à {hote}:{port}…")
         VncViewer(self, hote, port, self.vnc_mdp.get())
+
+    def _vnc_chemin_realvnc(self):
+        """Cherche RealVNC Viewer sur la machine : d'abord dans le PATH, puis
+        dans ses emplacements d'installation habituels sous Windows et macOS.
+        Retourne le chemin trouvé, ou None."""
+        trouve = shutil.which("vncviewer") or shutil.which("vncviewer.exe")
+        if trouve:
+            return trouve
+        candidats = []
+        if sys.platform == "win32":
+            for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
+                if base:
+                    candidats.append(os.path.join(base, "RealVNC", "VNC Viewer", "vncviewer.exe"))
+        elif sys.platform == "darwin":
+            candidats.append("/Applications/VNC Viewer.app/Contents/MacOS/vncviewer")
+        for chemin in candidats:
+            if os.path.isfile(chemin):
+                return chemin
+        return None
+
+    def _vnc_ouvrir_externe(self):
+        hote = self.vnc_hote.get().strip()
+        if not hote:
+            messagebox.showerror("VNC", "Indique une adresse IP ou un nom d'hôte.")
+            return
+        port = self.vnc_port.get().strip() or "5900"
+        chemin = self._vnc_chemin_realvnc()
+        if not chemin:
+            reponse = messagebox.askyesno(
+                "RealVNC Viewer introuvable",
+                "RealVNC Viewer ne semble pas installé sur cette machine.\n\n"
+                "Ouvrir la page de téléchargement officielle ?")
+            if reponse:
+                webbrowser.open("https://www.realvnc.com/fr/connect/download/viewer/")
+            return
+        try:
+            # ':: ' force l'interprétation du nombre comme un port TCP
+            # explicite plutôt que comme un numéro d'affichage X11 (sinon
+            # "hote:5900" serait lu comme le port 5900+5900).
+            subprocess.Popen([chemin, f"{hote}::{port}"])
+            self.vnc_statut.set(f"RealVNC Viewer lancé pour {hote}:{port}…")
+        except Exception as e:
+            messagebox.showerror("RealVNC Viewer", f"Impossible de lancer RealVNC Viewer : {e}")
 
     def _build_monde(self):
         """Carte du monde (vraies tuiles OpenStreetMap). Important : les adresses
