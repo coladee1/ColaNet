@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.9.7-beta"
+VERSION = "0.9.8-beta"
 
 import base64
 import csv
@@ -2811,12 +2811,22 @@ class VncClient:
         self._eax_tampon_lecture = b""
         self._chiffre_actif = True
 
-        hash_client = hachage(cle_client_brute + cle_serveur_brute).digest()
+        # ClientHash/ServerHash (vérification des clés publiques échangées,
+        # anti-MITM) : l'implémentation de référence noVNC — seule source
+        # publique connue pour ce protocole non documenté — utilise TOUJOURS
+        # SHA-1/20 octets ici, y compris quand la variante « 32 octets » fait
+        # par ailleurs passer la dérivation des clés de session en SHA-256 (ce
+        # qui n'a jamais été observé/confirmé par noVNC, qui ignore cette
+        # variante). On distingue donc les deux hachages : celui des clés de
+        # session (`hachage`, déterminé plus haut par la taille de l'aléa) et
+        # celui de ClientHash/ServerHash (toujours SHA-1, `hachage_verif`).
+        hachage_verif = hashlib.sha1
+        hash_client = hachage_verif(cle_client_brute + cle_serveur_brute).digest()
         self._envoyer(hash_client)
 
         hash_serveur_recu = _lire_etape("ServerHash (vérification de la clé du serveur)",
-                                        hachage().digest_size, brut=False)
-        hash_serveur_attendu = hachage(cle_serveur_brute + cle_client_brute).digest()
+                                        hachage_verif().digest_size, brut=False)
+        hash_serveur_attendu = hachage_verif(cle_serveur_brute + cle_client_brute).digest()
         if not hmac.compare_digest(hash_serveur_recu, hash_serveur_attendu):
             raise VncErreur("vérification de la clé du serveur échouée (RSA-AES) — "
                             "possible interception (MITM), connexion abandonnée.")
