@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.9.5-beta"
+VERSION = "0.9.6-beta"
 
 import base64
 import csv
@@ -2193,38 +2193,50 @@ def _vnc_chiffrer_defi(mdp, defi16):
     return _des_encrypt_block(cle, defi16[:8]) + _des_encrypt_block(cle, defi16[8:])
 
 
-# ── Authentification « RSA-AES » (type de sécurité RFB 129, alias RA2_256) ──
+# ── Authentification « RSA-AES » (type de sécurité RFB 129, alias RA2ne) ────
 # Pas dans la RFC 6143 d'origine : extension créée par RealVNC et reprise par
-# UltraVNC/libvncserver/TigerVNC/noVNC pour la compatibilité, documentée dans
-# la spec communautaire rfbproto.rst (dépôt GitHub rfbproto/rfbproto, §7.2.6
-# à 7.2.11). C'est ce que propose un serveur RealVNC moderne en mode « secure
-# methods only » (avec VeNCrypt 19 et RA2 5, non pris en charge ici : VeNCrypt
-# ajoute une couche TLS complète, RA2 est la variante SHA-1/AES-128, bien
-# moins répandue que RA2_256 sur les serveurs RealVNC actuels — 129 est de
-# loin le choix le plus rentable des trois).
+# UltraVNC/libvncserver/TigerVNC/noVNC pour la compatibilité. Documentation
+# communautaire incomplète/contradictoire sur certains détails (y compris sur
+# le nom exact de la variante) ; les détails ci-dessous ont été vérifiés
+# octet par octet face à l'implémentation de référence noVNC, qui interopère
+# couramment avec de vrais serveurs RealVNC (core/ra2.js, classe
+# RSAAESAuthenticationState) — c'est ce que propose un serveur RealVNC
+# moderne en mode « secure methods only » (avec VeNCrypt 19, qui ajoute une
+# couche TLS complète non gérée ici, et RA2 5, bien moins répandu ; 129 est
+# de loin le choix le plus rentable des trois).
 #
 # Déroulé (handshake) :
 #   1. Serveur envoie sa clé publique RSA (longueur en bits, puis module N et
 #      exposant E, chacun sur ceil(bits/8) octets, en big-endian).
 #   2. Client génère sa propre paire RSA (2048 bits, exposant 65537 — valeurs
 #      fixes attendues par les serveurs, cf. implémentation TigerVNC/noVNC) et
-#      renvoie sa clé publique au même format.
+#      renvoie sa clé publique au même format, puis envoie tout de suite son
+#      propre aléa de 16 octets, chiffré avec la clé publique du serveur
+#      (PKCS#1 v1.5, longueur U16 + chiffré) — sans attendre celui du serveur.
 #   3. Serveur tire un nombre aléatoire de 16 octets, le chiffre avec la clé
-#      publique du client (PKCS#1 v1.5) et l'envoie (longueur U16 + chiffré).
-#   4. Client fait de même avec son propre aléa, chiffré avec la clé publique
-#      du serveur.
-#   5. Chaque côté dérive deux clés de session de 32 octets (variante _256 :
-#      SHA-256) : clé_client = SHA256(aléa_serveur ‖ aléa_client), clé_serveur
-#      = SHA256(aléa_client ‖ aléa_serveur). La clé « client » chiffre tout ce
-#      que le client envoie, la clé « serveur » tout ce que le serveur envoie.
-#   6. À partir de là, TOUT le reste de la session (confirmation des clés
-#      publiques par hash, sous-type, identifiants, SecurityResult, puis tout
-#      le trafic RFB habituel — ClientInit/ServerInit/FramebufferUpdate/
-#      évènements souris-clavier) passe par un tunnel chiffré AES-256-EAX :
-#      chaque message est encadré par une longueur U16 (qui sert aussi de
-#      donnée authentifiée associée EAX) puis le chiffré puis une empreinte
-#      (tag) de 16 octets ; le nonce est un compteur de 16 octets (little-
-#      endian), un par sens, qui démarre à 0 et s'incrémente à chaque message.
+#      publique du client et l'envoie au même format (longueur U16 + chiffré).
+#   4. Chaque côté dérive deux clés de session de 16 octets (AES-128) à
+#      partir du SHA-1 (20 octets, tronqué aux 16 premiers) des deux aléas
+#      concaténés : clé_client = SHA1(aléa_serveur ‖ aléa_client)[:16],
+#      clé_serveur = SHA1(aléa_client ‖ aléa_serveur)[:16]. La clé « client »
+#      chiffre tout ce que le client envoie, la clé « serveur » tout ce que
+#      le serveur envoie. (Malgré le nom « RSA-AES-256 » que l'on voit parfois
+#      pour ce type 129, les vraies implémentations utilisent SHA-1/AES-128.)
+#   5. Les deux parties confirment la clé publique de l'autre par un hash
+#      (SHA-1 des deux empreintes de clé publique — chacune préfixée de ses
+#      4 octets de longueur en bits — concaténées dans un ordre puis dans
+#      l'autre) : le client envoie ClientHash = SHA1(clé_client ‖ clé_serveur)
+#      en premier, puis lit et vérifie ServerHash = SHA1(clé_serveur ‖
+#      clé_client) envoyé par le serveur.
+#   6. À partir de la dérivation des clés de session, TOUT le reste de la
+#      session (le hash de confirmation ci-dessus, sous-type, identifiants,
+#      SecurityResult, puis tout le trafic RFB habituel —
+#      ClientInit/ServerInit/FramebufferUpdate/évènements souris-clavier)
+#      passe par un tunnel chiffré AES-128-EAX : chaque message est encadré
+#      par une longueur U16 (qui sert aussi de donnée authentifiée associée
+#      EAX) puis le chiffré puis une empreinte (tag) de 16 octets ; le nonce
+#      est un compteur de 16 octets (little-endian), un par sens, qui démarre
+#      à 0 et s'incrémente à chaque message.
 #
 # Chiffrement implémenté intégralement à la main (AES, CMAC/OMAC1, EAX, RSA —
 # aucune bibliothèque crypto externe) et vérifié avant tout usage réel contre
@@ -2697,7 +2709,7 @@ class VncClient:
         return morceau
 
     def _negocier_rsa_aes(self):
-        """Handshake complet du type de sécurité 129 (RSA-AES / RA2_256), cf.
+        """Handshake complet du type de sécurité 129 (RSA-AES / RA2ne), cf.
         le commentaire détaillé au-dessus de _vnc_aes_etendre_cle(). Jusqu'à
         la dérivation des clés de session, tout passe par _recv_exact_brut
         (lecture brute) et self.sock.sendall via _envoyer (encore en clair à
@@ -2730,13 +2742,28 @@ class VncClient:
         n_serveur = int.from_bytes(n_serveur_b, "big")
         e_serveur = int.from_bytes(e_serveur_b, "big")
 
+        # Les deux « empreintes de clé publique » qui entrent dans ServerHash/
+        # ClientHash incluent le préfixe de 4 octets (taille en bits), pas
+        # seulement le module et l'exposant bruts — confirmé face à
+        # l'implémentation de référence noVNC (core/ra2.js).
+        cle_serveur_brute = struct.pack(">I", bits_serveur) + n_serveur_b + e_serveur_b
+
         bits_client = 2048  # taille fixe attendue par les serveurs (RealVNC/TigerVNC/noVNC)
         taille_client = bits_client // 8
         n_client, e_client, d_client = _vnc_rsa_generer_cle(bits_client, 65537)
         n_client_b = n_client.to_bytes(taille_client, "big")
         e_client_b = e_client.to_bytes(taille_client, "big")
-        cle_client_brute = n_client_b + e_client_b
+        cle_client_brute = struct.pack(">I", bits_client) + n_client_b + e_client_b
         self._envoyer(struct.pack(">I", bits_client) + n_client_b + e_client_b)
+
+        # Envoie son propre aléa tout de suite après sa clé publique (avant
+        # de lire celui du serveur) : ordre exact de l'implémentation de
+        # référence, pour éviter tout risque de blocage mutuel avec un
+        # serveur qui attendrait la même chose.
+        alea_client = secrets.token_bytes(16)
+        chiffre_alea_client = _vnc_rsa_pkcs1_chiffrer(n_serveur, e_serveur, taille_serveur,
+                                                       alea_client)
+        self._envoyer(struct.pack(">H", len(chiffre_alea_client)) + chiffre_alea_client)
 
         taille_alea_serveur = struct.unpack(
             ">H", _lire_etape("aléa du serveur (taille)", 2))[0]
@@ -2747,29 +2774,21 @@ class VncClient:
                                                       chiffre_alea_serveur)
         except ValueError as e:
             raise VncErreur(f"aléa du serveur illisible (RSA-AES) : {e}.")
-        # La taille exacte de l'aléa (16 octets d'après la documentation
-        # communautaire du protocole) varie apparemment selon les
-        # implémentations réelles : on accepte toute taille plausible plutôt
-        # que d'exiger pile 16, et on ne bloque que si c'est vraiment
-        # aberrant — avec, dans ce cas, assez de détails dans le message pour
-        # corriger le code sans deviner (taille annoncée du chiffré, taille
-        # et contenu obtenus après déchiffrement).
-        if not (8 <= len(alea_serveur) <= 64):
+        if len(alea_serveur) != 16:
             raise VncErreur(
                 "aléa du serveur de taille invalide (RSA-AES) : "
-                f"{len(alea_serveur)} octets après déchiffrement "
+                f"{len(alea_serveur)} octets après déchiffrement au lieu de 16 "
                 f"(clé serveur {bits_serveur} bits, chiffré de {taille_alea_serveur} octets) — "
                 f"contenu : {alea_serveur[:64].hex()}")
 
-        alea_client = secrets.token_bytes(len(alea_serveur))
-        chiffre_alea_client = _vnc_rsa_pkcs1_chiffrer(n_serveur, e_serveur, taille_serveur,
-                                                       alea_client)
-        self._envoyer(struct.pack(">H", len(chiffre_alea_client)) + chiffre_alea_client)
-
-        # Dérivation des clés de session (variante _256 : SHA-256, clés de 32
-        # octets -> AES-256) et activation du tunnel chiffré.
-        cle_session_client = hashlib.sha256(alea_serveur + alea_client).digest()
-        cle_session_serveur = hashlib.sha256(alea_client + alea_serveur).digest()
+        # Dérivation des clés de session : SHA-1 (20 octets), tronqué aux 16
+        # premiers octets -> AES-128. Confirmé face à noVNC (core/ra2.js) :
+        # malgré le nom « RSA-AES-256 » parfois donné à ce type de sécurité
+        # (le « 256 » fait référence à la clé RSA de 2048 bits... en fait au
+        # nombre de bits de hachage historique, pas à AES-256), les
+        # implémentations réelles utilisent bien SHA-1/AES-128 ici.
+        cle_session_client = hashlib.sha1(alea_serveur + alea_client).digest()[:16]
+        cle_session_serveur = hashlib.sha1(alea_client + alea_serveur).digest()[:16]
         self._eax_ctx_ecriture = _vnc_aes_etendre_cle(cle_session_client)
         self._eax_ctx_lecture = _vnc_aes_etendre_cle(cle_session_serveur)
         self._eax_compteur_lecture = 0
@@ -2777,14 +2796,17 @@ class VncClient:
         self._eax_tampon_lecture = b""
         self._chiffre_actif = True
 
+        # Le client envoie son ClientHash avant de lire/vérifier le
+        # ServerHash (même ordre que noVNC).
+        hash_client = hashlib.sha1(cle_client_brute + cle_serveur_brute).digest()
+        self._envoyer(hash_client)
+
         hash_serveur_recu = _lire_etape("ServerHash (vérification de la clé du serveur)",
-                                        32, brut=False)
-        hash_serveur_attendu = hashlib.sha256(cle_serveur_brute + cle_client_brute).digest()
+                                        20, brut=False)
+        hash_serveur_attendu = hashlib.sha1(cle_serveur_brute + cle_client_brute).digest()
         if not hmac.compare_digest(hash_serveur_recu, hash_serveur_attendu):
             raise VncErreur("vérification de la clé du serveur échouée (RSA-AES) — "
                             "possible interception (MITM), connexion abandonnée.")
-        hash_client = hashlib.sha256(cle_client_brute + cle_serveur_brute).digest()
-        self._envoyer(hash_client)
 
         sous_type = _lire_etape("sous-type d'authentification", 1, brut=False)[0]
         if sous_type not in (1, 2):
