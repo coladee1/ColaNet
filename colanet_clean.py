@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.9.9-beta"
+VERSION = "0.10.0-beta"
 
 import base64
 import csv
@@ -2850,23 +2850,25 @@ class VncClient:
             self._chiffre_actif = True
 
             # ClientHash/ServerHash (vérification des clés publiques
-            # échangées, anti-MITM) : l'implémentation de référence noVNC —
-            # seule source publique connue pour ce protocole non documenté —
-            # utilise TOUJOURS SHA-1/20 octets ici, y compris quand la
-            # variante « 32 octets » fait par ailleurs passer la dérivation
-            # des clés de session en SHA-256 (ce qui n'a jamais été
-            # observé/confirmé par noVNC, qui ignore cette variante). On
-            # distingue donc les deux hachages : celui des clés de session
-            # (`hachage`, déterminé plus haut par la taille de l'aléa) et
-            # celui de ClientHash/ServerHash (toujours SHA-1, `hachage_verif`).
-            hachage_verif = hashlib.sha1
-            hash_client = hachage_verif(cle_client_brute + cle_serveur_brute).digest()
+            # échangées, anti-MITM) : confirmé empiriquement face à un vrai
+            # serveur RealVNC (variante 32 octets, journal technique du
+            # 2026-12-09) — ce n'est PAS un algorithme fixe indépendant de la
+            # variante (ni toujours SHA-1 comme le fait noVNC pour sa seule
+            # variante 16 octets, ni SHA-256 pleine longueur comme tenté
+            # avant) : c'est le MÊME algorithme que la dérivation des clés de
+            # session (`hachage`, SHA-1 ou SHA-256 selon la taille de l'aléa),
+            # mais le résultat est toujours TRONQUÉ à 20 octets sur le fil,
+            # quel que soit l'algorithme — pour SHA-1 la troncature est un
+            # no-op (digest déjà long de 20 octets), pour SHA-256 on ne garde
+            # que les 20 premiers des 32 octets du digest.
+            taille_verif = 20
+            hash_client = hachage(cle_client_brute + cle_serveur_brute).digest()[:taille_verif]
             journal["hash_client_envoye_hex"] = hash_client.hex()
             self._envoyer(hash_client)
 
             hash_serveur_recu = _lire_etape("ServerHash (vérification de la clé du serveur)",
-                                            hachage_verif().digest_size, brut=False)
-            hash_serveur_attendu = hachage_verif(cle_serveur_brute + cle_client_brute).digest()
+                                            taille_verif, brut=False)
+            hash_serveur_attendu = hachage(cle_serveur_brute + cle_client_brute).digest()[:taille_verif]
             journal["hash_serveur_recu_hex"] = hash_serveur_recu.hex()
             journal["hash_serveur_attendu_hex"] = hash_serveur_attendu.hex()
             if not hmac.compare_digest(hash_serveur_recu, hash_serveur_attendu):
