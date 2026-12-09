@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.9.8-beta"
+VERSION = "0.9.9-beta"
 
 import base64
 import csv
@@ -39,6 +39,7 @@ import ssl
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -2740,107 +2741,154 @@ class VncClient:
                                     "(RSA-AES).")
                 raise
 
-        bits_serveur = struct.unpack(">I", _lire_etape("clé publique du serveur (taille)", 4))[0]
-        if not (512 <= bits_serveur <= 8192):
-            raise VncErreur(f"clé publique du serveur de taille suspecte "
-                            f"({bits_serveur} bits) : RSA-AES abandonné par précaution.")
-        taille_serveur = (bits_serveur + 7) // 8
-        n_serveur_b = _lire_etape("clé publique du serveur (modulus)", taille_serveur)
-        e_serveur_b = _lire_etape("clé publique du serveur (exposant)", taille_serveur)
-        n_serveur = int.from_bytes(n_serveur_b, "big")
-        e_serveur = int.from_bytes(e_serveur_b, "big")
+        # Journal technique : ce protocole RSA-AES n'est documenté nulle part
+        # publiquement (aucune spécification RealVNC officielle, seule
+        # l'implémentation de référence noVNC existe — et elle ne couvre que
+        # la variante 16 octets). Faute de mieux, on consigne ici toutes les
+        # valeurs intermédiaires (aléas, clés de session dérivées, empreintes
+        # envoyées/attendues) et on les écrit dans un fichier si la
+        # négociation échoue, pour pouvoir diagnostiquer un futur échec à
+        # partir de données concrètes plutôt que de nouvelles hypothèses.
+        journal = {}
 
-        # Les deux « empreintes de clé publique » qui entrent dans ServerHash/
-        # ClientHash incluent le préfixe de 4 octets (taille en bits), pas
-        # seulement le module et l'exposant bruts — confirmé face à
-        # l'implémentation de référence noVNC (core/ra2.js).
-        cle_serveur_brute = struct.pack(">I", bits_serveur) + n_serveur_b + e_serveur_b
+        def _ecrire_journal(raison):
+            try:
+                chemin = os.path.join(tempfile.gettempdir(), "colanet_vnc_diag.log")
+                with open(chemin, "a", encoding="utf-8") as f:
+                    f.write("=== Échec RSA-AES "
+                            f"({time.strftime('%Y-%m-%d %H:%M:%S')}) ===\n")
+                    f.write(f"raison : {raison}\n")
+                    for cle, val in journal.items():
+                        f.write(f"{cle} : {val}\n")
+                    f.write("\n")
+                return chemin
+            except OSError:
+                return None
 
-        bits_client = 2048  # taille fixe attendue par les serveurs (RealVNC/TigerVNC/noVNC)
-        taille_client = bits_client // 8
-        n_client, e_client, d_client = _vnc_rsa_generer_cle(bits_client, 65537)
-        n_client_b = n_client.to_bytes(taille_client, "big")
-        e_client_b = e_client.to_bytes(taille_client, "big")
-        cle_client_brute = struct.pack(">I", bits_client) + n_client_b + e_client_b
-        self._envoyer(struct.pack(">I", bits_client) + n_client_b + e_client_b)
-
-        # Lit l'aléa du serveur AVANT d'envoyer le sien : l'implémentation de
-        # référence (noVNC) fait l'inverse, mais elle suppose toujours un
-        # aléa de 16 octets (variante SHA-1/AES-128). En pratique, de vrais
-        # serveurs RealVNC envoient parfois un aléa de 32 octets sous ce même
-        # numéro de type 129 (variante SHA-256/AES-256) — les deux variantes
-        # existent réellement sous ce nom, et seule la taille de l'aléa du
-        # serveur permet de savoir laquelle est en face. On doit donc le lire
-        # en premier pour pouvoir adapter la taille du sien et l'algorithme
-        # de hachage en conséquence.
-        taille_alea_serveur = struct.unpack(
-            ">H", _lire_etape("aléa du serveur (taille)", 2))[0]
-        chiffre_alea_serveur = _lire_etape("aléa du serveur (contenu chiffré)",
-                                           taille_alea_serveur)
         try:
-            alea_serveur = _vnc_rsa_pkcs1_dechiffrer(n_client, d_client, taille_client,
-                                                      chiffre_alea_serveur)
-        except ValueError as e:
-            raise VncErreur(f"aléa du serveur illisible (RSA-AES) : {e}.")
-        if len(alea_serveur) == 16:
-            hachage = hashlib.sha1
-            taille_cle_session = 16  # AES-128 (SHA-1 tronqué à 16 des 20 octets)
-        elif len(alea_serveur) == 32:
-            hachage = hashlib.sha256
-            taille_cle_session = 32  # AES-256 (SHA-256 complet)
-        else:
-            raise VncErreur(
-                "aléa du serveur de taille invalide (RSA-AES) : "
-                f"{len(alea_serveur)} octets après déchiffrement (16 ou 32 attendus) "
-                f"(clé serveur {bits_serveur} bits, chiffré de {taille_alea_serveur} octets) — "
-                f"contenu : {alea_serveur[:64].hex()}")
+            bits_serveur = struct.unpack(
+                ">I", _lire_etape("clé publique du serveur (taille)", 4))[0]
+            if not (512 <= bits_serveur <= 8192):
+                raise VncErreur(f"clé publique du serveur de taille suspecte "
+                                f"({bits_serveur} bits) : RSA-AES abandonné par précaution.")
+            journal["bits_serveur"] = bits_serveur
+            taille_serveur = (bits_serveur + 7) // 8
+            n_serveur_b = _lire_etape("clé publique du serveur (modulus)", taille_serveur)
+            e_serveur_b = _lire_etape("clé publique du serveur (exposant)", taille_serveur)
+            n_serveur = int.from_bytes(n_serveur_b, "big")
+            e_serveur = int.from_bytes(e_serveur_b, "big")
+            journal["e_serveur"] = e_serveur
 
-        alea_client = secrets.token_bytes(len(alea_serveur))
-        chiffre_alea_client = _vnc_rsa_pkcs1_chiffrer(n_serveur, e_serveur, taille_serveur,
-                                                       alea_client)
-        self._envoyer(struct.pack(">H", len(chiffre_alea_client)) + chiffre_alea_client)
+            # Les deux « empreintes de clé publique » qui entrent dans
+            # ServerHash/ClientHash incluent le préfixe de 4 octets (taille en
+            # bits), pas seulement le module et l'exposant bruts — confirmé
+            # face à l'implémentation de référence noVNC (core/ra2.js).
+            cle_serveur_brute = struct.pack(">I", bits_serveur) + n_serveur_b + e_serveur_b
+            journal["cle_serveur_brute_hex"] = cle_serveur_brute.hex()
 
-        # Dérivation des clés de session (longueur et algorithme déterminés
-        # ci-dessus par la taille réelle de l'aléa du serveur).
-        cle_session_client = hachage(alea_serveur + alea_client).digest()[:taille_cle_session]
-        cle_session_serveur = hachage(alea_client + alea_serveur).digest()[:taille_cle_session]
-        self._eax_ctx_ecriture = _vnc_aes_etendre_cle(cle_session_client)
-        self._eax_ctx_lecture = _vnc_aes_etendre_cle(cle_session_serveur)
-        self._eax_compteur_lecture = 0
-        self._eax_compteur_ecriture = 0
-        self._eax_tampon_lecture = b""
-        self._chiffre_actif = True
+            bits_client = 2048  # taille fixe attendue par les serveurs (RealVNC/TigerVNC/noVNC)
+            taille_client = bits_client // 8
+            n_client, e_client, d_client = _vnc_rsa_generer_cle(bits_client, 65537)
+            n_client_b = n_client.to_bytes(taille_client, "big")
+            e_client_b = e_client.to_bytes(taille_client, "big")
+            cle_client_brute = struct.pack(">I", bits_client) + n_client_b + e_client_b
+            journal["cle_client_brute_hex"] = cle_client_brute.hex()
+            self._envoyer(struct.pack(">I", bits_client) + n_client_b + e_client_b)
 
-        # ClientHash/ServerHash (vérification des clés publiques échangées,
-        # anti-MITM) : l'implémentation de référence noVNC — seule source
-        # publique connue pour ce protocole non documenté — utilise TOUJOURS
-        # SHA-1/20 octets ici, y compris quand la variante « 32 octets » fait
-        # par ailleurs passer la dérivation des clés de session en SHA-256 (ce
-        # qui n'a jamais été observé/confirmé par noVNC, qui ignore cette
-        # variante). On distingue donc les deux hachages : celui des clés de
-        # session (`hachage`, déterminé plus haut par la taille de l'aléa) et
-        # celui de ClientHash/ServerHash (toujours SHA-1, `hachage_verif`).
-        hachage_verif = hashlib.sha1
-        hash_client = hachage_verif(cle_client_brute + cle_serveur_brute).digest()
-        self._envoyer(hash_client)
+            # Lit l'aléa du serveur AVANT d'envoyer le sien : l'implémentation
+            # de référence (noVNC) fait l'inverse, mais elle suppose toujours
+            # un aléa de 16 octets (variante SHA-1/AES-128). En pratique, de
+            # vrais serveurs RealVNC envoient parfois un aléa de 32 octets
+            # sous ce même numéro de type 129 (variante SHA-256/AES-256) —
+            # les deux variantes existent réellement sous ce nom, et seule la
+            # taille de l'aléa du serveur permet de savoir laquelle est en
+            # face. On doit donc le lire en premier pour pouvoir adapter la
+            # taille du sien et l'algorithme de hachage en conséquence.
+            taille_alea_serveur = struct.unpack(
+                ">H", _lire_etape("aléa du serveur (taille)", 2))[0]
+            chiffre_alea_serveur = _lire_etape("aléa du serveur (contenu chiffré)",
+                                               taille_alea_serveur)
+            journal["taille_alea_serveur_chiffre"] = taille_alea_serveur
+            try:
+                alea_serveur = _vnc_rsa_pkcs1_dechiffrer(n_client, d_client, taille_client,
+                                                          chiffre_alea_serveur)
+            except ValueError as e:
+                raise VncErreur(f"aléa du serveur illisible (RSA-AES) : {e}.")
+            journal["alea_serveur_hex"] = alea_serveur.hex()
+            if len(alea_serveur) == 16:
+                hachage = hashlib.sha1
+                taille_cle_session = 16  # AES-128 (SHA-1 tronqué à 16 des 20 octets)
+            elif len(alea_serveur) == 32:
+                hachage = hashlib.sha256
+                taille_cle_session = 32  # AES-256 (SHA-256 complet)
+            else:
+                raise VncErreur(
+                    "aléa du serveur de taille invalide (RSA-AES) : "
+                    f"{len(alea_serveur)} octets après déchiffrement (16 ou 32 attendus) "
+                    f"(clé serveur {bits_serveur} bits, chiffré de {taille_alea_serveur} octets) — "
+                    f"contenu : {alea_serveur[:64].hex()}")
+            journal["hachage_session"] = hachage.__name__
 
-        hash_serveur_recu = _lire_etape("ServerHash (vérification de la clé du serveur)",
-                                        hachage_verif().digest_size, brut=False)
-        hash_serveur_attendu = hachage_verif(cle_serveur_brute + cle_client_brute).digest()
-        if not hmac.compare_digest(hash_serveur_recu, hash_serveur_attendu):
-            raise VncErreur("vérification de la clé du serveur échouée (RSA-AES) — "
-                            "possible interception (MITM), connexion abandonnée.")
+            alea_client = secrets.token_bytes(len(alea_serveur))
+            journal["alea_client_hex"] = alea_client.hex()
+            chiffre_alea_client = _vnc_rsa_pkcs1_chiffrer(n_serveur, e_serveur, taille_serveur,
+                                                           alea_client)
+            self._envoyer(struct.pack(">H", len(chiffre_alea_client)) + chiffre_alea_client)
 
-        sous_type = _lire_etape("sous-type d'authentification", 1, brut=False)[0]
-        if sous_type not in (1, 2):
-            raise VncErreur(f"sous-type d'authentification RSA-AES inconnu ({sous_type}).")
-        if not self.mot_de_passe:
-            raise VncErreur("ce serveur demande un mot de passe.")
-        # ColaNet ne demande qu'un mot de passe : nom d'utilisateur vide même
-        # si le serveur annonce le sous-type 1 (utilisateur + mot de passe).
-        mdp_brut = self.mot_de_passe.encode("utf-8")[:255]
-        identifiants = bytes([0]) + bytes([len(mdp_brut)]) + mdp_brut
-        self._envoyer(identifiants)
+            # Dérivation des clés de session (longueur et algorithme
+            # déterminés ci-dessus par la taille réelle de l'aléa du
+            # serveur).
+            cle_session_client = hachage(alea_serveur + alea_client).digest()[:taille_cle_session]
+            cle_session_serveur = hachage(alea_client + alea_serveur).digest()[:taille_cle_session]
+            journal["cle_session_client_hex"] = cle_session_client.hex()
+            journal["cle_session_serveur_hex"] = cle_session_serveur.hex()
+            self._eax_ctx_ecriture = _vnc_aes_etendre_cle(cle_session_client)
+            self._eax_ctx_lecture = _vnc_aes_etendre_cle(cle_session_serveur)
+            self._eax_compteur_lecture = 0
+            self._eax_compteur_ecriture = 0
+            self._eax_tampon_lecture = b""
+            self._chiffre_actif = True
+
+            # ClientHash/ServerHash (vérification des clés publiques
+            # échangées, anti-MITM) : l'implémentation de référence noVNC —
+            # seule source publique connue pour ce protocole non documenté —
+            # utilise TOUJOURS SHA-1/20 octets ici, y compris quand la
+            # variante « 32 octets » fait par ailleurs passer la dérivation
+            # des clés de session en SHA-256 (ce qui n'a jamais été
+            # observé/confirmé par noVNC, qui ignore cette variante). On
+            # distingue donc les deux hachages : celui des clés de session
+            # (`hachage`, déterminé plus haut par la taille de l'aléa) et
+            # celui de ClientHash/ServerHash (toujours SHA-1, `hachage_verif`).
+            hachage_verif = hashlib.sha1
+            hash_client = hachage_verif(cle_client_brute + cle_serveur_brute).digest()
+            journal["hash_client_envoye_hex"] = hash_client.hex()
+            self._envoyer(hash_client)
+
+            hash_serveur_recu = _lire_etape("ServerHash (vérification de la clé du serveur)",
+                                            hachage_verif().digest_size, brut=False)
+            hash_serveur_attendu = hachage_verif(cle_serveur_brute + cle_client_brute).digest()
+            journal["hash_serveur_recu_hex"] = hash_serveur_recu.hex()
+            journal["hash_serveur_attendu_hex"] = hash_serveur_attendu.hex()
+            if not hmac.compare_digest(hash_serveur_recu, hash_serveur_attendu):
+                raise VncErreur("vérification de la clé du serveur échouée (RSA-AES) — "
+                                "possible interception (MITM), connexion abandonnée.")
+
+            sous_type = _lire_etape("sous-type d'authentification", 1, brut=False)[0]
+            if sous_type not in (1, 2):
+                raise VncErreur(f"sous-type d'authentification RSA-AES inconnu ({sous_type}).")
+            if not self.mot_de_passe:
+                raise VncErreur("ce serveur demande un mot de passe.")
+            # ColaNet ne demande qu'un mot de passe : nom d'utilisateur vide
+            # même si le serveur annonce le sous-type 1 (utilisateur + mot de
+            # passe).
+            mdp_brut = self.mot_de_passe.encode("utf-8")[:255]
+            identifiants = bytes([0]) + bytes([len(mdp_brut)]) + mdp_brut
+            self._envoyer(identifiants)
+        except VncErreur as e:
+            chemin = _ecrire_journal(str(e))
+            if chemin:
+                raise VncErreur(f"{e} (journal technique enregistré : {chemin})")
+            raise
 
     def _boucle(self):
         try:
