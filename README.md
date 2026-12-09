@@ -22,14 +22,13 @@
 - **Score de santé réseau** et liens directs vers la fiche NVD officielle de chaque CVE détectée.
 - **Export de la carte réseau** en image vectorielle (SVG).
 - **Thème clair** disponible en plus du thème sombre (Réglages > Apparence).
-- **Client VNC intégré** : se connecte à un serveur VNC (le tien, ou un autre avec une autorisation) pour voir et piloter son écran à distance — client RFB codé à la main, rien à installer. Compatible à la fois avec l'authentification par mot de passe classique et avec l'authentification sécurisée « RSA-AES » utilisée par défaut par les serveurs RealVNC récents (chiffrement de bout en bout AES-256, implémenté entièrement à la main, vérifié face à des vecteurs de test officiels). Un double-clic sur un port VNC détecté lors d'un scan pré-remplit directement l'hôte et le port.
-- **Onglet RealVNC Viewer** : repli pratique si le client intégré ne reconnaît pas la variante de chiffrement d'un serveur — lance en un clic le vrai logiciel RealVNC Viewer (séparé, de RealVNC Ltd) sur l'hôte:port saisi ; propose directement la page de téléchargement officielle s'il n'est pas installé.
+- **Mise à jour automatique** : vérifie au démarrage (et à la demande, dans Réglages) si une version plus récente est publiée sur GitHub, et propose de l'installer en un clic (puis de redémarrer).
 
 ## Philosophie
 
 ColaNet est un outil **défensif**, pas offensif :
 - Aucune instruction d'exploitation n'est générée, nulle part.
-- Aucune donnée n'est envoyée à l'extérieur : tout reste en local, les exports (CSV/JSON/PDF) ne partent que si l'utilisateur les partage lui-même.
+- Aucune donnée n'est envoyée à l'extérieur : tout reste en local, les exports (CSV/JSON/PDF) ne partent que si l'utilisateur les partage lui-même. Seule exception : la vérification de mise à jour, qui télécharge le fichier source depuis GitHub (aucune donnée personnelle n'est envoyée, juste une lecture).
 - À utiliser uniquement sur ses propres équipements, ou avec une autorisation écrite pour tout autre réseau.
 
 ## Utilisation
