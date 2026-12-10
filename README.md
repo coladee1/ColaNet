@@ -21,7 +21,7 @@
 - **Wi-Fi** : en plus de la sécurité annoncée (WEP/ouvert signalés), détection d'un éventuel « jumeau » suspect (même SSID annoncé avec des sécurités différentes).
 - **Score de santé réseau** et liens directs vers la fiche NVD officielle de chaque CVE détectée.
 - **Export de la carte réseau** en image vectorielle (SVG).
-- **Thème clair** disponible en plus du thème sombre (Réglages > Apparence).
+- **Thèmes Clair et Violet** disponibles en plus du thème sombre par défaut (Réglages > Apparence).
 - **Mise à jour automatique** : vérifie au démarrage (et à la demande, dans Réglages) si une version plus récente est publiée sur GitHub, et propose de l'installer en un clic (puis de redémarrer).
 
 ## Philosophie

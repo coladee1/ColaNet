@@ -16,7 +16,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.11.0-beta"
+VERSION = "0.12.0-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le VERSION présent
@@ -3048,6 +3048,11 @@ def parallel(items, fn, workers, stop, on_result, on_progress=None):
 BG, PANEL, PANEL2, PANEL3 = "#060a12", "#0c1420", "#121e2d", "#1a2838"
 BORDER, FG, MUTED, ACCENT = "#24374d", "#eef4fb", "#869ab3", "#2dd4bf"
 ACCENT_DIM = "#0e4a43"
+# Couleur du texte / du survol sur les boutons d'accent (Accent.TButton,
+# NavFlash.TButton) : séparées de ACCENT lui-même pour que le thème Violet
+# (plus bas) puisse les adapter sans casser le contraste des thèmes
+# sombre/clair existants, qui gardaient jusqu'ici ces teintes en dur.
+ACCENT_FG, ACCENT_HOVER = "#04202e", "#67e8f9"
 RISK_COLORS = {"CRITIQUE": "#fb7185", "ÉLEVÉ": "#fb923c", "MOYEN": "#fbbf24",
                "FAIBLE": "#60a5fa", "INFO": "#8ba0bd"}
 RISK_BG = {"CRITIQUE": "#2b141d", "ÉLEVÉ": "#2b1c12", "MOYEN": "#2b2410",
@@ -3067,6 +3072,16 @@ THEME_CLAIR = {
 }
 RISK_BG_CLAIR = {"CRITIQUE": "#fde2e6", "ÉLEVÉ": "#fde8d6", "MOYEN": "#fdf3d1",
                 "FAIBLE": "#dbeafe", "INFO": "#e7ecf3"}
+
+# Thème Violet, choisi dans Réglages > Apparence — palette indigo/violet et
+# accent magenta inspirée d'une maquette fournie par l'utilisateur (fond très
+# sombre à dominante violette plutôt que bleu-nuit, cartes légèrement plus
+# claires, accent rose-violet vif au lieu du turquoise par défaut).
+THEME_VIOLET = {
+    "BG": "#15101f", "PANEL": "#1d1730", "PANEL2": "#251d3d", "PANEL3": "#2f2550",
+    "BORDER": "#3a2f5c", "FG": "#f1edfb", "MUTED": "#a99bc9", "ACCENT": "#b24bf3",
+    "ACCENT_DIM": "#3a1f5c", "ACCENT_FG": "#1a0b2e", "ACCENT_HOVER": "#d8b4fe",
+}
 
 if sys.platform == "win32":
     FONT, MONO = "Segoe UI", "Consolas"
@@ -3097,6 +3112,18 @@ if _PREFS_POLICE.get("theme") == "clair":
                                  THEME_CLAIR["MUTED"], THEME_CLAIR["ACCENT"])
     ACCENT_DIM = THEME_CLAIR["ACCENT_DIM"]
     RISK_BG = RISK_BG_CLAIR
+elif _PREFS_POLICE.get("theme") == "violet":
+    BG, PANEL, PANEL2, PANEL3 = (THEME_VIOLET["BG"], THEME_VIOLET["PANEL"],
+                                 THEME_VIOLET["PANEL2"], THEME_VIOLET["PANEL3"])
+    BORDER, FG, MUTED, ACCENT = (THEME_VIOLET["BORDER"], THEME_VIOLET["FG"],
+                                 THEME_VIOLET["MUTED"], THEME_VIOLET["ACCENT"])
+    ACCENT_DIM = THEME_VIOLET["ACCENT_DIM"]
+    ACCENT_FG, ACCENT_HOVER = THEME_VIOLET["ACCENT_FG"], THEME_VIOLET["ACCENT_HOVER"]
+    # Le fond très sombre à dominante violette rend les fonds de risque par
+    # défaut (pensés pour un fond bleu-nuit) légèrement ternes : on les
+    # reteinte un peu vers le violet pour qu'ils se fondent mieux.
+    RISK_BG = {"CRITIQUE": "#331a2a", "ÉLEVÉ": "#332218", "MOYEN": "#332c16",
+               "FAIBLE": "#1c2440", "INFO": "#201a34"}
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  RAPPORT PDF
@@ -3563,9 +3590,9 @@ class App(tk.Tk):
                      borderwidth=0, focusthickness=0, font=(FONT, 9))
         st.map("TButton", background=[("active", BORDER), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
-        st.configure("Accent.TButton", background=ACCENT, foreground="#04202e",
+        st.configure("Accent.TButton", background=ACCENT, foreground=ACCENT_FG,
                      font=(FONT, 10, "bold"), padding=(20, 10))
-        st.map("Accent.TButton", background=[("active", "#67e8f9"), ("disabled", PANEL2)],
+        st.map("Accent.TButton", background=[("active", ACCENT_HOVER), ("disabled", PANEL2)],
                foreground=[("disabled", MUTED)])
         st.configure("Ghost.TButton", background=PANEL2, foreground=MUTED)
         st.map("Ghost.TButton", background=[("active", PANEL3)], foreground=[("active", FG)])
@@ -3578,7 +3605,7 @@ class App(tk.Tk):
         st.configure("NavOn.TButton", background=ACCENT_DIM, foreground=FG,
                      font=(FONT, 10, "bold"), padding=(18, 11), anchor="w", borderwidth=0)
         st.map("NavOn.TButton", background=[("active", ACCENT_DIM)])
-        st.configure("NavFlash.TButton", background=ACCENT, foreground="#06252b",
+        st.configure("NavFlash.TButton", background=ACCENT, foreground=ACCENT_FG,
                      font=(FONT, 10, "bold"), padding=(18, 11), anchor="w", borderwidth=0)
         st.map("NavFlash.TButton", background=[("active", ACCENT)])
         st.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=PANEL2,
@@ -5424,12 +5451,15 @@ class App(tk.Tk):
         tk.Label(inner, text="Thème", bg=PANEL, fg=FG,
                  font=(FONT, 10)).grid(row=4, column=0, sticky="w", pady=(0, 4))
         self.reglage_theme_var = tk.StringVar(
-            value=("clair" if _PREFS_POLICE.get("theme") == "clair" else "sombre"))
+            value=(_PREFS_POLICE.get("theme")
+                   if _PREFS_POLICE.get("theme") in ("clair", "violet") else "sombre"))
         theme_frame = tk.Frame(inner, bg=PANEL)
         theme_frame.grid(row=5, column=0, sticky="w", pady=(0, 14))
         ttk.Radiobutton(theme_frame, text="Sombre", value="sombre",
                        variable=self.reglage_theme_var).pack(side="left")
         ttk.Radiobutton(theme_frame, text="Clair", value="clair",
+                       variable=self.reglage_theme_var).pack(side="left", padx=(14, 0))
+        ttk.Radiobutton(theme_frame, text="Violet", value="violet",
                        variable=self.reglage_theme_var).pack(side="left", padx=(14, 0))
 
         tk.Label(inner, text="APERÇU", bg=PANEL, fg=MUTED,
