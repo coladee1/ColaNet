@@ -1905,6 +1905,34 @@ def _commande_install_nmap(mode):
     return None
 
 
+def _commande_install_telnet(mode):
+    """Comme _commande_install_nmap, mais pour le client telnet : un protocole
+    d'administration/connexion réseau standard (même famille que le ssh déjà
+    pris en charge dans ce terminal), pas un outil d'exploitation."""
+    if mode == "wsl":
+        return ["sudo", "apt-get", "install", "-y", "telnet"]
+    if sys.platform == "win32":
+        # Le client telnet de Windows est une fonctionnalité optionnelle du
+        # système (pas un paquet) ; son activation nécessite une invite
+        # Administrateur, contrairement aux gestionnaires de paquets.
+        return ["dism", "/online", "/Enable-Feature", "/FeatureName:TelnetClient", "/All"]
+    if sys.platform == "darwin":
+        if shutil.which("brew"):
+            return ["brew", "install", "telnet"]
+        return None
+    for gestionnaire, args in (
+        ("apt-get", ["sudo", "apt-get", "install", "-y", "telnet"]),
+        ("dnf", ["sudo", "dnf", "install", "-y", "telnet"]),
+        ("yum", ["sudo", "yum", "install", "-y", "telnet"]),
+        ("pacman", ["sudo", "pacman", "-S", "--noconfirm", "inetutils"]),
+        ("zypper", ["sudo", "zypper", "install", "-y", "telnet"]),
+        ("apk", ["sudo", "apk", "add", "busybox-extras"]),
+    ):
+        if shutil.which(gestionnaire):
+            return args
+    return None
+
+
 # ── Session de terminal avec un vrai pseudo-terminal (TTY) ──────────────────
 # Sans ça, des programmes comme ssh, sudo ou tout ce qui demande un mot de
 # passe interactif refusent de fonctionner (« Pseudo-terminal will not be
@@ -4950,6 +4978,8 @@ class App(ctk.CTk):
 
         self._term_maj_prompt()
         self._term_ecrit(f"Terminal prêt. Dossier de départ : {self.term_cwd}\n", "muted")
+        self._term_ecrit("ssh et telnet fonctionnent directement (installation automatique "
+                         "proposée si absents) ; nmap aussi, pour le scan réseau.\n", "muted")
         if sys.platform == "win32" and not self._wsl_ok:
             self._term_ecrit("WSL non détecté : « Linux (WSL) » restera indisponible tant "
                              "qu'il n'est pas installé.\n", "muted")
@@ -5062,6 +5092,14 @@ class App(ctk.CTk):
         # maintenant très bien grâce au vrai terminal.
         if mots and mots[0].lower() == "nmap" and mode != "wsl" and not shutil.which("nmap"):
             self._term_proposer_nmap(mode)
+            return
+
+        # telnet : même logique que nmap ci-dessus, pour le client telnet
+        # (protocole de connexion/administration réseau standard), souvent
+        # absent par défaut lui aussi (retiré de Windows et de beaucoup de
+        # distributions Linux par défaut depuis des années).
+        if mots and mots[0].lower() == "telnet" and mode != "wsl" and not shutil.which("telnet"):
+            self._term_proposer_telnet(mode)
             return
 
         if self.term_cb_mode is not None:
@@ -5251,6 +5289,40 @@ class App(ctk.CTk):
             "\n\n(une connexion Internet est nécessaire ; si une demande de mot "
             "de passe administrateur/sudo apparaît, tape-la directement dans le "
             "terminal, ça fonctionne maintenant comme un vrai terminal.)")
+        if not reponse:
+            return
+        commande = " ".join(install)
+        self.term_historique.append(commande)
+        self.term_hist_pos = len(self.term_historique)
+        self._term_ecrit(self.term_cwd + " > ", "prompt")
+        self._term_ecrit(commande + "\n")
+        if self.term_cb_mode is not None:
+            self.term_cb_mode.configure(state="disabled")
+        self.btn_term_stop.configure(state="normal")
+        threading.Thread(target=self._term_worker, args=(commande, self.term_cwd, mode),
+                         daemon=True).start()
+
+    def _term_proposer_telnet(self, mode):
+        install = _commande_install_telnet(mode)
+        if install is None:
+            self._term_ecrit(
+                "telnet n'est pas installé et je ne connais pas de gestionnaire de "
+                "paquets pour l'installer automatiquement sur ce système. "
+                "Installe-le manuellement puis réessaie.\n", "erreur")
+            return
+        note_admin = (
+            "\n\n(cette commande active une fonctionnalité Windows et nécessite "
+            "un terminal lancé en Administrateur — relance ColaNet en tant "
+            "qu'Administrateur si l'installation échoue.)"
+            if sys.platform == "win32" else
+            "\n\n(une connexion Internet est nécessaire ; si une demande de mot "
+            "de passe administrateur/sudo apparaît, tape-la directement dans le "
+            "terminal, ça fonctionne maintenant comme un vrai terminal.)")
+        reponse = messagebox.askyesno(
+            "telnet introuvable",
+            "Le client telnet n'est pas installé sur ce poste (ou pas dans le "
+            "PATH).\n\nVeux-tu que ColaNet l'installe maintenant avec :\n" +
+            " ".join(install) + note_admin)
         if not reponse:
             return
         commande = " ".join(install)
