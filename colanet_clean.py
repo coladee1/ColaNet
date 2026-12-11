@@ -6028,14 +6028,6 @@ class App(ctk.CTk):
     def _masquer_alerte(self):
         self.bandeau_alerte.pack_forget()
 
-    def _anime_nav_flash(self, cle):
-        """Petit flash de couleur sur le bouton de nav qui vient d'être sélectionné,
-        pour que le changement de page se sente répondu plutôt qu'instantané."""
-        b = self.nav_btns.get(cle)
-        if b is None:
-            return
-        b.configure(fg_color="#6845f5", text_color="#ffffff")
-
     def _nav_hover(self, button, key, entered):
         """Survol doux des éléments de navigation Liquid Glass."""
         actif = getattr(self, "_page_current", None) == key
@@ -6085,8 +6077,6 @@ class App(ctk.CTk):
     def _transition_page(self, old_page, new_page, direction=1):
         """Transition horizontale courte entre deux pages, sans reconstruire les widgets."""
         try:
-            width = max(1, self.pages.winfo_width())
-            height = max(1, self.pages.winfo_height())
             new_page.place(x=direction * 34, y=0, relwidth=1, relheight=1)
             old_page.place(x=0, y=0, relwidth=1, relheight=1)
             old_page.lift()
