@@ -20,10 +20,11 @@ Lancer : python colanet.py
 VERSION = "0.13.0-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
-# App._verifier_maj_arriere_plan plus bas) : on compare le VERSION présent
-# dans le fichier brut de la branche main à celui de cette copie-ci.
-_URL_MAJ_SOURCE = "https://raw.githubusercontent.com/coladee1/colanet/main/colanet_clean.py"
-_URL_MAJ_PAGE = "https://github.com/coladee1/colanet"
+# App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
+# de cette copie à celui de la dernière *release* GitHub taguée (pas au
+# contenu de main, qui peut bouger entre deux versions publiées).
+_URL_MAJ_API = "https://api.github.com/repos/coladee1/colanet/releases/latest"
+_URL_MAJ_PAGE = "https://github.com/coladee1/colanet/releases/latest"
 
 import base64
 import csv
@@ -59,6 +60,7 @@ except ImportError as _ctk_error:
         "'python -m pip install customtkinter' puis relance ColaNet."
     ) from _ctk_error
 import traceback
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field, asdict
 from tkinter import ttk, filedialog, messagebox
@@ -5727,39 +5729,66 @@ class App(ctk.CTk):
 
     # ── vérification des mises à jour ───────────────────────────────────────
     def _verifier_maj_arriere_plan(self, silencieux=True):
-        """Compare le VERSION de cette copie à celui du fichier source sur la
-        branche main de GitHub. Lancé automatiquement au démarrage (silence
-        total si pas d'accès réseau ou rien de plus récent) et, à la demande,
-        depuis le bouton « Vérifier les mises à jour » des Réglages
-        (`silencieux=False` affiche alors un message même si déjà à jour)."""
+        """Compare le VERSION de cette copie au tag/titre de la dernière
+        *release* publiée sur GitHub (pas au contenu brut de main, qui peut
+        changer entre deux versions réellement publiées). Lancé automatiquement
+        au démarrage (silence total si pas d'accès réseau, pas de release, ou
+        rien de plus récent) et, à la demande, depuis le bouton « Vérifier les
+        mises à jour » des Réglages (`silencieux=False` affiche alors un
+        message dans tous les cas, y compris si déjà à jour)."""
         def tache():
             erreur = None
+            distante, tag, titre, source = None, None, None, None
             try:
-                with urllib.request.urlopen(_URL_MAJ_SOURCE, timeout=8) as rep:
-                    source = rep.read().decode("utf-8", errors="replace")
-                m = re.search(r'^VERSION\s*=\s*"([^"]+)"', source, re.MULTILINE)
+                req = urllib.request.Request(
+                    _URL_MAJ_API, headers={"Accept": "application/vnd.github+json"})
+                with urllib.request.urlopen(req, timeout=8) as rep:
+                    data = json.loads(rep.read().decode("utf-8", errors="replace"))
+                tag = (data.get("tag_name") or "").strip()
+                titre = (data.get("name") or tag or "").strip()
+                m = re.search(r"\d+\.\d+(?:\.\d+)?(?:-\w+)?", tag or titre)
                 if not m:
-                    raise ValueError("numéro de version introuvable dans la source distante.")
-                distante = m.group(1)
+                    raise ValueError("numéro de version introuvable dans la release GitHub.")
+                distante = m.group(0)
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    # Pas (encore) de release publiée sur le dépôt : rien à proposer.
+                    distante, erreur = None, None
+                else:
+                    erreur = e
             except Exception as e:
                 erreur = e
-                distante, source = None, None
-            self.after(0, lambda: self._maj_resultat(distante, source, erreur, silencieux))
+            if distante and not erreur:
+                try:
+                    url_source = (f"https://raw.githubusercontent.com/coladee1/colanet/"
+                                  f"{tag}/colanet_clean.py")
+                    with urllib.request.urlopen(url_source, timeout=8) as rep:
+                        source = rep.read().decode("utf-8", errors="replace")
+                except Exception as e:
+                    erreur = e
+            self.after(0, lambda: self._maj_resultat(distante, titre, source, erreur, silencieux))
         threading.Thread(target=tache, daemon=True).start()
 
-    def _maj_resultat(self, distante, source, erreur, silencieux):
-        if erreur is not None or distante is None:
+    def _maj_resultat(self, distante, titre, source, erreur, silencieux):
+        if erreur is not None:
             if not silencieux:
                 messagebox.showwarning(
                     "Vérifier les mises à jour",
                     f"Impossible de vérifier (pas d'accès à GitHub ?) : {erreur}")
             return
+        if distante is None:
+            if not silencieux:
+                messagebox.showinfo(
+                    "Vérifier les mises à jour",
+                    "Aucune version publiée (release) sur GitHub pour l'instant.")
+            return
         if parse_version(distante) and parse_version(VERSION) and \
                 parse_version(distante) > parse_version(VERSION):
             if messagebox.askyesno(
                     "Mise à jour disponible",
-                    f"Une nouvelle version de ColaNet est disponible : v{distante} "
-                    f"(tu as la v{VERSION}).\n\nL'installer maintenant ?"):
+                    f"Une nouvelle version de ColaNet est disponible : "
+                    f"{titre or ('v' + distante)} (tu as la v{VERSION}).\n\n"
+                    "L'installer maintenant ?"):
                 self._installer_maj(source, distante)
         elif not silencieux:
             messagebox.showinfo("Vérifier les mises à jour",
