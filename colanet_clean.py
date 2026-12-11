@@ -8,6 +8,7 @@ Usage défensif : n'analysez QUE vos propres équipements ou pour lesquels vous
 disposez d'une autorisation écrite.
 
 Cette version :
+  • Animations de navigation entre pages, de sélection des onglets et de survol des cartes.
   • Ne contient aucune instruction d'exploitation : les correspondances CVE
     indiquent l'identifiant, la gravité et une description du risque, rien de plus.
   • N'envoie aucune donnée à l'extérieur : tout reste local, export CSV/JSON
@@ -16,7 +17,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.12.0-beta"
+VERSION = "0.13.0-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le VERSION présent
@@ -50,6 +51,13 @@ import threading
 import time
 import tkinter as tk
 import tkinter.font as tkfont
+try:
+    import customtkinter as ctk
+except ImportError as _ctk_error:
+    raise SystemExit(
+        "Dépendance manquante : installe CustomTkinter avec "
+        "'python -m pip install customtkinter' puis relance ColaNet."
+    ) from _ctk_error
 import traceback
 import urllib.request
 from dataclasses import dataclass, field, asdict
@@ -3045,14 +3053,11 @@ def parallel(items, fn, workers, stop, on_result, on_progress=None):
 #  PALETTE & STYLE
 # ══════════════════════════════════════════════════════════════════════════════
 
-BG, PANEL, PANEL2, PANEL3 = "#060a12", "#0c1420", "#121e2d", "#1a2838"
-BORDER, FG, MUTED, ACCENT = "#24374d", "#eef4fb", "#869ab3", "#2dd4bf"
-ACCENT_DIM = "#0e4a43"
-# Couleur du texte / du survol sur les boutons d'accent (Accent.TButton,
-# NavFlash.TButton) : séparées de ACCENT lui-même pour que le thème Violet
-# (plus bas) puisse les adapter sans casser le contraste des thèmes
-# sombre/clair existants, qui gardaient jusqu'ici ces teintes en dur.
-ACCENT_FG, ACCENT_HOVER = "#04202e", "#67e8f9"
+# Palette ColaNet « Violet Night » inspirée de la référence fournie.
+# Palette « Liquid Glass » : surfaces froides, lavande et reflets doux.
+BG, PANEL, PANEL2, PANEL3 = "#111321", "#20243a", "#2b304b", "#39415f"
+BORDER, FG, MUTED, ACCENT = "#59617f", "#f5f6ff", "#aeb6d1", "#8b83ff"
+ACCENT_DIM = "#484574"
 RISK_COLORS = {"CRITIQUE": "#fb7185", "ÉLEVÉ": "#fb923c", "MOYEN": "#fbbf24",
                "FAIBLE": "#60a5fa", "INFO": "#8ba0bd"}
 RISK_BG = {"CRITIQUE": "#2b141d", "ÉLEVÉ": "#2b1c12", "MOYEN": "#2b2410",
@@ -3073,16 +3078,6 @@ THEME_CLAIR = {
 RISK_BG_CLAIR = {"CRITIQUE": "#fde2e6", "ÉLEVÉ": "#fde8d6", "MOYEN": "#fdf3d1",
                 "FAIBLE": "#dbeafe", "INFO": "#e7ecf3"}
 
-# Thème Violet, choisi dans Réglages > Apparence — palette indigo/violet et
-# accent magenta inspirée d'une maquette fournie par l'utilisateur (fond très
-# sombre à dominante violette plutôt que bleu-nuit, cartes légèrement plus
-# claires, accent rose-violet vif au lieu du turquoise par défaut).
-THEME_VIOLET = {
-    "BG": "#15101f", "PANEL": "#1d1730", "PANEL2": "#251d3d", "PANEL3": "#2f2550",
-    "BORDER": "#3a2f5c", "FG": "#f1edfb", "MUTED": "#a99bc9", "ACCENT": "#b24bf3",
-    "ACCENT_DIM": "#3a1f5c", "ACCENT_FG": "#1a0b2e", "ACCENT_HOVER": "#d8b4fe",
-}
-
 if sys.platform == "win32":
     FONT, MONO = "Segoe UI", "Consolas"
 elif sys.platform == "darwin":
@@ -3097,7 +3092,19 @@ else:
 # créés — les changer après coup un par un serait beaucoup plus fragile
 # qu'appliquer la préférence une bonne fois, tout en haut, avant le départ.
 _PREFS_POLICE = charger_prefs()
-if _PREFS_POLICE.get("font"):
+# Typographie UI lisible : les anciennes préférences Impact sont écartées,
+# car cette police très condensée rend les menus difficiles à lire. Les autres
+# préférences choisies par l'utilisateur restent respectées.
+if sys.platform == "win32":
+    FONT = "Segoe UI"
+    MONO = "Consolas"
+elif sys.platform == "darwin":
+    FONT = "SF Pro Text"
+    MONO = "SF Mono"
+else:
+    FONT = "DejaVu Sans"
+    MONO = "DejaVu Sans Mono"
+if _PREFS_POLICE.get("font") and _PREFS_POLICE["font"].lower() not in ("impact", "impact label"):
     FONT = _PREFS_POLICE["font"]
 if _PREFS_POLICE.get("mono"):
     MONO = _PREFS_POLICE["mono"]
@@ -3112,18 +3119,6 @@ if _PREFS_POLICE.get("theme") == "clair":
                                  THEME_CLAIR["MUTED"], THEME_CLAIR["ACCENT"])
     ACCENT_DIM = THEME_CLAIR["ACCENT_DIM"]
     RISK_BG = RISK_BG_CLAIR
-elif _PREFS_POLICE.get("theme") == "violet":
-    BG, PANEL, PANEL2, PANEL3 = (THEME_VIOLET["BG"], THEME_VIOLET["PANEL"],
-                                 THEME_VIOLET["PANEL2"], THEME_VIOLET["PANEL3"])
-    BORDER, FG, MUTED, ACCENT = (THEME_VIOLET["BORDER"], THEME_VIOLET["FG"],
-                                 THEME_VIOLET["MUTED"], THEME_VIOLET["ACCENT"])
-    ACCENT_DIM = THEME_VIOLET["ACCENT_DIM"]
-    ACCENT_FG, ACCENT_HOVER = THEME_VIOLET["ACCENT_FG"], THEME_VIOLET["ACCENT_HOVER"]
-    # Le fond très sombre à dominante violette rend les fonds de risque par
-    # défaut (pensés pour un fond bleu-nuit) légèrement ternes : on les
-    # reteinte un peu vers le violet pour qu'ils se fondent mieux.
-    RISK_BG = {"CRITIQUE": "#331a2a", "ÉLEVÉ": "#332218", "MOYEN": "#332c16",
-               "FAIBLE": "#1c2440", "INFO": "#201a34"}
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  RAPPORT PDF
@@ -3495,14 +3490,18 @@ def construire_rapport_pdf(chemin, instantane):
     c.save()
 
 
-class App(tk.Tk):
+class App(ctk.CTk):
     def __init__(self):
         charge_cache_oui()
         super().__init__()
         self.title(f"ColaNet · inventaire réseau · v{VERSION}")
-        self.geometry("1440x900")
-        self.minsize(1160, 740)
-        self.configure(bg=BG)
+        self.geometry("1600x1000")
+        self.minsize(1280, 820)
+        ctk.set_widget_scaling(1.0)
+        ctk.set_window_scaling(1.0)
+        ctk.set_appearance_mode("dark")
+        ctk.set_default_color_theme("dark-blue")
+        self.configure(fg_color="#111321")
         self._charge_logo()
 
         self.q = queue.Queue()
@@ -3543,6 +3542,9 @@ class App(tk.Tk):
         self.capture_tronques = 0
 
         self._style()
+        self._page_current = None
+        self._page_transition_id = None
+        self._page_transition_target = None
         self._build()
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.after(80, self._poll)
@@ -3568,165 +3570,211 @@ class App(tk.Tk):
 
     # ── style ─────────────────────────────────────────────────────────────────
     def _style(self):
+        """Style ttk conservé pour Treeview, Text/Scrollbar et widgets spécialisés.
+
+        Les conteneurs et la navigation principaux utilisent CustomTkinter ; les
+        widgets Tk/ttk spécialisés restent en place afin de préserver les API
+        et les callbacks du moteur historique.
+        """
         st = ttk.Style(self)
         st.theme_use("clam")
         st.configure(".", background=BG, foreground=FG, fieldbackground=PANEL2,
-                     font=(FONT, 10), bordercolor=BORDER, lightcolor=BORDER,
+                     font=(FONT, 11), bordercolor=BORDER, lightcolor=BORDER,
                      darkcolor=BORDER, troughcolor=PANEL)
         st.configure("TFrame", background=BG)
         st.configure("TLabel", background=BG, foreground=FG)
-        st.configure("Muted.TLabel", foreground=MUTED, font=(FONT, 9))
+        st.configure("Muted.TLabel", foreground=MUTED, font=(FONT, 10))
         st.configure("TEntry", fieldbackground=PANEL2, foreground=FG, insertcolor=ACCENT,
-                     padding=7, borderwidth=0)
+                     padding=8, borderwidth=0)
         st.configure("TCombobox", fieldbackground=PANEL2, background=PANEL2, foreground=FG,
-                     arrowcolor=FG, padding=6, borderwidth=0)
-        st.map("TCombobox", fieldbackground=[("readonly", PANEL2)],
-               foreground=[("readonly", FG)])
+                     arrowcolor=FG, padding=7, borderwidth=0)
+        st.map("TCombobox", fieldbackground=[("readonly", PANEL2)], foreground=[("readonly", FG)])
         st.configure("TSpinbox", fieldbackground=PANEL2, foreground=FG, arrowcolor=FG,
-                     padding=6, borderwidth=0)
-        st.configure("TCheckbutton", background=BG, foreground=FG, font=(FONT, 9))
-        st.map("TCheckbutton", background=[("active", BG)])
-        st.configure("TButton", background=PANEL3, foreground=FG, padding=(12, 7),
-                     borderwidth=0, focusthickness=0, font=(FONT, 9))
+                     padding=7, borderwidth=0)
+        st.configure("TCheckbutton", background=PANEL, foreground=FG, font=(FONT, 10))
+        st.map("TCheckbutton", background=[("active", PANEL)])
+        st.configure("TButton", background=PANEL3, foreground=FG, padding=(12, 8),
+                     borderwidth=0, focusthickness=0, font=(FONT, 10))
         st.map("TButton", background=[("active", BORDER), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
-        st.configure("Accent.TButton", background=ACCENT, foreground=ACCENT_FG,
-                     font=(FONT, 10, "bold"), padding=(20, 10))
-        st.map("Accent.TButton", background=[("active", ACCENT_HOVER), ("disabled", PANEL2)],
+        st.configure("Accent.TButton", background=ACCENT, foreground="#ffffff",
+                     font=(FONT, 11, "bold"), padding=(20, 10))
+        st.map("Accent.TButton", background=[("active", "#9278ff"), ("disabled", PANEL2)],
                foreground=[("disabled", MUTED)])
         st.configure("Ghost.TButton", background=PANEL2, foreground=MUTED)
         st.map("Ghost.TButton", background=[("active", PANEL3)], foreground=[("active", FG)])
-        st.configure("Danger.TButton", background="#7f1d3a", foreground="#fecdd3")
-        st.map("Danger.TButton", background=[("active", "#be123c"), ("disabled", PANEL)],
+        st.configure("Danger.TButton", background="#71304f", foreground="#ffe1ed")
+        st.map("Danger.TButton", background=[("active", "#9b3d68"), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
         st.configure("Nav.TButton", background=PANEL, foreground=MUTED,
-                     font=(FONT, 10), padding=(18, 11), anchor="w", borderwidth=0)
+                     font=(FONT, 11), padding=(15, 10), anchor="w", borderwidth=0)
         st.map("Nav.TButton", background=[("active", PANEL2)], foreground=[("active", FG)])
         st.configure("NavOn.TButton", background=ACCENT_DIM, foreground=FG,
-                     font=(FONT, 10, "bold"), padding=(18, 11), anchor="w", borderwidth=0)
+                     font=(FONT, 11, "bold"), padding=(15, 10), anchor="w", borderwidth=0)
         st.map("NavOn.TButton", background=[("active", ACCENT_DIM)])
-        st.configure("NavFlash.TButton", background=ACCENT, foreground=ACCENT_FG,
-                     font=(FONT, 10, "bold"), padding=(18, 11), anchor="w", borderwidth=0)
-        st.map("NavFlash.TButton", background=[("active", ACCENT)])
         st.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=PANEL2,
-                     borderwidth=0, thickness=4)
+                     borderwidth=0, thickness=5)
         st.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
-                     rowheight=30, borderwidth=0, font=(FONT, 10))
+                     rowheight=36, borderwidth=0, font=(FONT, 11))
         st.configure("Treeview.Heading", background=PANEL2, foreground=MUTED,
-                     relief="flat", font=(FONT, 8, "bold"), padding=(10, 9))
+                     relief="flat", font=(FONT, 9, "bold"), padding=(12, 12))
         st.map("Treeview.Heading", background=[("active", PANEL3)])
+        st.map("Treeview", background=[("selected", ACCENT_DIM)], foreground=[("selected", FG)])
         st.configure("TNotebook", background=PANEL, borderwidth=0, tabmargins=(8, 6, 8, 0))
         st.configure("TNotebook.Tab", background=PANEL, foreground=MUTED,
-                     padding=(14, 8), borderwidth=0, font=(FONT, 9, "bold"))
-        st.map("TNotebook.Tab", background=[("selected", PANEL2)],
-               foreground=[("selected", ACCENT)])
-
-        def fixed(opt):
-            return [e for e in st.map("Treeview", query_opt=opt)
-                    if e[:2] != ("!disabled", "!selected")]
-
-        st.map("Treeview", foreground=fixed("foreground"), background=fixed("background"))
-        st.map("Treeview", background=[("selected", PANEL3)])
+                     padding=(14, 9), borderwidth=0, font=(FONT, 10, "bold"))
+        st.map("TNotebook.Tab", background=[("selected", PANEL2)], foreground=[("selected", ACCENT)])
+        # Style dédié : l'animation de sélection des onglets ne modifie pas
+        # les autres Notebook éventuellement créés par des composants tiers.
+        st.configure("Liquid.TNotebook", background=PANEL, borderwidth=0,
+                     tabmargins=(8, 6, 8, 0))
+        st.configure("Liquid.TNotebook.Tab", background=PANEL, foreground=MUTED,
+                     padding=(16, 10), borderwidth=0, font=(FONT, 10, "bold"))
+        st.map("Liquid.TNotebook.Tab", background=[("selected", "#51418a"), ("active", "#343052")],
+               foreground=[("selected", "#ffffff"), ("active", FG)])
         st.configure("Vertical.TScrollbar", background=PANEL3, troughcolor=PANEL,
                      arrowcolor=MUTED, borderwidth=0, arrowsize=13)
         self.option_add("*TCombobox*Listbox.background", PANEL2)
         self.option_add("*TCombobox*Listbox.foreground", FG)
-        self.option_add("*TCombobox*Listbox.selectBackground", PANEL3)
+        self.option_add("*TCombobox*Listbox.selectBackground", ACCENT_DIM)
 
     # ── construction ──────────────────────────────────────────────────────────
     def _build(self):
-        top = tk.Frame(self, bg=PANEL2, height=68)
+        """Interface ColaNet : tableau de bord premium, sidebar défilante et pages."""
+        self._bg_canvas = tk.Canvas(self, highlightthickness=0, bd=0, bg="#9b83ee")
+        self._bg_canvas.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self._bg_canvas.bind("<Configure>", self._draw_outer_gradient)
+
+        self.shell = ctk.CTkFrame(self, fg_color="#171b2d", corner_radius=36,
+                                  border_width=1, border_color="#777b9b")
+        self.shell.place(relx=0.5, rely=0.5, relwidth=0.955, relheight=0.94, anchor="center")
+
+        # Header principal inspiré du panneau supérieur de la référence.
+        top = ctk.CTkFrame(self.shell, fg_color="#252a43", corner_radius=0, height=88,
+                           border_width=0)
         top.pack(fill="x")
         top.pack_propagate(False)
-        tk.Frame(top, bg=ACCENT, width=4).pack(side="left", fill="y")
+        logo_box = ctk.CTkFrame(top, fg_color="#3b4263", corner_radius=16, width=52, height=52)
+        logo_box.pack(side="left", padx=(22, 14), pady=15)
+        logo_box.pack_propagate(False)
         if self._logo_entete is not None:
-            tk.Label(top, image=self._logo_entete, bg=PANEL2).pack(
-                side="left", padx=(16, 10), pady=10)
-        titre = tk.Frame(top, bg=PANEL2)
-        titre.pack(side="left", pady=(10, 0))
-        tk.Label(titre, text="ColaNet", bg=PANEL2, fg=FG,
-                 font=(FONT, 17, "bold")).pack(anchor="w")
-        tk.Label(titre, text="inventaire · ports · MAC · CVE · façade", bg=PANEL2, fg=MUTED,
-                 font=(FONT, 9)).pack(anchor="w")
+            tk.Label(logo_box, image=self._logo_entete, bg="#3b4263", bd=0).pack(expand=True)
+        title_box = ctk.CTkFrame(top, fg_color="transparent")
+        title_box.pack(side="left", pady=12)
+        ctk.CTkLabel(title_box, text="ColaNet", text_color=FG,
+                     font=(FONT, 27, "bold")).pack(anchor="w")
+        ctk.CTkLabel(title_box,
+                     text=f"NETWORK INTELLIGENCE   ·   PORTS   ·   MAC   ·   CVE   ·   v{VERSION}",
+                     text_color="#9186b9", font=(FONT, 9)).pack(anchor="w", pady=(3, 0))
+
         self.status = tk.StringVar(value="Prêt.")
-        tk.Label(top, textvariable=self.status, bg=PANEL2, fg=MUTED,
-                 font=(FONT, 9), anchor="e").pack(side="right", padx=(0, 18))
         self.spinner_txt = tk.StringVar(value="")
-        tk.Label(top, textvariable=self.spinner_txt, bg=PANEL2, fg=ACCENT,
-                 font=(FONT, 10), anchor="e", width=2).pack(side="right", padx=(0, 2))
+        status_box = ctk.CTkFrame(top, fg_color="transparent")
+        status_box.pack(side="right", padx=24)
+        ctk.CTkLabel(status_box, textvariable=self.spinner_txt, text_color=ACCENT,
+                     font=(FONT, 14, "bold"), width=22).pack(side="left")
+        ctk.CTkLabel(status_box, textvariable=self.status, text_color="#b9afd8",
+                     font=(FONT, 10)).pack(side="left", padx=(5, 0))
         self._spinner_compte = 0
         self._spinner_id = None
         self._spinner_frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
-        self.bandeau_pub = tk.Frame(self, bg=PANEL2)
+        self.bandeau_pub = ctk.CTkFrame(self.shell, fg_color="#20263d", corner_radius=0, height=40)
         self.bandeau_pub.pack(fill="x")
+        self.bandeau_pub.pack_propagate(False)
         self.pub_txt = tk.StringVar(value="IP publique : résolution…")
-        tk.Label(self.bandeau_pub, textvariable=self.pub_txt, bg=PANEL2, fg=MUTED,
-                 font=(MONO, 9), anchor="w").pack(side="left", padx=16, pady=5)
-        self.btn_facade = ttk.Button(self.bandeau_pub, text="Contrôler la façade",
-                                     style="Ghost.TButton", command=self._facade_scan,
-                                     state="disabled")
-        self.btn_facade.pack(side="right", padx=14, pady=4)
+        ctk.CTkLabel(self.bandeau_pub, textvariable=self.pub_txt, text_color="#a69bc9",
+                     font=(MONO, 9)).pack(side="left", padx=24)
+        self.btn_facade = ctk.CTkButton(
+            self.bandeau_pub, text="Contrôler la façade  ↗", command=self._facade_scan,
+            state="disabled", width=184, height=29, corner_radius=10,
+            fg_color="#55518c", hover_color="#6965a5", text_color=FG,
+            font=(FONT, 10, "bold"))
+        self.btn_facade.pack(side="right", padx=17, pady=4)
 
-        self.bandeau_alerte = tk.Frame(self, bg=RISK_COLORS["ÉLEVÉ"])
+        self.bandeau_alerte = tk.Frame(self.shell, bg=RISK_COLORS["ÉLEVÉ"])
         self.alerte_txt = tk.StringVar(value="")
-        tk.Label(self.bandeau_alerte, textvariable=self.alerte_txt, bg=RISK_COLORS["ÉLEVÉ"],
-                 fg="#2b1405", font=(FONT, 9, "bold"), anchor="w", justify="left",
-                 wraplength=1000).pack(side="left", padx=16, pady=7, fill="x", expand=True)
+        tk.Label(self.bandeau_alerte, textvariable=self.alerte_txt,
+                 bg=RISK_COLORS["ÉLEVÉ"], fg="#2b1405", font=(FONT, 10, "bold"),
+                 anchor="w", justify="left", wraplength=1000).pack(
+                     side="left", padx=16, pady=7, fill="x", expand=True)
         ttk.Button(self.bandeau_alerte, text="OK", style="Ghost.TButton",
-                  command=self._masquer_alerte).pack(side="right", padx=14, pady=4)
-        # Pas de .pack() ici : la bannière reste cachée tant qu'il n'y a rien à signaler
-        # (voir _bannière_alerte / _masquer_alerte).
+                   command=self._masquer_alerte).pack(side="right", padx=14, pady=4)
 
-        corps = tk.Frame(self, bg=BG)
+        corps = ctk.CTkFrame(self.shell, fg_color="#171b2d", corner_radius=0)
         corps.pack(fill="both", expand=True)
-
-        rail = tk.Frame(corps, bg=PANEL, width=204)
+        # Sidebar défilante : les entrées restent accessibles sur les petits écrans.
+        # Le conteneur extérieur garde une largeur fixe ; seul son contenu défile.
+        rail = ctk.CTkFrame(corps, width=204, fg_color="#20253d", corner_radius=0,
+                            border_width=0)
         rail.pack(side="left", fill="y")
         rail.pack_propagate(False)
+        rail_scroll = ctk.CTkScrollableFrame(
+            rail, width=184, corner_radius=0, fg_color="#20253d",
+            scrollbar_fg_color="#20253d", scrollbar_button_color="#51478a",
+            scrollbar_button_hover_color="#8d79ff",
+            label_text=None
+        )
+        rail_scroll.pack(fill="both", expand=True, padx=0, pady=0)
+        # Tous les groupes et boutons de navigation sont placés dans cette zone.
+        rail_content = rail_scroll
         self.nav_btns = {}
         icones_nav = {
-            "analyse": "🔎", "appareils": "💻", "vulns": "⚠️", "fiche": "📋",
-            "facade": "🌐", "plan": "🗺️", "monde": "🌍", "wifi": "📶",
-            "terminal": "⌨️", "reseau": "🏠", "json": "🗂️", "csv": "🗂️", "capture": "🦈",
-            "reglages": "🎨", "historique": "📈",
+            "analyse": "▦", "appareils": "▣", "vulns": "△", "fiche": "▤",
+            "facade": "◎", "plan": "⌘", "monde": "◉", "wifi": "◔",
+            "terminal": "▱", "reseau": "⌂", "json": "{}", "csv": "▥",
+            "capture": "◈", "reglages": "⚙", "historique": "◷",
         }
-        for groupe, items in (
-            ("EXPLORER", (("analyse", "Analyse"), ("appareils", "Appareils"),
-                          ("vulns", "Vulnérabilités"), ("fiche", "Fiche"), ("facade", "Façade"),
-                          ("plan", "Carte réseau"), ("monde", "Carte du monde"),
-                          ("wifi", "Wi-Fi à proximité"), ("historique", "Historique"))),
-            ("OUTILS", (("terminal", "Terminal"), ("capture", "Capture"))),
+        groupes = (
+            ("WORKSPACE", (("analyse", "Dashboard"), ("appareils", "Appareils"),
+             ("vulns", "Vulnérabilités"), ("fiche", "Fiche appareil"),
+             ("facade", "Façade"), ("plan", "Carte réseau"),
+             ("monde", "Carte du monde"), ("wifi", "Wi-Fi à proximité"),
+             ("historique", "Historique"))),
+            ("TOOLS", (("terminal", "Terminal"), ("capture", "Capture"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
-            ("EXPORTER", (("json", "JSON"), ("csv", "CSV"))),
-            ("RÉGLAGES", (("reglages", "Apparence"),)),
-        ):
-            tk.Label(rail, text=groupe, bg=PANEL, fg=MUTED,
-                     font=(FONT, 8, "bold")).pack(anchor="w", padx=18, pady=(16, 5))
+            ("EXPORT", (("json", "Exporter JSON"), ("csv", "Exporter CSV"))),
+            ("PREFERENCES", (("reglages", "Apparence"),)),
+        )
+        for groupe, items in groupes:
+            ctk.CTkLabel(rail_content, text=groupe, text_color="#8177a6",
+                         font=(FONT, 9, "bold")).pack(anchor="w", padx=17, pady=(18, 7))
             for cle, libelle in items:
-                texte = f"{icones_nav.get(cle, '•')}  {libelle}"
-                if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan", "monde",
-                          "wifi", "terminal", "capture", "reglages", "historique"):
-                    b = ttk.Button(rail, text=texte, style="Nav.TButton",
-                                   command=lambda k=cle: self._nav(k))
-                    self.nav_btns[cle] = b
+                if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan",
+                           "monde", "wifi", "terminal", "capture", "reglages", "historique"):
+                    commande = lambda k=cle: self._nav(k)
                 elif cle == "reseau":
-                    b = ttk.Button(rail, text=texte, style="Nav.TButton",
-                                   command=self._fill_local)
+                    commande = self._fill_local
                 else:
-                    b = ttk.Button(rail, text=texte, style="Nav.TButton",
-                                   command=lambda k=cle: self.export(k))
-                b.pack(fill="x", padx=10, pady=1)
-                b.configure(cursor="hand2")
+                    commande = lambda k=cle: self.export(k)
+                b = ctk.CTkButton(
+                    rail_content, text=f"{icones_nav.get(cle, '•')}    {libelle}", command=commande,
+                    anchor="w", height=42, corner_radius=14, fg_color="transparent",
+                    hover_color="#414765", text_color="#dce1f5",
+                    border_width=1, border_color="#343c59",
+                    font=(FONT, 11, "bold"))
+                b.pack(fill="x", padx=9, pady=2)
+                b.bind("<Enter>", lambda e, btn=b, key=cle: self._nav_hover(btn, key, True), add="+")
+                b.bind("<Leave>", lambda e, btn=b, key=cle: self._nav_hover(btn, key, False), add="+")
+                if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan",
+                           "monde", "wifi", "terminal", "capture", "reglages", "historique"):
+                    self.nav_btns[cle] = b
 
-        self.centre = tk.Frame(corps, bg=BG)
-        self.centre.pack(side="left", fill="both", expand=True)
-
-        self._build_config()
-        self._build_stats()
+        self.centre = ctk.CTkFrame(corps, fg_color="#171b2d", corner_radius=0)
+        self.centre.pack(side="left", fill="both", expand=True, padx=(0, 3))
+        page_head = ctk.CTkFrame(self.centre, fg_color="transparent", height=62)
+        page_head.pack(fill="x", padx=25, pady=(9, 2))
+        page_head.pack_propagate(False)
+        self.page_heading = ctk.CTkLabel(page_head, text="Dashboard", text_color=FG,
+                                         font=(FONT, 26, "normal"))
+        self.page_heading.pack(side="left", anchor="center")
+        self.page_subheading = ctk.CTkLabel(
+            page_head, text="Vue d'ensemble de votre réseau", text_color="#8177a6",
+            font=(FONT, 10))
+        self.page_subheading.pack(side="left", anchor="center", padx=(14, 0), pady=(8, 0))
 
         self.pages = tk.Frame(self.centre, bg=BG)
-        self.pages.pack(fill="both", expand=True, padx=14, pady=(4, 8))
+        self.pages.pack(fill="both", expand=True, padx=22, pady=(0, 8))
         self.page_analyse = tk.Frame(self.pages, bg=BG)
         self.page_appareils = tk.Frame(self.pages, bg=BG)
         self.page_vulns = tk.Frame(self.pages, bg=BG)
@@ -3739,6 +3787,23 @@ class App(tk.Tk):
         self.page_capture = tk.Frame(self.pages, bg=BG)
         self.page_reglages = tk.Frame(self.pages, bg=BG)
         self.page_historique = tk.Frame(self.pages, bg=BG)
+
+        # Dashboard en grille : overview + formulaire, statistiques, puis résultats.
+        self.page_analyse.grid_columnconfigure(0, weight=5, uniform="dash")
+        self.page_analyse.grid_columnconfigure(1, weight=7, uniform="dash")
+        self.page_analyse.grid_rowconfigure(2, weight=1)
+        self.dash_overview = tk.Frame(self.page_analyse, bg=BG)
+        self.dash_overview.grid(row=0, column=0, sticky="nsew", padx=(0, 9), pady=(0, 10))
+        self.dash_scan = tk.Frame(self.page_analyse, bg=BG)
+        self.dash_scan.grid(row=0, column=1, sticky="nsew", pady=(0, 10))
+        self.dash_stats = tk.Frame(self.page_analyse, bg=BG)
+        self.dash_stats.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 10))
+        self.dash_results = tk.Frame(self.page_analyse, bg=BG)
+        self.dash_results.grid(row=2, column=0, columnspan=2, sticky="nsew")
+
+        self._build_config()
+        self._build_stats()
+        self._build_overview()
         self._build_analyse()
         self._build_appareils()
         self._build_vulns()
@@ -3752,150 +3817,240 @@ class App(tk.Tk):
         self._build_reglages()
         self._build_historique()
         self._nav("analyse")
-        self.after(1500, self._verifier_maj_arriere_plan)
 
         self.progress = ttk.Progressbar(self.centre, mode="determinate", maximum=100)
-        self.progress.pack(fill="x", padx=14)
-        tk.Label(self.centre, bg=BG, fg=MUTED, font=(FONT, 8),
-                 text="TCP connect · découverte L2 (ARP) · noms mDNS/NetBIOS · examen MAC et OUI "
-                      "(local + API) · façade publique · RDAP/DNS/TLS · signatures CVE "
-                      "(information, sans détails d'exploitation) · résultats 100% locaux."
-                 ).pack(anchor="w", padx=14, pady=(5, 7))
+        self.progress.pack(fill="x", padx=20, pady=(0, 2))
+        tk.Label(self.centre, bg=BG, fg="#77709a", font=(FONT, 8),
+                 text="Analyse locale · identité MAC/OUI · CVE informatives · données conservées localement.").pack(
+                     anchor="w", padx=22, pady=(0, 6))
+        self.after(1500, self._verifier_maj_arriere_plan)
+
+    def _draw_outer_gradient(self, event=None):
+        """Dessine un dégradé lavande discret autour du panneau principal."""
+        if not hasattr(self, "_bg_canvas"):
+            return
+        canvas = self._bg_canvas
+        w = max(1, canvas.winfo_width())
+        h = max(1, canvas.winfo_height())
+        canvas.delete("gradient")
+        top = (199, 205, 255)
+        bottom = (105, 117, 176)
+        bands = 90
+        for i in range(bands):
+            t = i / max(1, bands - 1)
+            rgb = tuple(round(top[j] * (1 - t) + bottom[j] * t) for j in range(3))
+            color = "#%02x%02x%02x" % rgb
+            y0 = int(h * i / bands)
+            y1 = int(h * (i + 1) / bands) + 1
+            canvas.create_rectangle(0, y0, w, y1, fill=color, outline=color, tags="gradient")
+        canvas.tag_lower("gradient")
 
     def _carte(self, parent):
-        return tk.Frame(parent, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        """Surface inspirée du Liquid Glass : verre dépoli simulé, liseré clair et grands rayons.
+
+        CustomTkinter ne gère pas la transparence/blur par widget ; on utilise donc
+        des teintes superposées, des bordures lumineuses et des surfaces froides.
+        """
+        return ctk.CTkFrame(parent, fg_color=PANEL, corner_radius=24,
+                            border_width=1, border_color="#59617f")
 
     def _build_config(self):
-        cfg = self._carte(self.centre)
-        cfg.pack(fill="x", padx=14, pady=(14, 6))
+        cfg = self._carte(self.dash_scan)
+        cfg.pack(fill="both", expand=True)
+        head = tk.Frame(cfg, bg=PANEL)
+        head.pack(fill="x", padx=19, pady=(15, 7))
+        tk.Label(head, text="QUICK SCAN", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(anchor="w")
+        tk.Label(head, text="Configurer une analyse réseau", bg=PANEL, fg=FG,
+                 font=(FONT, 16, "bold")).pack(anchor="w", pady=(3, 0))
 
-        ligne = tk.Frame(cfg, bg=PANEL)
-        ligne.pack(fill="x", padx=14, pady=(12, 0))
-        tk.Label(ligne, text="CIBLE", bg=PANEL, fg=MUTED,
-                 font=(FONT, 8, "bold")).grid(row=0, column=0, sticky="w")
+        form = tk.Frame(cfg, bg=PANEL)
+        form.pack(fill="both", expand=True, padx=19, pady=(2, 14))
+        tk.Label(form, text="CIBLE / CIDR", bg=PANEL, fg=MUTED,
+                 font=(FONT, 9, "bold")).grid(row=0, column=0, sticky="w", columnspan=3)
         _nets = local_networks()
         self.target = tk.StringVar(value=str(_nets[0]) if _nets else "")
-        ttk.Entry(ligne, textvariable=self.target, font=(MONO, 10)).grid(
-            row=1, column=0, sticky="ew", pady=(3, 0))
-        ligne.columnconfigure(0, weight=1)
-        ttk.Button(ligne, text="📡", style="Ghost.TButton", width=3,
-                   command=self._fill_local).grid(row=1, column=1, padx=(6, 0), pady=(3, 0))
+        target_entry = ttk.Entry(form, textvariable=self.target, font=(MONO, 10))
+        target_entry.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(5, 10), ipady=3)
+        ttk.Button(form, text="⌖", style="Ghost.TButton", width=3,
+                   command=self._fill_local).grid(row=1, column=2, padx=(7, 0), pady=(5, 10))
 
-        reg = tk.Frame(cfg, bg=PANEL)
-        reg.pack(fill="x", padx=14, pady=(9, 0))
-        blocs = tk.Frame(reg, bg=PANEL)
-        blocs.pack(side="left")
-        for lib in ("PORTS", "DÉLAI", "THREADS"):
-            colonne = tk.Frame(blocs, bg=PANEL)
-            colonne.pack(side="left", padx=(0, 10))
-            tk.Label(colonne, text=lib, bg=PANEL, fg=MUTED,
-                     font=(FONT, 8, "bold")).pack(anchor="w")
-            if lib == "PORTS":
-                self.preset = tk.StringVar(value=list(PRESETS)[0])
-                cb = ttk.Combobox(colonne, textvariable=self.preset, values=list(PRESETS),
-                                  state="readonly", width=26)
-                cb.pack(anchor="w", pady=(3, 0))
-                cb.bind("<<ComboboxSelected>>", self._preset_changed)
-            else:
-                var = "timeout" if lib == "DÉLAI" else "workers"
-                setattr(self, var, tk.StringVar(value="0.6" if var == "timeout" else "150"))
-                ttk.Spinbox(colonne, from_=0.1 if var == "timeout" else 10,
-                            to=5.0 if var == "timeout" else 500,
-                            increment=0.1 if var == "timeout" else 10,
-                            textvariable=getattr(self, var), width=5).pack(anchor="w", pady=(3, 0))
+        tk.Label(form, text="PROFIL DE PORTS", bg=PANEL, fg=MUTED,
+                 font=(FONT, 9, "bold")).grid(row=2, column=0, sticky="w")
+        tk.Label(form, text="DÉLAI", bg=PANEL, fg=MUTED,
+                 font=(FONT, 9, "bold")).grid(row=2, column=1, sticky="w", padx=(9, 0))
+        tk.Label(form, text="THREADS", bg=PANEL, fg=MUTED,
+                 font=(FONT, 9, "bold")).grid(row=2, column=2, sticky="w", padx=(9, 0))
+        self.preset = tk.StringVar(value=list(PRESETS)[0])
+        cb = ttk.Combobox(form, textvariable=self.preset, values=list(PRESETS),
+                          state="readonly", width=21)
+        cb.grid(row=3, column=0, sticky="ew", pady=(5, 9))
+        cb.bind("<<ComboboxSelected>>", self._preset_changed)
+        self.timeout = tk.StringVar(value="0.6")
+        ttk.Spinbox(form, from_=0.1, to=5.0, increment=0.1,
+                    textvariable=self.timeout, width=6).grid(row=3, column=1, sticky="ew", padx=(9, 0), pady=(5, 9))
+        self.workers = tk.StringVar(value="150")
+        ttk.Spinbox(form, from_=10, to=500, increment=10,
+                    textvariable=self.workers, width=7).grid(row=3, column=2, sticky="ew", padx=(9, 0), pady=(5, 9))
 
+        tk.Label(form, text="PORTS PERSONNALISÉS", bg=PANEL, fg=MUTED,
+                 font=(FONT, 9, "bold")).grid(row=4, column=0, sticky="w", columnspan=3)
         self.custom_ports = tk.StringVar(value="22,80,443,8000-8100")
-        self.custom_entry = ttk.Entry(cfg, textvariable=self.custom_ports, font=(MONO, 10))
-        self.custom_entry.pack(fill="x", padx=14, pady=(8, 0))
+        self.custom_entry = ttk.Entry(form, textvariable=self.custom_ports, font=(MONO, 10))
+        self.custom_entry.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(5, 9), ipady=3)
 
-        bas = tk.Frame(cfg, bg=PANEL)
-        bas.pack(fill="x", padx=14, pady=(10, 12))
-        cases = tk.Frame(bas, bg=PANEL)
-        cases.pack(side="left")
+        checks = tk.Frame(form, bg=PANEL)
+        checks.grid(row=6, column=0, columnspan=3, sticky="w", pady=(0, 8))
         self.discover = tk.BooleanVar(value=True)
         self.enrich = tk.BooleanVar(value=True)
         self.auth = tk.BooleanVar(value=False)
-        ttk.Checkbutton(cases, text="Découvrir les hôtes", variable=self.discover).pack(side="left")
-        ttk.Checkbutton(cases, text="Identité (noms/MAC/OUI)",
-                        variable=self.enrich).pack(side="left", padx=(12, 0))
-        ttk.Checkbutton(cases, text="Autorisation confirmée",
-                        variable=self.auth).pack(side="left", padx=(12, 0))
-        self.btn_stop = ttk.Button(bas, text="Arrêter", style="Danger.TButton",
+        ttk.Checkbutton(checks, text="Découverte des hôtes", variable=self.discover).pack(anchor="w", pady=2)
+        ttk.Checkbutton(checks, text="Identité MAC / OUI", variable=self.enrich).pack(anchor="w", pady=2)
+        ttk.Checkbutton(checks, text="Autorisation confirmée", variable=self.auth).pack(anchor="w", pady=2)
+
+        actions = tk.Frame(form, bg=PANEL)
+        actions.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(2, 0))
+        self.btn_pdf = ttk.Button(actions, text="Exporter PDF", style="Ghost.TButton", command=self._exporter_pdf)
+        self.btn_pdf.pack(side="left")
+        self.btn_stop = ttk.Button(actions, text="Arrêter", style="Danger.TButton",
                                    command=self.stop, state="disabled")
         self.btn_stop.pack(side="right")
-        self.btn_scan = ttk.Button(bas, text="Lancer l'analyse", style="Accent.TButton",
-                                   command=self.start)
+        self.btn_scan = ttk.Button(actions, text="Lancer l'analyse  →", style="Accent.TButton", command=self.start)
         self.btn_scan.pack(side="right", padx=(0, 8))
-        self.btn_pdf = ttk.Button(bas, text="📄 Exporter en PDF", style="Ghost.TButton",
-                                 command=self._exporter_pdf)
-        self.btn_pdf.pack(side="right", padx=(0, 8))
 
-        auto = tk.Frame(cfg, bg=PANEL)
-        auto.pack(fill="x", padx=14, pady=(0, 12))
         self.auto_scan_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(auto, text="Scan automatique toutes les", variable=self.auto_scan_var,
-                       command=self._auto_scan_bascule).pack(side="left")
         self.auto_scan_heures = tk.StringVar(value="6")
-        ttk.Spinbox(auto, from_=1, to=72, increment=1, textvariable=self.auto_scan_heures,
-                   width=4, command=self._auto_scan_reprogrammer).pack(side="left", padx=(6, 4))
-        tk.Label(auto, text="heure(s) (l'appli doit rester ouverte)", bg=PANEL, fg=MUTED,
-                font=(FONT, 9)).pack(side="left")
         self.auto_scan_statut = tk.StringVar(value="")
+        auto = tk.Frame(form, bg=PANEL)
+        auto.grid(row=8, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        ttk.Checkbutton(auto, text="Scan automatique", variable=self.auto_scan_var,
+                        command=self._auto_scan_bascule).pack(side="left")
+        ttk.Spinbox(auto, from_=1, to=72, increment=1, textvariable=self.auto_scan_heures,
+                    width=4, command=self._auto_scan_reprogrammer).pack(side="left", padx=(7, 4))
+        tk.Label(auto, text="heures", bg=PANEL, fg=MUTED, font=(FONT, 9)).pack(side="left")
         tk.Label(auto, textvariable=self.auto_scan_statut, bg=PANEL, fg=MUTED,
-                font=(FONT, 9)).pack(side="left", padx=(12, 0))
+                 font=(FONT, 9)).pack(side="right")
+        for col in range(3):
+            form.columnconfigure(col, weight=1 if col == 0 else 0)
 
     def _build_stats(self):
-        bande = tk.Frame(self.centre, bg=BG)
-        bande.pack(fill="x", padx=14, pady=(0, 4))
+        bande = tk.Frame(self.dash_stats, bg=BG)
+        bande.pack(fill="x")
         self.stats = {}
         self.stats_lbl = {}
-        specs = [("hotes", "appareils", "📡", ACCENT),
-                 ("ouverts", "ports ouverts", "🔓", STATE_COLORS[ST_OPEN]),
-                 ("CRITIQUE", "critique", "🟥", RISK_COLORS["CRITIQUE"]),
-                 ("ÉLEVÉ", "élevé", "🟧", RISK_COLORS["ÉLEVÉ"]),
-                 ("MOYEN", "moyen", "🟨", RISK_COLORS["MOYEN"]),
-                 ("sante", "santé réseau", "💚", STATE_COLORS[ST_OPEN])]
+        specs = [("hotes", "Appareils", "⌘", ACCENT),
+                 ("ouverts", "Ports ouverts", "↗", STATE_COLORS[ST_OPEN]),
+                 ("CRITIQUE", "Critique", "●", RISK_COLORS["CRITIQUE"]),
+                 ("ÉLEVÉ", "Élevé", "●", RISK_COLORS["ÉLEVÉ"]),
+                 ("MOYEN", "Moyen", "●", RISK_COLORS["MOYEN"]),
+                 ("sante", "Santé réseau", "♥", "#34d399")]
         for i, (cle, lib, icone, coul) in enumerate(specs):
-            bande.columnconfigure(i, weight=1, uniform="s")
-            c = self._carte(bande)
-            c.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 5, 0))
-            inner = tk.Frame(c, bg=PANEL)
-            inner.pack(fill="both", expand=True)
-            tk.Frame(inner, bg=coul, width=3).pack(side="left", fill="y")
-            contenu = tk.Frame(inner, bg=PANEL)
-            contenu.pack(side="left", fill="both", expand=True, padx=(9, 11))
-            entete = tk.Frame(contenu, bg=PANEL)
-            entete.pack(anchor="w", pady=(8, 0))
-            tk.Label(entete, text=icone, bg=PANEL, font=(FONT, 10)).pack(side="left")
-            v = tk.StringVar(value="—" if cle == "sante" else "0")
-            lbl = tk.Label(contenu, textvariable=v, bg=PANEL, fg=coul,
-                          font=(FONT, 20, "bold"))
-            lbl.pack(anchor="w")
-            tk.Label(contenu, text=lib, bg=PANEL, fg=MUTED,
-                     font=(FONT, 8)).pack(anchor="w", pady=(0, 8))
-            self.stats[cle] = v
+            bande.columnconfigure(i, weight=1, uniform="kpi")
+            card = self._carte(bande)
+            card.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 7, 0))
+            card.bind("<Enter>", lambda e, w=card: w.configure(border_color="#8d82d4"), add="+")
+            card.bind("<Leave>", lambda e, w=card: w.configure(border_color="#59617f"), add="+")
+            card.configure(height=94)
+            card.grid_propagate(False)
+            body = tk.Frame(card, bg=PANEL)
+            body.pack(fill="both", expand=True, padx=14, pady=10)
+            tk.Label(body, text=icone, bg=PANEL, fg=coul,
+                     font=(FONT, 15, "bold")).pack(anchor="w")
+            var = tk.StringVar(value="—" if cle == "sante" else "0")
+            lbl = tk.Label(body, textvariable=var, bg=PANEL, fg=coul,
+                           font=(FONT, 22, "bold"))
+            lbl.pack(anchor="w", pady=(1, 0))
+            tk.Label(body, text=lib, bg=PANEL, fg=MUTED,
+                     font=(FONT, 9)).pack(anchor="w")
+            self.stats[cle] = var
             self.stats_lbl[cle] = lbl
-        self.repartition = tk.Canvas(bande, height=4, bg=BG, highlightthickness=0)
-        self.repartition.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(4, 0))
+        self.repartition = tk.Canvas(self.dash_stats, height=5, bg=BG,
+                                     highlightthickness=0, bd=0)
+        self.repartition.pack(fill="x", pady=(6, 0))
+
+    def _build_overview(self):
+        card = self._carte(self.dash_overview)
+        card.pack(fill="both", expand=True)
+        card.bind("<Enter>", lambda e: card.configure(border_color="#8d82d4"), add="+")
+        card.bind("<Leave>", lambda e: card.configure(border_color="#59617f"), add="+")
+        top = tk.Frame(card, bg=PANEL)
+        top.pack(fill="x", padx=18, pady=(16, 3))
+        tk.Label(top, text="NETWORK OVERVIEW", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(anchor="w")
+        tk.Label(top, text="État de votre réseau", bg=PANEL, fg=FG,
+                 font=(FONT, 16, "bold")).pack(anchor="w", pady=(3, 0))
+        body = tk.Frame(card, bg=PANEL)
+        body.pack(fill="both", expand=True, padx=15, pady=(5, 13))
+        self.risk_chart = tk.Canvas(body, width=116, height=116, bg=PANEL,
+                                    highlightthickness=0, bd=0)
+        self.risk_chart.pack(side="left", padx=(0, 14), pady=2)
+        info = tk.Frame(body, bg=PANEL)
+        info.pack(side="left", fill="both", expand=True)
+        self.overview_health = tk.StringVar(value="En attente du scan")
+        tk.Label(info, textvariable=self.overview_health, bg=PANEL, fg=FG,
+                 font=(FONT, 13, "bold")).pack(anchor="w", pady=(5, 4))
+        tk.Label(info, text="Répartition des constats", bg=PANEL, fg=MUTED,
+                 font=(FONT, 9)).pack(anchor="w")
+        self.risk_legend = tk.Frame(info, bg=PANEL)
+        self.risk_legend.pack(anchor="w", pady=(7, 0))
+        for label, color in (("Critique", RISK_COLORS["CRITIQUE"]),
+                             ("Élevé", RISK_COLORS["ÉLEVÉ"]),
+                             ("Moyen", RISK_COLORS["MOYEN"])):
+            item = tk.Frame(self.risk_legend, bg=PANEL)
+            item.pack(anchor="w", pady=1)
+            tk.Label(item, text="●", fg=color, bg=PANEL, font=(FONT, 9)).pack(side="left")
+            tk.Label(item, text=label, fg="#c8c0e2", bg=PANEL,
+                     font=(FONT, 9)).pack(side="left", padx=(5, 0))
+        self._risk_traces = []
+        for key in ("CRITIQUE", "ÉLEVÉ", "MOYEN"):
+            self._risk_traces.append(self.stats[key].trace_add(
+                "write", lambda *_: (self._draw_risk_overview(), self._update_overview_health())))
+        self._risk_traces.append(self.stats["hotes"].trace_add(
+            "write", lambda *_: self._update_overview_health()))
+        self._draw_risk_overview()
+        self._update_overview_health()
+
+    def _update_overview_health(self):
+        try:
+            hosts = int(self.stats["hotes"].get() or 0)
+            critical = int(self.stats["CRITIQUE"].get() or 0)
+            elevated = int(self.stats["ÉLEVÉ"].get() or 0)
+            if hosts == 0:
+                text = "En attente du scan"
+            elif critical:
+                text = "Attention requise"
+            elif elevated:
+                text = "Surveillance recommandée"
+            else:
+                text = "Réseau sous contrôle"
+            self.overview_health.set(text)
+        except Exception:
+            pass
 
     def _build_analyse(self):
-        barre = tk.Frame(self.page_analyse, bg=BG)
-        barre.pack(fill="x", pady=(0, 6))
-        tk.Label(barre, text="Filtre", bg=BG, fg=MUTED, font=(FONT, 9)).pack(side="left")
+        header = tk.Frame(self.dash_results, bg=BG)
+        header.pack(fill="x", pady=(0, 8))
+        tk.Label(header, text="ACTIVITÉ DU RÉSEAU", bg=BG, fg=FG,
+                 font=(FONT, 12, "bold")).pack(side="left")
+        tk.Label(header, text="Résultats détectés et détails", bg=BG, fg=MUTED,
+                 font=(FONT, 9)).pack(side="left", padx=(10, 0), pady=(3, 0))
+        filter_box = tk.Frame(header, bg=BG)
+        filter_box.pack(side="right")
+        tk.Label(filter_box, text="Filtrer", bg=BG, fg=MUTED,
+                 font=(FONT, 9)).pack(side="left", padx=(0, 7))
         self.filter_var = tk.StringVar()
-        ttk.Entry(barre, textvariable=self.filter_var, width=30).pack(side="left", padx=7)
+        ttk.Entry(filter_box, textvariable=self.filter_var, width=25).pack(side="left", ipady=3)
         self.filter_var.trace_add("write", lambda *_: self._apply_filter())
-        tk.Label(barre, text="IP · MAC · nom · entreprise · service · CVE · constat",
-                 bg=BG, fg=MUTED, font=(FONT, 8)).pack(side="left")
 
-        pw = tk.PanedWindow(self.page_analyse, orient="horizontal", bg=BG, bd=0, sashwidth=7)
+        pw = tk.PanedWindow(self.dash_results, orient="horizontal", bg=BG, bd=0,
+                            sashwidth=8, sashrelief="flat")
         pw.pack(fill="both", expand=True)
-
-        gauche = tk.Frame(pw, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        gauche = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=22,
+                              border_width=1, border_color="#59617f")
         cols = ("ip", "port", "service", "risk", "detail")
         self.tree = ttk.Treeview(gauche, columns=cols, show="headings", selectmode="browse")
-        entetes = {"ip": ("ADRESSE", 130), "port": ("PORT", 52), "service": ("SERVICE", 105),
-                   "risk": ("RISQUE", 78), "detail": ("CONSTAT", 330)}
+        entetes = {"ip": ("ADRESSE", 125), "port": ("PORT", 58), "service": ("SERVICE", 105),
+                   "risk": ("RISQUE", 78), "detail": ("CONSTAT", 300)}
         for c in cols:
             self.tree.heading(c, text=entetes[c][0], command=lambda k=c: self._sort(k))
             self.tree.column(c, width=entetes[c][1], anchor="w", stretch=(c == "detail"))
@@ -3903,23 +4058,57 @@ class App(tk.Tk):
             self.tree.tag_configure(r, foreground=coul, background=RISK_BG[r])
         sb = ttk.Scrollbar(gauche, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True, padx=(7, 0), pady=7)
+        sb.pack(side="right", fill="y", padx=(0, 6), pady=7)
         self.tree.bind("<<TreeviewSelect>>", self._show_detail)
         self.tree.bind("<Button-3>", self._menu_contextuel)
-        pw.add(gauche, minsize=520, stretch="always")
+        pw.add(gauche, minsize=470, stretch="always")
 
-        droite = tk.Frame(pw, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
-        self.detail_nb = ttk.Notebook(droite)
-        self.detail_nb.pack(fill="both", expand=True)
+        droite = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=22,
+                              border_width=1, border_color="#59617f")
+        self.detail_nb = ttk.Notebook(droite, style="Liquid.TNotebook")
+        self.detail_nb.pack(fill="both", expand=True, padx=7, pady=7)
+        self.detail_nb.bind("<<NotebookTabChanged>>", self._animate_tab_selection, add="+")
+        self._tab_animation_id = None
         self.d_const = self._zone_texte("Constats")
         self.d_cve = self._zone_texte("CVE")
         self.d_mac = self._zone_texte("MAC")
         self.d_raw = self._zone_texte("Brut", mono=True)
         self.d_adv = self._zone_texte("Conseils")
         self.d_ident = self._zone_texte("Identité")
-        pw.add(droite, minsize=345)
+        pw.add(droite, minsize=360)
         self._placeholder()
+
+    def _draw_risk_overview(self):
+        """Anneau de risques mis à jour avec les compteurs réels du scan."""
+        canvas = getattr(self, "risk_chart", None)
+        if canvas is None or not canvas.winfo_exists():
+            return
+        canvas.delete("all")
+        colors = [RISK_COLORS["CRITIQUE"], RISK_COLORS["ÉLEVÉ"], RISK_COLORS["MOYEN"]]
+        keys = ("CRITIQUE", "ÉLEVÉ", "MOYEN")
+        try:
+            values = [max(0, int(self.stats[k].get() or 0)) for k in keys]
+        except Exception:
+            values = [0, 0, 0]
+        total = sum(values)
+        x0, y0, x1, y1 = 10, 10, 106, 106
+        canvas.create_oval(x0, y0, x1, y1, outline="#40376f", width=10)
+        if total:
+            angle = 90
+            for value, color in zip(values, colors):
+                if value:
+                    extent = -360 * value / total
+                    canvas.create_arc(x0, y0, x1, y1, start=angle, extent=extent,
+                                      style="arc", outline=color, width=10)
+                    angle += extent
+            canvas.create_text(58, 52, text=str(total), fill=FG,
+                               font=(FONT, 19, "bold"))
+            canvas.create_text(58, 73, text="RISQUES", fill="#a69bc9",
+                               font=(FONT, 7, "bold"))
+        else:
+            canvas.create_text(58, 58, text="—", fill="#9a90bd",
+                               font=(FONT, 20, "bold"))
 
     def _zone_texte(self, titre, mono=False):
         cadre = tk.Frame(self.detail_nb, bg=PANEL)
@@ -3932,8 +4121,8 @@ class App(tk.Tk):
         w.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         w.tag_configure("h1", font=(FONT, 14, "bold"), foreground=FG, spacing3=8)
-        w.tag_configure("h2", font=(FONT, 8, "bold"), foreground=ACCENT, spacing1=13, spacing3=3)
-        w.tag_configure("muted", foreground=MUTED, font=(FONT, 9))
+        w.tag_configure("h2", font=(FONT, 9, "bold"), foreground=ACCENT, spacing1=13, spacing3=3)
+        w.tag_configure("muted", foreground=MUTED, font=(FONT, 10))
         w.tag_configure("mono", font=(MONO, 9), foreground=FG)
         w.tag_configure("bad", foreground=RISK_COLORS["ÉLEVÉ"])
         w.tag_configure("bon", foreground=STATE_COLORS[ST_OPEN])
@@ -3941,9 +4130,9 @@ class App(tk.Tk):
         w.tag_bind("lien", "<Enter>", lambda e, w=w: w.configure(cursor="hand2"))
         w.tag_bind("lien", "<Leave>", lambda e, w=w: w.configure(cursor=""))
         for r, coul in RISK_COLORS.items():
-            w.tag_configure("r_" + r, foreground=coul, font=(FONT, 10, "bold"))
+            w.tag_configure("r_" + r, foreground=coul, font=(FONT, 11, "bold"))
         for conf, coul in CONF_COLORS.items():
-            w.tag_configure("c_" + conf, foreground=coul, font=(FONT, 8, "bold"))
+            w.tag_configure("c_" + conf, foreground=coul, font=(FONT, 9, "bold"))
         return w
 
     def _build_appareils(self):
@@ -3982,19 +4171,19 @@ class App(tk.Tk):
         haut.pack(fill="x", padx=13, pady=(11, 0))
         self.ports_title = tk.StringVar(value="Aucun appareil sélectionné")
         tk.Label(haut, textvariable=self.ports_title, bg=PANEL, fg=FG,
-                 font=(FONT, 11, "bold"), anchor="w", justify="left").pack(fill="x")
+                 font=(FONT, 12, "bold"), anchor="w", justify="left").pack(fill="x")
 
         legende = tk.Frame(droite, bg=PANEL)
         legende.pack(fill="x", padx=13, pady=(5, 8))
         for code, txt in ((ST_OPEN, "ouvert"), (ST_CLOSED, "fermé"), (ST_FILTERED, "filtré")):
             tk.Label(legende, text="●", bg=PANEL, fg=STATE_COLORS[code],
-                     font=(FONT, 10)).pack(side="left")
+                     font=(FONT, 11)).pack(side="left")
             tk.Label(legende, text=txt + "   ", bg=PANEL, fg=MUTED,
-                     font=(FONT, 8)).pack(side="left")
+                     font=(FONT, 9)).pack(side="left")
 
         ctl = tk.Frame(droite, bg=PANEL)
         ctl.pack(fill="x", padx=13, pady=(0, 6))
-        tk.Label(ctl, text="Afficher", bg=PANEL, fg=MUTED, font=(FONT, 9)).pack(side="left")
+        tk.Label(ctl, text="Afficher", bg=PANEL, fg=MUTED, font=(FONT, 10)).pack(side="left")
         self.port_filter = tk.StringVar(value="Tous")
         cb = ttk.Combobox(ctl, textvariable=self.port_filter, state="readonly", width=12,
                           values=["Tous", "Ouverts", "Fermés", "Filtrés", "Non fermés"])
@@ -4030,19 +4219,19 @@ class App(tk.Tk):
                              highlightthickness=1)
         enveloppe.pack(fill="both", expand=True)
         self.fiche = tk.Text(enveloppe, bg=PANEL, fg=FG, bd=0, highlightthickness=0,
-                             padx=18, pady=14, wrap="word", font=(FONT, 10), state="normal")
+                             padx=18, pady=14, wrap="word", font=(FONT, 11), state="normal")
         sb = ttk.Scrollbar(enveloppe, orient="vertical", command=self.fiche.yview)
         self.fiche.configure(yscrollcommand=sb.set)
         self.fiche.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         for tag, kw in (("h1", dict(font=(FONT, 15, "bold"), foreground=FG, spacing3=8)),
-                        ("h2", dict(font=(FONT, 11, "bold"), foreground=ACCENT, spacing1=14)),
-                        ("muted", dict(foreground=MUTED, font=(FONT, 9))),
+                        ("h2", dict(font=(FONT, 12, "bold"), foreground=ACCENT, spacing1=14)),
+                        ("muted", dict(foreground=MUTED, font=(FONT, 10))),
                         ("mono", dict(font=(MONO, 10), foreground=FG)),
                         ("bad", dict(foreground=RISK_COLORS["ÉLEVÉ"]))):
             self.fiche.tag_configure(tag, **kw)
         for conf, coul in CONF_COLORS.items():
-            self.fiche.tag_configure("c_" + conf, foreground=coul, font=(FONT, 8, "bold"))
+            self.fiche.tag_configure("c_" + conf, foreground=coul, font=(FONT, 9, "bold"))
         self._write(self.fiche, [("Fiche des appareils\n", "h1"),
                                  ("Chaque appareil découvert s'affichera ici.", "muted")])
 
@@ -4051,18 +4240,18 @@ class App(tk.Tk):
                              highlightthickness=1)
         enveloppe.pack(fill="both", expand=True)
         self.facade_txt = tk.Text(enveloppe, bg=PANEL, fg=FG, bd=0, highlightthickness=0,
-                                  padx=18, pady=14, wrap="word", font=(FONT, 10), state="normal")
+                                  padx=18, pady=14, wrap="word", font=(FONT, 11), state="normal")
         sb = ttk.Scrollbar(enveloppe, orient="vertical", command=self.facade_txt.yview)
         self.facade_txt.configure(yscrollcommand=sb.set)
         self.facade_txt.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         for tag, kw in (("h1", dict(font=(FONT, 15, "bold"), foreground=FG, spacing3=8)),
-                        ("h2", dict(font=(FONT, 11, "bold"), foreground=ACCENT, spacing1=14)),
-                        ("muted", dict(foreground=MUTED, font=(FONT, 9))),
+                        ("h2", dict(font=(FONT, 12, "bold"), foreground=ACCENT, spacing1=14)),
+                        ("muted", dict(foreground=MUTED, font=(FONT, 10))),
                         ("mono", dict(font=(MONO, 10), foreground=FG))):
             self.facade_txt.tag_configure(tag, **kw)
         for r, coul in RISK_COLORS.items():
-            self.facade_txt.tag_configure("r_" + r, foreground=coul, font=(FONT, 10, "bold"))
+            self.facade_txt.tag_configure("r_" + r, foreground=coul, font=(FONT, 11, "bold"))
         self._write(self.facade_txt, [
             ("Contrôle de façade\n", "h1"),
             ("L'IP publique est résolue au démarrage. Le contrôle teste ensuite, depuis ton "
@@ -4074,7 +4263,7 @@ class App(tk.Tk):
         haut = tk.Frame(self.page_plan, bg=BG)
         haut.pack(fill="x", pady=(0, 8))
         tk.Label(haut, text="Position des adresses IP découvertes sur le(s) sous-réseau(x) "
-                 "ciblé(s)", bg=BG, fg=MUTED, font=(FONT, 9)).pack(side="left")
+                 "ciblé(s)", bg=BG, fg=MUTED, font=(FONT, 10)).pack(side="left")
         ttk.Button(haut, text="Rafraîchir", style="Ghost.TButton",
                    command=self._render_plan).pack(side="right")
         ttk.Button(haut, text="Exporter en image (SVG)", style="Ghost.TButton",
@@ -4097,7 +4286,7 @@ class App(tk.Tk):
             cv.create_text(largeur / 2, hauteur / 2,
                            text="Aucun appareil découvert. Lance une analyse pour voir leur "
                                 "position sur le réseau.",
-                           fill=MUTED, font=(FONT, 10), width=largeur - 80, justify="center")
+                           fill=MUTED, font=(FONT, 11), width=largeur - 80, justify="center")
             return
 
         # Regroupe les hôtes par sous-réseau /24 pour les positionner sur une
@@ -4118,7 +4307,7 @@ class App(tk.Tk):
         for base in sorted(groupes):
             hotes = sorted(groupes[base])
             cv.create_text(marge_g, y, text=f"{base}.0/24", anchor="w",
-                           fill=FG, font=(FONT, 10, "bold"))
+                           fill=FG, font=(FONT, 11, "bold"))
             y += 22
             axe_y = y + 18
             x0, x1 = marge_g, largeur - marge_d
@@ -4126,7 +4315,7 @@ class App(tk.Tk):
             for grad in (0, 64, 128, 192, 255):
                 gx = x0 + (x1 - x0) * grad / 255
                 cv.create_line(gx, axe_y - 4, gx, axe_y + 4, fill=BORDER)
-                cv.create_text(gx, axe_y + 14, text=f".{grad}", fill=MUTED, font=(FONT, 7))
+                cv.create_text(gx, axe_y + 14, text=f".{grad}", fill=MUTED, font=(FONT, 8))
 
             derniers_x = []
             for i, (dernier, ip) in enumerate(hotes):
@@ -4153,14 +4342,14 @@ class App(tk.Tk):
                               fill=BORDER)
                 texte = f"{ip}\n{label}" + (f" · {ouverts} ouvert(s)" if ouverts else "")
                 cv.create_text(gx, ly, text=texte, fill=FG if not est_infra else ACCENT,
-                               font=(FONT, 8), anchor=ancre, justify="center")
+                               font=(FONT, 9), anchor=ancre, justify="center")
             y = axe_y + 56
 
         legende_y = y + 10
         cv.create_text(marge_g, legende_y,
                        text="● passerelle / équipement réseau probable     "
                             "● hôte ordinaire     couleur = risque le plus élevé détecté",
-                       anchor="w", fill=MUTED, font=(FONT, 8))
+                       anchor="w", fill=MUTED, font=(FONT, 9))
 
     def _canvas_vers_svg(self, cv, fond=None):
         """Convertit le contenu d'un Canvas Tkinter (lignes, ovales, rectangles,
@@ -4245,7 +4434,7 @@ class App(tk.Tk):
         haut = tk.Frame(self.page_historique, bg=BG)
         haut.pack(fill="x", pady=(0, 8))
         tk.Label(haut, text="Profil (réseau / cible)", bg=BG, fg=MUTED,
-                 font=(FONT, 9)).pack(side="left")
+                 font=(FONT, 10)).pack(side="left")
         self.hist_profil_var = tk.StringVar(value="")
         self.hist_combo = ttk.Combobox(haut, textvariable=self.hist_profil_var,
                                        state="readonly", width=34)
@@ -4266,8 +4455,8 @@ class App(tk.Tk):
 
         cadre_texte = tk.Frame(pw, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         self.hist_txt = tk.Text(cadre_texte, bg=PANEL, fg=FG, bd=0, highlightthickness=0,
-                                padx=14, pady=10, wrap="word", font=(FONT, 9), state="normal")
-        self.hist_txt.tag_configure("h1", font=(FONT, 12, "bold"), foreground=FG)
+                                padx=14, pady=10, wrap="word", font=(FONT, 10), state="normal")
+        self.hist_txt.tag_configure("h1", font=(FONT, 13, "bold"), foreground=FG)
         self.hist_txt.tag_configure("muted", foreground=MUTED)
         self.hist_txt.pack(fill="both", expand=True)
         pw.add(cadre_texte, minsize=100)
@@ -4292,7 +4481,7 @@ class App(tk.Tk):
                            text="Aucun historique pour ce profil pour l'instant — "
                                 "lance au moins deux analyses de ce réseau pour voir "
                                 "son évolution ici.",
-                           fill=MUTED, font=(FONT, 10), width=largeur - 80, justify="center")
+                           fill=MUTED, font=(FONT, 11), width=largeur - 80, justify="center")
             self._write(self.hist_txt, [("Historique\n", "h1"),
                                         ("Rien à afficher pour l'instant.", "muted")])
             return
@@ -4310,7 +4499,7 @@ class App(tk.Tk):
             gy = y1 - (y1 - y0) * frac
             cv.create_line(x0, gy, x1, gy, fill=BORDER, width=1)
             cv.create_text(x0 - 6, gy, text=str(round(max_val * frac)), fill=MUTED,
-                           font=(FONT, 7), anchor="e")
+                           font=(FONT, 8), anchor="e")
 
         def trace(cle_valeur, couleur, libelle):
             pts = []
@@ -4324,7 +4513,7 @@ class App(tk.Tk):
                 cv.create_oval(gx - 3, gy - 3, gx + 3, gy + 3, fill=couleur, outline=PANEL)
             if pts:
                 cv.create_text(pts[-1][0], pts[-1][1] - 12, text=libelle, fill=couleur,
-                               font=(FONT, 8, "bold"), anchor="s")
+                               font=(FONT, 9, "bold"), anchor="s")
 
         trace("nb_hotes", ACCENT, "appareils")
         trace("nb_ouverts", RISK_COLORS["FAIBLE"], "ports ouverts")
@@ -4333,7 +4522,7 @@ class App(tk.Tk):
             if i == 0 or i == n - 1 or n <= 8 or i % max(1, n // 8) == 0:
                 gx = x0 + i * pas_x
                 horodatage = s.get("horodatage", "")[5:16].replace(" ", "\n")
-                cv.create_text(gx, y1 + 6, text=horodatage, fill=MUTED, font=(FONT, 7),
+                cv.create_text(gx, y1 + 6, text=horodatage, fill=MUTED, font=(FONT, 8),
                                anchor="n", justify="center")
 
         dernier = scans[-1]
@@ -4369,7 +4558,7 @@ class App(tk.Tk):
         haut.pack(fill="x", pady=(0, 8))
         tk.Label(haut, text="Position réelle des adresses IP PUBLIQUES (ta connexion, ou un "
                  "hôte externe scanné) — approximative, au niveau de la ville.",
-                 bg=BG, fg=MUTED, font=(FONT, 9), wraplength=760,
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=760,
                  justify="left").pack(side="left")
         ttk.Button(haut, text="Localiser", style="Ghost.TButton",
                    command=self._render_monde).pack(side="right")
@@ -4381,11 +4570,11 @@ class App(tk.Tk):
         if not HAS_MAPVIEW:
             self.map_widget = None
             texte = tk.Text(enveloppe, bg=PANEL, fg=FG, bd=0, highlightthickness=0,
-                            padx=18, pady=14, wrap="word", font=(FONT, 10))
+                            padx=18, pady=14, wrap="word", font=(FONT, 11))
             texte.pack(fill="both", expand=True)
             texte.tag_configure("h1", font=(FONT, 14, "bold"), foreground=FG, spacing3=8)
             texte.tag_configure("mono", font=(MONO, 10), foreground=ACCENT)
-            texte.tag_configure("muted", foreground=MUTED, font=(FONT, 9))
+            texte.tag_configure("muted", foreground=MUTED, font=(FONT, 10))
             texte.insert("end", "La carte n'a pas pu se charger\n", "h1")
             texte.insert("end", "Erreur Python exacte à l'import de « tkintermapview » :\n")
             texte.insert("end", (MAPVIEW_IMPORT_ERROR or "(aucun détail disponible)") + "\n\n",
@@ -4421,7 +4610,7 @@ class App(tk.Tk):
             self.map_widget = None
             self._monde_erreur_init = str(e)
             tk.Label(enveloppe, text="La carte n'a pas pu s'initialiser :\n" + str(e),
-                     bg=PANEL, fg=RISK_COLORS["ÉLEVÉ"], font=(FONT, 10),
+                     bg=PANEL, fg=RISK_COLORS["ÉLEVÉ"], font=(FONT, 11),
                      justify="left", wraplength=700).pack(padx=18, pady=18, anchor="w")
             return
 
@@ -4429,7 +4618,7 @@ class App(tk.Tk):
         # de statut générale de l'appli (sans cesse réécrite par d'autres
         # événements - résolution de l'IP publique, avancement d'un scan…),
         # ce message reste visible tant qu'il y a quelque chose à signaler.
-        self.monde_msg = tk.Label(enveloppe, bg=PANEL2, fg=FG, font=(FONT, 9),
+        self.monde_msg = tk.Label(enveloppe, bg=PANEL2, fg=FG, font=(FONT, 10),
                                   justify="left", wraplength=620, padx=12, pady=8,
                                   highlightbackground=BORDER, highlightthickness=1)
 
@@ -4530,7 +4719,7 @@ class App(tk.Tk):
         haut.pack(fill="x", pady=(0, 8))
         tk.Label(haut, text="Réseaux Wi-Fi captés par la carte réseau de ce poste — exactement "
                  "ce que montre déjà le sélecteur Wi-Fi de l'OS (aucune association, aucun "
-                 "déchiffrement).", bg=BG, fg=MUTED, font=(FONT, 9), wraplength=760,
+                 "déchiffrement).", bg=BG, fg=MUTED, font=(FONT, 10), wraplength=760,
                  justify="left").pack(side="left")
         self.btn_wifi = ttk.Button(haut, text="Scanner le Wi-Fi", style="Accent.TButton",
                                    command=self._scan_wifi_async)
@@ -4559,7 +4748,7 @@ class App(tk.Tk):
         self.wifi_tree.tag_configure("faible", foreground=RISK_COLORS["MOYEN"])
         self.wifi_tree.tag_configure("ok", foreground=FG)
         self.wifi_tree.tag_configure("suspect", foreground=RISK_COLORS["CRITIQUE"],
-                                     font=(FONT, 9, "bold"))
+                                     font=(FONT, 10, "bold"))
         sb = ttk.Scrollbar(enveloppe, orient="vertical", command=self.wifi_tree.yview)
         # Barre horizontale : sans elle, sur une fenêtre réduite/un petit écran,
         # les colonnes de droite (ou de gauche selon le défilement) peuvent
@@ -4575,7 +4764,7 @@ class App(tk.Tk):
         bas = tk.Frame(self.page_wifi, bg=BG)
         bas.pack(fill="x", pady=(8, 0))
         self.wifi_msg = tk.StringVar(value="Aucun scan effectué pour l'instant.")
-        tk.Label(bas, textvariable=self.wifi_msg, bg=BG, fg=MUTED, font=(FONT, 9),
+        tk.Label(bas, textvariable=self.wifi_msg, bg=BG, fg=MUTED, font=(FONT, 10),
                  wraplength=900, justify="left", anchor="w").pack(fill="x")
 
     def _wifi_niveau_sec(self, sec):
@@ -4695,7 +4884,7 @@ class App(tk.Tk):
         haut.pack(fill="x", pady=(0, 6))
 
         if sys.platform == "win32":
-            tk.Label(haut, text="Shell :", bg=BG, fg=MUTED, font=(FONT, 9)).pack(
+            tk.Label(haut, text="Shell :", bg=BG, fg=MUTED, font=(FONT, 10)).pack(
                 side="left", padx=(0, 4))
             self.term_mode_var = tk.StringVar(value="Windows (cmd.exe)")
             valeurs_mode = ["Windows (cmd.exe)", "Linux (WSL)"]
@@ -4713,7 +4902,7 @@ class App(tk.Tk):
             nom_shell = os.environ.get("SHELL", "/bin/sh")
             texte_aide = (f"Terminal intégré ({nom_shell}) — les commandes s'exécutent avec "
                           "les droits de ce poste, exactement comme dans un terminal normal.")
-        tk.Label(haut, text=texte_aide, bg=BG, fg=MUTED, font=(FONT, 9), wraplength=560,
+        tk.Label(haut, text=texte_aide, bg=BG, fg=MUTED, font=(FONT, 10), wraplength=560,
                  justify="left").pack(side="left")
         self.btn_term_stop = ttk.Button(haut, text="Arrêter la commande", style="Danger.TButton",
                                         command=self._term_stop, state="disabled")
@@ -5147,7 +5336,7 @@ class App(tk.Tk):
         self.btn_cap_arreter.pack(side="left", padx=(6, 0))
         ttk.Button(haut, text="Effacer", style="Ghost.TButton",
                   command=self._capture_effacer).pack(side="left", padx=(6, 0))
-        tk.Label(haut, text="Interface :", bg=BG, fg=MUTED, font=(FONT, 9)).pack(
+        tk.Label(haut, text="Interface :", bg=BG, fg=MUTED, font=(FONT, 10)).pack(
             side="left", padx=(16, 4))
         self.cap_interfaces = _capture_interfaces()
         self.cap_interface_var = tk.StringVar(value=self.cap_interfaces[0]["label"])
@@ -5163,13 +5352,13 @@ class App(tk.Tk):
                             variable=self.cap_promisc_var).pack(side="left", padx=(10, 0))
         self.cap_filtre_var = tk.StringVar()
         self.cap_filtre_var.trace_add("write", lambda *_: self._capture_filtrer())
-        tk.Label(haut, text="Filtre :", bg=BG, fg=MUTED, font=(FONT, 9)).pack(
+        tk.Label(haut, text="Filtre :", bg=BG, fg=MUTED, font=(FONT, 10)).pack(
             side="left", padx=(16, 4))
         ttk.Entry(haut, textvariable=self.cap_filtre_var, font=(MONO, 10), width=24).pack(
             side="left")
         self.cap_compteur_var = tk.StringVar(value="0 paquet")
         tk.Label(haut, textvariable=self.cap_compteur_var, bg=BG, fg=MUTED,
-                 font=(FONT, 9)).pack(side="right")
+                 font=(FONT, 10)).pack(side="right")
 
         disponible, message_indispo = _capture_disponible()
         if sys.platform == "win32":
@@ -5190,7 +5379,7 @@ class App(tk.Tk):
                     "ailleurs que vers son destinataire. Pour analyser le trafic d'autres "
                     "appareils, il faut un port miroir/SPAN configuré sur ton routeur ou "
                     "switch (si disponible), pas un réglage logiciel.")
-        tk.Label(self.page_capture, text=aide, bg=BG, fg=MUTED, font=(FONT, 9),
+        tk.Label(self.page_capture, text=aide, bg=BG, fg=MUTED, font=(FONT, 10),
                  wraplength=1100, justify="left").pack(anchor="w", pady=(0, 6))
         if not disponible:
             self.btn_cap_demarrer.configure(state="disabled")
@@ -5230,7 +5419,7 @@ class App(tk.Tk):
         notebook_bas.rowconfigure(1, weight=1)
 
         tk.Label(notebook_bas, text="DÉTAIL DU PAQUET", bg=BG, fg=MUTED,
-                 font=(FONT, 8, "bold")).grid(row=0, column=0, sticky="w", pady=(4, 2))
+                 font=(FONT, 9, "bold")).grid(row=0, column=0, sticky="w", pady=(4, 2))
         env_detail = tk.Frame(notebook_bas, bg=PANEL, highlightbackground=BORDER,
                               highlightthickness=1)
         env_detail.grid(row=1, column=0, sticky="nsew", padx=(0, 4))
@@ -5240,7 +5429,7 @@ class App(tk.Tk):
         self.cap_detail.pack(fill="both", expand=True)
 
         tk.Label(notebook_bas, text="DUMP HEXADÉCIMAL", bg=BG, fg=MUTED,
-                 font=(FONT, 8, "bold")).grid(row=0, column=1, sticky="w", pady=(4, 2))
+                 font=(FONT, 9, "bold")).grid(row=0, column=1, sticky="w", pady=(4, 2))
         env_hex = tk.Frame(notebook_bas, bg=PANEL, highlightbackground=BORDER,
                            highlightthickness=1)
         env_hex.grid(row=1, column=1, sticky="nsew", padx=(4, 0))
@@ -5417,13 +5606,13 @@ class App(tk.Tk):
         tk.Label(self.page_reglages, text="Choisis les polices utilisées dans toute "
                  "l'application. Le changement s'applique après un redémarrage "
                  "automatique de ColaNet, déclenché par le bouton ci-dessous.",
-                 bg=BG, fg=MUTED, font=(FONT, 9), wraplength=700,
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=700,
                  justify="left").pack(anchor="w", pady=(0, 14))
 
         carte = self._carte(self.page_reglages)
-        carte.pack(fill="x")
+        carte.pack(fill="x", padx=4, pady=(4, 0))
         inner = tk.Frame(carte, bg=PANEL)
-        inner.pack(fill="both", expand=True, padx=18, pady=16)
+        inner.pack(fill="both", expand=True, padx=26, pady=24)
 
         try:
             polices = sorted({p for p in tkfont.families() if p and not p.startswith("@")},
@@ -5432,16 +5621,16 @@ class App(tk.Tk):
             polices = sorted({FONT, MONO})
 
         tk.Label(inner, text="Police d'interface (textes, menus, boutons...)",
-                 bg=PANEL, fg=FG, font=(FONT, 10)).grid(row=0, column=0, sticky="w",
+                 bg=PANEL, fg=FG, font=(FONT, 11)).grid(row=0, column=0, sticky="w",
                                                         pady=(0, 4))
         self.reglage_police_var = tk.StringVar(value=FONT)
         cb1 = ttk.Combobox(inner, textvariable=self.reglage_police_var, values=polices,
-                           width=34, font=(FONT, 10))
+                           width=34, font=(FONT, 11))
         cb1.grid(row=1, column=0, sticky="w", pady=(0, 14))
 
         tk.Label(inner, text="Police du terminal / zones de code (à chasse fixe de "
                  "préférence, ex. Consolas, Cascadia Mono, DejaVu Sans Mono)",
-                 bg=PANEL, fg=FG, font=(FONT, 10), wraplength=500,
+                 bg=PANEL, fg=FG, font=(FONT, 11), wraplength=500,
                  justify="left").grid(row=2, column=0, sticky="w", pady=(0, 4))
         self.reglage_mono_var = tk.StringVar(value=MONO)
         cb2 = ttk.Combobox(inner, textvariable=self.reglage_mono_var, values=polices,
@@ -5449,21 +5638,18 @@ class App(tk.Tk):
         cb2.grid(row=3, column=0, sticky="w", pady=(0, 14))
 
         tk.Label(inner, text="Thème", bg=PANEL, fg=FG,
-                 font=(FONT, 10)).grid(row=4, column=0, sticky="w", pady=(0, 4))
+                 font=(FONT, 11)).grid(row=4, column=0, sticky="w", pady=(0, 4))
         self.reglage_theme_var = tk.StringVar(
-            value=(_PREFS_POLICE.get("theme")
-                   if _PREFS_POLICE.get("theme") in ("clair", "violet") else "sombre"))
+            value=("clair" if _PREFS_POLICE.get("theme") == "clair" else "sombre"))
         theme_frame = tk.Frame(inner, bg=PANEL)
         theme_frame.grid(row=5, column=0, sticky="w", pady=(0, 14))
         ttk.Radiobutton(theme_frame, text="Sombre", value="sombre",
                        variable=self.reglage_theme_var).pack(side="left")
         ttk.Radiobutton(theme_frame, text="Clair", value="clair",
                        variable=self.reglage_theme_var).pack(side="left", padx=(14, 0))
-        ttk.Radiobutton(theme_frame, text="Violet", value="violet",
-                       variable=self.reglage_theme_var).pack(side="left", padx=(14, 0))
 
         tk.Label(inner, text="APERÇU", bg=PANEL, fg=MUTED,
-                 font=(FONT, 8, "bold")).grid(row=6, column=0, sticky="w", pady=(4, 4))
+                 font=(FONT, 9, "bold")).grid(row=6, column=0, sticky="w", pady=(4, 4))
         self.reglage_apercu1 = tk.Label(inner, text="ColaNet — inventaire réseau",
                                         bg=PANEL2, fg=FG, anchor="w")
         self.reglage_apercu1.grid(row=7, column=0, sticky="ew", pady=(0, 6), ipady=6,
@@ -5486,15 +5672,15 @@ class App(tk.Tk):
                   command=self._reglage_reinitialiser).pack(side="left", padx=(8, 0))
 
         carte_maj = self._carte(self.page_reglages)
-        carte_maj.pack(fill="x", pady=(14, 0))
+        carte_maj.pack(fill="x", padx=4, pady=(16, 0))
         inner_maj = tk.Frame(carte_maj, bg=PANEL)
-        inner_maj.pack(fill="both", expand=True, padx=18, pady=16)
+        inner_maj.pack(fill="both", expand=True, padx=26, pady=22)
         tk.Label(inner_maj, text=f"Version installée : v{VERSION}", bg=PANEL, fg=FG,
-                 font=(FONT, 10)).pack(anchor="w", pady=(0, 4))
+                 font=(FONT, 11)).pack(anchor="w", pady=(0, 4))
         tk.Label(inner_maj, text="ColaNet vérifie automatiquement au démarrage si une "
                  "version plus récente est disponible, et propose de l'installer. Tu "
                  "peux aussi vérifier maintenant :",
-                 bg=PANEL, fg=MUTED, font=(FONT, 9), wraplength=700,
+                 bg=PANEL, fg=MUTED, font=(FONT, 10), wraplength=700,
                  justify="left").pack(anchor="w", pady=(0, 8))
         ttk.Button(inner_maj, text="Vérifier les mises à jour", style="Ghost.TButton",
                   command=lambda: self._verifier_maj_arriere_plan(silencieux=False)
@@ -5848,24 +6034,144 @@ class App(tk.Tk):
         b = self.nav_btns.get(cle)
         if b is None:
             return
-        b.configure(style="NavFlash.TButton")
-        self.after(140, lambda: b.configure(style="NavOn.TButton"))
+        b.configure(fg_color="#6845f5", text_color="#ffffff")
+
+    def _nav_hover(self, button, key, entered):
+        """Survol doux des éléments de navigation Liquid Glass."""
+        actif = getattr(self, "_page_current", None) == key
+        if actif:
+            return
+        try:
+            button.configure(
+                fg_color="#343052" if entered else "transparent",
+                border_color="#7770a8" if entered else "#343c59",
+                text_color="#ffffff" if entered else "#b9afd8")
+        except tk.TclError:
+            pass
+
+    @staticmethod
+    def _blend_hex(c1, c2, t):
+        a = tuple(int(c1[i:i+2], 16) for i in (1, 3, 5))
+        b = tuple(int(c2[i:i+2], 16) for i in (1, 3, 5))
+        rgb = tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+        return "#%02x%02x%02x" % rgb
+
+    def _animate_tab_selection(self, _event=None):
+        """Fait apparaître une lueur violette sur l'onglet qui vient d'être choisi."""
+        if not hasattr(self, "detail_nb"):
+            return
+        if self._tab_animation_id is not None:
+            try:
+                self.after_cancel(self._tab_animation_id)
+            except (tk.TclError, ValueError):
+                pass
+            self._tab_animation_id = None
+        style = ttk.Style(self)
+        base, glow = "#292640", "#725cff"
+
+        def frame(step=0):
+            t = step / 7
+            color = self._blend_hex(base, glow, t) if step <= 3 else self._blend_hex(glow, base, (step - 3) / 4)
+            style.map("Liquid.TNotebook.Tab",
+                      background=[("selected", color), ("active", "#343052")],
+                      foreground=[("selected", "#ffffff"), ("active", FG)])
+            if step < 7:
+                self._tab_animation_id = self.after(24, frame, step + 1)
+            else:
+                self._tab_animation_id = None
+
+        frame()
+
+    def _transition_page(self, old_page, new_page, direction=1):
+        """Transition horizontale courte entre deux pages, sans reconstruire les widgets."""
+        try:
+            width = max(1, self.pages.winfo_width())
+            height = max(1, self.pages.winfo_height())
+            new_page.place(x=direction * 34, y=0, relwidth=1, relheight=1)
+            old_page.place(x=0, y=0, relwidth=1, relheight=1)
+            old_page.lift()
+            new_page.lift()
+        except tk.TclError:
+            new_page.pack(fill="both", expand=True)
+            return
+
+        steps = 9
+        def tick(step=0):
+            if not new_page.winfo_exists():
+                return
+            progress = step / steps
+            # Ease-out : déplacement rapide au début, doux à la fin.
+            eased = 1 - (1 - progress) ** 3
+            x_new = int(direction * 34 * (1 - eased))
+            x_old = int(-direction * 12 * eased)
+            new_page.place_configure(x=x_new, y=0, relwidth=1, relheight=1)
+            old_page.place_configure(x=x_old, y=0, relwidth=1, relheight=1)
+            if step < steps:
+                self._page_transition_id = self.after(16, tick, step + 1)
+            else:
+                old_page.place_forget()
+                new_page.place_configure(x=0, y=0, relwidth=1, relheight=1)
+                self._page_transition_id = None
+
+        tick()
 
     def _nav(self, cle):
-        for p in (self.page_analyse, self.page_appareils, self.page_vulns, self.page_fiche,
-                 self.page_facade, self.page_plan, self.page_monde, self.page_wifi,
-                 self.page_terminal, self.page_capture, self.page_reglages,
-                 self.page_historique):
-            p.pack_forget()
-        {"analyse": self.page_analyse, "appareils": self.page_appareils,
-         "vulns": self.page_vulns, "fiche": self.page_fiche, "facade": self.page_facade,
-         "plan": self.page_plan, "monde": self.page_monde, "wifi": self.page_wifi,
-         "terminal": self.page_terminal, "capture": self.page_capture,
-         "reglages": self.page_reglages, "historique": self.page_historique}[cle].pack(
-            fill="both", expand=True)
-        for nom, b in self.nav_btns.items():
-            b.configure(style="NavOn.TButton" if nom == cle else "Nav.TButton")
-        self._anime_nav_flash(cle)
+        titres = {
+            "analyse": ("Dashboard", "Vue d'ensemble de votre réseau"),
+            "appareils": ("Appareils", "Équipements détectés sur le réseau local"),
+            "vulns": ("Vulnérabilités", "Constats de risque et correspondances CVE"),
+            "fiche": ("Fiche appareil", "Informations détaillées sur un équipement"),
+            "facade": ("Façade publique", "Contrôles DNS, RDAP et TLS"),
+            "plan": ("Carte réseau", "Visualisation des équipements locaux"),
+            "monde": ("Carte du monde", "Localisation géographique des adresses publiques"),
+            "wifi": ("Wi-Fi à proximité", "Réseaux sans fil détectés"),
+            "terminal": ("Terminal", "Outils et commandes réseau"),
+            "capture": ("Capture", "Observation du trafic réseau"),
+            "reglages": ("Apparence", "Personnalisation et préférences de ColaNet"),
+            "historique": ("Historique", "Analyses et profils enregistrés"),
+        }
+        pages = {
+            "analyse": self.page_analyse, "appareils": self.page_appareils,
+            "vulns": self.page_vulns, "fiche": self.page_fiche,
+            "facade": self.page_facade, "plan": self.page_plan,
+            "monde": self.page_monde, "wifi": self.page_wifi,
+            "terminal": self.page_terminal, "capture": self.page_capture,
+            "reglages": self.page_reglages, "historique": self.page_historique,
+        }
+        if cle not in pages:
+            return
+        if hasattr(self, "page_heading") and cle in titres:
+            self.page_heading.configure(text=titres[cle][0])
+            self.page_subheading.configure(text=titres[cle][1])
+
+        # Si l'utilisateur clique très vite, termine proprement l'animation en cours.
+        if self._page_transition_id is not None:
+            try:
+                self.after_cancel(self._page_transition_id)
+            except (tk.TclError, ValueError):
+                pass
+            self._page_transition_id = None
+            for page in pages.values():
+                page.place_forget()
+
+        previous_key = self._page_current
+        previous_page = pages.get(previous_key) if previous_key else None
+        new_page = pages[cle]
+        if previous_page is None or previous_page is new_page:
+            for page in pages.values():
+                page.place_forget()
+            new_page.place(x=0, y=0, relwidth=1, relheight=1)
+        else:
+            order = list(pages).index(cle) - list(pages).index(previous_key)
+            self._transition_page(previous_page, new_page, 1 if order >= 0 else -1)
+        self._page_current = cle
+
+        for nom, button in self.nav_btns.items():
+            actif = nom == cle
+            button.configure(fg_color="#5947a0" if actif else "transparent",
+                             border_color="#8175c5" if actif else "#343c59",
+                             text_color="#ffffff" if actif else "#b9afd8")
+
         if cle == "appareils":
             self._refresh_ports(force=True)
         if cle == "vulns":
@@ -6633,7 +6939,7 @@ class App(tk.Tk):
         tk.Label(haut, text="Constats de risque et correspondances CVE sur les appareils de "
                  "TON réseau local déjà scannés — triés du plus grave au plus bénin. "
                  "(Le Wi-Fi à proximité et ta façade publique ont leurs propres onglets.)",
-                 bg=BG, fg=MUTED, font=(FONT, 9), wraplength=680,
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=680,
                  justify="left").pack(side="left")
         self.vuln_filter = tk.StringVar(value="MOYEN et plus")
         cb = ttk.Combobox(haut, textvariable=self.vuln_filter, state="readonly", width=16,
@@ -6641,7 +6947,7 @@ class App(tk.Tk):
                                  "Tout (y compris mineur)"])
         cb.pack(side="right")
         cb.bind("<<ComboboxSelected>>", lambda e: self._render_vulns())
-        tk.Label(haut, text="Filtre  ", bg=BG, fg=MUTED, font=(FONT, 9)).pack(side="right")
+        tk.Label(haut, text="Filtre  ", bg=BG, fg=MUTED, font=(FONT, 10)).pack(side="right")
 
         enveloppe = tk.Frame(self.page_vulns, bg=PANEL, highlightbackground=BORDER,
                              highlightthickness=1)
@@ -6673,7 +6979,7 @@ class App(tk.Tk):
         bas.pack(fill="x", pady=(8, 0))
         self.vuln_msg = tk.StringVar(value="Lance une analyse réseau pour voir les "
                                             "vulnérabilités détectées.")
-        tk.Label(bas, textvariable=self.vuln_msg, bg=BG, fg=MUTED, font=(FONT, 9),
+        tk.Label(bas, textvariable=self.vuln_msg, bg=BG, fg=MUTED, font=(FONT, 10),
                  wraplength=900, justify="left", anchor="w").pack(fill="x")
 
     def _render_vulns(self):

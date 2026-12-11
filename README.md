@@ -14,14 +14,14 @@
 - **Terminal intégré** : un vrai shell (cmd.exe ou, sur Windows, un shell Linux via WSL) directement dans l'application, avec un vrai pseudo-terminal (ssh, sudo et les mots de passe interactifs fonctionnent). `nmap` s'installe automatiquement à la demande s'il est absent.
 - **Capture de paquets** façon Wireshark : liste des paquets en direct, détail par couche (Ethernet/ARP/IPv4/TCP/UDP/ICMP) et dump hexadécimal — nécessite les droits root/Administrateur, comme Wireshark lui-même.
 - **Exporter un rapport PDF** complet et soigné (logo, résumé, détail des ports, appareils, vulnérabilités), généré en un clic.
-- **Interface animée** : chiffres des cartes de stats qui s'incrémentent en douceur, bandes de répartition des risques qui se dessinent progressivement, indicateur animé pendant les opérations longues (scan, façade, export PDF), petit flash sur le bouton de navigation sélectionné.
+- **Interface « Liquid Glass »** : tableau de bord en cartes arrondies, sidebar défilante, fond en dégradé, transition glissée entre les pages et lueur animée sur l'onglet sélectionné ; chiffres des cartes de stats qui s'incrémentent en douceur, bandes de répartition des risques qui se dessinent progressivement, indicateur animé pendant les opérations longues (scan, façade, export PDF).
 - **Historique et suivi dans le temps** : chaque scan est comparé au précédent sur le même réseau (nouveaux/disparus appareils, nouveaux/fermés ports), avec une bannière d'alerte si quelque chose a changé ; un onglet Historique trace l'évolution (appareils / ports ouverts) sur un graphique.
 - **Appareils de confiance** : marque un appareil comme « connu » pour ne plus être alerté à son sujet ; un appareil non reconnu est signalé.
 - **Scan automatique programmé** : relance l'analyse toutes les X heures tant que l'application reste ouverte.
 - **Wi-Fi** : en plus de la sécurité annoncée (WEP/ouvert signalés), détection d'un éventuel « jumeau » suspect (même SSID annoncé avec des sécurités différentes).
 - **Score de santé réseau** et liens directs vers la fiche NVD officielle de chaque CVE détectée.
 - **Export de la carte réseau** en image vectorielle (SVG).
-- **Thèmes Clair et Violet** disponibles en plus du thème sombre par défaut (Réglages > Apparence).
+- **Thème Clair** disponible en plus du thème sombre par défaut (Réglages > Apparence).
 - **Mise à jour automatique** : vérifie au démarrage (et à la demande, dans Réglages) si une version plus récente est publiée sur GitHub, et propose de l'installer en un clic (puis de redémarrer).
 
 ## Philosophie
@@ -34,6 +34,7 @@ ColaNet est un outil **défensif**, pas offensif :
 ## Utilisation
 
 ```
+pip install customtkinter
 python colanet_clean.py
 ```
 
