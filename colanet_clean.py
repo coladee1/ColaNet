@@ -3890,18 +3890,33 @@ class App(ctk.CTk):
 
         self.pages = tk.Frame(self.centre, bg=BG)
         self.pages.pack(fill="both", expand=True, padx=22, pady=(0, 8))
-        self.page_analyse = tk.Frame(self.pages, bg=BG)
-        self.page_appareils = tk.Frame(self.pages, bg=BG)
-        self.page_vulns = tk.Frame(self.pages, bg=BG)
-        self.page_fiche = tk.Frame(self.pages, bg=BG)
-        self.page_facade = tk.Frame(self.pages, bg=BG)
-        self.page_plan = tk.Frame(self.pages, bg=BG)
-        self.page_monde = tk.Frame(self.pages, bg=BG)
-        self.page_wifi = tk.Frame(self.pages, bg=BG)
-        self.page_terminal = tk.Frame(self.pages, bg=BG)
-        self.page_capture = tk.Frame(self.pages, bg=BG)
-        self.page_reglages = tk.Frame(self.pages, bg=BG)
-        self.page_historique = tk.Frame(self.pages, bg=BG)
+
+        def _page_scrollable():
+            """Chaque onglet est un CTkScrollableFrame : on peut y construire le
+            contenu exactement comme avant (self.page_xxx comme parent direct,
+            grid_columnconfigure/grid_rowconfigure dessus...), mais il défile
+            à la molette dès que le contenu dépasse la hauteur visible — utile
+            en petite fenêtre, en zoom texte élevé, ou avec beaucoup de résultats.
+            pack/place/place_forget/lift sont déjà redirigés par CustomTkinter
+            vers le cadre extérieur réel : _nav()/_transition_page() n'ont donc
+            besoin d'aucun changement."""
+            return ctk.CTkScrollableFrame(
+                self.pages, fg_color=BG, corner_radius=0, border_width=0,
+                scrollbar_fg_color=BG, scrollbar_button_color=PANEL3,
+                scrollbar_button_hover_color=ACCENT, label_text=None)
+
+        self.page_analyse = _page_scrollable()
+        self.page_appareils = _page_scrollable()
+        self.page_vulns = _page_scrollable()
+        self.page_fiche = _page_scrollable()
+        self.page_facade = _page_scrollable()
+        self.page_plan = _page_scrollable()
+        self.page_monde = _page_scrollable()
+        self.page_wifi = _page_scrollable()
+        self.page_terminal = _page_scrollable()
+        self.page_capture = _page_scrollable()
+        self.page_reglages = _page_scrollable()
+        self.page_historique = _page_scrollable()
 
         # Dashboard en grille : overview + formulaire, statistiques, puis résultats.
         self.page_analyse.grid_columnconfigure(0, weight=5, uniform="dash")
