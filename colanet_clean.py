@@ -1875,10 +1875,18 @@ def _wsl_disponible():
 # détection d'OS, du minutage ou de l'écriture de rapports n'a pas
 # d'équivalent ici.
 _NMAP_OPTIONS_IGNOREES = {
-    "-sS", "-sT", "-sU", "-O", "-A", "-Pn", "-n", "-v", "-vv", "-vvv",
-    "-T0", "-T1", "-T2", "-T3", "-T4", "-T5",
+    "-sS", "-sT", "-sU", "-sC", "-sn", "-sP", "-sA", "-sW", "-sM", "-sN",
+    "-sF", "-sX", "-O", "-A", "-Pn", "-n", "-r", "-f", "-6", "-R",
+    "-v", "-vv", "-vvv", "-d", "-dd",
+    "-T0", "-T1", "-T2", "-T3", "-T4", "-T5", "-F",
+    "--open", "--reason", "--packet-trace", "--badsum", "--traceroute",
+    "--disable-arp-ping", "--resolve-all", "--system-dns",
 }
-_NMAP_OPTIONS_AVEC_VALEUR = {"-oN", "-oX", "-oG", "--max-retries", "--host-timeout"}
+_NMAP_OPTIONS_AVEC_VALEUR = {
+    "-oN", "-oX", "-oG", "-oA", "-e", "-g", "-S", "-D", "-b", "-iL",
+    "--max-retries", "--host-timeout", "--top-ports", "--script",
+    "--min-rate", "--max-rate", "--scan-delay", "--source-port",
+}
 
 
 class _SessionScan:
@@ -5085,8 +5093,9 @@ class App(ctk.CTk):
                          "absent) ; nmap et telnet sont intégrés nativement à ColaNet, aucune "
                          "installation requise (« telnet <hôte> [port] », "
                          "« nmap <cible(s)> [-p <ports>] [-sV] » — -sV affiche la bannière/"
-                         "version du service ; -sS/-sU/-O/-A/-T0..5 sont acceptés mais sans "
-                         "effet, le scan reste du TCP connect simple).\n", "muted")
+                         "version du service ; les autres options nmap usuelles (-sS/-sU/"
+                         "-sC/-O/-A/-T0..5/--top-ports/-oN...) sont acceptées sans erreur "
+                         "mais sans effet, le scan reste du TCP connect simple).\n", "muted")
         if sys.platform == "win32" and not self._wsl_ok:
             self._term_ecrit("WSL non détecté : « Linux (WSL) » restera indisponible tant "
                              "qu'il n'est pas installé.\n", "muted")
