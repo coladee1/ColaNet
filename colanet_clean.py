@@ -17,7 +17,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.13.0-beta"
+VERSION = "0.14.0-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -1869,40 +1869,31 @@ def _wsl_disponible():
         return False
 
 
-def _commande_install_nmap(mode):
-    """Retourne la commande d'installation automatique de nmap adaptée au
-    système (liste prête pour Popen/shell), ou None si aucune méthode connue
-    n'est disponible ici — l'utilisateur doit alors l'installer lui-même.
-    nmap est un outil de scan réseau standard, dans le même esprit que ce
-    que ColaNet fait déjà lui-même (découverte d'hôtes, ports ouverts) : pas
-    un outil d'exploitation."""
-    if mode == "wsl":
-        # La distribution WSL par défaut (Ubuntu/Debian) utilise apt ; si ce
-        # n'est pas le cas ici, l'échec reste visible dans le terminal et
-        # l'utilisateur peut adapter la commande lui-même.
-        return ["sudo", "apt-get", "install", "-y", "nmap"]
-    if sys.platform == "win32":
-        if shutil.which("winget"):
-            return ["winget", "install", "-e", "--id", "Insecure.Nmap", "--silent",
-                    "--accept-source-agreements", "--accept-package-agreements"]
-        if shutil.which("choco"):
-            return ["choco", "install", "nmap", "-y"]
+class _SessionScan:
+    """Session factice pour brancher un scan de ports ponctuel (commande
+    `nmap`) sur la même mécanique de terminal que les vraies sessions
+    (lire/ecrire/vivant/pid/fermer) : _term_stop() et _term_execute() savent
+    déjà gérer une session sans pid (fermer() suffit à l'arrêter), donc rien
+    à changer de ce côté-là. Le scan lui-même tourne dans son propre thread
+    et pousse directement dans term_q, sans passer par lire()."""
+
+    def __init__(self, stop_evt):
+        self._stop_evt = stop_evt
+        self._termine = False
+
+    def vivant(self):
+        return not self._termine
+
+    def pid(self):
         return None
-    if sys.platform == "darwin":
-        if shutil.which("brew"):
-            return ["brew", "install", "nmap"]
-        return None
-    for gestionnaire, args in (
-        ("apt-get", ["sudo", "apt-get", "install", "-y", "nmap"]),
-        ("dnf", ["sudo", "dnf", "install", "-y", "nmap"]),
-        ("yum", ["sudo", "yum", "install", "-y", "nmap"]),
-        ("pacman", ["sudo", "pacman", "-S", "--noconfirm", "nmap"]),
-        ("zypper", ["sudo", "zypper", "install", "-y", "nmap"]),
-        ("apk", ["sudo", "apk", "add", "nmap"]),
-    ):
-        if shutil.which(gestionnaire):
-            return args
-    return None
+
+    def ecrire(self, texte):
+        # Pas interactif : un scan ne lit rien sur une entrée standard,
+        # exactement comme la commande nmap d'origine.
+        pass
+
+    def fermer(self):
+        self._stop_evt.set()
 
 
 class _SessionTelnet:
@@ -5079,8 +5070,9 @@ class App(ctk.CTk):
         self._term_maj_prompt()
         self._term_ecrit(f"Terminal prêt. Dossier de départ : {self.term_cwd}\n", "muted")
         self._term_ecrit("ssh fonctionne directement (installation automatique proposée si "
-                         "absent, comme nmap) ; telnet est intégré nativement, aucune "
-                         "installation requise (« telnet <hôte> [port] »).\n", "muted")
+                         "absent) ; nmap et telnet sont intégrés nativement à ColaNet, aucune "
+                         "installation requise (« telnet <hôte> [port] », "
+                         "« nmap <cible(s)> [-p <ports>] »).\n", "muted")
         if sys.platform == "win32" and not self._wsl_ok:
             self._term_ecrit("WSL non détecté : « Linux (WSL) » restera indisponible tant "
                              "qu'il n'est pas installé.\n", "muted")
@@ -5183,16 +5175,33 @@ class App(ctk.CTk):
             self._term_proposer_winpty()
             return
 
-        # nmap : outil de scan réseau standard (même famille que ce que
-        # ColaNet fait déjà lui-même), souvent absent par défaut. On propose
-        # de l'installer automatiquement plutôt que de laisser échouer avec
-        # une erreur "commande introuvable" peu claire. Pas de vérification
-        # en mode WSL (il faudrait interroger l'instance Linux à chaque
-        # frappe) : si absent là-bas, bash l'indique clairement lui-même, et
-        # `sudo apt-get install -y nmap` (tapé directement) fonctionne
-        # maintenant très bien grâce au vrai terminal.
-        if mots and mots[0].lower() == "nmap" and mode != "wsl" and not shutil.which("nmap"):
-            self._term_proposer_nmap(mode)
+        # nmap : scanner de ports intégré directement à ColaNet (scan TCP
+        # connect, réutilisant son propre moteur probe()/parse_targets/
+        # parse_ports) — indépendant du système, comme _SessionTelnet pour
+        # telnet, donc fonctionne aussi tel quel dans l'exécutable autonome
+        # sans rien à installer, quel que soit le mode (natif, cmd.exe ou
+        # WSL). Portée volontairement plus limitée qu'un vrai nmap : scan
+        # TCP connect simple, pas de scan SYN/furtif, pas de détection d'OS
+        # ni de scripts NSE.
+        if mots and mots[0].lower() == "nmap":
+            reste = commande.strip().split()[1:]
+            texte_ports, cibles_mots, i = "", [], 0
+            while i < len(reste):
+                if reste[i] == "-p" and i + 1 < len(reste):
+                    texte_ports = reste[i + 1]
+                    i += 2
+                    continue
+                if reste[i].startswith("-p") and len(reste[i]) > 2:
+                    texte_ports = reste[i][2:]
+                    i += 1
+                    continue
+                cibles_mots.append(reste[i])
+                i += 1
+            texte_cibles = " ".join(cibles_mots)
+            if not texte_cibles:
+                self._term_ecrit("Usage : nmap <cible(s)> [-p <ports>]\n", "erreur")
+                return
+            self._term_lancer_nmap(texte_cibles, texte_ports)
             return
 
         # telnet : client intégré directement à ColaNet (voir _SessionTelnet),
@@ -5385,26 +5394,11 @@ class App(ctk.CTk):
         if reponse:
             threading.Thread(target=self._installer_winpty_worker, daemon=True).start()
 
-    def _term_proposer_nmap(self, mode):
-        install = _commande_install_nmap(mode)
-        if install is None:
-            self._term_ecrit(
-                "nmap n'est pas installé et je ne connais pas de gestionnaire de "
-                "paquets pour l'installer automatiquement sur ce système. "
-                "Installe-le manuellement depuis https://nmap.org/download.html "
-                "puis réessaie.\n", "erreur")
-            return
-        reponse = messagebox.askyesno(
-            "nmap introuvable",
-            "nmap n'est pas installé sur ce poste (ou pas dans le PATH).\n\n"
-            "Veux-tu que ColaNet l'installe maintenant avec :\n" +
-            " ".join(install) +
-            "\n\n(une connexion Internet est nécessaire ; si une demande de mot "
-            "de passe administrateur/sudo apparaît, tape-la directement dans le "
-            "terminal, ça fonctionne maintenant comme un vrai terminal.)")
-        if not reponse:
-            return
-        commande = " ".join(install)
+    def _term_lancer_nmap(self, texte_cibles, texte_ports):
+        """Lance un scan de ports intégré (voir _SessionScan/probe()) pour la
+        commande nmap du terminal : aucune dépendance système, fonctionne
+        donc aussi dans l'exécutable autonome, exactement comme telnet."""
+        commande = "nmap " + texte_cibles + (f" -p {texte_ports}" if texte_ports else "")
         self.term_historique.append(commande)
         self.term_hist_pos = len(self.term_historique)
         self._term_ecrit(self.term_cwd + " > ", "prompt")
@@ -5412,8 +5406,71 @@ class App(ctk.CTk):
         if self.term_cb_mode is not None:
             self.term_cb_mode.configure(state="disabled")
         self.btn_term_stop.configure(state="normal")
-        threading.Thread(target=self._term_worker, args=(commande, self.term_cwd, mode),
+        threading.Thread(target=self._term_worker_nmap, args=(texte_cibles, texte_ports),
                          daemon=True).start()
+
+    def _term_worker_nmap(self, texte_cibles, texte_ports):
+        try:
+            cibles = parse_targets(texte_cibles)
+            ports = parse_ports(texte_ports) if texte_ports.strip() else list(QUICK_PORTS)
+        except ValueError as e:
+            self.term_q.put(("erreur", f"{e}\n"))
+            self.term_q.put(("fin", None))
+            return
+        stop_evt = threading.Event()
+        session = _SessionScan(stop_evt)
+        self.term_session = session
+        self.term_q.put(("sortie",
+                         f"Scan ColaNet (TCP connect) sur {len(cibles)} cible(s), "
+                         f"{len(ports)} port(s)…\n\n"))
+        t0 = time.time()
+        resultats = {ip: {} for ip in cibles}
+        file_q = queue.Queue()
+        for ip in cibles:
+            for p in ports:
+                file_q.put((ip, p))
+
+        def scanner():
+            while True:
+                try:
+                    ip, p = file_q.get_nowait()
+                except queue.Empty:
+                    return
+                try:
+                    if not stop_evt.is_set():
+                        res = probe(ip, p, 0.6, None, stop_evt)
+                        if res is not None:
+                            resultats[ip][p] = res.service
+                finally:
+                    file_q.task_done()
+
+        n = max(1, min(len(cibles) * max(1, len(ports)), 200))
+        threads = [threading.Thread(target=scanner, daemon=True) for _ in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        session._termine = True
+        dt = time.time() - t0
+        total_ouverts = 0
+        for ip in cibles:
+            ports_ouverts = sorted(resultats[ip].items())
+            self.term_q.put(("sortie", f"Rapport de scan ColaNet pour {ip}\n"))
+            if ports_ouverts:
+                self.term_q.put(("sortie", "PORT      STATE    SERVICE\n"))
+                for p, service in ports_ouverts:
+                    total_ouverts += 1
+                    self.term_q.put(("sortie",
+                                     f"{p}/tcp".ljust(10) + "open".ljust(9) + f"{service}\n"))
+            else:
+                self.term_q.put(("sortie",
+                                 f"Aucun port ouvert parmi les {len(ports)} testés.\n"))
+            self.term_q.put(("sortie", "\n"))
+        fin = "(interrompu) " if stop_evt.is_set() else ""
+        self.term_q.put(("sortie",
+                         f"Scan ColaNet {fin}terminé : {total_ouverts} port(s) ouvert(s) "
+                         f"trouvé(s) en {dt:.2f}s.\n"))
+        self.term_q.put(("fin", None))
 
     def _term_lancer_telnet(self, hote, port):
         """Lance une session telnet intégrée (voir _SessionTelnet) : aucune
