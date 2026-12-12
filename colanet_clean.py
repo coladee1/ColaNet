@@ -1905,32 +1905,117 @@ def _commande_install_nmap(mode):
     return None
 
 
-def _commande_install_telnet(mode):
-    """Comme _commande_install_nmap, mais pour le client telnet : un protocole
-    d'administration/connexion réseau standard (même famille que le ssh déjà
-    pris en charge dans ce terminal), pas un outil d'exploitation."""
-    if mode == "wsl":
-        return ["sudo", "apt-get", "install", "-y", "telnet"]
-    if sys.platform == "win32":
-        # Le client telnet de Windows est une fonctionnalité optionnelle du
-        # système (pas un paquet) ; son activation nécessite une invite
-        # Administrateur, contrairement aux gestionnaires de paquets.
-        return ["dism", "/online", "/Enable-Feature", "/FeatureName:TelnetClient", "/All"]
-    if sys.platform == "darwin":
-        if shutil.which("brew"):
-            return ["brew", "install", "telnet"]
+class _SessionTelnet:
+    """Client telnet intégré (socket brut + négociation minimale du protocole
+    RFC 854 : IAC DO/DONT/WILL/WONT), pour que `telnet` fonctionne nativement
+    dans le terminal SANS dépendre d'un client telnet installé sur le système
+    — donc aussi tel quel dans l'exécutable autonome (.exe), sans rien à
+    activer ni installer. Expose la même interface que _SessionTermPosix/
+    _SessionTermWindows (lire/ecrire/vivant/pid/fermer) pour se brancher sur
+    la même boucle de terminal.
+
+    Politique de négociation volontairement simple et sans état complexe :
+    on accepte ECHO et SUPPRESS_GO_AHEAD (options 1 et 3 — nécessaires pour
+    un comportement correct avec la plupart des serveurs, y compris le mode
+    mot de passe masqué), on refuse tout le reste. Suffisant pour dialoguer
+    avec l'immense majorité des équipements (routeurs, switchs, IoT...) qui
+    exposent un accès telnet."""
+
+    IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
+    _OPTIONS_ACCEPTEES = (1, 3)  # ECHO, SUPPRESS_GO_AHEAD
+
+    def __init__(self, hote, port, timeout=6):
+        self._sock = socket.create_connection((hote, port), timeout=timeout)
+        self._sock.settimeout(0.2)
+        self._vivant = True
+        self._tampon = b""
+
+    def _traiter_iac(self, data):
+        """Retire les séquences IAC de négociation (en y répondant au
+        passage) et retourne le texte restant, celui à afficher. Remet
+        toujours self._tampon à plat d'abord : il n'est réarmé que si cet
+        appel se termine sur une séquence IAC incomplète (coupure réseau en
+        plein milieu), sinon il doit rester vide."""
+        self._tampon = b""
+        sortie = bytearray()
+        i, n = 0, len(data)
+        while i < n:
+            b = data[i]
+            if b != self.IAC:
+                sortie.append(b)
+                i += 1
+                continue
+            if i + 1 >= n:
+                self._tampon = data[i:]
+                break
+            cmd = data[i + 1]
+            if cmd == self.IAC:
+                sortie.append(self.IAC)
+                i += 2
+                continue
+            if cmd in (self.DO, self.DONT, self.WILL, self.WONT):
+                if i + 2 >= n:
+                    self._tampon = data[i:]
+                    break
+                self._repondre(cmd, data[i + 2])
+                i += 3
+                continue
+            if cmd == self.SB:
+                fin = data.find(bytes([self.IAC, self.SE]), i + 2)
+                if fin == -1:
+                    self._tampon = data[i:]
+                    break
+                i = fin + 2
+                continue
+            i += 2  # autre commande IAC à 2 octets (NOP, AYT...) : ignorée.
+        return bytes(sortie)
+
+    def _repondre(self, cmd, opt):
+        if cmd == self.WILL:
+            reponse = self.DO if opt in self._OPTIONS_ACCEPTEES else self.DONT
+        elif cmd == self.DO:
+            reponse = self.WONT
+        else:
+            return  # DONT/WONT venant du serveur : rien à répondre.
+        try:
+            self._sock.sendall(bytes([self.IAC, reponse, opt]))
+        except OSError:
+            pass
+
+    def lire(self, delai=0.2):
+        try:
+            self._sock.settimeout(delai)
+            data = self._sock.recv(65536)
+        except socket.timeout:
+            return ""
+        except OSError:
+            self._vivant = False
+            return ""
+        if not data:
+            self._vivant = False
+            return ""
+        texte = self._traiter_iac(self._tampon + data)
+        return texte.decode("utf-8", errors="replace")
+
+    def ecrire(self, texte):
+        try:
+            brut = texte.replace("\n", "\r\n").encode("utf-8", "replace")
+            brut = brut.replace(bytes([self.IAC]), bytes([self.IAC, self.IAC]))
+            self._sock.sendall(brut)
+        except OSError:
+            self._vivant = False
+
+    def vivant(self):
+        return self._vivant
+
+    def pid(self):
         return None
-    for gestionnaire, args in (
-        ("apt-get", ["sudo", "apt-get", "install", "-y", "telnet"]),
-        ("dnf", ["sudo", "dnf", "install", "-y", "telnet"]),
-        ("yum", ["sudo", "yum", "install", "-y", "telnet"]),
-        ("pacman", ["sudo", "pacman", "-S", "--noconfirm", "inetutils"]),
-        ("zypper", ["sudo", "zypper", "install", "-y", "telnet"]),
-        ("apk", ["sudo", "apk", "add", "busybox-extras"]),
-    ):
-        if shutil.which(gestionnaire):
-            return args
-    return None
+
+    def fermer(self):
+        try:
+            self._sock.close()
+        except Exception:
+            pass
 
 
 # ── Session de terminal avec un vrai pseudo-terminal (TTY) ──────────────────
@@ -4978,8 +5063,9 @@ class App(ctk.CTk):
 
         self._term_maj_prompt()
         self._term_ecrit(f"Terminal prêt. Dossier de départ : {self.term_cwd}\n", "muted")
-        self._term_ecrit("ssh et telnet fonctionnent directement (installation automatique "
-                         "proposée si absents) ; nmap aussi, pour le scan réseau.\n", "muted")
+        self._term_ecrit("ssh fonctionne directement (installation automatique proposée si "
+                         "absent, comme nmap) ; telnet est intégré nativement, aucune "
+                         "installation requise (« telnet <hôte> [port] »).\n", "muted")
         if sys.platform == "win32" and not self._wsl_ok:
             self._term_ecrit("WSL non détecté : « Linux (WSL) » restera indisponible tant "
                              "qu'il n'est pas installé.\n", "muted")
@@ -5094,12 +5180,24 @@ class App(ctk.CTk):
             self._term_proposer_nmap(mode)
             return
 
-        # telnet : même logique que nmap ci-dessus, pour le client telnet
-        # (protocole de connexion/administration réseau standard), souvent
-        # absent par défaut lui aussi (retiré de Windows et de beaucoup de
-        # distributions Linux par défaut depuis des années).
-        if mots and mots[0].lower() == "telnet" and mode != "wsl" and not shutil.which("telnet"):
-            self._term_proposer_telnet(mode)
+        # telnet : client intégré directement à ColaNet (voir _SessionTelnet),
+        # indépendant du système — fonctionne donc aussi dans l'exécutable
+        # autonome, sans rien à installer ni activer, quel que soit le mode
+        # (natif, cmd.exe ou WSL).
+        if mots and mots[0].lower() == "telnet":
+            args_telnet = commande.strip().split()[1:]
+            if not args_telnet:
+                self._term_ecrit("Usage : telnet <hôte> [port]\n", "erreur")
+                return
+            hote = args_telnet[0]
+            port_telnet = 23
+            if len(args_telnet) > 1:
+                try:
+                    port_telnet = int(args_telnet[1])
+                except ValueError:
+                    self._term_ecrit(f"Port invalide : {args_telnet[1]!r}\n", "erreur")
+                    return
+            self._term_lancer_telnet(hote, port_telnet)
             return
 
         if self.term_cb_mode is not None:
@@ -5302,30 +5400,10 @@ class App(ctk.CTk):
         threading.Thread(target=self._term_worker, args=(commande, self.term_cwd, mode),
                          daemon=True).start()
 
-    def _term_proposer_telnet(self, mode):
-        install = _commande_install_telnet(mode)
-        if install is None:
-            self._term_ecrit(
-                "telnet n'est pas installé et je ne connais pas de gestionnaire de "
-                "paquets pour l'installer automatiquement sur ce système. "
-                "Installe-le manuellement puis réessaie.\n", "erreur")
-            return
-        note_admin = (
-            "\n\n(cette commande active une fonctionnalité Windows et nécessite "
-            "un terminal lancé en Administrateur — relance ColaNet en tant "
-            "qu'Administrateur si l'installation échoue.)"
-            if sys.platform == "win32" else
-            "\n\n(une connexion Internet est nécessaire ; si une demande de mot "
-            "de passe administrateur/sudo apparaît, tape-la directement dans le "
-            "terminal, ça fonctionne maintenant comme un vrai terminal.)")
-        reponse = messagebox.askyesno(
-            "telnet introuvable",
-            "Le client telnet n'est pas installé sur ce poste (ou pas dans le "
-            "PATH).\n\nVeux-tu que ColaNet l'installe maintenant avec :\n" +
-            " ".join(install) + note_admin)
-        if not reponse:
-            return
-        commande = " ".join(install)
+    def _term_lancer_telnet(self, hote, port):
+        """Lance une session telnet intégrée (voir _SessionTelnet) : aucune
+        dépendance système, fonctionne donc aussi dans l'exécutable autonome."""
+        commande = f"telnet {hote} {port}"
         self.term_historique.append(commande)
         self.term_hist_pos = len(self.term_historique)
         self._term_ecrit(self.term_cwd + " > ", "prompt")
@@ -5333,8 +5411,28 @@ class App(ctk.CTk):
         if self.term_cb_mode is not None:
             self.term_cb_mode.configure(state="disabled")
         self.btn_term_stop.configure(state="normal")
-        threading.Thread(target=self._term_worker, args=(commande, self.term_cwd, mode),
-                         daemon=True).start()
+        threading.Thread(target=self._term_worker_telnet, args=(hote, port), daemon=True).start()
+
+    def _term_worker_telnet(self, hote, port):
+        try:
+            session = _SessionTelnet(hote, port)
+        except Exception as e:
+            self.term_q.put(("erreur",
+                             f"Connexion telnet à {hote}:{port} impossible : "
+                             f"{type(e).__name__}: {e}\n"))
+            self.term_q.put(("fin", None))
+            return
+        self.term_session = session
+        while session.vivant():
+            morceau = session.lire(0.2)
+            if morceau:
+                self.term_q.put(("sortie", _term_filtre_ansi(morceau)))
+        reste = session.lire(0.05)
+        while reste:
+            self.term_q.put(("sortie", _term_filtre_ansi(reste)))
+            reste = session.lire(0.05)
+        session.fermer()
+        self.term_q.put(("fin", None))
 
     def _installer_winpty_worker(self):
         try:
@@ -5373,7 +5471,11 @@ class App(ctk.CTk):
         pid = self.term_session.pid()
         try:
             if pid is None:
-                pass
+                # Pas de process/pid à tuer (ex. session telnet intégrée,
+                # simple socket) : fermer la connexion suffit à faire sortir
+                # la boucle du thread de la session (son prochain lire()
+                # échoue et vivant() devient False de lui-même).
+                self.term_session.fermer()
             elif sys.platform == "win32":
                 # terminate() seul ne tue que le process lance (le shell, ou
                 # wsl.exe en mode Linux/WSL), pas les commandes qu'il a
