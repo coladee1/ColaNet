@@ -17,7 +17,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.14.0-beta"
+VERSION = "0.15.0-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -1995,23 +1995,29 @@ class _SessionTelnet:
 # faut passer par l'API ConPTY de Windows via le paquet `pywinpty` — installé
 # automatiquement au besoin, comme reportlab pour les rapports PDF.
 
-_RE_ANSI = re.compile(
-    "\x1b\\[[0-?]*[ -/]*[@-~]"        # séquences CSI : couleurs, curseur, modes
-    "|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)"  # séquences OSC : titre de fenêtre...
-    "|\x1b[@-Z\\\\-_]"                # séquences courtes à 2 caractères
+_RE_ANSI_TOUT = re.compile(
+    "\x1b\\[([0-9;]*)m"                       # SGR : couleurs, gras, reset...
+    "|\x1b\\[[0-?]*[ -/]*[@-~]"                # autres séquences CSI : curseur, modes...
+    "|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)"    # séquences OSC : titre de fenêtre...
+    "|\x1b[@-Z\\\\-_]"                         # séquences courtes à 2 caractères
 )
 
-
-def _term_filtre_ansi(texte):
-    """Retire les séquences d'échappement terminal (couleurs, positionnement
-    du curseur, modes spéciaux comme le collage entre parenthèses...) que
-    ssh/bash envoient normalement à un VRAI terminal pour qu'il les
-    interprète. La zone de sortie de ColaNet est une simple zone de texte,
-    pas un émulateur de terminal complet (pas de couleurs, pas de
-    repositionnement du curseur) : sans ce filtre, ces codes s'affichent
-    tels quels (illisibles) plutôt que d'être exécutés silencieusement
-    comme le ferait un vrai terminal."""
-    return _RE_ANSI.sub("", texte)
+# Palette ANSI 16 couleurs (standard 30-37/90-97 pour le texte, 40-47/100-107
+# pour le fond), choisie pour rester lisible sur le fond très sombre
+# (#05080e) de la zone de terminal de ColaNet plutôt que les couleurs "pures"
+# habituelles d'un terminal (trop agressives sur un thème aussi sombre).
+_ANSI_FG = {
+    30: "#51565f", 31: "#fb7185", 32: "#4ade80", 33: "#fbbf24",
+    34: "#60a5fa", 35: "#c084fc", 36: "#22d3ee", 37: "#c9d6e8",
+    90: "#7b8396", 91: "#fda4af", 92: "#86efac", 93: "#fde68a",
+    94: "#93c5fd", 95: "#e9d5ff", 96: "#67e8f9", 97: "#ffffff",
+}
+_ANSI_BG = {
+    40: "#1b1e2b", 41: "#7f1d2e", 42: "#14532d", 43: "#78350f",
+    44: "#1e3a5f", 45: "#581c87", 46: "#164e63", 47: "#3a3f55",
+    100: "#30333f", 101: "#9f1239", 102: "#166534", 103: "#92400e",
+    104: "#1e40af", 105: "#6b21a8", 106: "#155e75", 107: "#55596e",
+}
 
 
 class _SessionTermPosix:
@@ -4981,14 +4987,16 @@ class App(ctk.CTk):
             tk.Label(haut, text="Shell :", bg=BG, fg=MUTED, font=(FONT, 10)).pack(
                 side="left", padx=(0, 4))
             self.term_mode_var = tk.StringVar(value="Windows (cmd.exe)")
-            valeurs_mode = ["Windows (cmd.exe)", "Linux (WSL)"]
+            valeurs_mode = ["Windows (cmd.exe)", "Windows (PowerShell)", "Linux (WSL)"]
             self.term_cb_mode = ttk.Combobox(haut, textvariable=self.term_mode_var,
-                                             values=valeurs_mode, state="readonly", width=17)
+                                             values=valeurs_mode, state="readonly", width=20)
             self.term_cb_mode.pack(side="left", padx=(0, 12))
             self.term_cb_mode.bind("<<ComboboxSelected>>", self._term_mode_change)
             texte_aide = ("Les commandes s'exécutent avec les droits de ce poste. "
+                          "« Windows (PowerShell) » lance powershell.exe directement. "
                           "« Linux (WSL) » lance un vrai shell Linux installé sur "
                           "cette machine (nécessite WSL)." if self._wsl_ok else
+                          "« Windows (PowerShell) » lance powershell.exe directement. "
                           "« Linux (WSL) » nécessite d'installer WSL sur ce PC "
                           "(wsl --install, depuis une invite en administrateur).")
         else:
@@ -5039,6 +5047,12 @@ class App(ctk.CTk):
         enveloppe.columnconfigure(0, weight=1)
         self.term_out.tag_configure("prompt", foreground=ACCENT, font=(MONO, 10, "bold"))
         self.term_out.tag_configure("erreur", foreground=RISK_COLORS["ÉLEVÉ"])
+        # État du rendu des couleurs ANSI (voir _term_ecrit_ansi) : remis à
+        # zéro à chaque nouvelle commande/session (_term_execute) et au
+        # nettoyage de l'écran (_term_effacer).
+        self._term_ansi_etat = {"fg": None, "bg": None, "bold": False}
+        self._term_ansi_reste = ""
+        self._term_ansi_tags_connues = set()
 
         self._term_maj_prompt()
         self._term_ecrit(f"Terminal prêt. Dossier de départ : {self.term_cwd}\n", "muted")
@@ -5058,7 +5072,12 @@ class App(ctk.CTk):
     def _term_mode_actuel(self):
         if sys.platform != "win32":
             return "natif"
-        return "wsl" if self.term_mode_var.get().startswith("Linux") else "natif"
+        valeur = self.term_mode_var.get()
+        if valeur.startswith("Linux"):
+            return "wsl"
+        if valeur.startswith("Windows (PowerShell"):
+            return "powershell"
+        return "natif"
 
     def _term_mode_change(self, _=None):
         mode = self._term_mode_actuel()
@@ -5069,24 +5088,114 @@ class App(ctk.CTk):
                              "réessaie.\n", "erreur")
         self.term_cwd = self.term_cwd_wsl if mode == "wsl" else self.term_cwd_natif
         self._term_maj_prompt()
-        nom = "Linux (WSL)" if mode == "wsl" else "Windows (cmd.exe)"
+        nom = {"wsl": "Linux (WSL)", "powershell": "Windows (PowerShell)"}.get(
+            mode, "Windows (cmd.exe)")
         self._term_ecrit(f"— Shell actif : {nom} —\n", "muted")
 
     def _term_maj_prompt(self):
         mode = self._term_mode_actuel()
-        prefixe = "[WSL] " if mode == "wsl" else ("[cmd] " if sys.platform == "win32" else "")
+        prefixe = {"wsl": "[WSL] ", "powershell": "[PS] "}.get(
+            mode, "[cmd] " if sys.platform == "win32" else "")
         self.term_prompt_var.set(prefixe + self.term_cwd + " >")
 
     def _term_ecrit(self, texte, tag=None):
         self.term_out.configure(state="normal")
-        self.term_out.insert("end", texte, tag or ())
+        if tag is not None:
+            # Message de l'appli elle-même (invite, erreur, info) : jamais de
+            # code ANSI dedans, inséré tel quel avec son tag.
+            self.term_out.insert("end", texte, tag)
+        else:
+            # Sortie brute d'une vraie commande/session : peut contenir des
+            # couleurs ANSI à interpréter (voir _term_ecrit_ansi).
+            self._term_ecrit_ansi(texte)
         self.term_out.see("end")
         self.term_out.configure(state="disabled")
+
+    def _term_ecrit_ansi(self, texte):
+        """Insère de la sortie de terminal en couleur : les séquences ANSI
+        SGR (\\x1b[...m — couleurs, gras, reset) sont interprétées et
+        appliquées comme des tags Tk sur le texte qui suit, au lieu d'être
+        affichées telles quelles ou simplement supprimées. Les autres
+        séquences d'échappement (déplacement du curseur, titre de fenêtre,
+        modes spéciaux...) n'ont pas d'équivalent dans une zone de texte
+        simple : elles sont retirées silencieusement, comme avant.
+
+        L'état de couleur courant (self._term_ansi_etat) et un éventuel
+        fragment de séquence coupé en fin de bloc (self._term_ansi_reste)
+        sont conservés d'un appel à l'autre : un code ANSI peut très bien
+        se retrouver à cheval sur deux lectures du pseudo-terminal."""
+        data = self._term_ansi_reste + texte
+        self._term_ansi_reste = ""
+        pos = 0
+        for m in _RE_ANSI_TOUT.finditer(data):
+            if m.start() > pos:
+                self._term_insere_segment_ansi(data[pos:m.start()])
+            if m.group(1) is not None:
+                self._term_maj_etat_ansi(m.group(1))
+            pos = m.end()
+        reste = data[pos:]
+        idx_esc = reste.rfind("\x1b")
+        if idx_esc != -1 and len(reste) - idx_esc <= 32:
+            # Un "\x1b" en toute fin de bloc, sans le reste de la séquence :
+            # probablement coupé par la lecture suivante. On le garde de
+            # côté plutôt que de l'afficher brut ou de le perdre.
+            self._term_insere_segment_ansi(reste[:idx_esc])
+            self._term_ansi_reste = reste[idx_esc:]
+        else:
+            self._term_insere_segment_ansi(reste)
+
+    def _term_insere_segment_ansi(self, texte):
+        if not texte:
+            return
+        etat = self._term_ansi_etat
+        if etat["fg"] is None and etat["bg"] is None and not etat["bold"]:
+            self.term_out.insert("end", texte)
+            return
+        nom_tag = f"ansi_{etat['fg']}_{etat['bg']}_{int(etat['bold'])}"
+        if nom_tag not in self._term_ansi_tags_connues:
+            options = {}
+            if etat["fg"] is not None:
+                options["foreground"] = _ANSI_FG.get(etat["fg"], "#c9d6e8")
+            if etat["bg"] is not None:
+                options["background"] = _ANSI_BG.get(etat["bg"], "#05080e")
+            if etat["bold"]:
+                options["font"] = (MONO, 10, "bold")
+            self.term_out.tag_configure(nom_tag, **options)
+            self._term_ansi_tags_connues.add(nom_tag)
+        self.term_out.insert("end", texte, nom_tag)
+
+    def _term_maj_etat_ansi(self, codes_str):
+        etat = self._term_ansi_etat
+        codes = [int(c) if c else 0 for c in codes_str.split(";")] if codes_str else [0]
+        for code in codes:
+            if code == 0:
+                etat["fg"] = None
+                etat["bg"] = None
+                etat["bold"] = False
+            elif code == 1:
+                etat["bold"] = True
+            elif code == 22:
+                etat["bold"] = False
+            elif code == 39:
+                etat["fg"] = None
+            elif code == 49:
+                etat["bg"] = None
+            elif code in _ANSI_FG:
+                etat["fg"] = code
+            elif code in _ANSI_BG:
+                etat["bg"] = code
+            # Les autres codes (souligné, italique, clignotant...) n'ont pas
+            # d'équivalent utile ici et sont ignorés sans erreur.
+
+    def _term_reset_ansi(self):
+        self._term_ansi_etat = {"fg": None, "bg": None, "bold": False}
+        self._term_ansi_reste = ""
 
     def _term_effacer(self):
         self.term_out.configure(state="normal")
         self.term_out.delete("1.0", "end")
         self.term_out.configure(state="disabled")
+        self._term_reset_ansi()
 
     def _term_hist_haut(self, _=None):
         if not self.term_historique:
@@ -5124,10 +5233,15 @@ class App(ctk.CTk):
         mode = self._term_mode_actuel()
         if mode == "wsl" and not self._wsl_ok:
             self._term_ecrit("WSL n'est pas disponible sur ce PC : repasse sur "
-                             "« Windows (cmd.exe) » ou installe WSL.\n", "erreur")
+                             "« Windows (cmd.exe) », « Windows (PowerShell) » ou installe "
+                             "WSL.\n", "erreur")
             return
         self.term_historique.append(commande)
         self.term_hist_pos = len(self.term_historique)
+        # Nouvelle commande/session : état de couleur ANSI remis à zéro
+        # (voir _term_ecrit_ansi), pour ne rien garder d'une commande
+        # précédente qui aurait laissé une couleur "ouverte".
+        self._term_reset_ansi()
         self._term_ecrit(self.term_cwd + " > ", "prompt")
         self._term_ecrit(commande + "\n")
 
@@ -5229,7 +5343,7 @@ class App(ctk.CTk):
                 script = f"cd {shlex.quote(cwd)} 2>/dev/null; {commande}"
                 session = _SessionTermWindows(["wsl.exe", "--", "bash", "-lc", script],
                                               cwd=None)
-            elif sys.platform == "win32":
+            elif sys.platform == "win32" and mode != "powershell":
                 # Important : passer par "cmd.exe /c", pas juste la commande
                 # brute. Beaucoup de commandes usuelles (dir, copy, del, cd,
                 # echo, set...) ne sont PAS des .exe : ce sont des commandes
@@ -5251,6 +5365,16 @@ class App(ctk.CTk):
                 # vraie commande règle ça à la source.
                 commande_cp = f"chcp 65001>nul & {commande}"
                 session = _SessionTermWindows(["cmd.exe", "/c", commande_cp], cwd)
+            elif mode == "powershell":
+                # Même idée que "chcp 65001" pour cmd.exe : forcer l'UTF-8
+                # côté console avant la vraie commande, sans quoi les
+                # caractères accentués ressortent mal décodés. "-NoLogo
+                # -NoProfile" évite le bandeau de bienvenue et le profil de
+                # l'utilisateur (potentiellement lent ou source d'erreurs).
+                commande_ps = ("[Console]::OutputEncoding="
+                              "[System.Text.Encoding]::UTF8; " + commande)
+                session = _SessionTermWindows(
+                    ["powershell.exe", "-NoLogo", "-NoProfile", "-Command", commande_ps], cwd)
             else:
                 # start_new_session=True (= setsid) place la commande dans son
                 # propre groupe de processus : indispensable pour pouvoir tuer
@@ -5279,11 +5403,10 @@ class App(ctk.CTk):
         self.term_q.put(("fin", None))
 
     def _term_normalise_sortie(self, texte, mode):
-        # Retire d'abord les s\u00e9quences d'\u00e9chappement terminal (couleurs,
-        # curseur, modes...) : voir _term_filtre_ansi. Utile sur toutes les
-        # plateformes d\u00e8s qu'un vrai shell/ssh est en face, pas seulement
-        # Windows.
-        texte = _term_filtre_ansi(texte)
+        # Les s\u00e9quences ANSI (couleurs, curseur, modes...) ne sont plus
+        # retir\u00e9es ici : elles sont maintenant interpr\u00e9t\u00e9es \u00e0 l'affichage,
+        # voir _term_ecrit_ansi (les couleurs sont rendues comme telles, le
+        # reste est retir\u00e9 silencieusement \u00e0 ce moment-l\u00e0).
         # Sur Windows en mode cmd.exe natif, winpty/ConPTY renvoie deja du
         # texte Unicode decode, mais certains caracteres d'espacement
         # exotiques (espaces insecables, etc.) restent a nettoyer comme pour
@@ -5363,10 +5486,10 @@ class App(ctk.CTk):
         while session.vivant():
             morceau = session.lire(0.2)
             if morceau:
-                self.term_q.put(("sortie", _term_filtre_ansi(morceau)))
+                self.term_q.put(("sortie", morceau))
         reste = session.lire(0.05)
         while reste:
-            self.term_q.put(("sortie", _term_filtre_ansi(reste)))
+            self.term_q.put(("sortie", reste))
             reste = session.lire(0.05)
         session.fermer()
         self.term_q.put(("fin", None))
