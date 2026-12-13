@@ -1869,53 +1869,6 @@ def _wsl_disponible():
         return False
 
 
-# Options de la vraie commande nmap que le scanner intégré de ColaNet
-# reconnaît mais ignore sans erreur (voir _term_execute) : il ne fait qu'un
-# scan TCP connect simple, donc tout ce qui relève du scan SYN/furtif, de la
-# détection d'OS, du minutage ou de l'écriture de rapports n'a pas
-# d'équivalent ici.
-_NMAP_OPTIONS_IGNOREES = {
-    "-sS", "-sT", "-sU", "-sC", "-sn", "-sP", "-sA", "-sW", "-sM", "-sN",
-    "-sF", "-sX", "-O", "-A", "-Pn", "-n", "-r", "-f", "-6", "-R",
-    "-v", "-vv", "-vvv", "-d", "-dd",
-    "-T0", "-T1", "-T2", "-T3", "-T4", "-T5", "-F",
-    "--open", "--reason", "--packet-trace", "--badsum", "--traceroute",
-    "--disable-arp-ping", "--resolve-all", "--system-dns",
-}
-_NMAP_OPTIONS_AVEC_VALEUR = {
-    "-oN", "-oX", "-oG", "-oA", "-e", "-g", "-S", "-D", "-b", "-iL",
-    "--max-retries", "--host-timeout", "--top-ports", "--script",
-    "--min-rate", "--max-rate", "--scan-delay", "--source-port",
-}
-
-
-class _SessionScan:
-    """Session factice pour brancher un scan de ports ponctuel (commande
-    `nmap`) sur la même mécanique de terminal que les vraies sessions
-    (lire/ecrire/vivant/pid/fermer) : _term_stop() et _term_execute() savent
-    déjà gérer une session sans pid (fermer() suffit à l'arrêter), donc rien
-    à changer de ce côté-là. Le scan lui-même tourne dans son propre thread
-    et pousse directement dans term_q, sans passer par lire()."""
-
-    def __init__(self, stop_evt):
-        self._stop_evt = stop_evt
-        self._termine = False
-
-    def vivant(self):
-        return not self._termine
-
-    def pid(self):
-        return None
-
-    def ecrire(self, texte):
-        # Pas interactif : un scan ne lit rien sur une entrée standard,
-        # exactement comme la commande nmap d'origine.
-        pass
-
-    def fermer(self):
-        self._stop_evt.set()
-
-
 class _SessionTelnet:
     """Client telnet intégré (socket brut + négociation minimale du protocole
     RFC 854 : IAC DO/DONT/WILL/WONT), pour que `telnet` fonctionne nativement
@@ -5090,12 +5043,8 @@ class App(ctk.CTk):
         self._term_maj_prompt()
         self._term_ecrit(f"Terminal prêt. Dossier de départ : {self.term_cwd}\n", "muted")
         self._term_ecrit("ssh fonctionne directement (installation automatique proposée si "
-                         "absent) ; nmap et telnet sont intégrés nativement à ColaNet, aucune "
-                         "installation requise (« telnet <hôte> [port] », "
-                         "« nmap <cible(s)> [-p <ports>] [-sV] » — -sV affiche la bannière/"
-                         "version du service ; les autres options nmap usuelles (-sS/-sU/"
-                         "-sC/-O/-A/-T0..5/--top-ports/-oN...) sont acceptées sans erreur "
-                         "mais sans effet, le scan reste du TCP connect simple).\n", "muted")
+                         "absent) ; telnet est intégré nativement à ColaNet, aucune "
+                         "installation requise (« telnet <hôte> [port] »).\n", "muted")
         if sys.platform == "win32" and not self._wsl_ok:
             self._term_ecrit("WSL non détecté : « Linux (WSL) » restera indisponible tant "
                              "qu'il n'est pas installé.\n", "muted")
@@ -5196,51 +5145,6 @@ class App(ctk.CTk):
 
         if sys.platform == "win32" and not HAS_WINPTY:
             self._term_proposer_winpty()
-            return
-
-        # nmap : scanner de ports intégré directement à ColaNet (scan TCP
-        # connect, réutilisant son propre moteur probe()/parse_targets/
-        # parse_ports) — indépendant du système, comme _SessionTelnet pour
-        # telnet, donc fonctionne aussi tel quel dans l'exécutable autonome
-        # sans rien à installer, quel que soit le mode (natif, cmd.exe ou
-        # WSL). Portée volontairement plus limitée qu'un vrai nmap : scan
-        # TCP connect simple, pas de scan SYN/furtif, pas de détection d'OS
-        # ni de scripts NSE.
-        if mots and mots[0].lower() == "nmap":
-            reste = commande.strip().split()[1:]
-            texte_ports, cibles_mots, sv, i = "", [], False, 0
-            while i < len(reste):
-                mot = reste[i]
-                if mot == "-p" and i + 1 < len(reste):
-                    texte_ports = reste[i + 1]
-                    i += 2
-                    continue
-                if mot.startswith("-p") and len(mot) > 2:
-                    texte_ports = mot[2:]
-                    i += 1
-                    continue
-                if mot == "-sV":
-                    sv = True
-                    i += 1
-                    continue
-                # Options nmap reconnues mais sans effet ici (scanner TCP
-                # connect simple : pas de scan SYN/furtif, pas de détection
-                # d'OS, pas de minuterie -T, pas d'écriture de rapport -oX
-                # etc.) : on les ignore plutôt que de les prendre pour une
-                # cible invalide.
-                if mot in _NMAP_OPTIONS_IGNOREES:
-                    i += 1
-                    continue
-                if mot in _NMAP_OPTIONS_AVEC_VALEUR and i + 1 < len(reste):
-                    i += 2
-                    continue
-                cibles_mots.append(mot)
-                i += 1
-            texte_cibles = " ".join(cibles_mots)
-            if not texte_cibles:
-                self._term_ecrit("Usage : nmap <cible(s)> [-p <ports>] [-sV]\n", "erreur")
-                return
-            self._term_lancer_nmap(texte_cibles, texte_ports, sv)
             return
 
         # telnet : client intégré directement à ColaNet (voir _SessionTelnet),
@@ -5432,91 +5336,6 @@ class App(ctk.CTk):
             f"Detail de l'erreur : {WINPTY_IMPORT_ERROR or '(aucun detail disponible)'}")
         if reponse:
             threading.Thread(target=self._installer_winpty_worker, daemon=True).start()
-
-    def _term_lancer_nmap(self, texte_cibles, texte_ports, sv=False):
-        """Lance un scan de ports intégré (voir _SessionScan/probe()) pour la
-        commande nmap du terminal : aucune dépendance système, fonctionne
-        donc aussi dans l'exécutable autonome, exactement comme telnet."""
-        commande = ("nmap " + texte_cibles
-                    + (f" -p {texte_ports}" if texte_ports else "")
-                    + (" -sV" if sv else ""))
-        self.term_historique.append(commande)
-        self.term_hist_pos = len(self.term_historique)
-        self._term_ecrit(self.term_cwd + " > ", "prompt")
-        self._term_ecrit(commande + "\n")
-        if self.term_cb_mode is not None:
-            self.term_cb_mode.configure(state="disabled")
-        self.btn_term_stop.configure(state="normal")
-        threading.Thread(target=self._term_worker_nmap, args=(texte_cibles, texte_ports, sv),
-                         daemon=True).start()
-
-    def _term_worker_nmap(self, texte_cibles, texte_ports, sv=False):
-        try:
-            cibles = parse_targets(texte_cibles)
-            ports = parse_ports(texte_ports) if texte_ports.strip() else list(QUICK_PORTS)
-        except ValueError as e:
-            self.term_q.put(("erreur", f"{e}\n"))
-            self.term_q.put(("fin", None))
-            return
-        stop_evt = threading.Event()
-        session = _SessionScan(stop_evt)
-        self.term_session = session
-        self.term_q.put(("sortie",
-                         f"Scan ColaNet (TCP connect{', détection de version' if sv else ''}) "
-                         f"sur {len(cibles)} cible(s), {len(ports)} port(s)…\n\n"))
-        t0 = time.time()
-        # Pour chaque port ouvert : (service, bannière/version — déjà
-        # récupérée par probe() lui-même, qu'on affiche ou non selon -sV).
-        resultats = {ip: {} for ip in cibles}
-        file_q = queue.Queue()
-        for ip in cibles:
-            for p in ports:
-                file_q.put((ip, p))
-
-        def scanner():
-            while True:
-                try:
-                    ip, p = file_q.get_nowait()
-                except queue.Empty:
-                    return
-                try:
-                    if not stop_evt.is_set():
-                        res = probe(ip, p, 0.6, None, stop_evt)
-                        if res is not None:
-                            resultats[ip][p] = (res.service, res.banner)
-                finally:
-                    file_q.task_done()
-
-        n = max(1, min(len(cibles) * max(1, len(ports)), 200))
-        threads = [threading.Thread(target=scanner, daemon=True) for _ in range(n)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        session._termine = True
-        dt = time.time() - t0
-        total_ouverts = 0
-        for ip in cibles:
-            ports_ouverts = sorted(resultats[ip].items())
-            self.term_q.put(("sortie", f"Rapport de scan ColaNet pour {ip}\n"))
-            if ports_ouverts:
-                entete = "PORT      STATE    SERVICE" + ("  VERSION\n" if sv else "\n")
-                self.term_q.put(("sortie", entete))
-                for p, (service, banner) in ports_ouverts:
-                    total_ouverts += 1
-                    ligne = f"{p}/tcp".ljust(10) + "open".ljust(9) + service.ljust(12 if sv else 0)
-                    if sv:
-                        ligne += (banner.strip() or "(bannière non identifiée)")
-                    self.term_q.put(("sortie", ligne.rstrip() + "\n"))
-            else:
-                self.term_q.put(("sortie",
-                                 f"Aucun port ouvert parmi les {len(ports)} testés.\n"))
-            self.term_q.put(("sortie", "\n"))
-        fin = "(interrompu) " if stop_evt.is_set() else ""
-        self.term_q.put(("sortie",
-                         f"Scan ColaNet {fin}terminé : {total_ouverts} port(s) ouvert(s) "
-                         f"trouvé(s) en {dt:.2f}s.\n"))
-        self.term_q.put(("fin", None))
 
     def _term_lancer_telnet(self, hote, port):
         """Lance une session telnet intégrée (voir _SessionTelnet) : aucune
