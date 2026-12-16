@@ -4,3 +4,5 @@ build/
 dist/
 *.spec
 build_log.txt
+nmap_bundle/
+_dl_nmap.ps1

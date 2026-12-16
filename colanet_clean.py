@@ -17,7 +17,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.15.0-beta"
+VERSION = "0.16.0-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -1867,6 +1867,46 @@ def _wsl_disponible():
         return r.returncode == 0
     except Exception:
         return False
+
+
+def _chemin_ressource_bundle(chemin_relatif):
+    """Retourne le chemin absolu d'une ressource embarquée (voir
+    build_exe_windows.bat, --add-data), que ColaNet tourne depuis les
+    sources ou comme exécutable PyInstaller --onefile (qui décompresse ses
+    ressources dans un dossier temporaire désigné par sys._MEIPASS, recréé
+    à chaque lancement) — ou None si elle est absente dans les deux cas."""
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    chemin = os.path.join(base, chemin_relatif)
+    return chemin if os.path.isfile(chemin) else None
+
+
+def _chemin_nmap_installe():
+    """Cherche un vrai nmap déjà installé sur ce PC (celui du système, ou un
+    précédent installé par ColaNet lui-même) : d'abord dans le PATH, sinon
+    dans les emplacements d'installation standards de nmap.org sur Windows
+    (utiles juste après une installation, avant que le PATH de ce
+    processus-ci n'ait eu l'occasion d'être rafraîchi)."""
+    trouve = shutil.which("nmap") or shutil.which("nmap.exe")
+    if trouve:
+        return trouve
+    if sys.platform == "win32":
+        for base_env in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"):
+            base = os.environ.get(base_env)
+            if base:
+                candidat = os.path.join(base, "Nmap", "nmap.exe")
+                if os.path.isfile(candidat):
+                    return candidat
+    return None
+
+
+def _chemin_installeur_nmap_bundle():
+    """Chemin de l'installeur officiel nmap.org embarqué dans l'exécutable
+    (voir build_exe_windows.bat), ou None si cette version n'en embarque
+    pas (sources non reconstruites avec le script à jour, ou plateforme
+    autre que Windows)."""
+    if sys.platform != "win32":
+        return None
+    return _chemin_ressource_bundle(os.path.join("nmap_bundle", "nmap-setup.exe"))
 
 
 class _SessionTelnet:
@@ -5281,6 +5321,24 @@ class App(ctk.CTk):
             self._term_lancer_telnet(hote, port_telnet)
             return
 
+        # nmap : le VRAI binaire officiel (nmap.org), jamais une
+        # réimplémentation maison — sur Windows, s'il n'est pas déjà
+        # installé sur ce PC, on utilise l'installeur officiel embarqué
+        # dans ColaNet.exe (voir build_exe_windows.bat) pour l'installer
+        # silencieusement une bonne fois pour toutes, puis on relance la
+        # commande telle quelle. Sur Linux/macOS, on laisse tomber dans le
+        # lancement générique ci-dessous : ça utilise le nmap du système
+        # s'il est installé (apt/brew...), sinon le shell renverra la même
+        # erreur "commande introuvable" que pour n'importe quel programme
+        # absent — pas de réinstallation automatique multiplateforme ici.
+        if mots and mots[0].lower() == "nmap" and sys.platform == "win32":
+            chemin_nmap = _chemin_nmap_installe()
+            if chemin_nmap is None:
+                self._term_installer_nmap_reel(commande, mode)
+                return
+            reste = commande.strip()[len(mots[0]):]
+            commande = f'"{chemin_nmap}"' + reste
+
         if self.term_cb_mode is not None:
             self.term_cb_mode.configure(state="disabled")
         self.btn_term_stop.configure(state="normal")
@@ -5493,6 +5551,68 @@ class App(ctk.CTk):
             reste = session.lire(0.05)
         session.fermer()
         self.term_q.put(("fin", None))
+
+    def _term_installer_nmap_reel(self, commande_originale, mode):
+        """Installe le VRAI nmap (nmap.org), jamais une réimplémentation
+        maison, à partir de l'installeur officiel embarqué dans
+        ColaNet.exe (voir build_exe_windows.bat) — puis relance la commande
+        d'origine une fois l'installation terminée."""
+        installeur = _chemin_installeur_nmap_bundle()
+        if installeur is None:
+            self._term_ecrit(
+                "nmap n'est pas installé sur ce PC, et cette version de ColaNet "
+                "n'embarque pas l'installeur officiel nmap.org (reconstruis "
+                "l'exécutable avec la version à jour de build_exe_windows.bat, qui "
+                "le télécharge automatiquement depuis nmap.org), ou installe-le "
+                "toi-même depuis https://nmap.org/download.html.\n", "erreur")
+            return
+        self._term_ecrit(
+            "nmap n'est pas installé sur ce PC : installation de la version "
+            "officielle (nmap.org) en arrière-plan — une fenêtre d'autorisation "
+            "Windows (UAC) va s'ouvrir, accepte-la pour continuer…\n", "muted")
+        if self.term_cb_mode is not None:
+            self.term_cb_mode.configure(state="disabled")
+        self.btn_term_stop.configure(state="normal")
+        threading.Thread(target=self._term_installer_nmap_worker,
+                         args=(installeur, commande_originale, mode), daemon=True).start()
+
+    def _term_installer_nmap_worker(self, installeur, commande_originale, mode):
+        try:
+            # /S : mode silencieux standard des installeurs NSIS (celui de
+            # nmap.org en fait partie) — pas d'assistant à l'écran, mais la
+            # fenêtre d'autorisation administrateur Windows (UAC), elle,
+            # reste bien affichée : c'est elle qui demande l'accord de
+            # l'utilisateur, pas nous. Npcap (inclus dans l'installeur) est
+            # installé par défaut avec ce mode, nécessaire à la plupart des
+            # types de scan de nmap.
+            subprocess.run([installeur, "/S"], timeout=180,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception as e:
+            self.term_q.put(("erreur", f"Échec de l'installation de nmap : "
+                                       f"{type(e).__name__}: {e}\n"))
+            self.term_q.put(("fin", None))
+            return
+        chemin_nmap = _chemin_nmap_installe()
+        if chemin_nmap is None:
+            self.term_q.put(("erreur",
+                             "L'installation de nmap ne semble pas avoir abouti "
+                             "(fenêtre d'autorisation refusée ou fermée ?). "
+                             "Réessaie, ou installe-le toi-même depuis "
+                             "https://nmap.org/download.html.\n"))
+            self.term_q.put(("fin", None))
+            return
+        self.term_q.put(("sortie", f"nmap installé ({chemin_nmap}).\n"))
+        mots = commande_originale.strip().split(None, 1)
+        reste = commande_originale.strip()[len(mots[0]):]
+        commande_reelle = f'"{chemin_nmap}"' + reste
+        self.after(0, self._term_relancer, commande_reelle, mode)
+
+    def _term_relancer(self, commande, mode):
+        if self.term_cb_mode is not None:
+            self.term_cb_mode.configure(state="disabled")
+        self.btn_term_stop.configure(state="normal")
+        threading.Thread(target=self._term_worker, args=(commande, self.term_cwd, mode),
+                         daemon=True).start()
 
     def _installer_winpty_worker(self):
         try:
