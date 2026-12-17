@@ -12,6 +12,10 @@ Cette version :
   • Affichage « de près » : fenêtre centrée et maximisée au démarrage, contenu
     pleine fenêtre (sans cadre flottant), textes et zones cliquables agrandis,
     fenêtres secondaires centrées sur la fenêtre principale.
+  • 0.18.1 : beaucoup moins gourmand — boucles d'interface au ralenti
+    quand rien ne se passe (scan, capture, terminal, VNC), halos
+    d'ambiance et carte en direct moins souvent redessinés, pause
+    des animations quand la fenêtre est réduite.
   • 0.18.0 : le grand lot — surveillance du réseau avec alerte nouvel
     appareil, historique de présence, score de sécurité détaillé,
     presse-papiers VNC synchronisé, favoris VNC avec capture, image
@@ -65,7 +69,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.18.0-beta"
+VERSION = "0.18.1-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -7152,15 +7156,26 @@ class App(ctk.CTk):
 
             glisse()
 
+    def _fenetre_visible(self):
+        try:
+            return self.state() != "iconic" and self.winfo_viewable()
+        except tk.TclError:
+            return False
+
     def _anime_ambiance(self):
-        """Halos colorés qui dérivent lentement derrière le verre."""
-        self._ambiance_phase += 0.011 + getattr(self, "_neon_niveau", 0.0) * 0.05
+        """Halos colorés qui dérivent lentement derrière le verre.
+        Éco : redessinés ~6 fois/s au lieu de 16, et en pause quand la
+        fenêtre est réduite (invisible = aucun travail)."""
+        if not self._fenetre_visible():
+            self._ambiance_id = self.after(600, self._anime_ambiance)
+            return
+        self._ambiance_phase += 0.03 + getattr(self, "_neon_niveau", 0.0) * 0.13
         try:
             self._dessine_orbes()
         except tk.TclError:
             self._ambiance_id = None
             return
-        self._ambiance_id = self.after(60, self._anime_ambiance)
+        self._ambiance_id = self.after(160, self._anime_ambiance)
 
     def _dessine_orbes(self):
         """Reflets d'ambiance (violet, cyan, rose) simulant la lumière qui
@@ -8042,13 +8057,16 @@ class App(ctk.CTk):
             pass
 
     def _plan_animation(self):
-        self._plan_phase = getattr(self, "_plan_phase", 0.0) + 0.06
-        if getattr(self, "_page_current", None) == "plan" and self.vivants:
+        if getattr(self, "_page_current", None) == "plan" and self.vivants \
+                and self._fenetre_visible():
+            self._plan_phase = getattr(self, "_plan_phase", 0.0) + 0.1
             try:
                 self._render_plan()
             except tk.TclError:
                 return
-        self.after(120, self._plan_animation)
+            self.after(200, self._plan_animation)
+        else:
+            self.after(700, self._plan_animation)
 
 
     def _canvas_vers_svg(self, cv, fond=None):
@@ -9186,7 +9204,8 @@ class App(ctk.CTk):
                 self._vnc_dessiner()
         except tk.TclError:
             return
-        self.after(50, self._vnc_poll)
+        self.after(50 if getattr(self, "vnc_connecte", False) else 500,
+                   self._vnc_poll)
 
     def _vnc_dessiner(self, canvas=None):
         if canvas is None:
@@ -11945,9 +11964,11 @@ class App(ctk.CTk):
         self._term_ui_q.put(fonction)
 
     def _term_poll(self):
+        actif = False
         try:
             while True:
                 fonction = self._term_ui_q.get_nowait()
+                actif = True
                 try:
                     fonction()
                 except tk.TclError:
@@ -11957,6 +11978,7 @@ class App(ctk.CTk):
         try:
             while True:
                 onglet_id, genre, data = self.term_q.get_nowait()
+                actif = True
                 onglet = self._term_onglet_par_id(onglet_id)
                 if onglet is None:
                     continue  # onglet fermé entre-temps : sortie abandonnée
@@ -11972,7 +11994,7 @@ class App(ctk.CTk):
                     self._term_commande_terminee(onglet)
         except queue.Empty:
             pass
-        self.after(80, self._term_poll)
+        self.after(60 if actif else 300, self._term_poll)
 
     def _term_commande_terminee(self, onglet):
         # Programme mort en plein écran (tué, crash) : restauration de
@@ -12364,7 +12386,8 @@ class App(ctk.CTk):
                     self.cap_cb_interface.configure(state="readonly")
         except queue.Empty:
             pass
-        self.after(150, self._capture_poll)
+        self.after(150 if getattr(self, "capture_actif", False) else 900,
+                   self._capture_poll)
 
     def _capture_ajoute_paquet(self, brut, t_ecoule):
         if len(self.capture_paquets) >= 4000:
@@ -12992,7 +13015,7 @@ class App(ctk.CTk):
                     self._vnc_presse_papiers_envoyer(texte)
         except tk.TclError:
             return
-        self.after(700, self._vnc_presse_papiers_boucle)
+        self.after(1500, self._vnc_presse_papiers_boucle)
 
     def _vnc_pixel_rgb(self, donnees, i):
         return donnees[i + 2], donnees[i + 1], donnees[i]
@@ -13962,7 +13985,7 @@ class App(ctk.CTk):
             self._last_refresh = time.time()
             self._maj_stats()
             self._refresh_ports()
-        self.after(80, self._poll)
+        self.after(80 if (self.scanning or self._dirty) else 500, self._poll)
 
     def _termine(self):
         self.scanning = False
