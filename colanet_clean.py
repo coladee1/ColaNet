@@ -12,6 +12,14 @@ Cette version :
   • Affichage « de près » : fenêtre centrée et maximisée au démarrage, contenu
     pleine fenêtre (sans cadre flottant), textes et zones cliquables agrandis,
     fenêtres secondaires centrées sur la fenêtre principale.
+  • 0.18.0 : le grand lot — surveillance du réseau avec alerte nouvel
+    appareil, historique de présence, score de sécurité détaillé,
+    presse-papiers VNC synchronisé, favoris VNC avec capture, image
+    VNC compressée (ZRLE/Hextile, plus fluide), carte réseau en
+    direct en bulles de verre, test de débit, Wake-on-LAN, thème
+    personnalisé (ta couleur), mode néon qui réagit au trafic,
+    écran de démarrage animé, contraste des boutons corrigé sur
+    tous les thèmes.
   • 0.17.5 : correctif — plus d'erreur « main thread is not in main
     loop » quand un thread (IP publique, scan…) répond après la
     fermeture ou le redémarrage de ColaNet (changement de thème).
@@ -57,7 +65,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.17.5-beta"
+VERSION = "0.18.0-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -95,6 +103,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+import zlib
 import tkinter as tk
 import tkinter.font as tkfont
 try:
@@ -108,7 +117,7 @@ import traceback
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field, asdict
-from tkinter import ttk, filedialog, messagebox, simpledialog
+from tkinter import ttk, filedialog, messagebox, simpledialog, colorchooser
 
 MAPVIEW_IMPORT_ERROR = ""
 try:
@@ -3488,7 +3497,7 @@ def _decode_sortie_console_windows(data):
             texte = data.decode(enc)
         except (UnicodeDecodeError, LookupError):
             continue
-        if " " not in texte:
+        if "�" not in texte:
             return texte
     return data.decode("utf-8", errors="replace")
 
@@ -4705,7 +4714,7 @@ class _SessionTermPosix:
         except OSError:
             return ""
         # Incrémental : un caractère UTF-8 coupé entre deux lectures est
-        # complété par la suivante au lieu d'être remplacé par «   ».
+        # complété par la suivante au lieu d'être remplacé par « � ».
         return self._decodeur.decode(donnees)
 
     def ecrire(self, texte):
@@ -4801,7 +4810,7 @@ class _SessionTermWindows:
             # Même en gardant jusqu'à 3 octets de côté, toujours pas décodable :
             # ce n'est pas qu'une coupure en fin de bloc, il y a un octet
             # vraiment invalide quelque part dedans. On l'affiche quand même
-            # (remplacé par  ) plutôt que de rester bloqué dessus.
+            # (remplacé par �) plutôt que de rester bloqué dessus.
             self._reste_octets = b""
             return data.decode("utf-8", errors="replace")
         except Exception:
@@ -5824,6 +5833,162 @@ def parallel(items, fn, workers, stop, on_result, on_progress=None):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  0.18.0 : présence, favoris VNC, Wake-on-LAN, trafic, couleurs
+# ══════════════════════════════════════════════════════════════════════════════
+
+PRESENCE_PATH = os.path.join(os.path.expanduser("~"), ".colanet_presence.json")
+VNC_FAVORIS_PATH = os.path.join(os.path.expanduser("~"), ".colanet_vnc_favoris.json")
+
+
+def _charger_json_local(chemin, defaut):
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, type(defaut)) else defaut
+    except (OSError, ValueError):
+        return defaut
+
+
+def _sauver_json_local(chemin, data):
+    try:
+        with open(chemin, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        return True
+    except OSError:
+        return False
+
+
+def _melange_hex(c1, c2, t):
+    """Mélange deux couleurs #rrggbb (t=0 → c1, t=1 → c2)."""
+    try:
+        a = tuple(int(c1[i:i + 2], 16) for i in (1, 3, 5))
+        b = tuple(int(c2[i:i + 2], 16) for i in (1, 3, 5))
+    except (ValueError, IndexError):
+        return c1
+    return "#%02x%02x%02x" % tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def _luminance_hex(couleur):
+    try:
+        r, g, b = (int(couleur[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    except (ValueError, IndexError):
+        return 0.0
+    def lin(v):
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+
+def texte_sur_couleur(fond):
+    """Texte noir ou blanc, celui qui se lit le mieux sur `fond`.
+
+    Le blanc sur les accents clairs (jaune, cyan, vert…) était quasi
+    invisible : on choisit selon la luminance réelle du fond.
+    """
+    lum = _luminance_hex(fond)
+    contraste_blanc = 1.05 / (lum + 0.05)
+    # Biais pour le blanc (le look d'origine, ex. Rouge Noir Blanc) : on ne
+    # passe au noir que quand le blanc devient vraiment illisible (< 3:1,
+    # jaune/cyan/vert/orange/violet clair).
+    return "#ffffff" if contraste_blanc >= 3.0 else "#101014"
+
+
+def theme_personnalise(accent):
+    """Thème « Noir Blanc » généré autour d'une couleur choisie par l'utilisateur."""
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", accent or ""):
+        accent = "#ff2d3f"
+    accent = accent.lower()
+    bord = _melange_hex(accent, "#0a0a0c", 0.35)
+    actif = _melange_hex(accent, "#000000", 0.30)
+    survol = _melange_hex(accent, "#0a0a0c", 0.82)
+    haut = tuple(int(_melange_hex(accent, "#000000", 0.82)[i:i + 2], 16)
+                 for i in (1, 3, 5))
+    return {
+        "BG": "#0a0a0c", "PANEL": "#16161a", "PANEL2": "#1f1f24",
+        "PANEL3": "#2c2c33", "BORDER": bord, "FG": "#ffffff",
+        "MUTED": "#c9c9d1", "ACCENT": accent,
+        "ACCENT_DIM": _melange_hex(accent, "#000000", 0.55),
+        "VERRE": {"FOND": "#0a0a0c", "BARRE": "#141418", "ENTETE": "#1a1a20",
+                  "BORD": _melange_hex(accent, "#ffffff", 0.15),
+                  "REFLET": "#ffffff", "ACTIF": actif,
+                  "ACTIF_TEXTE": texte_sur_couleur(actif), "SURVOL": survol,
+                  "TEXTE_NAV": "#ececf1", "CARTE_SURVOL": "#232329"},
+        "GRADIENT": (haut, (5, 5, 7)),
+        "ORBES": (accent, _melange_hex(accent, "#000000", 0.45),
+                  _melange_hex(accent, "#ffffff", 0.20), "#3f3f46"),
+    }
+
+
+def wol_envoyer(mac, broadcasts=("255.255.255.255",)):
+    """Wake-on-LAN : paquet magique UDP (6×FF + 16×MAC) sur le port 9."""
+    hexa = re.sub(r"[^0-9a-fA-F]", "", mac or "")
+    if len(hexa) != 12:
+        return False
+    paquet = b"\xff" * 6 + bytes.fromhex(hexa) * 16
+    ok = False
+    for cible in broadcasts:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                s.sendto(paquet, (cible, 9))
+                s.sendto(paquet, (cible, 7))
+            ok = True
+        except OSError:
+            continue
+    return ok
+
+
+def compteurs_reseau():
+    """Octets reçus/envoyés cumulés de la machine (None si indisponible).
+
+    Sert au mode néon : la différence entre deux lectures donne le débit
+    réel qui traverse la carte réseau.
+    """
+    try:
+        import psutil
+        c = psutil.net_io_counters()
+        return c.bytes_recv, c.bytes_sent
+    except Exception:
+        pass
+    try:
+        if sys.platform.startswith("linux"):
+            rx = tx = 0
+            with open("/proc/net/dev", encoding="utf-8") as f:
+                for ligne in f.readlines()[2:]:
+                    nom, _, reste = ligne.partition(":")
+                    if nom.strip() == "lo":
+                        continue
+                    champs = reste.split()
+                    rx += int(champs[0]); tx += int(champs[8])
+            return rx, tx
+        if sys.platform == "win32":
+            txt = subprocess.run(["netstat", "-e"], capture_output=True, text=True,
+                                 timeout=5, errors="replace",
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            for ligne in txt.splitlines():
+                nombres = re.findall(r"\d[\d\s.,]*\d|\d", ligne)
+                if len(nombres) >= 2 and ("Octets" in ligne or "Bytes" in ligne):
+                    vals = [int(re.sub(r"\D", "", n)) for n in nombres[:2]]
+                    return vals[0], vals[1]
+        if sys.platform == "darwin":
+            txt = subprocess.run(["netstat", "-ib"], capture_output=True, text=True,
+                                 timeout=5, errors="replace").stdout
+            rx = tx = 0
+            for ligne in txt.splitlines()[1:]:
+                champs = ligne.split()
+                if len(champs) >= 10 and champs[0].startswith("en"):
+                    try:
+                        rx += int(champs[6]); tx += int(champs[9])
+                    except ValueError:
+                        pass
+            if rx or tx:
+                return rx, tx
+    except Exception:
+        pass
+    return None
+
+
 #  PALETTE & STYLE
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -6012,6 +6177,8 @@ if _PREFS_POLICE.get("mono"):
 # Thème clair/sombre choisi dans Réglages > Apparence, appliqué pour la même
 # raison et de la même façon que la police ci-dessus : avant toute construction
 # de widget, en remplaçant les constantes de palette par défaut.
+if _PREFS_POLICE.get("theme") == "perso":
+    THEMES["perso"] = theme_personnalise(_PREFS_POLICE.get("couleur_perso", ""))
 THEME_ACTIF = _PREFS_POLICE.get("theme") or "sombre"
 if THEME_ACTIF not in ("sombre", "clair", *THEMES):
     THEME_ACTIF = "sombre"
@@ -6627,6 +6794,11 @@ class App(ctk.CTk):
         self.facade_state = ("", 0, "", [])
 
         self.historique = charger_historique()
+        self.presence = _charger_json_local(PRESENCE_PATH, {})
+        self.vnc_favoris = _charger_json_local(VNC_FAVORIS_PATH, [])
+        self.surveillance_stop = threading.Event()
+        self._neon_niveau = 0.0
+        self._plan_phase = 0.0
         self.auto_scan_actif = False
         self.auto_scan_id = None
         self.auto_scan_prochain = 0.0
@@ -6675,6 +6847,8 @@ class App(ctk.CTk):
         self.after(80, self._poll)
         self.after(150, self._capture_poll)
         threading.Thread(target=self._resout_ip_pub, daemon=True).start()
+        self._neon_boucle()
+        self.after(400, self._plan_animation)
 
     # ── logo ──────────────────────────────────────────────────────────────────
     def _charge_logo(self):
@@ -6750,21 +6924,28 @@ class App(ctk.CTk):
                      borderwidth=0, focusthickness=0, font=(FONT, 11))
         st.map("TButton", background=[("active", BORDER), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
-        st.configure("Accent.TButton", background=ACCENT, foreground="#ffffff",
+        accent_texte = texte_sur_couleur(ACCENT)
+        accent_survol = _melange_hex(ACCENT, "#ffffff", 0.18)
+        st.configure("Accent.TButton", background=ACCENT, foreground=accent_texte,
                      font=(FONT, 12, "bold"), padding=(22, 11))
-        st.map("Accent.TButton", background=[("active", "#9278ff"), ("disabled", PANEL2)],
-               foreground=[("disabled", MUTED)])
+        st.map("Accent.TButton", background=[("active", accent_survol),
+                                             ("disabled", PANEL2)],
+               foreground=[("active", texte_sur_couleur(accent_survol)),
+                           ("disabled", MUTED)])
         st.configure("Ghost.TButton", background=PANEL2, foreground=MUTED)
         st.configure("Petit.TButton", background=PANEL2, foreground=FG,
                      padding=(11, 7), borderwidth=0, focusthickness=0,
                      font=(FONT, 10, "bold"))
         st.map("Petit.TButton", background=[("active", PANEL3)],
                foreground=[("active", FG)])
-        st.configure("PetitAccent.TButton", background=ACCENT, foreground="#ffffff",
+        st.configure("PetitAccent.TButton", background=ACCENT,
+                     foreground=texte_sur_couleur(ACCENT),
                      padding=(11, 7), borderwidth=0, focusthickness=0,
                      font=(FONT, 10, "bold"))
-        st.map("PetitAccent.TButton", background=[("active", "#9278ff")],
-               foreground=[("active", "#ffffff")])
+        st.map("PetitAccent.TButton",
+               background=[("active", _melange_hex(ACCENT, "#ffffff", 0.18))],
+               foreground=[("active", texte_sur_couleur(
+                   _melange_hex(ACCENT, "#ffffff", 0.18)))])
         st.map("Ghost.TButton", background=[("active", PANEL3)], foreground=[("active", FG)])
         st.configure("Danger.TButton", background="#71304f", foreground="#ffe1ed")
         st.map("Danger.TButton", background=[("active", "#9b3d68"), ("disabled", PANEL)],
@@ -6973,7 +7154,7 @@ class App(ctk.CTk):
 
     def _anime_ambiance(self):
         """Halos colorés qui dérivent lentement derrière le verre."""
-        self._ambiance_phase += 0.011
+        self._ambiance_phase += 0.011 + getattr(self, "_neon_niveau", 0.0) * 0.05
         try:
             self._dessine_orbes()
         except tk.TclError:
@@ -7010,6 +7191,12 @@ class App(ctk.CTk):
              0.30, couleurs[3]),
         ]
         base = max(w, h)
+        neon = getattr(self, "_neon_niveau", 0.0)
+        if neon > 0.02:
+            couleurs = tuple(_melange_hex(c, "#ffffff", neon * 0.35)
+                             for c in couleurs)
+            orbes = [(rx, ry, rr * (1 + neon * 0.30), couleurs[i])
+                     for i, (rx, ry, rr, _c) in enumerate(orbes)]
         for relx, rely, relr, couleur in orbes:
             cx, cy, r = relx * w, rely * h, relr * base
             anneaux = 16
@@ -7253,6 +7440,7 @@ class App(ctk.CTk):
         # Liquid Glass : entrée en ressort + halos d'ambiance en dérive.
         self._animation_entree()
         self._anime_ambiance()
+        self._ecran_demarrage()
 
     def _draw_outer_gradient(self, event=None):
         """Dégradé profond derrière la coquille de verre (+ halos d'ambiance)."""
@@ -7375,6 +7563,16 @@ class App(ctk.CTk):
         tk.Label(auto, text="heures", bg=PANEL, fg=MUTED, font=(FONT, 9)).pack(side="left")
         tk.Label(auto, textvariable=self.auto_scan_statut, bg=PANEL, fg=MUTED,
                  font=(FONT, 9)).pack(side="right")
+        self.surveillance_var = tk.BooleanVar(value=False)
+        self.surveillance_statut = tk.StringVar(value="")
+        surv = tk.Frame(form, bg=PANEL)
+        surv.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+        ttk.Checkbutton(surv, text="🔔 Surveillance — alerte nouvel appareil",
+                        variable=self.surveillance_var,
+                        command=self._surveillance_bascule).pack(side="left")
+        tk.Label(surv, textvariable=self.surveillance_statut, bg=PANEL,
+                 fg=MUTED, font=(FONT, 8), wraplength=430,
+                 justify="left").pack(side="left", padx=(8, 0))
         for col in range(3):
             form.columnconfigure(col, weight=1 if col == 0 else 0)
 
@@ -7452,6 +7650,19 @@ class App(ctk.CTk):
                 "write", lambda *_: (self._draw_risk_overview(), self._update_overview_health())))
         self._risk_traces.append(self.stats["hotes"].trace_add(
             "write", lambda *_: self._update_overview_health()))
+        self.score_raisons = tk.StringVar(
+            value="Lance une analyse pour obtenir ton score de sécurité détaillé.")
+        tk.Label(info, textvariable=self.score_raisons, bg=PANEL, fg=MUTED,
+                 font=(FONT, 9), wraplength=300, justify="left",
+                 anchor="w").pack(anchor="w", pady=(8, 0), fill="x")
+        debit = tk.Frame(info, bg=PANEL)
+        debit.pack(anchor="w", pady=(10, 0), fill="x")
+        ttk.Button(debit, text="⚡ Test de débit", style="Petit.TButton",
+                   command=self._test_debit).pack(side="left")
+        self.debit_txt = tk.StringVar(value="")
+        tk.Label(debit, textvariable=self.debit_txt, bg=PANEL, fg=MUTED,
+                 font=(FONT, 9), wraplength=300, justify="left").pack(
+                     side="left", padx=(8, 0))
         self._draw_risk_overview()
         self._update_overview_health()
 
@@ -7600,6 +7811,8 @@ class App(ctk.CTk):
         ttk.Button(barre_confiance, text="🖥  Écran VNC", style="Petit.TButton",
                    command=self._vnc_depuis_appareil).pack(
                        side="left", padx=(8, 0))
+        ttk.Button(barre_confiance, text="⏰  Réveiller", style="Petit.TButton",
+                   command=self._wol_appareil).pack(side="left", padx=(8, 0))
         cols = ("ip", "label", "mac", "ouverts", "fermes", "filtres", "confiance")
         self.host_tree = ttk.Treeview(gauche, columns=cols, show="headings",
                                       selectmode="browse", style="Compact.Treeview")
@@ -7726,8 +7939,9 @@ class App(ctk.CTk):
     def _build_plan(self):
         haut = tk.Frame(self.page_plan, bg=BG)
         haut.pack(fill="x", pady=(0, 8))
-        tk.Label(haut, text="Position des adresses IP découvertes sur le(s) sous-réseau(x) "
-                 "ciblé(s)", bg=BG, fg=MUTED, font=(FONT, 10)).pack(side="left")
+        tk.Label(haut, text="Carte en direct : bulles de verre reliées à la "
+                 "passerelle, clic = appareil", bg=BG, fg=MUTED,
+                 font=(FONT, 10)).pack(side="left")
         ttk.Button(haut, text="Rafraîchir", style="Ghost.TButton",
                    command=self._render_plan).pack(side="right")
         ttk.Button(haut, text="Exporter en image (SVG)", style="Ghost.TButton",
@@ -7736,84 +7950,106 @@ class App(ctk.CTk):
         enveloppe = tk.Frame(self.page_plan, bg=PANEL, highlightbackground=BORDER,
                              highlightthickness=1)
         enveloppe.pack(fill="both", expand=True)
-        self.plan_canvas = tk.Canvas(enveloppe, bg=PANEL, highlightthickness=0)
+        self.plan_canvas = tk.Canvas(enveloppe, bg=PANEL, highlightthickness=0, height=640)
         self.plan_canvas.pack(fill="both", expand=True, padx=4, pady=4)
         self.plan_canvas.bind("<Configure>", lambda e: self._render_plan())
 
     def _render_plan(self):
+        """Carte réseau en direct : bulles de verre reliées à la passerelle,
+        qui pulsent doucement ; clic sur une bulle = fiche de l'appareil."""
         cv = self.plan_canvas
         cv.delete("all")
         largeur = cv.winfo_width() or 900
         hauteur = cv.winfo_height() or 500
-
         if not self.vivants:
             cv.create_text(largeur / 2, hauteur / 2,
-                           text="Aucun appareil découvert. Lance une analyse pour voir leur "
-                                "position sur le réseau.",
-                           fill=MUTED, font=(FONT, 11), width=largeur - 80, justify="center")
+                           text="Aucun appareil découvert. Lance une analyse pour voir "
+                                "la carte en direct de ton réseau.",
+                           fill=MUTED, font=(FONT, 11), width=largeur - 80,
+                           justify="center")
             return
+        ips = sorted(self.vivants, key=_cle_tri_ip)
+        passerelle = next((ip for ip in ips if ip.endswith(".1")), ips[0])
+        autres = [ip for ip in ips if ip != passerelle]
+        cx, cy = largeur / 2, hauteur / 2
+        phase = getattr(self, "_plan_phase", 0.0)
+        pulse = 1 + 0.05 * _sin(phase * 2)
+        # Anneaux d'ambiance
+        rayon_x = max(120, largeur / 2 - 110)
+        rayon_y = max(90, hauteur / 2 - 80)
+        for frac in (0.45, 0.75, 1.0):
+            cv.create_oval(cx - rayon_x * frac, cy - rayon_y * frac,
+                           cx + rayon_x * frac, cy + rayon_y * frac,
+                           outline=_melange_hex(BORDER, PANEL, 0.55), width=1)
+        positions = {}
+        for i, ip in enumerate(autres):
+            angle = 2 * _math.pi * i / max(1, len(autres)) - _math.pi / 2
+            anneau = 0.55 if i % 2 == 0 else 0.92
+            positions[ip] = (cx + rayon_x * anneau * _math.cos(angle),
+                             cy + rayon_y * anneau * _math.sin(angle))
+        for ip, (x, y) in positions.items():
+            cv.create_line(cx, cy, x, y, fill=_melange_hex(BORDER, PANEL, 0.35),
+                           width=2)
+        self._plan_bulles = {}
 
-        # Regroupe les hôtes par sous-réseau /24 pour les positionner sur une
-        # ligne par réseau, à l'abscisse correspondant à leur dernier octet.
-        groupes = {}
-        for ip in self.vivants:
+        def bulle(ip, x, y, rayon, centre=False):
+            info = self.hosts_info.get(ip)
+            ouverts = sum(1 for r in self.results if r.ip == ip)
+            niveau = max((r.risk for r in self.results if r.ip == ip),
+                         key=lambda k: RISK_ORDER[k], default=None)
+            inconnu = bool(info and info.mac
+                           and info.mac.lower() not in self._macs_confiance())
+            coul = (RISK_COLORS["ÉLEVÉ"] if inconnu else
+                    RISK_COLORS.get(niveau, ACCENT if centre else VERRE_ACTIF))
+            r = rayon * (pulse if centre else 1 + 0.04 * _sin(phase * 2 + x))
+            tag = f"bulle_{ip}"
+            cv.create_oval(x - r - 6, y - r - 6, x + r + 6, y + r + 6,
+                           outline=_melange_hex(coul, PANEL, 0.6), width=2, tags=tag)
+            cv.create_oval(x - r, y - r, x + r, y + r, fill=_melange_hex(coul, PANEL, 0.25),
+                           outline=coul, width=2, tags=tag)
+            cv.create_oval(x - r * 0.55, y - r * 0.75, x - r * 0.1, y - r * 0.35,
+                           fill=_melange_hex("#ffffff", coul, 0.55), outline="",
+                           tags=tag)
+            label = info.device_label() if info and info.device_label() != "—" else ip
+            texte = label if label == ip else f"{label}\n{ip}"
+            if inconnu:
+                texte += "\n⚠ inconnu"
+            elif ouverts:
+                texte += f"\n{ouverts} port(s) ouvert(s)"
+            cv.create_text(x, y + r + 16, text=texte, fill=FG, font=(FONT, 9),
+                           anchor="n", justify="center", tags=tag)
+            cv.tag_bind(tag, "<Button-1>",
+                        lambda _e, ip=ip: self._plan_cliquer(ip))
+            cv.tag_bind(tag, "<Enter>", lambda _e: cv.configure(cursor="hand2"))
+            cv.tag_bind(tag, "<Leave>", lambda _e: cv.configure(cursor=""))
+            self._plan_bulles[ip] = (x, y)
+
+        for ip, (x, y) in positions.items():
+            bulle(ip, x, y, 26)
+        bulle(passerelle, cx, cy, 40, centre=True)
+        cv.create_text(16, hauteur - 14, anchor="sw", fill=MUTED, font=(FONT, 9),
+                       text="Carte en direct · clic sur une bulle = appareil · "
+                            "orange = inconnu · couleur = risque le plus élevé")
+
+    def _plan_cliquer(self, ip):
+        self._nav("appareils")
+        try:
+            if self.host_tree.exists(ip):
+                self.host_tree.selection_set(ip)
+                self.host_tree.see(ip)
+                self._refresh_ports(force=True)
+        except tk.TclError:
+            pass
+
+    def _plan_animation(self):
+        self._plan_phase = getattr(self, "_plan_phase", 0.0) + 0.06
+        if getattr(self, "_page_current", None) == "plan" and self.vivants:
             try:
-                base = ".".join(ip.split(".")[:3])
-                dernier = int(ip.split(".")[-1])
-            except (ValueError, IndexError):
-                base, dernier = ip, 0
-            groupes.setdefault(base, []).append((dernier, ip))
+                self._render_plan()
+            except tk.TclError:
+                return
+        self.after(120, self._plan_animation)
 
-        marge_g, marge_d, marge_h = 70, 40, 46
-        hauteur_ligne = 108
-        y = marge_h
-
-        for base in sorted(groupes):
-            hotes = sorted(groupes[base])
-            cv.create_text(marge_g, y, text=f"{base}.0/24", anchor="w",
-                           fill=FG, font=(FONT, 11, "bold"))
-            y += 22
-            axe_y = y + 18
-            x0, x1 = marge_g, largeur - marge_d
-            cv.create_line(x0, axe_y, x1, axe_y, fill=BORDER, width=2)
-            for grad in (0, 64, 128, 192, 255):
-                gx = x0 + (x1 - x0) * grad / 255
-                cv.create_line(gx, axe_y - 4, gx, axe_y + 4, fill=BORDER)
-                cv.create_text(gx, axe_y + 14, text=f".{grad}", fill=MUTED, font=(FONT, 8))
-
-            derniers_x = []
-            for i, (dernier, ip) in enumerate(hotes):
-                info = self.hosts_info.get(ip)
-                gx = x0 + (x1 - x0) * dernier / 255
-                est_infra = bool(info and info.vendor in INFRA_VENDORS) or dernier in (1, 254)
-                ouverts = sum(1 for r in self.results if r.ip == ip)
-                niveau = max((r.risk for r in self.results if r.ip == ip),
-                            key=lambda k: RISK_ORDER[k], default=None)
-                couleur = RISK_COLORS.get(niveau, ACCENT if est_infra else FG)
-                rayon = 8 if est_infra else 6
-                cv.create_oval(gx - rayon, axe_y - rayon, gx + rayon, axe_y + rayon,
-                               fill=couleur, outline=BG, width=2)
-                label = info.device_label() if info and info.device_label() != "—" else ip
-                decale = 16 if i % 2 == 0 else -16
-                ancre = "n" if decale > 0 else "s"
-                ly = axe_y + decale + (10 if decale > 0 else -10)
-                # évite que deux étiquettes voisines se chevauchent horizontalement
-                for ax in derniers_x:
-                    if abs(ax - gx) < 60:
-                        ly += 14 if decale > 0 else -14
-                derniers_x.append(gx)
-                cv.create_line(gx, axe_y + (rayon if decale > 0 else -rayon), gx, ly,
-                              fill=BORDER)
-                texte = f"{ip}\n{label}" + (f" · {ouverts} ouvert(s)" if ouverts else "")
-                cv.create_text(gx, ly, text=texte, fill=FG if not est_infra else ACCENT,
-                               font=(FONT, 9), anchor=ancre, justify="center")
-            y = axe_y + 56
-
-        legende_y = y + 10
-        cv.create_text(marge_g, legende_y,
-                       text="● passerelle / équipement réseau probable     "
-                            "● hôte ordinaire     couleur = risque le plus élevé détecté",
-                       anchor="w", fill=MUTED, font=(FONT, 9))
 
     def _canvas_vers_svg(self, cv, fond=None):
         """Convertit le contenu d'un Canvas Tkinter (lignes, ovales, rectangles,
@@ -8004,7 +8240,7 @@ class App(ctk.CTk):
                             f"{'+' if diff_hotes >= 0 else ''}{diff_hotes} appareil(s), "
                             f"{'+' if diff_ports >= 0 else ''}{diff_ports} port(s) ouvert(s).\n",
                             "muted"))
-        self._write(self.hist_txt, morceaux)
+        self._write(self.hist_txt, morceaux + self._presence_texte())
 
     def _build_monde(self):
         """Carte du monde (vraies tuiles OpenStreetMap). Important : les adresses
@@ -8351,7 +8587,7 @@ class App(ctk.CTk):
                             bg=VERRE_FOND, bd=0, sashwidth=10, sashrelief="flat")
         pw.pack(fill="both", expand=True)
 
-        gauche = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24, height=620,
+        gauche = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24, height=1020,
                               border_width=1, border_color=BORDER)
         entete_vnc = tk.Frame(gauche, bg=PANEL)
         entete_vnc.pack(fill="x", padx=16, pady=(10, 2))
@@ -8426,7 +8662,39 @@ class App(ctk.CTk):
                  text="⚠ Tes propres machines seulement, ou avec "
                       "autorisation. Hors réseau local, passe par un VPN "
                       "ou un tunnel SSH."
-                 ).pack(fill="x", padx=16, pady=(0, 14))
+                 ).pack(fill="x", padx=16, pady=(0, 10))
+        tk.Label(gauche, text="★ FAVORIS", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(anchor="w", padx=16)
+        self.vnc_fav_tree = ttk.Treeview(
+            gauche, columns=("nom", "adresse", "port"), show="headings",
+            selectmode="browse", height=3, style="Compact.Treeview")
+        for col, titre, larg in (("nom", "NOM", 130), ("adresse", "ADRESSE", 118),
+                                 ("port", "PORT", 58)):
+            self.vnc_fav_tree.heading(col, text=titre)
+            self.vnc_fav_tree.column(col, width=larg, anchor="w",
+                                     stretch=(col == "nom"))
+        self.vnc_fav_tree.pack(fill="x", padx=12, pady=(6, 6))
+        self.vnc_fav_tree.bind("<<TreeviewSelect>>", self._vnc_favori_selection)
+        self.vnc_fav_tree.bind("<Double-1>", lambda e: self._vnc_connecter())
+        fav_btns = tk.Frame(gauche, bg=PANEL)
+        fav_btns.pack(fill="x", padx=16, pady=(0, 6))
+        ttk.Button(fav_btns, text="★ Ajouter", style="Petit.TButton",
+                   command=self._vnc_favori_ajouter).pack(side="left")
+        ttk.Button(fav_btns, text="Supprimer", style="Petit.TButton",
+                   command=self._vnc_favori_supprimer).pack(side="left", padx=(8, 0))
+        self.vnc_fav_image = tk.Label(gauche, bg=PANEL, bd=0)
+        self.vnc_fav_image.pack(padx=16, pady=(0, 6))
+        self._vnc_fav_capture = None
+        pp = tk.Frame(gauche, bg=PANEL)
+        pp.pack(fill="x", padx=16, pady=(2, 14))
+        self.vnc_pp_sync = tk.BooleanVar(value=True)
+        ttk.Checkbutton(pp, text="📋 Presse-papiers synchronisé",
+                        variable=self.vnc_pp_sync).pack(side="left")
+        ttk.Button(pp, text="Envoyer", style="Petit.TButton",
+                   command=lambda: self._vnc_presse_papiers_envoyer()).pack(
+                       side="left", padx=(8, 0))
+        self._vnc_favoris_rafraichir()
+        self.after(900, self._vnc_presse_papiers_boucle)
         pw.add(gauche, minsize=300, width=340)
 
         droite = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24, height=620,
@@ -8684,8 +8952,10 @@ class App(ctk.CTk):
             # Format pixel demandé : 32 bits, vrai couleur, octets B,G,R,X.
             sock.sendall(struct.pack(
                 ">BxxxBBBBHHHBBBxxx", 0, 32, 24, 0, 1, 255, 255, 255, 16, 8, 0))
-            # Encodages : Raw, CopyRect, changement de taille du bureau.
-            sock.sendall(struct.pack(">BxHiii", 2, 3, 0, 1, -223))
+            # Encodages, par préférence : ZRLE et Hextile (compressés,
+            # beaucoup plus fluides que Raw), CopyRect, Raw, DesktopSize.
+            self._vnc_zlib = zlib.decompressobj()
+            sock.sendall(struct.pack(">BxHiiiiii", 2, 6, 16, 5, 1, 0, -223, -239))
             self.vnc_connecte = True
             sock.settimeout(None)
             self.vnc_q.put(("connecte", nom or hote, largeur, hauteur))
@@ -8702,6 +8972,14 @@ class App(ctk.CTk):
                         if enc == 0:  # Raw
                             donnees = self._vnc_lire(sock, w * h * 4)
                             self._vnc_peindre_brut(x, y, w, h, donnees)
+                        elif enc == 16:  # ZRLE
+                            self._vnc_peindre_zrle(sock, x, y, w, h)
+                        elif enc == 5:  # Hextile
+                            self._vnc_peindre_hextile(sock, x, y, w, h)
+                        elif enc == -239:  # curseur riche : on ignore l'image
+                            self._vnc_lire(sock, w * h * 4)
+                            masque = (w + 7) // 8 * h
+                            self._vnc_lire(sock, masque)
                         elif enc == 1:  # CopyRect
                             sx, sy = struct.unpack(
                                 ">HH", self._vnc_lire(sock, 4))
@@ -8721,10 +8999,13 @@ class App(ctk.CTk):
                     self._vnc_lire(sock, nb * 6)
                 elif type_msg == 2:  # Bell
                     pass
-                elif type_msg == 3:  # ServerCutText
+                elif type_msg == 3:  # ServerCutText : presse-papiers distant
                     self._vnc_lire(sock, 3)
                     longueur = struct.unpack(">I", self._vnc_lire(sock, 4))[0]
-                    self._vnc_lire(sock, longueur)
+                    texte = self._vnc_lire(sock, longueur).decode(
+                        "latin-1", "replace")
+                    if texte:
+                        self.vnc_q.put(("presse_papiers", texte))
                 else:
                     raise ConnectionError(
                         f"message VNC inconnu : {type_msg}")
@@ -8880,6 +9161,14 @@ class App(ctk.CTk):
                     self.vnc_canvas.focus_set()
                 elif genre == "info":
                     self.vnc_statut.set(evenement[1])
+                elif genre == "presse_papiers":
+                    if self.vnc_pp_sync.get():
+                        self._vnc_pp_dernier = evenement[1]
+                        self.clipboard_clear()
+                        self.clipboard_append(evenement[1])
+                        self.vnc_statut.set(
+                            "📋 Texte copié sur la machine distante : "
+                            "il est dans ton presse-papiers.")
                 elif genre == "image":
                     image_a_dessiner = True
                 elif genre == "erreur":
@@ -12182,7 +12471,9 @@ class App(ctk.CTk):
                 ("rose", "Rose Noir Blanc", "#ff4da6"),
                 ("jaune", "Jaune Noir Blanc", "#ffd21e"),
                 ("cyan", "Cyan Noir Blanc", "#1ee6ff"),
-                ("clair", "Clair", "#0d9488"))):
+                ("clair", "Clair", "#0d9488"),
+                ("perso", "Personnalisé", _PREFS_POLICE.get("couleur_perso")
+                 or "#ff2d3f"))):
             cellule = tk.Frame(theme_frame, bg=PANEL)
             cellule.grid(row=i // 3, column=i % 3, sticky="w",
                          padx=(0, 22), pady=3)
@@ -12192,15 +12483,33 @@ class App(ctk.CTk):
                             variable=self.reglage_theme_var,
                             command=self._reglage_maj_apercu).pack(side="left")
 
+        perso = tk.Frame(inner, bg=PANEL)
+        perso.grid(row=6, column=0, sticky="w", pady=(0, 12))
+        tk.Label(perso, text="Ta couleur (thème Personnalisé) :", bg=PANEL,
+                 fg=FG, font=(FONT, 10)).pack(side="left")
+        self.reglage_couleur_var = tk.StringVar(
+            value=_PREFS_POLICE.get("couleur_perso") or "#ff2d3f")
+        ttk.Entry(perso, textvariable=self.reglage_couleur_var, width=10,
+                  font=(MONO, 11)).pack(side="left", padx=(8, 6))
+        ttk.Button(perso, text="🎨 Choisir…", style="Petit.TButton",
+                   command=self._reglage_choisir_couleur).pack(side="left")
+        self.reglage_neon_var = tk.BooleanVar(
+            value=bool(_PREFS_POLICE.get("neon")))
+        ttk.Checkbutton(perso, text="Mode néon (halos = trafic)",
+                        variable=self.reglage_neon_var).pack(side="left", padx=(16, 0))
+        self.reglage_splash_var = tk.BooleanVar(
+            value=_PREFS_POLICE.get("splash") is not False)
+        ttk.Checkbutton(perso, text="Écran de démarrage",
+                        variable=self.reglage_splash_var).pack(side="left", padx=(12, 0))
         tk.Label(inner, text="APERÇU", bg=PANEL, fg=MUTED,
-                 font=(FONT, 9, "bold")).grid(row=6, column=0, sticky="w", pady=(4, 4))
+                 font=(FONT, 9, "bold")).grid(row=7, column=0, sticky="w", pady=(4, 4))
         self.reglage_apercu1 = tk.Label(inner, text="ColaNet — inventaire réseau",
                                         bg=PANEL2, fg=FG, anchor="w")
-        self.reglage_apercu1.grid(row=7, column=0, sticky="ew", pady=(0, 6), ipady=6,
+        self.reglage_apercu1.grid(row=8, column=0, sticky="ew", pady=(0, 6), ipady=6,
                                   ipadx=8)
         self.reglage_apercu2 = tk.Label(inner, text="192.168.1.1   TCP  22  OPEN  ssh",
                                         bg=PANEL2, fg=FG, anchor="w")
-        self.reglage_apercu2.grid(row=8, column=0, sticky="ew", pady=(0, 14), ipady=6,
+        self.reglage_apercu2.grid(row=9, column=0, sticky="ew", pady=(0, 14), ipady=6,
                                   ipadx=8)
         self._reglage_maj_apercu()
         cb1.bind("<<ComboboxSelected>>", lambda _=None: self._reglage_maj_apercu())
@@ -12209,7 +12518,7 @@ class App(ctk.CTk):
         self.reglage_mono_var.trace_add("write", lambda *_: self._reglage_maj_apercu())
 
         boutons = tk.Frame(inner, bg=PANEL)
-        boutons.grid(row=9, column=0, sticky="w")
+        boutons.grid(row=10, column=0, sticky="w")
         ttk.Button(boutons, text="Appliquer et redémarrer", style="Accent.TButton",
                   command=self._reglage_appliquer).pack(side="left")
         ttk.Button(boutons, text="Réinitialiser par défaut", style="Ghost.TButton",
@@ -12235,7 +12544,9 @@ class App(ctk.CTk):
             self.reglage_apercu1.configure(font=(self.reglage_police_var.get() or FONT, 12))
             self.reglage_apercu2.configure(font=(self.reglage_mono_var.get() or MONO, 11))
             theme = self.reglage_theme_var.get()
-            if theme in THEMES:
+            if theme == "perso":
+                fond, texte = "#1f1f24", "#ffffff"
+            elif theme in THEMES:
                 fond, texte = THEMES[theme]["PANEL2"], THEMES[theme]["FG"]
             elif theme == "clair":
                 fond, texte = THEME_CLAIR["PANEL2"], THEME_CLAIR["FG"]
@@ -12252,7 +12563,13 @@ class App(ctk.CTk):
         if not police or not mono:
             messagebox.showerror("Apparence", "Choisis une police dans les deux champs.")
             return
-        sauver_prefs({"font": police, "mono": mono, "theme": self.reglage_theme_var.get()})
+        prefs = charger_prefs()
+        prefs.update({"font": police, "mono": mono,
+                      "theme": self.reglage_theme_var.get(),
+                      "couleur_perso": self.reglage_couleur_var.get().strip(),
+                      "neon": bool(self.reglage_neon_var.get()),
+                      "splash": bool(self.reglage_splash_var.get())})
+        sauver_prefs(prefs)
         self._redemarrer()
 
     def _reglage_reinitialiser(self):
@@ -12277,6 +12594,529 @@ class App(ctk.CTk):
                 "Impossible de redémarrer automatiquement "
                 f"({type(e).__name__}: {e}).\nRelance ColaNet manuellement pour "
                 "appliquer le changement.")
+
+    # ── 0.18.0 : surveillance, présence, débit, Wake-on-LAN, néon ───────────
+    def _presence_maj(self, appareils, source="scan"):
+        """Met à jour l'historique de présence {mac: {ip, nom, sessions…}}.
+
+        `appareils` : {ip: mac}. Une session s'ouvre quand un appareil
+        (ré)apparaît, se ferme quand la surveillance ne le voit plus.
+        Retourne la liste des MAC jamais vues auparavant.
+        """
+        maintenant = time.strftime("%Y-%m-%d %H:%M:%S")
+        nouvelles = []
+        vus = set()
+        for ip, mac in appareils.items():
+            if not mac:
+                continue
+            mac = mac.lower()
+            vus.add(mac)
+            info = self.hosts_info.get(ip)
+            nom = info.device_label() if info and info.device_label() != "—" else ""
+            entree = self.presence.get(mac)
+            if entree is None:
+                entree = {"ip": ip, "nom": nom, "premiere": maintenant,
+                          "derniere": maintenant, "present": True,
+                          "sessions": [[maintenant, None]]}
+                self.presence[mac] = entree
+                nouvelles.append(mac)
+            else:
+                entree["ip"] = ip
+                if nom:
+                    entree["nom"] = nom
+                entree["derniere"] = maintenant
+                if not entree.get("present"):
+                    entree["present"] = True
+                    entree.setdefault("sessions", []).append([maintenant, None])
+        if source == "surveillance":
+            for mac, entree in self.presence.items():
+                if entree.get("present") and mac not in vus:
+                    entree["present"] = False
+                    sessions = entree.get("sessions") or []
+                    if sessions and sessions[-1][1] is None:
+                        sessions[-1][1] = maintenant
+        for entree in self.presence.values():
+            del entree.get("sessions", [])[:-60]
+        _sauver_json_local(PRESENCE_PATH, self.presence)
+        return nouvelles
+
+    def _surveillance_bascule(self):
+        if self.surveillance_var.get():
+            self.surveillance_stop.clear()
+            self.surveillance_statut.set("Surveillance active — contrôle toutes les 45 s.")
+            threading.Thread(target=self._surveillance_boucle, daemon=True).start()
+        else:
+            self.surveillance_stop.set()
+            self.surveillance_statut.set("")
+
+    def _surveillance_boucle(self):
+        """Contrôle léger du réseau local : réveille la table ARP (UDP port 9
+        vers chaque adresse du /24, sans ouvrir de connexion), puis compare
+        les MAC vues à celles déjà connues. Nouvel appareil = alerte immédiate.
+        """
+        premier = True
+        while not self.surveillance_stop.wait(2 if premier else 45):
+            premier = False
+            try:
+                reseaux = [n for n in local_networks()
+                           if n.num_addresses <= 1024 and not n.is_loopback]
+                cibles = []
+                for reseau in reseaux[:2]:
+                    cibles.extend(str(h) for h in reseau.hosts())
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                    for ip in cibles[:512]:
+                        if self.surveillance_stop.is_set():
+                            return
+                        try:
+                            s.sendto(b"", (ip, 9))
+                        except OSError:
+                            pass
+                if self.surveillance_stop.wait(1.6):
+                    return
+                table = {ip: mac for ip, mac in arp_table().items()
+                         if any(ipaddress.IPv4Address(ip) in r for r in reseaux)}
+                if not table:
+                    continue
+                connues = set(self.presence)
+                for profil in self.historique.get("profils", {}).values():
+                    connues.update(m.lower() for m in profil.get("confiance", []))
+                nouvelles = self._presence_maj(table, source="surveillance")
+                inconnues = [m for m in nouvelles if m not in connues]
+                if inconnues:
+                    details = []
+                    for mac in inconnues:
+                        ip = next((i for i, m in table.items() if m == mac), "?")
+                        vendeur = mac_to_vendor(mac)
+                        details.append(f"{ip} · {mac}" + (f" · {vendeur}" if vendeur else ""))
+                    self.after(0, self._alerte_nouvel_appareil, details)
+                else:
+                    self.after(0, lambda n=len(table): self.surveillance_statut.set(
+                        f"Surveillance active — {n} appareil(s) vu(s), rien de nouveau "
+                        f"({time.strftime('%H:%M:%S')})."))
+            except Exception:
+                continue
+
+    def _alerte_nouvel_appareil(self, details):
+        self._banniere_alerte(
+            "🔔 Nouvel appareil sur ton réseau !\n"
+            + "\n".join("• " + d for d in details)
+            + "\nSi ce n'est pas à toi, vérifie ta box / ton Wi-Fi. "
+              "Sinon, marque-le comme connu dans l'onglet Appareils.")
+        try:
+            self.bell()
+            self.lift()
+        except tk.TclError:
+            pass
+        self.status.set("🔔 Nouvel appareil détecté : " + ", ".join(details))
+
+    def _presence_texte(self):
+        if not self.presence:
+            return [("\nPrésence des appareils\n", "h1"),
+                    ("Aucune donnée pour l'instant : lance une analyse ou active "
+                     "la surveillance (Dashboard) pour suivre qui se connecte, "
+                     "quand, et combien de temps.", "muted")]
+        morceaux = [("\nPrésence des appareils\n", "h1")]
+        for mac, e in sorted(self.presence.items(),
+                             key=lambda kv: kv[1].get("derniere", ""), reverse=True):
+            etat = "🟢 présent" if e.get("present") else "⚪ absent"
+            nom = e.get("nom") or mac_to_vendor(mac) or "appareil"
+            morceaux.append((f"{etat}  {nom} · {e.get('ip', '?')} · {mac}\n", ""))
+            morceaux.append((f"    première vue {e.get('premiere', '—')} · "
+                             f"dernière vue {e.get('derniere', '—')}\n", "muted"))
+            for debut, fin in (e.get("sessions") or [])[-3:]:
+                morceaux.append((f"    session : {debut} → {fin or 'en cours'}\n",
+                                 "muted"))
+        return morceaux
+
+    def _wol_appareil(self):
+        sel = self.host_tree.selection() if hasattr(self, "host_tree") else ()
+        if not sel:
+            messagebox.showinfo("Wake-on-LAN", "Sélectionne d'abord un appareil "
+                                               "dans la liste.")
+            return
+        ip = sel[0]
+        info = self.hosts_info.get(ip)
+        mac = (info.mac if info else "") or self.presence and next(
+            (m for m, e in self.presence.items() if e.get("ip") == ip), "")
+        if not mac:
+            messagebox.showinfo("Wake-on-LAN",
+                                "Adresse MAC inconnue pour cet appareil : "
+                                "lance une analyse quand il est allumé pour "
+                                "la découvrir, puis réessaie.")
+            return
+        broadcasts = {"255.255.255.255"}
+        for reseau in local_networks():
+            broadcasts.add(str(reseau.broadcast_address))
+        if wol_envoyer(mac, sorted(broadcasts)):
+            self.status.set(f"⏰ Paquet Wake-on-LAN envoyé à {ip} ({mac}). "
+                            "L'appareil doit avoir le Wake-on-LAN activé "
+                            "(BIOS / réglages de la carte réseau).")
+        else:
+            messagebox.showerror("Wake-on-LAN", "Envoi du paquet magique impossible.")
+
+    def _test_debit(self):
+        if getattr(self, "_debit_en_cours", False):
+            return
+        self._debit_en_cours = True
+        self.debit_txt.set("Test de débit en cours… (ping, descendant, montant)")
+        threading.Thread(target=self._test_debit_worker, daemon=True).start()
+
+    def _test_debit_worker(self):
+        """Ping de la passerelle + débit via le service public de Cloudflare.
+
+        C'est le seul test qui sort sur Internet, et uniquement quand
+        l'utilisateur clique le bouton.
+        """
+        morceaux = []
+        try:
+            passerelle = None
+            for reseau in local_networks():
+                if not reseau.is_loopback:
+                    passerelle = str(next(reseau.hosts()))
+                    break
+            if passerelle:
+                debut = time.monotonic()
+                try:
+                    with socket.create_connection((passerelle, 80), timeout=2):
+                        pass
+                except OSError:
+                    pass
+                morceaux.append(f"Passerelle {passerelle} : "
+                                f"{(time.monotonic() - debut) * 1000:.0f} ms")
+            for libelle, url, donnees in (
+                    ("Descendant", "https://speed.cloudflare.com/__down?bytes=10000000", None),
+                    ("Montant", "https://speed.cloudflare.com/__up", b"\0" * 2000000)):
+                debut = time.monotonic()
+                req = urllib.request.Request(url, data=donnees,
+                                             headers={"User-Agent": "ColaNet"})
+                total = 0
+                with urllib.request.urlopen(req, timeout=30) as rep:
+                    while True:
+                        bloc = rep.read(262144)
+                        if not bloc:
+                            break
+                        total += len(bloc)
+                duree = max(0.01, time.monotonic() - debut)
+                octets = len(donnees) if donnees else total
+                morceaux.append(f"{libelle} : {octets * 8 / duree / 1e6:.1f} Mbit/s")
+            texte = " · ".join(morceaux)
+        except Exception as e:
+            texte = f"Test de débit impossible ({type(e).__name__}) — connexion Internet ?"
+        self._debit_en_cours = False
+        self.after(0, lambda: self.debit_txt.set(texte))
+
+    def _ecran_demarrage(self):
+        """Logo Liquid Glass qui se forme en ressort, puis s'efface (clic = passer)."""
+        if _PREFS_POLICE.get("splash") is False:
+            return
+        voile = ctk.CTkFrame(self, fg_color=VERRE_FOND, corner_radius=0)
+        voile.place(relx=0, rely=0, relwidth=1, relheight=1)
+        voile.lift()
+        centre = ctk.CTkFrame(voile, fg_color="transparent")
+        centre.place(relx=0.5, rely=0.5, anchor="center")
+        if self._logo_icone is not None:
+            tk.Label(centre, image=self._logo_icone, bg=VERRE_FOND, bd=0).pack()
+        tk.Label(centre, text="ColaNet", bg=VERRE_FOND, fg=FG,
+                 font=(FONT, 40, "bold")).pack(pady=(10, 2))
+        tk.Label(centre, text=f"v{VERSION} · Liquid Glass", bg=VERRE_FOND,
+                 fg=ACCENT, font=(FONT, 12, "bold")).pack()
+        debut = time.monotonic()
+
+        def tick():
+            t = min(1.0, (time.monotonic() - debut) * 1000 / 650)
+            e = self._ease_out_back(t, 1.4)
+            try:
+                centre.place_configure(rely=0.5 + (1 - e) * 0.06)
+            except tk.TclError:
+                return
+            if t < 1.0:
+                self.after(16, tick)
+
+        def fermer(_event=None):
+            try:
+                voile.destroy()
+            except tk.TclError:
+                pass
+
+        tick()
+        voile.bind("<Button-1>", fermer)
+        self.after(1500, fermer)
+
+    def _neon_boucle(self):
+        """Mode néon : les halos respirent au rythme du trafic réel."""
+        if not _PREFS_POLICE.get("neon"):
+            self._neon_niveau = 0.0
+            return
+
+        def tache():
+            precedent = compteurs_reseau()
+            t_precedent = time.monotonic()
+            while True:
+                time.sleep(2)
+                actuel = compteurs_reseau()
+                if precedent and actuel:
+                    duree = max(0.1, time.monotonic() - t_precedent)
+                    debit = ((actuel[0] - precedent[0]) + (actuel[1] - precedent[1])) / duree
+                    # 0 → calme, ~5 Mo/s → halos à fond.
+                    self._neon_niveau = max(0.0, min(1.0, debit / 5_000_000))
+                precedent, t_precedent = actuel, time.monotonic()
+
+        threading.Thread(target=tache, daemon=True).start()
+
+    def _reglage_choisir_couleur(self):
+        _rgb, hexcode = colorchooser.askcolor(
+            color=self.reglage_couleur_var.get() or "#ff2d3f",
+            title="Ta couleur pour le thème personnalisé", parent=self)
+        if hexcode:
+            self.reglage_couleur_var.set(hexcode)
+            self.reglage_theme_var.set("perso")
+            self._reglage_maj_apercu()
+
+    # ── 0.18.0 : favoris VNC, presse-papiers, encodages compressés ──────────
+    def _vnc_favoris_rafraichir(self):
+        if not hasattr(self, "vnc_fav_tree"):
+            return
+        self.vnc_fav_tree.delete(*self.vnc_fav_tree.get_children())
+        for i, fav in enumerate(self.vnc_favoris):
+            self.vnc_fav_tree.insert("", "end", iid=str(i),
+                                     values=(fav.get("nom", "?"),
+                                             fav.get("hote", ""),
+                                             fav.get("port", 5900)))
+
+    def _vnc_favori_selection(self, _event=None):
+        sel = self.vnc_fav_tree.selection()
+        if not sel:
+            return
+        fav = self.vnc_favoris[int(sel[0])]
+        self.vnc_hote.set(fav.get("hote", ""))
+        self.vnc_port.set(str(fav.get("port", 5900)))
+        self.vnc_identifiant.set(fav.get("identifiant", ""))
+        self._vnc_fav_capture = None
+        capture = fav.get("capture")
+        if capture:
+            try:
+                self._vnc_fav_capture = tk.PhotoImage(
+                    data=base64.b64decode(capture))
+                self.vnc_fav_image.configure(image=self._vnc_fav_capture)
+            except tk.TclError:
+                self.vnc_fav_image.configure(image="")
+        else:
+            self.vnc_fav_image.configure(image="")
+        self.vnc_statut.set(f"Favori « {fav.get('nom', '?')} » — "
+                            "double-clic ou « Se connecter » (mot de passe "
+                            "jamais enregistré).")
+
+    def _vnc_favori_ajouter(self):
+        hote = self.vnc_hote.get().strip()
+        if not hote:
+            self.vnc_statut.set("Saisis d'abord l'adresse de la machine à "
+                                "mettre en favori.")
+            return
+        try:
+            port = int(self.vnc_port.get().strip())
+        except ValueError:
+            port = 5900
+        info = self.hosts_info.get(hote)
+        nom_defaut = (info.device_label() if info and info.device_label() != "—"
+                      else hote)
+        nom = simpledialog.askstring("Favori VNC", "Nom de cette machine :",
+                                     initialvalue=nom_defaut, parent=self)
+        if not nom:
+            return
+        fav = {"nom": nom, "hote": hote, "port": port,
+               "identifiant": self.vnc_identifiant.get().strip(),
+               "capture": self._vnc_capture_miniature()}
+        self.vnc_favoris = [f for f in self.vnc_favoris
+                            if not (f.get("hote") == hote and f.get("port") == port)]
+        self.vnc_favoris.append(fav)
+        _sauver_json_local(VNC_FAVORIS_PATH, self.vnc_favoris)
+        self._vnc_favoris_rafraichir()
+        self.vnc_statut.set(f"★ « {nom} » ajouté aux favoris"
+                            + (" avec une capture de l'écran actuel."
+                               if fav["capture"] else "."))
+
+    def _vnc_favori_supprimer(self):
+        sel = self.vnc_fav_tree.selection()
+        if not sel:
+            return
+        fav = self.vnc_favoris.pop(int(sel[0]))
+        _sauver_json_local(VNC_FAVORIS_PATH, self.vnc_favoris)
+        self._vnc_favoris_rafraichir()
+        self.vnc_fav_image.configure(image="")
+        self.vnc_statut.set(f"Favori « {fav.get('nom', '?')} » supprimé.")
+
+    def _vnc_capture_miniature(self):
+        """Miniature PPM (base64) de l'écran distant actuel, ou None."""
+        if not self.vnc_fb or not self.vnc_largeur:
+            return None
+        pas = max(1, self.vnc_largeur // 220)
+        l = self.vnc_largeur // pas
+        h = self.vnc_hauteur // pas
+        if l < 8 or h < 8:
+            return None
+        rgb = bytearray(l * h * 3)
+        for y in range(h):
+            src = (y * pas) * self.vnc_largeur * 3
+            for x in range(l):
+                rgb[(y * l + x) * 3:(y * l + x) * 3 + 3] = \
+                    self.vnc_fb[src + x * pas * 3:src + x * pas * 3 + 3]
+        ppm = f"P6\n{l} {h}\n255\n".encode() + bytes(rgb)
+        return base64.b64encode(ppm).decode()
+
+    def _vnc_presse_papiers_envoyer(self, texte=None):
+        if texte is None:
+            try:
+                texte = self.clipboard_get()
+            except tk.TclError:
+                self.vnc_statut.set("Presse-papiers local vide ou non textuel.")
+                return
+        donnees = texte.encode("latin-1", "replace")
+        if self._vnc_envoyer(struct.pack(">BxxxI", 6, len(donnees)) + donnees):
+            self._vnc_pp_dernier = texte
+            self.vnc_statut.set("📋 Presse-papiers envoyé à la machine distante "
+                                f"({len(texte)} caractère(s)).")
+        else:
+            self.vnc_statut.set("Connecte-toi d'abord pour envoyer le presse-papiers.")
+
+    def _vnc_presse_papiers_boucle(self):
+        """Synchronisation auto : tout texte copié ici part vers la machine
+        distante (et inversement, via ServerCutText), si la case est cochée."""
+        try:
+            if (self.vnc_connecte and hasattr(self, "vnc_pp_sync")
+                    and self.vnc_pp_sync.get()):
+                try:
+                    texte = self.clipboard_get()
+                except tk.TclError:
+                    texte = None
+                if texte and texte != getattr(self, "_vnc_pp_dernier", None):
+                    self._vnc_presse_papiers_envoyer(texte)
+        except tk.TclError:
+            return
+        self.after(700, self._vnc_presse_papiers_boucle)
+
+    def _vnc_pixel_rgb(self, donnees, i):
+        return donnees[i + 2], donnees[i + 1], donnees[i]
+
+    def _vnc_remplir(self, x, y, w, h, rgb):
+        fb, largeur = self.vnc_fb, self.vnc_largeur
+        ligne = bytes(rgb) * w
+        for j in range(h):
+            if 0 <= y + j < self.vnc_hauteur:
+                debut = ((y + j) * largeur + x) * 3
+                fb[debut:debut + w * 3] = ligne
+
+    def _vnc_peindre_hextile(self, sock, x, y, w, h):
+        """Encodage Hextile (5) : tuiles 16×16, fonds et sous-rectangles."""
+        fond = (0, 0, 0)
+        avant = (255, 255, 255)
+        for ty in range(y, y + h, 16):
+            th = min(16, y + h - ty)
+            for tx in range(x, x + w, 16):
+                tw = min(16, x + w - tx)
+                sous = self._vnc_lire(sock, 1)[0]
+                if sous & 1:  # Raw
+                    donnees = self._vnc_lire(sock, tw * th * 4)
+                    self._vnc_peindre_brut(tx, ty, tw, th, donnees)
+                    continue
+                if sous & 2:
+                    fond = self._vnc_pixel_rgb(self._vnc_lire(sock, 4), 0)
+                if sous & 4:
+                    avant = self._vnc_pixel_rgb(self._vnc_lire(sock, 4), 0)
+                self._vnc_remplir(tx, ty, tw, th, fond)
+                if sous & 8:
+                    nb = self._vnc_lire(sock, 1)[0]
+                    for _ in range(nb):
+                        coul = avant
+                        if sous & 16:
+                            coul = self._vnc_pixel_rgb(self._vnc_lire(sock, 4), 0)
+                        xy, wh = self._vnc_lire(sock, 2)
+                        sx, sy = xy >> 4, xy & 15
+                        sw, sh = (wh >> 4) + 1, (wh & 15) + 1
+                        self._vnc_remplir(tx + sx, ty + sy,
+                                          min(sw, tw - sx), min(sh, th - sy), coul)
+
+    def _vnc_peindre_zrle(self, sock, x, y, w, h):
+        """Encodage ZRLE (16) : tuiles 64×64 compressées en zlib — beaucoup
+        plus fluide que Raw, surtout hors réseau local."""
+        longueur = struct.unpack(">I", self._vnc_lire(sock, 4))[0]
+        brut = self._vnc_lire(sock, longueur)
+        donnees = self._vnc_zlib.decompress(brut)
+        pos = 0
+
+        def lire(n):
+            nonlocal pos
+            bloc = donnees[pos:pos + n]
+            pos += n
+            return bloc
+
+        def cpi():
+            b = lire(3)  # pixel compact B,G,R
+            return (b[2], b[1], b[0]) if len(b) == 3 else (0, 0, 0)
+
+        for ty in range(y, y + h, 64):
+            th = min(64, y + h - ty)
+            for tx in range(x, x + w, 64):
+                tw = min(64, x + w - tx)
+                sous = lire(1)[0]
+                if sous == 0:  # brut
+                    for j in range(th):
+                        for i in range(tw):
+                            self._vnc_remplir(tx + i, ty + j, 1, 1, cpi())
+                elif sous == 1:  # uni
+                    self._vnc_remplir(tx, ty, tw, th, cpi())
+                elif 2 <= sous <= 16:  # palette compacte
+                    palette = [cpi() for _ in range(sous)]
+                    bits = 1 if sous == 2 else 2 if sous <= 4 else 4
+                    par_octet = 8 // bits
+                    masque = (1 << bits) - 1
+                    for j in range(th):
+                        octets = lire((tw + par_octet - 1) // par_octet)
+                        for i in range(tw):
+                            octet = octets[i // par_octet]
+                            decalage = 8 - bits * (i % par_octet + 1)
+                            idx = (octet >> decalage) & masque
+                            self._vnc_remplir(tx + i, ty + j, 1, 1,
+                                              palette[min(idx, sous - 1)])
+                elif sous == 128:  # RLE simple
+                    restant = tw * th
+                    cx = cy = 0
+                    while restant > 0:
+                        coul = cpi()
+                        longueur_run = 1
+                        while True:
+                            b = lire(1)[0]
+                            longueur_run += b
+                            if b < 255:
+                                break
+                        for _ in range(min(longueur_run, restant)):
+                            self._vnc_remplir(tx + cx, ty + cy, 1, 1, coul)
+                            cx += 1
+                            if cx >= tw:
+                                cx, cy = 0, cy + 1
+                        restant -= longueur_run
+                elif sous >= 130:  # RLE palette
+                    palette = [cpi() for _ in range(sous - 128)]
+                    restant = tw * th
+                    cx = cy = 0
+                    while restant > 0:
+                        idx = lire(1)[0]
+                        longueur_run = 1
+                        if idx & 128:
+                            idx &= 127
+                            while True:
+                                b = lire(1)[0]
+                                longueur_run += b
+                                if b < 255:
+                                    break
+                        coul = palette[min(idx, len(palette) - 1)]
+                        for _ in range(min(longueur_run, restant)):
+                            self._vnc_remplir(tx + cx, ty + cy, 1, 1, coul)
+                            cx += 1
+                            if cx >= tw:
+                                cx, cy = 0, cy + 1
+                        restant -= longueur_run
+                else:
+                    raise ConnectionError(f"sous-encodage ZRLE inconnu : {sous}")
 
     # ── vérification des mises à jour ───────────────────────────────────────
     def _verifier_maj_arriere_plan(self, silencieux=True):
@@ -13221,6 +14061,7 @@ class App(ctk.CTk):
         precedents.append(snapshot)
         del precedents[:-MAX_SNAPSHOTS_PAR_PROFIL]
         sauver_historique(self.historique)
+        self._presence_maj(appareils, source="scan")
         if messages:
             self._banniere_alerte("⚠ Depuis le dernier scan de ce réseau :\n"
                                  + "\n".join("• " + m for m in messages))
@@ -13300,6 +14141,28 @@ class App(ctk.CTk):
             coul = RISK_COLORS["CRITIQUE"]
         self.stats_lbl["sante"].configure(fg=coul)
         self._anime_valeur("sante", score)
+        if hasattr(self, "score_raisons"):
+            raisons = []
+            if comptes.get("CRITIQUE"):
+                raisons.append(f"−{comptes['CRITIQUE'] * 15} : "
+                               f"{comptes['CRITIQUE']} constat(s) critique(s)")
+            if comptes.get("ÉLEVÉ"):
+                raisons.append(f"−{comptes['ÉLEVÉ'] * 8} : "
+                               f"{comptes['ÉLEVÉ']} constat(s) élevé(s)")
+            if comptes.get("MOYEN"):
+                raisons.append(f"−{comptes['MOYEN'] * 3} : "
+                               f"{comptes['MOYEN']} constat(s) moyen(s)")
+            inconnus = sum(1 for ip in self.vivants
+                           if (self.hosts_info.get(ip) and self.hosts_info[ip].mac
+                               and self.hosts_info[ip].mac.lower()
+                               not in self._macs_confiance()))
+            if inconnus:
+                raisons.append(f"⚠ {inconnus} appareil(s) inconnu(s) — "
+                               "marque-les comme connus si c'est normal")
+            self.score_raisons.set(
+                f"Score de sécurité : {score}/100"
+                + ("\n" + "\n".join(raisons) if raisons
+                   else "\nRien à signaler, beau réseau."))
 
     def _anime_repartition(self, ouverts, vivants):
         """Fait grandir les bandes colorées de répartition des risques en douceur
