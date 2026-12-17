@@ -9,6 +9,46 @@ disposez d'une autorisation écrite.
 
 Cette version :
   • Animations de navigation entre pages, de sélection des onglets et de survol des cartes.
+  • Affichage « de près » : fenêtre centrée et maximisée au démarrage, contenu
+    pleine fenêtre (sans cadre flottant), textes et zones cliquables agrandis,
+    fenêtres secondaires centrées sur la fenêtre principale.
+  • 0.17.5 : correctif — plus d'erreur « main thread is not in main
+    loop » quand un thread (IP publique, scan…) répond après la
+    fermeture ou le redémarrage de ColaNet (changement de thème).
+  • 0.17.4 : série « Noir Blanc » complétée — Orange, Rose, Jaune
+    et Cyan. 13 thèmes au total dans Apparence.
+  • 0.17.3 : thèmes « Bleu Noir Blanc », « Vert Noir Blanc » et
+    « Violet Noir Blanc », même style noir profond que le rouge.
+  • 0.17.2 : thème « Rouge Noir Blanc » — noir profond, rouge vif,
+    texte blanc, reflets blancs sur les arêtes du verre.
+  • 0.17.1 : nouveaux thèmes Liquid Glass dans Apparence — Océan,
+    Aurore boréale et Coucher de soleil, en plus de Violet Night et Clair.
+  • 0.17.0 : palier Bureau VNC complet — détection des ports, connexion
+    VNC classique et VeNCrypt (Raspberry Pi), plein écran.
+  • 0.16.6 : Bureau VNC — vrai plein écran (fenêtre dédiée qui remplit
+    tout l'écran, Échap ou F11 pour sortir, barre d'outils minimale).
+  • 0.16.5 : Bureau VNC — authentification VeNCrypt (identifiant +
+    mot de passe, chiffrée TLS quand le serveur le propose), comme
+    celle du Raspberry Pi (types 19/129/5) ; champ Identifiant ajouté.
+  • 0.16.4 : audit visuel des 12 pages — en-têtes « CANAL » (Wi-Fi),
+    « Protocole » (Capture) et « PORT » (Vulnérabilités) qui ne sont
+    plus tronqués, barre Terminal compacte qui ne déborde plus à droite.
+  • 0.16.3 : Bureau VNC — le 5985 (WinRM) n'est plus pris pour du VNC,
+    boutons et message d'erreur visibles sans défilement, aide intégrée
+    pour le RealVNC du Raspberry Pi (authentification système).
+  • 0.16.2 : nouvel onglet « Bureau VNC » — client VNC intégré (RFB,
+    auth par mot de passe, souris/clavier, plein écran) qui liste les
+    ports VNC détectés par l'analyse et s'y connecte directement.
+  • 0.16.1 : page Appareils rééquilibrée (colonnes et boutons qui ne sont
+    plus tronqués, panneaux de verre arrondis comme le reste), menu plus
+    compact pour ne plus perdre le haut, barre de progression masquée au repos.
+  • Liquid Glass façon Apple : panneaux de verre flottants aux coins très
+    arrondis, liseré spéculaire clair, reflets colorés d'ambiance qui
+    dérivent lentement derrière, et animations à ressort partout
+    (entrée en cascade, navigation qui glisse, survols qui fondent,
+    boutons qui s'écrasent légèrement au clic). Tkinter ne sait ni flouter
+    ni rendre un widget translucide : le verre est simulé par des teintes
+    froides superposées, des bordures lumineuses et des halos colorés.
   • Ne contient aucune instruction d'exploitation : les correspondances CVE
     indiquent l'identifiant, la gravité et une description du risque, rien de plus.
   • N'envoie aucune donnée à l'extérieur : tout reste local, export CSV/JSON
@@ -17,7 +57,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.16.0-beta"
+VERSION = "0.17.5-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -27,12 +67,16 @@ _URL_MAJ_API = "https://api.github.com/repos/coladee1/colanet/releases/latest"
 _URL_MAJ_PAGE = "https://github.com/coladee1/colanet/releases/latest"
 
 import base64
+import codecs
 import csv
+import datetime
 import hashlib
 import hmac
 import http.client
 import io
 import ipaddress
+import math as _math
+_sin, _cos = _math.sin, _math.cos
 import json
 import os
 import queue
@@ -50,6 +94,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import tkinter as tk
 import tkinter.font as tkfont
 try:
@@ -63,7 +108,7 @@ import traceback
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field, asdict
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
 
 MAPVIEW_IMPORT_ERROR = ""
 try:
@@ -1193,6 +1238,1601 @@ def sauver_prefs(prefs):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+#  TERMINAL : PROFILS, HISTORIQUE ET HELPERS PURS
+# ══════════════════════════════════════════════════════════════════════════════
+# Fichier dédié (même patron JSON local que les préférences) pour ne pas être
+# écrasé par l'enregistrement des réglages d'apparence. Aucun mot de passe
+# n'y est jamais stocké : uniquement les paramètres de connexion ci-dessous.
+TERM_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".colanet_terminal.json")
+TERM_HISTORIQUE_MAX = 500
+TERM_PROFILS_MAX = 100
+
+
+def normaliser_profil_terminal(brut):
+    """Valide/nettoie un profil de connexion terminal.
+
+    Retourne un dict aux clés fixes ; lève ValueError avec un message
+    affichable tel quel si un champ est invalide. Fonction pure (testable
+    sans interface) : c'est elle qui garantit qu'aucun champ ne peut
+    injecter une seconde commande via un retour à la ligne ou un séparateur
+    shell dans l'hôte/l'utilisateur.
+    """
+    if not isinstance(brut, dict):
+        raise ValueError("Profil invalide.")
+    profil = {}
+    for cle in ("nom", "protocole", "hote", "utilisateur", "cle",
+                "commande_demarrage"):
+        valeur = brut.get(cle, "")
+        if valeur is None:
+            valeur = ""
+        if not isinstance(valeur, str):
+            raise ValueError(f"Champ « {cle} » invalide.")
+        valeur = valeur.strip()
+        if any(ord(c) < 32 or ord(c) == 127 for c in valeur):
+            raise ValueError(f"Champ « {cle} » : caractères de contrôle interdits.")
+        profil[cle] = valeur
+    profil["protocole"] = profil["protocole"].lower() or "ssh"
+    if profil["protocole"] not in ("ssh", "telnet"):
+        raise ValueError("Protocole invalide : choisis SSH ou Telnet.")
+    if not profil["hote"]:
+        raise ValueError("Indique l'hôte (nom ou adresse IP) du profil.")
+    if len(profil["hote"]) > 255 or not re.fullmatch(
+            r"[A-Za-z0-9._:\-\[\]]+", profil["hote"]):
+        raise ValueError("Hôte invalide : lettres, chiffres, points, tirets, "
+                         "deux-points et crochets (IPv6) uniquement.")
+    if profil["utilisateur"] and not re.fullmatch(
+            r"[A-Za-z0-9._\\\-]+", profil["utilisateur"]):
+        raise ValueError("Utilisateur invalide.")
+    if len(profil["cle"]) > 1024 or '"' in profil["cle"]:
+        raise ValueError("Chemin de clé SSH invalide.")
+    if len(profil["commande_demarrage"]) > 500:
+        raise ValueError("Commande de démarrage trop longue (500 caractères max).")
+    port_brut = brut.get("port", 22 if profil["protocole"] == "ssh" else 23)
+    try:
+        port = int(port_brut)
+    except (TypeError, ValueError):
+        raise ValueError("Port invalide : un nombre entre 1 et 65535 est attendu.")
+    if not 1 <= port <= 65535:
+        raise ValueError("Port invalide : un nombre entre 1 et 65535 est attendu.")
+    profil["port"] = port
+    if not profil["nom"]:
+        profil["nom"] = f"{profil['protocole'].upper()} {profil['hote']}"
+    profil["nom"] = profil["nom"][:60]
+    # Ordre stable et aucune clé parasite (notamment aucun mot de passe).
+    return {cle: profil[cle] for cle in
+            ("nom", "protocole", "hote", "port", "utilisateur", "cle",
+             "commande_demarrage")}
+
+
+def _term_citer_argument(valeur, mode_shell):
+    """Cite un argument pour le shell qui exécutera la commande construite."""
+    valeur = str(valeur)
+    if mode_shell == "powershell":
+        # Sans guillemets quand c'est sûr : en PowerShell, 'ssh' en tête de
+        # ligne serait lu comme une chaîne, pas comme une commande.
+        if valeur and re.fullmatch(r"[A-Za-z0-9_@%+=:,./\\-]+", valeur):
+            return valeur
+        return "'" + valeur.replace("'", "''") + "'"
+    if mode_shell == "cmd":
+        if valeur and not re.search(r'[\s"&|<>^%]', valeur):
+            return valeur
+        return '"' + valeur.replace('"', '') + '"'
+    return shlex.quote(valeur)
+
+
+def construire_commande_connexion(profil, mode_shell="posix"):
+    """Construit la commande SSH/Telnet d'un profil (fonction pure).
+
+    mode_shell : "posix" (Linux/macOS/WSL), "cmd" ou "powershell" — il ne
+    sert qu'à citer correctement les arguments (chemin de clé notamment).
+    La commande de démarrage SSH est passée en commande distante avec -t,
+    suivie d'un shell interactif pour garder la session ouverte ; pour
+    Telnet, elle est envoyée par l'appelant une fois la connexion établie
+    (le client intégré ne passe pas par un shell).
+    """
+    profil = normaliser_profil_terminal(profil)
+    hote = profil["hote"]
+    if profil["protocole"] == "telnet":
+        hote_nu = hote[1:-1] if hote.startswith("[") and hote.endswith("]") else hote
+        return f"telnet {hote_nu} {profil['port']}"
+    destination = hote
+    if ":" in hote and not hote.startswith("["):
+        destination = f"[{hote}]"  # IPv6 littérale pour ssh
+    if profil["utilisateur"]:
+        destination = f"{profil['utilisateur']}@{destination}"
+    args = ["ssh", "-p", str(profil["port"])]
+    if profil["cle"]:
+        args += ["-i", profil["cle"]]
+    if profil["commande_demarrage"]:
+        args.append("-t")
+    args.append(destination)
+    if profil["commande_demarrage"]:
+        args.append(profil["commande_demarrage"] +
+                    "; exec ${SHELL:-/bin/sh} -l")
+    return " ".join(_term_citer_argument(a, mode_shell) for a in args)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  TERMINAL : MODE MULTI-MACHINES SSH (lot 3)
+#  Envoi d'une même commande SSH sur plusieurs machines autorisées, en
+#  parallèle. Fonctions pures ou isolables : validation des cibles,
+#  construction des arguments ssh, exécution (runner injectable pour les
+#  tests, faux ssh local), regroupement des résultats et journal local.
+#  Sécurité : le client ssh du système est invoqué en liste d'arguments
+#  (jamais via un shell local), avec BatchMode=yes — authentification par
+#  clé/agent uniquement, aucun mot de passe demandé ni stocké — et la
+#  vérification des clés d'hôte reste celle par défaut d'OpenSSH
+#  (StrictHostKeyChecking n'est jamais désactivé : une clé inconnue ou
+#  changée fait échouer la connexion, il faut d'abord se connecter une fois
+#  manuellement depuis le terminal pour vérifier l'empreinte).
+# ══════════════════════════════════════════════════════════════════════════════
+TERM_MULTI_CIBLES_MAX = 100
+TERM_MULTI_JOURNAL_MAX = 100
+TERM_MULTI_SORTIE_MAX = 100000  # caractères conservés par flux et par machine
+TERM_MULTI_STATUTS = ("ok", "echec", "timeout", "annule", "erreur")
+TERM_MULTI_LIBELLES_STATUT = {
+    "ok": "OK", "echec": "Échec", "timeout": "Délai dépassé",
+    "annule": "Annulé", "erreur": "Erreur",
+}
+
+
+def normaliser_cible_multi(brut):
+    """Valide/nettoie une cible du mode multi-machines. Pure.
+
+    Réutilise la validation des profils (hôte/utilisateur sans séparateur
+    shell ni retour à la ligne, port borné, aucune clé parasite type mot de
+    passe) et ne conserve que les champs utiles à l'envoi SSH. La commande
+    de démarrage d'un profil n'est pas reprise : en multi-machines, seule
+    la commande saisie pour l'envoi est exécutée."""
+    if not isinstance(brut, dict):
+        raise ValueError("Cible invalide.")
+    profil = normaliser_profil_terminal({
+        "nom": brut.get("nom", ""), "protocole": "ssh",
+        "hote": brut.get("hote", ""), "port": brut.get("port", 22),
+        "utilisateur": brut.get("utilisateur", ""),
+        "cle": brut.get("cle", ""), "commande_demarrage": ""})
+    # Une destination commençant par « - » serait lue comme une option par
+    # ssh : on la refuse plutôt que de compter sur un « -- » non portable.
+    if profil["hote"].startswith("-") or profil["utilisateur"].startswith("-"):
+        raise ValueError("Hôte/utilisateur invalide : ne doit pas commencer "
+                         "par un tiret.")
+    source = str(brut.get("source", "manuel") or "manuel").strip().lower()
+    if source not in ("appareil", "profil", "manuel"):
+        source = "manuel"
+    return {"nom": profil["nom"], "hote": profil["hote"],
+            "port": profil["port"], "utilisateur": profil["utilisateur"],
+            "cle": profil["cle"], "source": source}
+
+
+def libelle_cible_multi(cible):
+    """Libellé affichable d'une cible : nom, destination et port. Pure."""
+    cible = normaliser_cible_multi(cible)
+    destination = cible["hote"]
+    if cible["utilisateur"]:
+        destination = f"{cible['utilisateur']}@{destination}"
+    return f"{cible['nom']} — {destination}:{cible['port']}"
+
+
+def valider_commande_multi(commande):
+    """Commande multi-machines nettoyée, ou ValueError affichable. Pure."""
+    if not isinstance(commande, str):
+        raise ValueError("Commande invalide.")
+    commande = commande.strip()
+    if not commande:
+        raise ValueError("Saisis la commande à envoyer aux machines.")
+    if len(commande) > 2000:
+        raise ValueError("Commande trop longue (2000 caractères max).")
+    if any((ord(c) < 32 and c != "\t") or ord(c) == 127 for c in commande):
+        raise ValueError("Commande invalide : caractères de contrôle interdits "
+                         "(une seule ligne).")
+    return commande
+
+
+def construire_arguments_ssh_multi(cible, commande, timeout_connexion=10,
+                                   executable="ssh"):
+    """Arguments du client ssh pour une cible (fonction pure).
+
+    Liste d'arguments destinée à subprocess sans shell local : la commande
+    distante est un seul argument, interprétée par le shell de la machine
+    distante comme dans un ssh manuel. BatchMode=yes interdit toute demande
+    interactive (mot de passe, confirmation de clé) : clé ou agent SSH
+    uniquement, et clé d'hôte déjà connue/vérifiée."""
+    cible = normaliser_cible_multi(cible)
+    commande = valider_commande_multi(commande)
+    try:
+        timeout_connexion = int(timeout_connexion)
+    except (TypeError, ValueError):
+        raise ValueError("Délai de connexion invalide.")
+    if not 1 <= timeout_connexion <= 120:
+        raise ValueError("Délai de connexion : entre 1 et 120 secondes.")
+    destination = cible["hote"]
+    if ":" in destination and not destination.startswith("["):
+        destination = f"[{destination}]"  # IPv6 littérale pour ssh
+    if cible["utilisateur"]:
+        destination = f"{cible['utilisateur']}@{destination}"
+    args = [str(executable or "ssh"), "-p", str(cible["port"]),
+            "-o", "BatchMode=yes",
+            "-o", f"ConnectTimeout={timeout_connexion}",
+            "-o", "ServerAliveInterval=15",
+            "-o", "ServerAliveCountMax=2"]
+    if cible["cle"]:
+        args += ["-i", cible["cle"]]
+    args += [destination, commande]
+    return args
+
+
+def alerte_commande_multi(commande):
+    """Alerte garde-fou (lot 2) pour une commande multi-machines, ou None.
+
+    Le shell distant est inconnu (POSIX le plus souvent, parfois cmd ou
+    PowerShell sur un serveur OpenSSH Windows) : on applique les trois
+    analyseurs du lot 2 et on retient la première alerte. Pure."""
+    for mode in ("posix", "powershell", "cmd"):
+        alerte = analyser_commande_destructrice(commande, mode)
+        if alerte is not None:
+            return {**alerte, "mode": mode}
+    return None
+
+
+def texte_confirmation_multi(cibles, commande, alerte=None):
+    """Récapitulatif exact affiché avant tout envoi multi-machines. Pure."""
+    cibles = [normaliser_cible_multi(c) for c in cibles]
+    commande = valider_commande_multi(commande)
+    lignes = [f"Envoyer cette commande sur {len(cibles)} machine(s) ?",
+              "", "Commande exacte :", f"    {commande}", "", "Cibles :"]
+    lignes += [f"  • {libelle_cible_multi(c)}" for c in cibles]
+    lignes += ["",
+               "Authentification par clé/agent SSH uniquement (aucun mot de "
+               "passe ne sera demandé). N'envoie que sur tes propres "
+               "machines ou celles que tu es autorisé à administrer."]
+    if alerte:
+        lignes += ["",
+                   f"⚠ Commande destructrice détectée : {alerte['risque']}",
+                   alerte["explication"],
+                   "Elle sera exécutée sur TOUTES les cibles ci-dessus."]
+    return "\n".join(lignes)
+
+
+def _tronquer_sortie_multi(texte):
+    texte = texte or ""
+    if len(texte) > TERM_MULTI_SORTIE_MAX:
+        return (texte[:TERM_MULTI_SORTIE_MAX] +
+                "\n[… sortie tronquée par ColaNet …]\n")
+    return texte
+
+
+def _resultat_multi(cible, statut, code_retour=None, duree=0.0,
+                    stdout="", stderr="", erreur=""):
+    if statut not in TERM_MULTI_STATUTS:
+        statut = "erreur"
+    return {"cible": cible, "statut": statut, "code_retour": code_retour,
+            "duree": round(max(0.0, float(duree or 0.0)), 3),
+            "stdout": _tronquer_sortie_multi(stdout),
+            "stderr": _tronquer_sortie_multi(stderr),
+            "erreur": str(erreur or "")}
+
+
+def _executer_ssh_multi_une(cible, commande, timeout_connexion,
+                            timeout_global, annulation, executable):
+    """Exécute ssh sur une cible (runner par défaut, sans shell local).
+
+    Lève FileNotFoundError si le client ssh est introuvable ; les autres
+    issues sont retournées en dict résultat. L'annulation et le délai
+    global tuent le processus ssh en cours."""
+    args = construire_arguments_ssh_multi(cible, commande, timeout_connexion,
+                                          executable)
+    debut = time.monotonic()
+    proc = subprocess.Popen(
+        args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        # Groupe de processus dédié sous POSIX : à l'annulation/au délai
+        # dépassé, on tue aussi les éventuels enfants de ssh (ProxyCommand…)
+        # qui garderaient les pipes ouverts.
+        start_new_session=(os.name == "posix"),
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    statut_force = None
+    while True:
+        reste = timeout_global - (time.monotonic() - debut)
+        if annulation is not None and annulation.is_set():
+            statut_force = "annule"
+            break
+        if reste <= 0:
+            statut_force = "timeout"
+            break
+        try:
+            sortie, erreurs = proc.communicate(timeout=min(0.1, reste))
+            break
+        except subprocess.TimeoutExpired:
+            continue
+    if statut_force is not None:
+        try:
+            if os.name == "posix":
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except OSError:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        try:
+            sortie, erreurs = proc.communicate(timeout=2)
+        except subprocess.TimeoutExpired:
+            sortie, erreurs = b"", b""
+        return _resultat_multi(
+            cible, statut_force, None, time.monotonic() - debut,
+            sortie.decode("utf-8", errors="replace"),
+            erreurs.decode("utf-8", errors="replace"),
+            "Annulé par l'utilisateur." if statut_force == "annule"
+            else f"Délai global de {timeout_global:g} s dépassé.")
+    code = proc.returncode
+    return _resultat_multi(
+        cible, "ok" if code == 0 else "echec", code,
+        time.monotonic() - debut,
+        sortie.decode("utf-8", errors="replace"),
+        erreurs.decode("utf-8", errors="replace"))
+
+
+def executer_multi_ssh(cibles, commande, concurrence=5, timeout_connexion=10,
+                       timeout_global=60, annulation=None, runner=None,
+                       progression=None, executable=None):
+    """Exécute la commande sur toutes les cibles, en parallèle borné.
+
+    Retourne la liste des résultats dans l'ordre des cibles. `runner`
+    injectable pour les tests : runner(cible, commande, timeout_connexion,
+    timeout_global, annulation) -> dict résultat partiel. `progression`
+    (optionnel) est appelé depuis les threads workers à chaque résultat :
+    à l'appelant de repasser dans le fil UI (Tk n'est pas thread-safe)."""
+    cibles = [normaliser_cible_multi(c) for c in (cibles or [])]
+    if not cibles:
+        raise ValueError("Sélectionne au moins une machine cible.")
+    if len(cibles) > TERM_MULTI_CIBLES_MAX:
+        raise ValueError(f"Trop de cibles ({TERM_MULTI_CIBLES_MAX} max).")
+    commande = valider_commande_multi(commande)
+    try:
+        concurrence = int(concurrence)
+        timeout_global = float(timeout_global)
+    except (TypeError, ValueError):
+        raise ValueError("Paramètres d'exécution invalides.")
+    if not 1 <= concurrence <= 20:
+        raise ValueError("Concurrence : entre 1 et 20 machines à la fois.")
+    if not 1 <= timeout_global <= 3600:
+        raise ValueError("Délai global par machine : entre 1 et 3600 secondes.")
+    # Valide aussi le délai de connexion avant de lancer quoi que ce soit.
+    construire_arguments_ssh_multi(cibles[0], commande, timeout_connexion)
+    if runner is None:
+        chemin_ssh = executable or shutil.which("ssh")
+        if not chemin_ssh:
+            message = ("Client SSH introuvable sur ce poste. Sous Windows, "
+                       "installe « Client OpenSSH » (Paramètres > "
+                       "Applications > Fonctionnalités facultatives), puis "
+                       "relance ColaNet.")
+            return [_resultat_multi(c, "erreur", None, 0.0, "", "", message)
+                    for c in cibles]
+
+        def runner(cible, cmd, t_conn, t_global, annul):
+            return _executer_ssh_multi_une(cible, cmd, t_conn, t_global,
+                                           annul, chemin_ssh)
+
+    resultats = [None] * len(cibles)
+    semaphore = threading.Semaphore(concurrence)
+
+    def travail(index, cible):
+        debut = time.monotonic()
+        # Attente d'un créneau, réactive à l'annulation.
+        while not semaphore.acquire(timeout=0.1):
+            if annulation is not None and annulation.is_set():
+                resultats[index] = _resultat_multi(
+                    cible, "annule", None, time.monotonic() - debut,
+                    erreur="Annulé avant le lancement.")
+                _notifier(index)
+                return
+        try:
+            if annulation is not None and annulation.is_set():
+                resultats[index] = _resultat_multi(
+                    cible, "annule", None, time.monotonic() - debut,
+                    erreur="Annulé avant le lancement.")
+                return
+            try:
+                brut = runner(cible, commande, timeout_connexion,
+                              timeout_global, annulation) or {}
+                statut = brut.get("statut")
+                if statut not in TERM_MULTI_STATUTS:
+                    code = brut.get("code_retour")
+                    statut = "ok" if code == 0 else "echec"
+                resultats[index] = _resultat_multi(
+                    cible, statut, brut.get("code_retour"),
+                    brut.get("duree", time.monotonic() - debut),
+                    brut.get("stdout", ""), brut.get("stderr", ""),
+                    brut.get("erreur", ""))
+            except FileNotFoundError:
+                resultats[index] = _resultat_multi(
+                    cible, "erreur", None, time.monotonic() - debut,
+                    erreur="Client SSH introuvable sur ce poste. Sous "
+                           "Windows, installe « Client OpenSSH » "
+                           "(Paramètres > Applications > Fonctionnalités "
+                           "facultatives), puis relance ColaNet.")
+            except Exception as e:  # un échec machine n'arrête pas les autres
+                resultats[index] = _resultat_multi(
+                    cible, "erreur", None, time.monotonic() - debut,
+                    erreur=f"{type(e).__name__}: {e}")
+        finally:
+            semaphore.release()
+            _notifier(index)
+
+    def _notifier(index):
+        if progression is not None:
+            try:
+                progression(index, resultats[index])
+            except Exception:
+                pass
+
+    fils = [threading.Thread(target=travail, args=(i, c), daemon=True)
+            for i, c in enumerate(cibles)]
+    for fil in fils:
+        fil.start()
+    for fil in fils:
+        fil.join()
+    return resultats
+
+
+def resume_resultats_multi(resultats):
+    """Compteurs par statut + total. Pure."""
+    resume = {statut: 0 for statut in TERM_MULTI_STATUTS}
+    for resultat in resultats or []:
+        statut = (resultat or {}).get("statut")
+        if statut in resume:
+            resume[statut] += 1
+    resume["total"] = sum(resume[s] for s in TERM_MULTI_STATUTS)
+    return resume
+
+
+def formater_rapport_multi(commande, resultats, moment=None):
+    """Rapport texte regroupé par machine, pour l'affichage et l'export."""
+    moment = moment or datetime.datetime.now()
+    resume = resume_resultats_multi(resultats)
+    lignes = ["ColaNet — envoi multi-machines SSH",
+              f"Le {moment.strftime('%d/%m/%Y à %H:%M:%S')}",
+              f"Commande : {commande}",
+              f"Résumé : {resume['ok']} réussite(s), {resume['echec']} "
+              f"échec(s), {resume['timeout']} délai(s) dépassé(s), "
+              f"{resume['annule']} annulé(s), {resume['erreur']} erreur(s) "
+              f"sur {resume['total']} machine(s).",
+              "=" * 60]
+    for resultat in resultats or []:
+        cible = resultat.get("cible") or {}
+        try:
+            libelle = libelle_cible_multi(cible)
+        except ValueError:
+            libelle = str(cible.get("nom") or cible.get("hote") or "?")
+        statut = TERM_MULTI_LIBELLES_STATUT.get(resultat.get("statut"),
+                                                str(resultat.get("statut")))
+        code = resultat.get("code_retour")
+        lignes += ["", f"===== {libelle} =====",
+                   f"Statut : {statut}"
+                   + (f" (code {code})" if code is not None else "")
+                   + f" · durée {float(resultat.get('duree') or 0):.1f} s"]
+        if resultat.get("erreur"):
+            lignes.append(f"Erreur : {resultat['erreur']}")
+        lignes.append("--- sortie standard ---")
+        lignes.append((resultat.get("stdout") or "").rstrip()
+                      or "(aucune sortie)")
+        if (resultat.get("stderr") or "").strip():
+            lignes.append("--- sortie d'erreur ---")
+            lignes.append(resultat["stderr"].rstrip())
+    return "\n".join(lignes) + "\n"
+
+
+def normaliser_entree_journal_multi(brut):
+    """Entrée de journal multi-machines nettoyée. Pure.
+
+    Métadonnées uniquement : date, commande, cibles et statut/durée par
+    machine. La sortie complète n'est jamais journalisée (elle ne part que
+    dans l'export manuel du rapport), et aucun mot de passe n'existe dans
+    ce mode."""
+    if not isinstance(brut, dict):
+        raise ValueError("Entrée de journal invalide.")
+    date = str(brut.get("date") or "").strip()[:40]
+    if not date:
+        date = datetime.datetime.now().isoformat(timespec="seconds")
+    commande = valider_commande_multi(brut.get("commande") or "")
+    cibles = []
+    for brut_cible in (brut.get("cibles") or [])[:TERM_MULTI_CIBLES_MAX]:
+        if not isinstance(brut_cible, dict):
+            continue
+        try:
+            cible = normaliser_cible_multi(brut_cible)
+        except ValueError:
+            continue
+        statut = brut_cible.get("statut")
+        if statut not in TERM_MULTI_STATUTS:
+            statut = "erreur"
+        code = brut_cible.get("code_retour")
+        try:
+            code = int(code) if code is not None else None
+        except (TypeError, ValueError):
+            code = None
+        try:
+            duree = round(max(0.0, float(brut_cible.get("duree") or 0.0)), 3)
+        except (TypeError, ValueError):
+            duree = 0.0
+        cibles.append({"nom": cible["nom"], "hote": cible["hote"],
+                       "port": cible["port"],
+                       "utilisateur": cible["utilisateur"],
+                       "statut": statut, "code_retour": code,
+                       "duree": duree})
+    resume = resume_resultats_multi(
+        [{"statut": c["statut"]} for c in cibles])
+    return {"date": date, "commande": commande, "cibles": cibles,
+            "resume": resume}
+
+
+def entree_journal_multi(commande, resultats, moment=None):
+    """Entrée de journal (métadonnées seules) depuis des résultats."""
+    moment = moment or datetime.datetime.now()
+    return normaliser_entree_journal_multi({
+        "date": moment.isoformat(timespec="seconds"),
+        "commande": commande,
+        "cibles": [{**(r.get("cible") or {}), "statut": r.get("statut"),
+                    "code_retour": r.get("code_retour"),
+                    "duree": r.get("duree")} for r in (resultats or [])]})
+
+
+def ajouter_journal_multi(journal, entree, maximum=TERM_MULTI_JOURNAL_MAX):
+    """Nouveau journal borné après ajout d'une entrée. Pure."""
+    entrees = []
+    for brut in journal or []:
+        try:
+            entrees.append(normaliser_entree_journal_multi(brut))
+        except ValueError:
+            continue
+    entrees.append(normaliser_entree_journal_multi(entree))
+    return entrees[-maximum:] if maximum > 0 else entrees
+
+
+def positions_recherche_terminal(texte, requete):
+    """Positions (début, fin) en caractères de toutes les occurrences
+    insensibles à la casse, sans chevauchement. Fonction pure."""
+    if not texte or not requete:
+        return []
+    foin = texte.lower()
+    aiguille = requete.lower()
+    positions = []
+    debut = 0
+    while True:
+        idx = foin.find(aiguille, debut)
+        if idx == -1:
+            return positions
+        positions.append((idx, idx + len(aiguille)))
+        debut = idx + len(aiguille)
+
+
+def ajouter_historique_terminal(historique, commande, maximum=TERM_HISTORIQUE_MAX):
+    """Nouvel historique après ajout d'une commande (fonction pure) :
+    ignore le vide, dédoublonne les répétitions consécutives, borne la taille."""
+    commande = (commande or "").strip()
+    hist = [c for c in (historique or []) if isinstance(c, str) and c.strip()]
+    if commande and (not hist or hist[-1] != commande):
+        hist.append(commande)
+    return hist[-maximum:] if maximum > 0 else hist
+
+
+def nom_fichier_export_terminal(titre, moment=None):
+    """Nom de fichier horodaté et sûr pour l'export d'une session."""
+    moment = moment or datetime.datetime.now()
+    base = re.sub(r"[^A-Za-z0-9._-]+", "-", (titre or "terminal").strip())
+    base = base.strip("-.")[:40] or "terminal"
+    return f"colanet-{base}-{moment.strftime('%Y%m%d-%H%M%S')}.log"
+
+
+def charger_config_terminal():
+    """Profils + historique + réglages du terminal, nettoyés à la lecture."""
+    config = {"profils": [], "historique": [], "garde_fous": True,
+              "journal_multi": [], "plein_ecran": True}
+    try:
+        with open(TERM_CONFIG_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return config
+    if not isinstance(data, dict):
+        return config
+    for brut in data.get("profils", [])[:TERM_PROFILS_MAX]:
+        try:
+            config["profils"].append(normaliser_profil_terminal(brut))
+        except ValueError:
+            continue
+    hist = data.get("historique", [])
+    if isinstance(hist, list):
+        config["historique"] = ajouter_historique_terminal(
+            [c for c in hist if isinstance(c, str)], "")
+    # Garde-fous sur les commandes destructrices : actifs par défaut, seul
+    # un False explicite (mode expert choisi par l'utilisateur) les coupe.
+    config["garde_fous"] = data.get("garde_fous", True) is not False
+    # Émulateur plein écran (lot 4) : actif par défaut, seul un False
+    # explicite (interrupteur de repli décoché par l'utilisateur) le coupe
+    # et revient au rendu historique qui filtre les séquences de curseur.
+    config["plein_ecran"] = data.get("plein_ecran", True) is not False
+    # Journal des envois multi-machines (lot 3) : métadonnées uniquement,
+    # borné, nettoyé à la lecture comme le reste.
+    journal = data.get("journal_multi", [])
+    if isinstance(journal, list):
+        for brut in journal[-TERM_MULTI_JOURNAL_MAX:]:
+            try:
+                config["journal_multi"].append(
+                    normaliser_entree_journal_multi(brut))
+            except ValueError:
+                continue
+    return config
+
+
+def sauver_config_terminal(config):
+    """Écriture atomique (fichier temporaire + remplacement) pour ne pas
+    perdre profils/historique si l'app se ferme pendant l'écriture."""
+    try:
+        profils = []
+        for brut in (config.get("profils") or [])[:TERM_PROFILS_MAX]:
+            try:
+                profils.append(normaliser_profil_terminal(brut))
+            except ValueError:
+                continue
+        journal = []
+        for brut in (config.get("journal_multi") or [])[-TERM_MULTI_JOURNAL_MAX:]:
+            try:
+                journal.append(normaliser_entree_journal_multi(brut))
+            except ValueError:
+                continue
+        data = {"profils": profils,
+                "historique": ajouter_historique_terminal(
+                    config.get("historique") or [], ""),
+                "garde_fous": config.get("garde_fous", True) is not False,
+                "plein_ecran": config.get("plein_ecran", True) is not False,
+                "journal_multi": journal}
+        dossier = os.path.dirname(TERM_CONFIG_PATH) or "."
+        fd, temporaire = tempfile.mkstemp(prefix=".colanet_terminal-",
+                                          dir=dossier)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            try:
+                os.chmod(temporaire, 0o600)
+            except OSError:
+                pass
+            os.replace(temporaire, TERM_CONFIG_PATH)
+        except BaseException:
+            try:
+                os.remove(temporaire)
+            except OSError:
+                pass
+            raise
+        return True
+    except OSError:
+        return False
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  TERMINAL : DIAGNOSTICS PRÉDÉFINIS, ASSISTANT, ERREURS, GARDE-FOUS (lot 2)
+#  Toutes les fonctions de cette section sont pures ou isolables : la
+#  génération des commandes, l'interprétation du diagnostic Internet, la
+#  détection des marqueurs d'erreur et la classification des commandes
+#  destructrices se testent sans interface et sans réseau (les tests réseau
+#  réels de l'assistant sont injectables, voir executer_diagnostic_internet).
+# ══════════════════════════════════════════════════════════════════════════════
+
+# IP publique de référence pour les tests de connectivité (résolveur DNS
+# public de Cloudflare, répond au ping et au TCP 443). Constante unique pour
+# que les diagnostics, l'assistant et la doc parlent de la même cible.
+TERM_IP_REFERENCE = "1.1.1.1"
+TERM_DOMAINE_REFERENCE = "example.com"
+
+
+def _term_ip_valide(valeur):
+    try:
+        return str(ipaddress.ip_address(str(valeur).strip()))
+    except ValueError:
+        return ""
+
+
+def extraire_passerelle_ipconfig(texte):
+    """Passerelle par défaut depuis une sortie ipconfig (FR ou EN). Pure."""
+    for ligne in (texte or "").splitlines():
+        if re.search(r"(passerelle par d[ée]faut|default gateway)", ligne, re.I):
+            for candidat in re.findall(r"\d+\.\d+\.\d+\.\d+", ligne):
+                ip = _term_ip_valide(candidat)
+                if ip and not ip.startswith("0."):
+                    return ip
+    return ""
+
+
+def extraire_dns_ipconfig(texte):
+    """Premier serveur DNS IPv4 depuis une sortie ipconfig (FR ou EN).
+    Les lignes suivantes indentées listent les DNS secondaires : on prend
+    le premier trouvé après l'étiquette, puis on s'arrête."""
+    lignes = (texte or "").splitlines()
+    for i, ligne in enumerate(lignes):
+        if re.search(r"(serveurs? dns|dns servers?)", ligne, re.I):
+            for suite in lignes[i:i + 4]:
+                for candidat in re.findall(r"\d+\.\d+\.\d+\.\d+", suite):
+                    ip = _term_ip_valide(candidat)
+                    if ip and not ip.startswith("0."):
+                        return ip
+                # Une nouvelle étiquette (avec « : ») clôt la liste DNS.
+                if suite is not ligne and ":" in suite:
+                    break
+    return ""
+
+
+def extraire_passerelle_route_proc(texte):
+    """Passerelle par défaut depuis /proc/net/route (Linux). Pure.
+    La route par défaut a Destination=00000000 ; la passerelle est en
+    hexadécimal petit-boutiste (ex. 0101A8C0 -> 192.168.1.1)."""
+    for ligne in (texte or "").splitlines()[1:]:
+        champs = ligne.split()
+        if len(champs) >= 3 and champs[1] == "00000000" and champs[2] != "00000000":
+            try:
+                octets = bytes.fromhex(champs[2])
+            except ValueError:
+                continue
+            if len(octets) == 4:
+                return ".".join(str(b) for b in reversed(octets))
+    return ""
+
+
+def extraire_passerelle_route_macos(texte):
+    """Passerelle depuis « route -n get default » (macOS). Pure."""
+    m = re.search(r"gateway:\s*(\d+\.\d+\.\d+\.\d+)", texte or "")
+    return _term_ip_valide(m.group(1)) if m else ""
+
+
+def extraire_dns_resolv_conf(texte):
+    """Premier nameserver IPv4 d'un /etc/resolv.conf. Pure."""
+    for ligne in (texte or "").splitlines():
+        m = re.match(r"\s*nameserver\s+(\d+\.\d+\.\d+\.\d+)", ligne)
+        if m:
+            ip = _term_ip_valide(m.group(1))
+            if ip:
+                return ip
+    return ""
+
+
+def detecter_contexte_reseau():
+    """Passerelle, DNS et IP locale connus de ce poste (best effort).
+
+    Sert à préremplir les diagnostics et l'assistant. Ne lève jamais :
+    chaque champ vaut "" si l'info n'a pas pu être lue. Aucune connexion
+    réseau n'est ouverte (lecture de fichiers / utilitaires locaux ;
+    ip_locale() ne fait qu'un connect() UDP sans envoi)."""
+    contexte = {"passerelle": "", "dns": "", "ip_locale": ""}
+    try:
+        contexte["ip_locale"] = ip_locale()
+    except Exception:
+        pass
+    try:
+        if sys.platform == "win32":
+            txt = subprocess.run(
+                ["ipconfig", "/all"], capture_output=True, text=True,
+                timeout=5, errors="replace",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            contexte["passerelle"] = extraire_passerelle_ipconfig(txt)
+            contexte["dns"] = extraire_dns_ipconfig(txt)
+        elif sys.platform == "darwin":
+            txt = subprocess.run(["route", "-n", "get", "default"],
+                                 capture_output=True, text=True, timeout=5,
+                                 errors="replace").stdout
+            contexte["passerelle"] = extraire_passerelle_route_macos(txt)
+            try:
+                with open("/etc/resolv.conf", encoding="utf-8",
+                          errors="replace") as f:
+                    contexte["dns"] = extraire_dns_resolv_conf(f.read())
+            except OSError:
+                pass
+        else:
+            try:
+                with open("/proc/net/route", encoding="utf-8",
+                          errors="replace") as f:
+                    contexte["passerelle"] = extraire_passerelle_route_proc(f.read())
+            except OSError:
+                pass
+            try:
+                with open("/etc/resolv.conf", encoding="utf-8",
+                          errors="replace") as f:
+                    contexte["dns"] = extraire_dns_resolv_conf(f.read())
+            except OSError:
+                pass
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if not contexte["dns"]:
+        # Sur la plupart des box, la passerelle fait aussi office de DNS.
+        contexte["dns"] = contexte["passerelle"]
+    return contexte
+
+
+def diagnostics_terminal(mode, contexte=None):
+    """Catalogue des diagnostics prédéfinis pour un shell donné. Pure.
+
+    mode : "posix" (Linux), "darwin" (macOS), "wsl", "cmd" ou
+    "powershell". contexte : dict optionnel {passerelle, dns, ip_locale}
+    pour préremplir les cibles. Chaque diagnostic : id, titre,
+    explication (langage simple) et commande prête à exécuter. Si la
+    passerelle est inconnue, le diagnostic correspondant est quand même
+    proposé mais sans commande (commande=None) pour que l'UI explique
+    pourquoi il est indisponible au lieu de lancer une cible inventée."""
+    contexte = contexte or {}
+    passerelle = _term_ip_valide(contexte.get("passerelle", ""))
+    dns = _term_ip_valide(contexte.get("dns", ""))
+    ref = TERM_IP_REFERENCE
+    domaine = TERM_DOMAINE_REFERENCE
+    windows = mode in ("cmd", "powershell")
+
+    def ping(cible):
+        return f"ping -n 4 {cible}" if windows else f"ping -c 4 {cible}"
+
+    if mode == "powershell":
+        cmd_dns = f"Resolve-DnsName {domaine}" + (f" -Server {dns}" if dns else "")
+        cmd_routes = "Get-NetRoute -AddressFamily IPv4 | Sort-Object RouteMetric"
+        cmd_config = "Get-NetIPConfiguration"
+        cmd_connexions = ("Get-NetTCPConnection -State Listen | "
+                          "Sort-Object LocalPort | Format-Table -AutoSize")
+        cmd_arp = "arp -a"
+        cmd_trace = f"tracert -d -h 15 {ref}"
+    elif mode == "cmd":
+        cmd_dns = f"nslookup {domaine}" + (f" {dns}" if dns else "")
+        cmd_routes = "route print -4"
+        cmd_config = "ipconfig /all"
+        cmd_connexions = "netstat -ano"
+        cmd_arp = "arp -a"
+        cmd_trace = f"tracert -d -h 15 {ref}"
+    elif mode == "darwin":
+        cmd_dns = f"nslookup {domaine}" + (f" {dns}" if dns else "")
+        cmd_routes = "netstat -rn -f inet"
+        cmd_config = "ifconfig"
+        cmd_connexions = "netstat -an -p tcp"
+        cmd_arp = "arp -a"
+        cmd_trace = f"traceroute -m 15 {ref}"
+    else:  # posix / wsl
+        cmd_dns = f"getent hosts {domaine} || nslookup {domaine}" + (
+            f" {dns}" if dns else "")
+        cmd_routes = "ip route"
+        cmd_config = "ip -brief address"
+        cmd_connexions = "ss -tuln"
+        cmd_arp = "ip neigh"
+        cmd_trace = f"traceroute -m 15 {ref}"
+
+    catalogue = [
+        {"id": "ping_passerelle",
+         "titre": "Ping de la passerelle (ta box)",
+         "explication": "Vérifie que ton ordinateur arrive à parler à ta box "
+                        "ou à ton routeur, le premier maillon du réseau local.",
+         "commande": ping(passerelle) if passerelle else None,
+         "indisponible": "Passerelle non détectée sur ce poste."},
+        {"id": "ping_internet",
+         "titre": f"Ping d'une IP publique ({ref})",
+         "explication": "Vérifie que ta connexion atteint Internet, sans "
+                        "passer par les noms de domaine (DNS).",
+         "commande": ping(ref)},
+        {"id": "dns",
+         "titre": f"Test de résolution DNS ({domaine})",
+         "explication": "Vérifie que les noms de sites sont bien traduits en "
+                        "adresses IP. Si le ping Internet marche mais pas "
+                        "celui-ci, c'est le DNS qui est en cause.",
+         "commande": cmd_dns},
+        {"id": "traceroute",
+         "titre": f"Traceroute vers {ref}",
+         "explication": "Montre le chemin suivi pour sortir de chez toi, "
+                        "étape par étape, et où ça s'arrête si ça bloque. "
+                        "Peut prendre une trentaine de secondes.",
+         "commande": cmd_trace},
+        {"id": "config_ip",
+         "titre": "Configuration IP de ce poste",
+         "explication": "Affiche les adresses IP, masques et passerelles de "
+                        "tes interfaces réseau.",
+         "commande": cmd_config},
+        {"id": "routes",
+         "titre": "Table de routage",
+         "explication": "Montre par où ce poste envoie son trafic, et quelle "
+                        "passerelle il utilise pour Internet.",
+         "commande": cmd_routes},
+        {"id": "arp",
+         "titre": "Table ARP (voisins du réseau local)",
+         "explication": "Liste les appareils du réseau local déjà connus de "
+                        "ce poste, avec leur adresse MAC.",
+         "commande": cmd_arp},
+        {"id": "connexions",
+         "titre": "Ports en écoute sur ce poste",
+         "explication": "Liste les services qui attendent des connexions sur "
+                        "cet ordinateur (serveurs locaux, partages…).",
+         "commande": cmd_connexions},
+    ]
+    for diag in catalogue:
+        diag.setdefault("indisponible", "")
+    return catalogue
+
+
+# ── Assistant « Internet ne marche pas » ─────────────────────────────────────
+# Étapes dans l'ordre du parcours. Chaque test renvoie (état, détail) où
+# état vaut True (OK), False (échec) ou None (non testé / inconnu / annulé).
+ETAPES_DIAGNOSTIC_INTERNET = (
+    ("interface", "Interface et adresse IP locale"),
+    ("passerelle", "Joignabilité de la passerelle (ta box)"),
+    ("dns", "Résolution DNS (noms de sites)"),
+    ("internet", "Connectivité IP vers Internet"),
+    ("https", "Accès HTTPS à un site de référence"),
+)
+
+
+def interpreter_diagnostic_internet(resultats):
+    """Verdict en langage simple à partir des résultats des étapes. Pure.
+
+    resultats : dict {id_etape: True/False/None}. Retourne un dict
+    {niveau: "ok"|"alerte"|"erreur"|"inconnu", titre, cause, conseils,
+    etape_bloquante}. L'ordre des règles suit la chaîne réelle : un échec
+    en amont explique les échecs en aval, on ne reproche donc jamais au
+    DNS ce qui vient de la box."""
+    r = {cle: (resultats or {}).get(cle) for cle, _ in ETAPES_DIAGNOSTIC_INTERNET}
+
+    def verdict(niveau, titre, cause, conseils, etape=None):
+        return {"niveau": niveau, "titre": titre, "cause": cause,
+                "conseils": conseils, "etape_bloquante": etape}
+
+    if r["interface"] is False:
+        return verdict(
+            "erreur", "Ce poste n'a pas d'adresse IP locale",
+            "L'ordinateur n'est connecté à aucun réseau utilisable (Wi-Fi "
+            "coupé, câble débranché, mode avion, ou la box ne lui a pas "
+            "donné d'adresse).",
+            ["Vérifie que le Wi-Fi est activé et connecté à ta box, ou que "
+             "le câble Ethernet est bien branché.",
+             "Désactive le mode avion et tout VPN le temps du test.",
+             "Redémarre la box, attends 2 minutes, puis relance ce diagnostic."],
+            "interface")
+    if r["passerelle"] is False:
+        return verdict(
+            "erreur", "La box est injoignable depuis ce poste",
+            "L'ordinateur a une adresse IP, mais il n'arrive pas à parler à "
+            "ta box/ton routeur : le problème est dans le réseau local "
+            "(Wi-Fi trop loin ou instable, box plantée, mauvais réseau).",
+            ["Rapproche-toi de la box ou branche un câble Ethernet pour tester.",
+             "Vérifie que tu es bien sur ton Wi-Fi, pas sur un réseau voisin "
+             "ou un réseau invité isolé.",
+             "Redémarre la box (débranche 10 secondes), attends qu'elle ait "
+             "fini de démarrer, puis relance ce diagnostic."],
+            "passerelle")
+    if r["internet"] is False:
+        return verdict(
+            "erreur", "La box répond, mais Internet ne répond pas",
+            "Le réseau local fonctionne, mais le trafic ne sort pas vers "
+            "Internet : ligne/box sans synchronisation, panne chez le "
+            "fournisseur, ou box à redémarrer.",
+            ["Regarde les voyants de la box : un voyant Internet/DSL rouge ou "
+             "clignotant indique un problème de ligne.",
+             "Redémarre la box et attends 2 à 5 minutes avant de retester.",
+             "Si ça persiste, vérifie s'il y a une panne connue chez ton "
+             "fournisseur d'accès, puis contacte son assistance."],
+            "internet")
+    if r["dns"] is False:
+        return verdict(
+            "alerte", "Internet répond, mais pas le DNS",
+            "Les adresses IP sont joignables, mais les noms de sites ne sont "
+            "pas traduits en adresses : c'est le serveur DNS (souvent celui "
+            "de la box) qui ne répond pas. Les sites semblent « introuvables ».",
+            ["Redémarre la box : son relais DNS est une cause fréquente.",
+             "Tu peux essayer un DNS public (1.1.1.1 ou 8.8.8.8) dans les "
+             "réglages réseau de ce poste ou de la box.",
+             "Vide le cache DNS du poste, puis relance ce diagnostic."],
+            "dns")
+    if r["https"] is False:
+        return verdict(
+            "alerte", "Le réseau répond, mais pas le HTTPS",
+            "DNS et connectivité IP sont bons, mais l'accès chiffré à un "
+            "site de référence échoue : portail captif (Wi-Fi d'hôtel/"
+            "aéroport), pare-feu, antivirus, VPN ou horloge du poste fausse.",
+            ["Ouvre un navigateur : si une page de connexion du Wi-Fi "
+             "s'affiche, c'est un portail captif, connecte-toi dessus.",
+             "Vérifie que la date et l'heure du poste sont correctes "
+             "(le HTTPS échoue si l'horloge est très fausse).",
+             "Désactive temporairement VPN et antivirus pour tester, puis "
+             "relance ce diagnostic."],
+            "https")
+    if all(r[cle] is True for cle, _ in ETAPES_DIAGNOSTIC_INTERNET):
+        return verdict(
+            "ok", "La connexion Internet fonctionne",
+            "Toutes les étapes répondent : réseau local, box, DNS, Internet "
+            "et HTTPS. Le problème vient probablement d'une application ou "
+            "d'un site précis, pas de la connexion.",
+            ["Ferme et relance l'application qui pose problème.",
+             "Essaie un autre site ou un autre navigateur pour comparer.",
+             "Si seul un service est en panne, c'est peut-être lui qui est "
+             "indisponible."])
+    return verdict(
+        "inconnu", "Diagnostic incomplet",
+        "Certaines étapes n'ont pas pu être testées (annulation, cible "
+        "inconnue ou résultat indéterminé), donc impossible de conclure "
+        "proprement.",
+        ["Relance le diagnostic en le laissant aller jusqu'au bout.",
+         "Si une étape reste indéterminée, lance le diagnostic prédéfini "
+         "correspondant dans le terminal pour voir le détail."])
+
+
+def _ping_hote(hote, timeout=2.0):
+    """Un ping système vers hote ; True si réponse. Aucun shell impliqué."""
+    if sys.platform == "win32":
+        cmd = ["ping", "-n", "1", "-w", str(int(timeout * 1000)), hote]
+    elif sys.platform == "darwin":
+        cmd = ["ping", "-c", "1", "-W", str(int(timeout * 1000)), hote]
+    else:
+        cmd = ["ping", "-c", "1", "-W", str(max(1, int(timeout))), hote]
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=timeout + 2,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _tester_interface(contexte, annulation=None):
+    ip = (contexte or {}).get("ip_locale") or ip_locale()
+    if ip:
+        return True, f"Adresse IP locale : {ip}"
+    return False, "Aucune adresse IP locale détectée."
+
+
+def _tester_passerelle(contexte, annulation=None):
+    passerelle = _term_ip_valide((contexte or {}).get("passerelle", ""))
+    if not passerelle:
+        return None, "Passerelle non détectée, test impossible."
+    if _ping_hote(passerelle, timeout=2.0):
+        return True, f"La passerelle {passerelle} répond au ping."
+    # Certaines box filtrent le ping tout en fonctionnant : on tente aussi
+    # une connexion TCP courte sur les ports habituels de l'interface box.
+    for port in (80, 443, 53):
+        if annulation is not None and annulation.is_set():
+            return None, "Test annulé."
+        try:
+            with socket.create_connection((passerelle, port), timeout=1.0):
+                return True, (f"La passerelle {passerelle} répond "
+                              f"(port {port}, ping filtré).")
+        except ConnectionRefusedError:
+            return True, (f"La passerelle {passerelle} répond "
+                          f"(connexion refusée sur le port {port} = joignable).")
+        except OSError:
+            continue
+    return False, f"La passerelle {passerelle} ne répond ni au ping ni en TCP."
+
+
+def _tester_dns(contexte, annulation=None):
+    """Résolution via le résolveur système, bornée par un fil d'attente :
+    getaddrinfo n'a pas de timeout propre, on l'abandonne donc après 4 s
+    (fil démon, il se terminera tout seul)."""
+    resultat = {}
+
+    def resoudre():
+        try:
+            infos = socket.getaddrinfo(TERM_DOMAINE_REFERENCE, 443,
+                                       socket.AF_INET, socket.SOCK_STREAM)
+            resultat["ip"] = infos[0][4][0] if infos else ""
+        except OSError as e:
+            resultat["erreur"] = str(e)
+
+    fil = threading.Thread(target=resoudre, daemon=True)
+    fil.start()
+    fil.join(timeout=4.0)
+    if fil.is_alive():
+        return False, (f"La résolution de {TERM_DOMAINE_REFERENCE} dépasse "
+                       "4 secondes (DNS muet ou très lent).")
+    if resultat.get("ip"):
+        dns = (contexte or {}).get("dns") or ""
+        suffixe = f" via {dns}" if dns else ""
+        return True, f"{TERM_DOMAINE_REFERENCE} -> {resultat['ip']}{suffixe}"
+    return False, (f"Impossible de résoudre {TERM_DOMAINE_REFERENCE} : "
+                   f"{resultat.get('erreur', 'erreur inconnue')}")
+
+
+def _tester_internet(contexte, annulation=None):
+    try:
+        with socket.create_connection((TERM_IP_REFERENCE, 443), timeout=3.0):
+            return True, f"Connexion TCP vers {TERM_IP_REFERENCE}:443 réussie."
+    except OSError as e:
+        return False, f"Connexion vers {TERM_IP_REFERENCE}:443 impossible : {e}"
+
+
+def _tester_https(contexte, annulation=None):
+    connexion = None
+    try:
+        connexion = http.client.HTTPSConnection(
+            TERM_DOMAINE_REFERENCE, timeout=5,
+            context=ssl.create_default_context())
+        connexion.request("HEAD", "/", headers={"User-Agent": "ColaNet"})
+        reponse = connexion.getresponse()
+        reponse.read()
+        # N'importe quel code HTTP prouve que TLS + HTTP fonctionnent.
+        return True, (f"HTTPS vers {TERM_DOMAINE_REFERENCE} OK "
+                      f"(code {reponse.status}).")
+    except (OSError, http.client.HTTPException, ssl.SSLError) as e:
+        return False, f"HTTPS vers {TERM_DOMAINE_REFERENCE} impossible : {e}"
+    finally:
+        if connexion is not None:
+            try:
+                connexion.close()
+            except Exception:
+                pass
+
+
+def tests_diagnostic_internet_defaut():
+    """Tests réseau réels, un par étape. Séparés de l'orchestration pour
+    pouvoir être remplacés par des simulations dans les tests."""
+    return {"interface": _tester_interface,
+            "passerelle": _tester_passerelle,
+            "dns": _tester_dns,
+            "internet": _tester_internet,
+            "https": _tester_https}
+
+
+def executer_diagnostic_internet(contexte=None, tests=None, annulation=None,
+                                 progression=None):
+    """Enchaîne les étapes de l'assistant, sans toucher à l'UI.
+
+    tests : dict {id_etape: callable(contexte, annulation) -> (état,
+    détail)} ; par défaut les tests réseau réels. annulation : objet avec
+    is_set() (threading.Event), vérifié entre chaque étape. progression :
+    callable(id_etape, état, détail) appelé après chaque étape.
+    Retourne (resultats, details, verdict) où resultats est le dict
+    d'états prêt pour interpreter_diagnostic_internet.
+
+    Un échec d'interface ou de passerelle court-circuite la suite : les
+    étapes aval sont marquées None plutôt que de produire des échecs en
+    cascade qui brouilleraient le verdict."""
+    tests = tests if tests is not None else tests_diagnostic_internet_defaut()
+    contexte = contexte if contexte is not None else detecter_contexte_reseau()
+    resultats, details = {}, {}
+
+    def noter(cle, etat, detail):
+        resultats[cle] = etat
+        details[cle] = detail
+        if progression is not None:
+            progression(cle, etat, detail)
+
+    bloque = False
+    for cle, _libelle in ETAPES_DIAGNOSTIC_INTERNET:
+        if bloque:
+            noter(cle, None, "Non testé : une étape précédente bloque déjà.")
+            continue
+        if annulation is not None and annulation.is_set():
+            noter(cle, None, "Test annulé.")
+            continue
+        test = tests.get(cle)
+        if test is None:
+            noter(cle, None, "Test indisponible.")
+            continue
+        try:
+            etat, detail = test(contexte, annulation)
+        except Exception as e:  # un test qui plante ne doit pas tuer l'assistant
+            etat, detail = None, f"Test en erreur : {type(e).__name__}: {e}"
+        if etat not in (True, False, None):
+            etat = bool(etat)
+        noter(cle, etat, str(detail or ""))
+        if cle in ("interface", "passerelle") and etat is False:
+            bloque = True
+    return resultats, details, interpreter_diagnostic_internet(resultats)
+
+
+# ── Surlignage des erreurs dans la sortie ────────────────────────────────────
+_RE_MARQUEURS_ERREUR = re.compile(
+    r"(permission denied|access denied|accès refusé|acces refuse|"
+    r"connection refused|connexion refusée|host unreachable|"
+    r"network unreachable|réseau inaccessible|reseau inaccessible|"
+    r"name or service not known|temporary failure in name resolution|"
+    r"no such file or directory|timed out|délai dépassé|delai depasse|"
+    r"échec de|echec de|impossible de|"
+    r"errors?|failed|failure|fatal|denied|refused|unreachable|timeout|"
+    r"exception|traceback|erreurs?|échec|echec|échou\w+|echou\w+|"
+    r"refusé\w*|refuse\w*|introuvable|planté\w*|plante\w*)",
+    re.IGNORECASE)
+_RE_NEGATION_AVANT = re.compile(
+    r"\b(no|not|never|zero|sans|aucun\w*|jamais|0)"
+    r"(\s+(an?|de|d'))?[\s-]{1,3}$", re.IGNORECASE)
+_RE_ZERO_APRES = re.compile(
+    r"^\s*(count|total|nombre)?\s*[:=]\s*0\b", re.IGNORECASE)
+
+
+def positions_marqueurs_erreur(texte):
+    """Positions (début, fin) des marqueurs d'erreur dans une sortie. Pure.
+
+    Évite les faux positifs évidents : « 0 errors », « no error »,
+    « sans erreur », « errors: 0 », les noms de fichiers type error.log et
+    « error-free ». Les chevauchements (phrase contenant un mot simple)
+    sont fusionnés en gardant la plus longue occurrence."""
+    if not texte:
+        return []
+    positions = []
+    for m in _RE_MARQUEURS_ERREUR.finditer(texte):
+        debut, fin = m.start(), m.end()
+        avant = texte[max(0, debut - 24):debut]
+        apres = texte[fin:fin + 24]
+        if _RE_NEGATION_AVANT.search(avant):
+            continue
+        if _RE_ZERO_APRES.match(apres):
+            continue
+        if re.match(r"\.(log|txt|out|err|json|py|sh|exe|dll)\b", apres, re.I):
+            continue  # nom de fichier, pas un message d'erreur
+        if re.match(r"[-_]free\b", apres, re.I):
+            continue
+        if debut > 0 and (texte[debut - 1].isalnum() or texte[debut - 1] in "_/\\"):
+            continue  # morceau d'un identifiant ou d'un chemin
+        positions.append((debut, fin))
+    positions.sort(key=lambda p: (p[0], -(p[1] - p[0])))
+    fusionnees = []
+    for debut, fin in positions:
+        if fusionnees and debut < fusionnees[-1][1]:
+            if fin > fusionnees[-1][1]:
+                fusionnees[-1] = (fusionnees[-1][0], fin)
+            continue
+        fusionnees.append((debut, fin))
+    return fusionnees
+
+
+# ── Garde-fous sur les commandes destructrices ───────────────────────────────
+# Détection volontairement ciblée sur les motifs évidents et les cibles
+# larges, pour minimiser les faux positifs (rm -rf ./build ne déclenche
+# rien, rm -rf / si). Limite assumée et documentée : seules les commandes
+# saisies dans ColaNet sont examinées, pas ce que lancent ensuite les
+# scripts/programmes démarrés depuis le terminal.
+def _cible_large_posix(cible):
+    c = (cible or "").strip().strip("'\"")
+    if c in ("", "-", "--"):
+        return False
+    if c in ("/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "$HOME/*",
+             "${HOME}", "${HOME}/*", ".", "./", "./*", "..", "../", "*",
+             "/*.*"):
+        return True
+    if re.fullmatch(r"/(etc|usr|var|bin|sbin|lib|lib64|boot|home|Users|"
+                    r"System|Library|opt|root|private|Volumes)(/\*?)?", c):
+        return True
+    if re.fullmatch(r"/(home|Users)/[^/]+(/\*?)?", c):
+        return True
+    return False
+
+
+def _cible_large_windows(cible):
+    c = (cible or "").strip().strip("'\"")
+    if c in ("", "-", "--"):
+        return False
+    bas = c.lower().replace("/", "\\")
+    if bas in ("\\", "\\*", "*", "*.*", ".", ".\\", ".\\*", "..", "..\\",
+               "~", "~\\", "~\\*", "$home", "$home\\*", "%userprofile%",
+               "%userprofile%\\*", "$env:userprofile", "$env:userprofile\\*",
+               "%systemroot%", "%windir%"):
+        return True
+    if re.fullmatch(r"[a-z]:\\?\*?", bas):
+        return True
+    if re.fullmatch(r"[a-z]:\\(windows|users|program files|program files \(x86\)|"
+                    r"programdata|system volume information)(\\\*?)?", bas):
+        return True
+    if re.fullmatch(r"[a-z]:\\users\\[^\\]+(\\\*?)?", bas):
+        return True
+    return False
+
+
+def _segments_commande(commande):
+    """Découpe sur ; && || et retours à la ligne (hors guillemets, de façon
+    approchée : les séparateurs entre guillemets simples/doubles sont
+    ignorés). Suffisant pour repérer le début de chaque sous-commande."""
+    segments, courant, guillemet = [], [], None
+    i = 0
+    while i < len(commande):
+        c = commande[i]
+        if guillemet:
+            courant.append(c)
+            if c == guillemet:
+                guillemet = None
+            i += 1
+            continue
+        if c in ("'", '"'):
+            guillemet = c
+            courant.append(c)
+            i += 1
+            continue
+        if commande.startswith(("&&", "||"), i):
+            segments.append("".join(courant))
+            courant = []
+            i += 2
+            continue
+        if c in ";\n":
+            segments.append("".join(courant))
+            courant = []
+            i += 1
+            continue
+        courant.append(c)
+        i += 1
+    segments.append("".join(courant))
+    return [s.strip() for s in segments if s.strip()]
+
+
+def _jetons_segment(segment, mode):
+    if mode == "posix":
+        try:
+            return shlex.split(segment)
+        except ValueError:
+            return segment.split()
+    return [t.strip("'\"") for t in
+            re.findall(r'"[^"]*"|\'[^\']*\'|\S+', segment)]
+
+
+def _premier_jeton_utile(jetons):
+    """Saute sudo/env/affectations pour trouver la vraie commande."""
+    i = 0
+    while i < len(jetons):
+        jeton = jetons[i]
+        base = os.path.basename(jeton).lower()
+        if base in ("sudo", "doas", "command", "exec", "time", "nice",
+                    "nohup", "xargs"):
+            i += 1
+            # Options simples du wrapper (sudo -u user, nice -n 10...).
+            while i < len(jetons) and jetons[i].startswith("-"):
+                i += 2 if jetons[i] in ("-u", "-g", "-n") else 1
+            continue
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", jeton):
+            i += 1
+            continue
+        break
+    return i
+
+
+def analyser_commande_destructrice(commande, mode_shell="posix"):
+    """Repère une commande destructrice évidente. Pure.
+
+    mode_shell : "posix"/"wsl"/"darwin", "cmd" ou "powershell".
+    Retourne None si rien de dangereux n'est détecté, sinon un dict
+    {risque, explication, segment} à afficher dans la confirmation."""
+    commande = (commande or "").strip()
+    if not commande:
+        return None
+    mode = {"wsl": "posix", "darwin": "posix", "linux": "posix",
+            "ps": "powershell"}.get((mode_shell or "posix").lower(),
+                                     (mode_shell or "posix").lower())
+    if mode not in ("posix", "cmd", "powershell"):
+        mode = "posix"
+
+    def alerte(risque, explication, segment):
+        return {"risque": risque, "explication": explication,
+                "segment": segment.strip()}
+
+    # Motifs valables sur la ligne entière, quel que soit le découpage.
+    if re.search(r":\s*\(\s*\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:", commande):
+        return alerte("Fork bomb",
+                      "Cette commande lance des processus en boucle jusqu'à "
+                      "saturer la machine.", commande)
+    if mode == "posix" and re.search(
+            r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(sh|bash|zsh|dash)\b", commande):
+        return alerte("Script téléchargé exécuté directement",
+                      "Le contenu téléchargé depuis Internet sera exécuté "
+                      "sans être relu. Vérifie la source avant de continuer.",
+                      commande)
+    if mode == "posix" and re.search(
+            r">\s*/dev/(sd|hd|nvme|vd|xvd|mmcblk|disk|rdisk)", commande):
+        return alerte("Écriture directe sur un disque",
+                      "La sortie est redirigée vers un disque brut : son "
+                      "contenu (partitions, fichiers) sera écrasé.", commande)
+
+    for segment in _segments_commande(commande):
+        jetons = _jetons_segment(segment, mode)
+        if not jetons:
+            continue
+        debut = _premier_jeton_utile(jetons)
+        if debut >= len(jetons):
+            continue
+        jetons = jetons[debut:]
+        premier = os.path.basename(jetons[0]).lower()
+        if premier.endswith(".exe"):
+            premier = premier[:-4]
+        bas = [j.lower() for j in jetons]
+        # Affichage/documentation : jamais destructeur en soi.
+        if premier in ("echo", "printf", "cat", "grep", "egrep", "fgrep",
+                       "ls", "dir", "type", "man", "help", "which", "where",
+                       "head", "tail", "less", "more", "write-host",
+                       "write-output", "select-string") or \
+                premier.startswith(("get-", "test-")):
+            continue
+        if any(j in ("--help", "--version", "-h", "/?", "-?") for j in bas):
+            continue
+        if mode == "powershell" and "-whatif" in bas:
+            continue
+
+        if mode == "posix":
+            if premier == "rm":
+                recursif = any(j == "--recursive" or
+                               (re.fullmatch(r"-[a-zA-Z]+", j) and
+                                ("r" in j or "R" in j)) for j in jetons[1:])
+                cibles = [j for j in jetons[1:] if not j.startswith("-")]
+                if recursif and any(_cible_large_posix(c) for c in cibles):
+                    return alerte(
+                        "Suppression récursive d'une cible large",
+                        "Cette commande supprime récursivement un dossier "
+                        "système, personnel ou tout le contenu courant, "
+                        "sans corbeille. C'est irréversible.", segment)
+            elif premier.startswith("mkfs") or premier in (
+                    "mke2fs", "wipefs", "blkdiscard"):
+                return alerte(
+                    "Formatage / effacement de disque",
+                    "Cette commande formate ou efface les signatures d'un "
+                    "disque ou d'une partition : les données dessus seront "
+                    "perdues.", segment)
+            elif premier == "dd":
+                for j in jetons[1:]:
+                    if j.startswith("of=/dev/") and j not in (
+                            "of=/dev/null", "of=/dev/zero", "of=/dev/full"):
+                        return alerte(
+                            "Écriture directe sur un disque (dd)",
+                            "dd va écrire directement sur un disque brut et "
+                            "écraser son contenu, partitions comprises.",
+                            segment)
+            elif premier == "shred" and any(
+                    j.startswith("/dev/") for j in jetons[1:]):
+                return alerte(
+                    "Destruction de disque (shred)",
+                    "shred va écraser le contenu d'un disque pour le rendre "
+                    "irrécupérable.", segment)
+            elif premier in ("chmod", "chown"):
+                recursif = any(j == "--recursive" or
+                               (re.fullmatch(r"-[a-zA-Z]+", j) and "R" in j)
+                               for j in jetons[1:])
+                cibles = [j for j in jetons[1:] if not j.startswith("-")]
+                if recursif and any(_cible_large_posix(c) for c in cibles):
+                    return alerte(
+                        "Changement récursif de droits sur une cible large",
+                        "Modifier récursivement les droits/propriétaire d'un "
+                        "dossier système ou personnel peut casser le système "
+                        "ou exposer tes fichiers.", segment)
+            elif premier == "find":
+                cibles = [j for j in jetons[1:] if not j.startswith("-")]
+                if "-delete" in bas and cibles and _cible_large_posix(cibles[0]):
+                    return alerte(
+                        "Suppression en masse (find -delete)",
+                        "find va supprimer tous les fichiers sous une cible "
+                        "large, sans corbeille.", segment)
+            elif premier in ("reboot", "poweroff", "halt"):
+                return alerte(
+                    "Redémarrage / arrêt immédiat",
+                    "La machine va redémarrer ou s'éteindre tout de suite, "
+                    "sans laisser le temps d'enregistrer le travail en cours.",
+                    segment)
+            elif premier == "shutdown":
+                if "-c" in bas:
+                    continue
+                if not any(re.fullmatch(r"\+\d+", j) and j != "+0"
+                           for j in bas):
+                    return alerte(
+                        "Arrêt / redémarrage imminent",
+                        "shutdown est programmé pour maintenant (ou sans "
+                        "délai) : la machine va s'arrêter ou redémarrer.",
+                        segment)
+            elif premier == "systemctl" and len(bas) > 1 and bas[1] in (
+                    "reboot", "poweroff", "halt"):
+                return alerte(
+                    "Redémarrage / arrêt immédiat",
+                    "La machine va redémarrer ou s'éteindre tout de suite.",
+                    segment)
+            elif premier in ("init", "telinit") and len(bas) > 1 and \
+                    bas[1] in ("0", "6"):
+                return alerte(
+                    "Redémarrage / arrêt immédiat",
+                    "La machine va redémarrer ou s'éteindre tout de suite.",
+                    segment)
+            elif premier == "kill" and "-1" in bas and any(
+                    j in ("-9", "-kill", "-sigkill") for j in bas):
+                return alerte(
+                    "Arrêt forcé de tous les processus",
+                    "kill -9 -1 tue tous les processus de l'utilisateur, "
+                    "session comprise, sans enregistrement.", segment)
+
+        elif mode == "cmd":
+            if premier == "format":
+                return alerte(
+                    "Formatage de disque",
+                    "format va effacer le contenu du lecteur visé. C'est "
+                    "irréversible.", segment)
+            elif premier in ("del", "erase"):
+                recursif = "/s" in bas
+                cibles = [j for j in jetons[1:] if not j.startswith("/")]
+                if recursif and any(_cible_large_windows(c) for c in cibles):
+                    return alerte(
+                        "Suppression récursive d'une cible large",
+                        "del /s va supprimer les fichiers d'une cible large "
+                        "(lecteur, dossier système ou personnel), sans "
+                        "corbeille.", segment)
+            elif premier in ("rd", "rmdir"):
+                recursif = "/s" in bas
+                cibles = [j for j in jetons[1:] if not j.startswith("/")]
+                if recursif and any(_cible_large_windows(c) for c in cibles):
+                    return alerte(
+                        "Suppression récursive d'une cible large",
+                        "rmdir /s va supprimer un dossier large et tout son "
+                        "contenu, sans corbeille.", segment)
+            elif premier == "diskpart":
+                return alerte(
+                    "Outil de partitionnement (diskpart)",
+                    "diskpart peut effacer partitions et disques entiers "
+                    "avec quelques commandes. À n'utiliser qu'en sachant "
+                    "exactement quel disque est visé.", segment)
+            elif premier == "shutdown":
+                if "/a" in bas:
+                    continue
+                immediat = "/p" in bas or any(
+                    bas[i] == "/t" and i + 1 < len(bas) and bas[i + 1] == "0"
+                    for i in range(len(bas)))
+                if immediat and any(j in ("/s", "/r", "/p") for j in bas):
+                    return alerte(
+                        "Arrêt / redémarrage immédiat",
+                        "Windows va s'arrêter ou redémarrer tout de suite, "
+                        "sans laisser le temps d'enregistrer.", segment)
+            elif premier == "cipher" and any(j.startswith("/w") for j in bas):
+                return alerte(
+                    "Effacement de l'espace libre (cipher /w)",
+                    "cipher /w écrase l'espace libre du lecteur : long, et "
+                    "les fichiers supprimés deviennent irrécupérables.",
+                    segment)
+            elif premier == "reg" and len(bas) > 2 and bas[1] == "delete" and \
+                    bas[2].startswith(("hklm", "hkey_local_machine")):
+                return alerte(
+                    "Suppression dans le registre système",
+                    "Supprimer des clés HKLM peut empêcher Windows ou des "
+                    "programmes de démarrer correctement.", segment)
+
+        elif mode == "powershell":
+            if premier in ("remove-item", "ri", "rm", "del", "erase", "rd",
+                           "rmdir"):
+                recursif = any(j.startswith("-rec") for j in bas)
+                cibles = [j for j in jetons[1:] if not j.startswith("-")]
+                if recursif and any(_cible_large_windows(c) for c in cibles):
+                    return alerte(
+                        "Suppression récursive d'une cible large",
+                        "Remove-Item -Recurse va supprimer un dossier large "
+                        "(lecteur, dossier système ou personnel) et tout son "
+                        "contenu, sans corbeille.", segment)
+            elif premier in ("format-volume", "clear-disk", "initialize-disk",
+                             "remove-partition"):
+                return alerte(
+                    "Formatage / effacement de disque",
+                    "Cette commande formate ou efface un disque/une "
+                    "partition : les données dessus seront perdues.", segment)
+            elif premier in ("stop-computer", "restart-computer"):
+                return alerte(
+                    "Arrêt / redémarrage immédiat",
+                    "La machine va s'éteindre ou redémarrer tout de suite, "
+                    "sans laisser le temps d'enregistrer.", segment)
+            elif premier == "format" and len(jetons) > 1 and \
+                    re.fullmatch(r"[A-Za-z]:\\?", jetons[1]):
+                return alerte(
+                    "Formatage de disque",
+                    "format va effacer le contenu du lecteur visé.", segment)
+            elif premier == "shutdown":
+                immediat = "/p" in bas or any(
+                    bas[i] == "/t" and i + 1 < len(bas) and bas[i + 1] == "0"
+                    for i in range(len(bas)))
+                if immediat and any(j in ("/s", "/r", "/p") for j in bas):
+                    return alerte(
+                        "Arrêt / redémarrage immédiat",
+                        "Windows va s'arrêter ou redémarrer tout de suite.",
+                        segment)
+            elif premier == "diskpart":
+                return alerte(
+                    "Outil de partitionnement (diskpart)",
+                    "diskpart peut effacer partitions et disques entiers "
+                    "avec quelques commandes.", segment)
+    return None
+
+
+def droits_admin_actuels():
+    """True si ColaNet tourne en root (POSIX) ou Administrateur (Windows),
+    False sinon, None si indéterminable. Pour l'indicateur du terminal."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        return os.geteuid() == 0
+    except Exception:
+        return None
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 #  HISTORIQUE DES SCANS
 # ══════════════════════════════════════════════════════════════════════════════
 # Un « profil » est simplement identifié par la cible saisie (ex. "192.168.1.0/24")
@@ -1848,7 +3488,7 @@ def _decode_sortie_console_windows(data):
             texte = data.decode(enc)
         except (UnicodeDecodeError, LookupError):
             continue
-        if "�" not in texte:
+        if " " not in texte:
             return texte
     return data.decode("utf-8", errors="replace")
 
@@ -1867,46 +3507,6 @@ def _wsl_disponible():
         return r.returncode == 0
     except Exception:
         return False
-
-
-def _chemin_ressource_bundle(chemin_relatif):
-    """Retourne le chemin absolu d'une ressource embarquée (voir
-    build_exe_windows.bat, --add-data), que ColaNet tourne depuis les
-    sources ou comme exécutable PyInstaller --onefile (qui décompresse ses
-    ressources dans un dossier temporaire désigné par sys._MEIPASS, recréé
-    à chaque lancement) — ou None si elle est absente dans les deux cas."""
-    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
-    chemin = os.path.join(base, chemin_relatif)
-    return chemin if os.path.isfile(chemin) else None
-
-
-def _chemin_nmap_installe():
-    """Cherche un vrai nmap déjà installé sur ce PC (celui du système, ou un
-    précédent installé par ColaNet lui-même) : d'abord dans le PATH, sinon
-    dans les emplacements d'installation standards de nmap.org sur Windows
-    (utiles juste après une installation, avant que le PATH de ce
-    processus-ci n'ait eu l'occasion d'être rafraîchi)."""
-    trouve = shutil.which("nmap") or shutil.which("nmap.exe")
-    if trouve:
-        return trouve
-    if sys.platform == "win32":
-        for base_env in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"):
-            base = os.environ.get(base_env)
-            if base:
-                candidat = os.path.join(base, "Nmap", "nmap.exe")
-                if os.path.isfile(candidat):
-                    return candidat
-    return None
-
-
-def _chemin_installeur_nmap_bundle():
-    """Chemin de l'installeur officiel nmap.org embarqué dans l'exécutable
-    (voir build_exe_windows.bat), ou None si cette version n'en embarque
-    pas (sources non reconstruites avec le script à jour, ou plateforme
-    autre que Windows)."""
-    if sys.platform != "win32":
-        return None
-    return _chemin_ressource_bundle(os.path.join("nmap_bundle", "nmap-setup.exe"))
 
 
 class _SessionTelnet:
@@ -1928,11 +3528,16 @@ class _SessionTelnet:
     IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
     _OPTIONS_ACCEPTEES = (1, 3)  # ECHO, SUPPRESS_GO_AHEAD
 
-    def __init__(self, hote, port, timeout=6):
+    def __init__(self, hote, port, timeout=6, colonnes=80, lignes=24):
         self._sock = socket.create_connection((hote, port), timeout=timeout)
         self._sock.settimeout(0.2)
         self._vivant = True
         self._tampon = b""
+        # Décodeur incrémental : un caractère UTF-8 coupé entre deux
+        # lectures réseau ne doit pas devenir un caractère de remplacement.
+        self._decodeur = codecs.getincrementaldecoder("utf-8")("replace")
+        self._colonnes, self._lignes = colonnes, lignes
+        self._naws_actif = False
 
     def _traiter_iac(self, data):
         """Retire les séquences IAC de négociation (en y répondant au
@@ -1977,14 +3582,39 @@ class _SessionTelnet:
     def _repondre(self, cmd, opt):
         if cmd == self.WILL:
             reponse = self.DO if opt in self._OPTIONS_ACCEPTEES else self.DONT
+        elif cmd == self.DO and opt == 31:
+            # NAWS (RFC 1073) : le serveur veut la taille de notre fenêtre,
+            # indispensable aux programmes plein écran distants.
+            reponse = self.WILL
+            self._naws_actif = True
         elif cmd == self.DO:
             reponse = self.WONT
         else:
             return  # DONT/WONT venant du serveur : rien à répondre.
         try:
             self._sock.sendall(bytes([self.IAC, reponse, opt]))
+            if cmd == self.DO and opt == 31:
+                self._envoyer_naws()
         except OSError:
             pass
+
+    def _envoyer_naws(self):
+        def doubler(valeur):
+            brut = struct.pack(">H", max(0, min(65535, int(valeur))))
+            return brut.replace(bytes([self.IAC]), bytes([self.IAC, self.IAC]))
+        try:
+            self._sock.sendall(bytes([self.IAC, self.SB, 31])
+                               + doubler(self._colonnes)
+                               + doubler(self._lignes)
+                               + bytes([self.IAC, self.SE]))
+        except OSError:
+            self._vivant = False
+
+    def redimensionner(self, colonnes, lignes):
+        self._colonnes, self._lignes = colonnes, lignes
+        if self._naws_actif:
+            self._envoyer_naws()
+        return True
 
     def lire(self, delai=0.2):
         try:
@@ -1999,7 +3629,7 @@ class _SessionTelnet:
             self._vivant = False
             return ""
         texte = self._traiter_iac(self._tampon + data)
-        return texte.decode("utf-8", errors="replace")
+        return self._decodeur.decode(texte)
 
     def ecrire(self, texte):
         try:
@@ -2036,7 +3666,7 @@ class _SessionTelnet:
 # automatiquement au besoin, comme reportlab pour les rapports PDF.
 
 _RE_ANSI_TOUT = re.compile(
-    "\x1b\\[([0-9;]*)m"                       # SGR : couleurs, gras, reset...
+    "\x1b\\[([0-9;:]*)m"                      # SGR : couleurs, gras, reset...
     "|\x1b\\[[0-?]*[ -/]*[@-~]"                # autres séquences CSI : curseur, modes...
     "|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)"    # séquences OSC : titre de fenêtre...
     "|\x1b[@-Z\\\\-_]"                         # séquences courtes à 2 caractères
@@ -2060,18 +3690,1007 @@ _ANSI_BG = {
 }
 
 
+# ── Émulateur d'écran VT/xterm (lot 4) ───────────────────────────────────────
+# Noyau pur et auto-contenu (aucune dépendance externe) pour que les
+# programmes plein écran (vim, less, htop/top, nano…) fonctionnent dans le
+# terminal : grille de cellules caractère+attributs, curseur, effacements,
+# insertions/suppressions, région de défilement, écran alternatif, couleurs
+# 16/256/truecolor, caractères larges/combinants, séquences coupées entre
+# deux lectures du PTY. Testable sans interface : nourrir feed() avec du
+# texte, lire la grille via texte_ligne()/cellule().
+#
+# feed() retourne aussi le texte survenu HORS écran alternatif, séquences
+# comprises : l'UI l'envoie au rendu historique existant (défilement, Ctrl+F,
+# surlignage d'erreurs, export), pendant que tout ce qui se passe dans
+# l'écran alternatif ne va que dans la grille — comme un vrai terminal, où
+# quitter vim restaure l'écran et l'historique d'avant.
+TERM_ATTR_GRAS = 1
+TERM_ATTR_ATTENUE = 2
+TERM_ATTR_ITALIQUE = 4
+TERM_ATTR_SOULIGNE = 8
+TERM_ATTR_CLIGNOTANT = 16
+TERM_ATTR_INVERSE = 32
+TERM_ATTR_INVISIBLE = 64
+TERM_ATTR_BARRE = 128
+
+# Caractères de dessin DEC (ESC ( 0) utilisés par beaucoup de programmes
+# plein écran pour tracer cadres et séparateurs.
+_DEC_GRAPHICS = {
+    "`": "◆", "a": "▒", "b": "␉", "c": "␌", "d": "␍", "e": "␊",
+    "f": "°", "g": "±", "h": "␤", "i": "␋", "j": "┘", "k": "┐",
+    "l": "┌", "m": "└", "n": "┼", "o": "⎺", "p": "⎻", "q": "─",
+    "r": "⎼", "s": "⎽", "t": "├", "u": "┤", "v": "┴", "w": "┬",
+    "x": "│", "y": "≤", "z": "≥", "{": "π", "|": "≠", "}": "£",
+    "~": "·", "_": " ",
+}
+
+
+def couleur_ansi_hex(couleur, avant_plan=True, gras=False):
+    """Résout une couleur d'attribut en hexadécimal Tk. Pure.
+
+    couleur : None (défaut du thème), ("idx", 0-255) palette xterm, ou
+    ("rgb", r, g, b) truecolor. Le gras éclaircit les 8 couleurs de base
+    au premier plan, comme la plupart des terminaux."""
+    if couleur is None:
+        return "#c9d6e8" if avant_plan else "#05080e"
+    genre = couleur[0]
+    if genre == "rgb":
+        r, g, b = (max(0, min(255, int(v))) for v in couleur[1:4])
+        return f"#{r:02x}{g:02x}{b:02x}"
+    n = max(0, min(255, int(couleur[1])))
+    if avant_plan and gras and n < 8:
+        n += 8
+    if n < 8:
+        return (_ANSI_FG if avant_plan else _ANSI_BG)[(30 if avant_plan else 40) + n]
+    if n < 16:
+        return (_ANSI_FG if avant_plan else _ANSI_BG)[(90 if avant_plan else 100) + n - 8]
+    if n < 232:
+        n -= 16
+        niveaux = (0, 95, 135, 175, 215, 255)
+        r, g, b = niveaux[n // 36], niveaux[(n // 6) % 6], niveaux[n % 6]
+        return f"#{r:02x}{g:02x}{b:02x}"
+    gris = 8 + 10 * (n - 232)
+    return f"#{gris:02x}{gris:02x}{gris:02x}"
+
+
+def _largeur_caractere(ch):
+    """Largeur d'affichage d'un caractère : 0 combinant, 2 large, sinon 1."""
+    if unicodedata.combining(ch) or unicodedata.category(ch) in ("Mn", "Me", "Cf"):
+        return 0
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return 2
+    return 1
+
+
+class _EmulateurTerminal:
+    """Émulateur d'écran VT100/xterm minimal mais complet pour l'usage
+    plein écran courant. Une instance par onglet de terminal."""
+
+    def __init__(self, colonnes=80, lignes=24):
+        self.colonnes = max(2, min(400, int(colonnes or 80)))
+        self.lignes = max(1, min(200, int(lignes or 24)))
+        self.titre = ""
+        self._etat = "ground"       # ground/esc/csi/osc/chaine/charset
+        self._seq_brute = ""        # séquence en cours, pour le rendu historique
+        self._csi_brut = ""
+        self._osc_brut = ""
+        self._osc_echap = False
+        self._chaine_echap = False
+        self._charset_cible = 0
+        self.lignes_modifiees = set()
+        self._initialiser_ecran()
+
+    # ── État d'écran ─────────────────────────────────────────────────────
+    def _cellule_vide(self, fond=None):
+        # [caractère, couleur avant, couleur fond, attributs, largeur]
+        # largeur 0 = case de continuation d'un caractère large.
+        return [" ", None, fond, 0, 1]
+
+    def _grille_vide(self):
+        return [[self._cellule_vide() for _ in range(self.colonnes)]
+                for _ in range(self.lignes)]
+
+    def _initialiser_ecran(self):
+        self.grille = self._grille_vide()
+        self._grille_normale = None     # sauvegardée pendant l'écran alternatif
+        self._curseur_normal = None
+        self.ecran_alternatif = False
+        # Prise de contrôle sans écran alternatif (top…) : grille affichée
+        # aussi, détectée par indicateurs forts, voir _evaluer_controle.
+        self.controle_ecran = False
+        self._indicateurs_controle = set()
+        self._indicateurs_sortie = set()
+        self._controle_dessin = False
+        self.cx = 0
+        self.cy = 0
+        self._en_attente_retour = False  # dernier caractère en dernière colonne
+        self.fg = None
+        self.bg = None
+        self.attrs = 0
+        self.curseur_visible = True
+        self.mode_curseur_application = False
+        self.collage_bracketed = False
+        self.souris_active = False       # suivie mais non transmise (limite doc)
+        self._retour_auto = True
+        self._mode_insertion = False
+        self._mode_origine = False
+        self._region_haut = 0
+        self._region_bas = self.lignes - 1
+        self._curseur_sauve = None
+        self._charsets = ["B", "B"]      # G0, G1
+        self._charset_actif = 0
+        self._tabulations = set(range(8, self.colonnes, 8))
+        self._dernier_caractere = ""
+        self._derniere_cellule = None
+        self.lignes_modifiees = set(range(self.lignes))
+
+    def reinitialiser(self):
+        """Nouvelle commande : écran et modes remis à zéro, taille conservée."""
+        etat, seq = self._etat, self._seq_brute
+        self._initialiser_ecran()
+        self._etat, self._seq_brute = "ground", ""
+        self._csi_brut = self._osc_brut = ""
+
+    @property
+    def plein_ecran_requis(self):
+        """La grille doit-elle être affichée ? Écran alternatif ou prise
+        de contrôle de l'écran sans écran alternatif (top…)."""
+        return self.ecran_alternatif or self.controle_ecran
+
+    def forcer_sortie_alternatif(self):
+        """Sortie forcée du plein écran (programme tué, interrupteur de
+        repli désactivé) : restaure la grille/historique normal."""
+        sorti = False
+        if self.controle_ecran:
+            self.controle_ecran = False
+            self._indicateurs_controle = set()
+            self._indicateurs_sortie = set()
+            self._controle_dessin = False
+            sorti = True
+        if self.ecran_alternatif:
+            self._basculer_alternatif(False)
+            sorti = True
+        return sorti
+
+    def _evaluer_controle(self):
+        """Détecte un programme qui prend l'écran sans écran alternatif.
+
+        Il faut au moins deux indicateurs forts (curseur masqué, touches
+        curseur application, clavier application, région de défilement,
+        souris) ET un geste de dessin (effacement d'écran, positionnement
+        absolu, région) : un simple « clear » (ESC[H ESC[2J) ne déclenche
+        rien, top (les trois indicateurs + effacement) déclenche. La
+        sortie demande deux séquences inverses (curseur réaffiché, touches
+        curseur normales, clavier normal), comme top en quittant."""
+        if self.ecran_alternatif:
+            return
+        if not self.controle_ecran:
+            if len(self._indicateurs_controle) >= 2 and self._controle_dessin:
+                self.controle_ecran = True
+                self._indicateurs_sortie = set()
+                self.lignes_modifiees = set(range(self.lignes))
+        elif len(self._indicateurs_sortie) >= 2:
+            self.controle_ecran = False
+            self._indicateurs_controle = set()
+            self._indicateurs_sortie = set()
+            self._controle_dessin = False
+
+    def effacer_ecran(self):
+        self.grille = self._grille_vide()
+        self.cx = self.cy = 0
+        self._en_attente_retour = False
+        self.lignes_modifiees = set(range(self.lignes))
+
+    # ── Lecture de la grille (UI et tests) ───────────────────────────────
+    def cellule(self, x, y):
+        """(caractère, fg, bg, attrs, largeur) à la colonne x, ligne y."""
+        if 0 <= y < self.lignes and 0 <= x < self.colonnes:
+            return tuple(self.grille[y][x])
+        return (" ", None, None, 0, 1)
+
+    def texte_ligne(self, y):
+        if not 0 <= y < self.lignes:
+            return ""
+        return "".join(c[0] for c in self.grille[y] if c[4] != 0).rstrip()
+
+    def texte_ecran(self):
+        return "\n".join(self.texte_ligne(y) for y in range(self.lignes))
+
+    def consommer_lignes_modifiees(self):
+        lignes = self.lignes_modifiees
+        self.lignes_modifiees = set()
+        return lignes
+
+    def _sale(self, *lignes):
+        for ligne in lignes:
+            if 0 <= ligne < self.lignes:
+                self.lignes_modifiees.add(ligne)
+
+    def _sale_plage(self, haut, bas):
+        for ligne in range(max(0, haut), min(self.lignes - 1, bas) + 1):
+            self.lignes_modifiees.add(ligne)
+
+    # ── Redimensionnement ────────────────────────────────────────────────
+    def redimensionner(self, colonnes, lignes):
+        colonnes = max(2, min(400, int(colonnes or self.colonnes)))
+        lignes = max(1, min(200, int(lignes or self.lignes)))
+        if colonnes == self.colonnes and lignes == self.lignes:
+            return False
+        self.grille = self._redimensionner_grille(self.grille, colonnes, lignes)
+        if self._grille_normale is not None:
+            self._grille_normale = self._redimensionner_grille(
+                self._grille_normale, colonnes, lignes)
+        self.colonnes, self.lignes = colonnes, lignes
+        self.cx = min(self.cx, colonnes - 1)
+        self.cy = min(self.cy, lignes - 1)
+        self._region_haut = min(self._region_haut, lignes - 1)
+        self._region_bas = lignes - 1
+        if self._region_bas <= self._region_haut:
+            self._region_haut = 0
+        self._en_attente_retour = False
+        self._tabulations = {t for t in self._tabulations if t < colonnes}
+        self.lignes_modifiees = set(range(lignes))
+        return True
+
+    def _redimensionner_grille(self, grille, colonnes, lignes):
+        # Contenu conservé en haut à gauche ; un caractère large coupé par
+        # le nouveau bord droit est remplacé par un espace.
+        nouvelle = []
+        for y in range(lignes):
+            if y < len(grille):
+                ligne = [list(c) for c in grille[y][:colonnes]]
+            else:
+                ligne = []
+            while len(ligne) < colonnes:
+                ligne.append(self._cellule_vide())
+            if ligne and ligne[-1][4] == 2:
+                ligne[-1] = self._cellule_vide(ligne[-1][2])
+            if ligne and ligne[-1][4] == 0 and colonnes > 1 \
+                    and ligne[-2][4] != 2:
+                ligne[-1] = self._cellule_vide(ligne[-1][2])
+            nouvelle.append(ligne)
+        return nouvelle
+
+    # ── Primitives d'écran ───────────────────────────────────────────────
+    def _fond_effacement(self):
+        return self.bg
+
+    def _effacer_plage(self, y, x1, x2):
+        if not 0 <= y < self.lignes:
+            return
+        for x in range(max(0, x1), min(self.colonnes - 1, x2) + 1):
+            self.grille[y][x] = self._cellule_vide(self._fond_effacement())
+        self._sale(y)
+
+    def _defiler_haut(self, n, haut=None, bas=None):
+        haut = self._region_haut if haut is None else haut
+        bas = self._region_bas if bas is None else bas
+        n = max(0, min(n, bas - haut + 1))
+        if not n:
+            return
+        for _ in range(n):
+            del self.grille[haut]
+            self.grille.insert(bas, [self._cellule_vide(self._fond_effacement())
+                                     for _ in range(self.colonnes)])
+        self._sale_plage(haut, bas)
+
+    def _defiler_bas(self, n, haut=None, bas=None):
+        haut = self._region_haut if haut is None else haut
+        bas = self._region_bas if bas is None else bas
+        n = max(0, min(n, bas - haut + 1))
+        if not n:
+            return
+        for _ in range(n):
+            del self.grille[bas]
+            self.grille.insert(haut, [self._cellule_vide(self._fond_effacement())
+                                      for _ in range(self.colonnes)])
+        self._sale_plage(haut, bas)
+
+    def _saut_ligne(self):
+        self._en_attente_retour = False
+        if self.cy == self._region_bas:
+            self._defiler_haut(1)
+        elif self.cy < self.lignes - 1:
+            self.cy += 1
+
+    def _index_inverse(self):
+        self._en_attente_retour = False
+        if self.cy == self._region_haut:
+            self._defiler_bas(1)
+        elif self.cy > 0:
+            self.cy -= 1
+
+    def _poser_caractere(self, ch):
+        if self._charsets[self._charset_actif] == "0":
+            ch = _DEC_GRAPHICS.get(ch, ch)
+        largeur = _largeur_caractere(ch)
+        if largeur == 0:
+            # Combinant : rattaché à la cellule précédente.
+            if self._derniere_cellule is not None:
+                x, y = self._derniere_cellule
+                if 0 <= y < self.lignes and 0 <= x < self.colonnes:
+                    self.grille[y][x][0] += ch
+                    self._sale(y)
+            return
+        if self._en_attente_retour and self._retour_auto:
+            self.cx = 0
+            self._saut_ligne()
+        self._en_attente_retour = False
+        if largeur == 2 and self.cx == self.colonnes - 1:
+            if self._retour_auto:
+                self.cx = 0
+                self._saut_ligne()
+            else:
+                largeur = 1
+                ch = " "
+        if self._mode_insertion:
+            ligne = self.grille[self.cy]
+            for _ in range(largeur):
+                ligne.insert(self.cx, self._cellule_vide(self._fond_effacement()))
+                ligne.pop()
+        self.grille[self.cy][self.cx] = [ch, self.fg, self.bg, self.attrs,
+                                         largeur]
+        if largeur == 2 and self.cx + 1 < self.colonnes:
+            self.grille[self.cy][self.cx + 1] = ["", self.fg, self.bg,
+                                                 self.attrs, 0]
+        self._derniere_cellule = (self.cx, self.cy)
+        self._dernier_caractere = ch
+        self._sale(self.cy)
+        if self.cx + largeur >= self.colonnes:
+            self.cx = self.colonnes - 1
+            self._en_attente_retour = True
+        else:
+            self.cx += largeur
+
+    def _basculer_alternatif(self, entrer):
+        if entrer == self.ecran_alternatif:
+            return
+        if entrer:
+            self._grille_normale = self.grille
+            self._curseur_normal = (self.cx, self.cy)
+            self.grille = self._grille_vide()
+            self.cx = self.cy = 0
+            self.ecran_alternatif = True
+        else:
+            if self._grille_normale is not None:
+                self.grille = self._grille_normale
+                self._grille_normale = None
+            if self._curseur_normal is not None:
+                self.cx, self.cy = self._curseur_normal
+                self._curseur_normal = None
+            self.ecran_alternatif = False
+        self._en_attente_retour = False
+        self._region_haut, self._region_bas = 0, self.lignes - 1
+        self.lignes_modifiees = set(range(self.lignes))
+
+    def _sauver_curseur(self):
+        self._curseur_sauve = {
+            "cx": self.cx, "cy": self.cy, "fg": self.fg, "bg": self.bg,
+            "attrs": self.attrs, "charsets": list(self._charsets),
+            "charset_actif": self._charset_actif,
+            "retour_auto": self._retour_auto,
+            "mode_origine": self._mode_origine}
+
+    def _restaurer_curseur(self):
+        sauve = self._curseur_sauve
+        if not sauve:
+            return
+        self.cx = min(sauve["cx"], self.colonnes - 1)
+        self.cy = min(sauve["cy"], self.lignes - 1)
+        self.fg, self.bg, self.attrs = sauve["fg"], sauve["bg"], sauve["attrs"]
+        self._charsets = list(sauve["charsets"])
+        self._charset_actif = sauve["charset_actif"]
+        self._retour_auto = sauve["retour_auto"]
+        self._mode_origine = sauve["mode_origine"]
+        self._en_attente_retour = False
+
+    # ── Analyse du flux ──────────────────────────────────────────────────
+    def feed(self, texte):
+        """Nourrit l'émulateur avec un morceau de sortie du PTY.
+
+        Retourne {"normal": texte survenu hors écran alternatif (à rendre
+        dans l'historique), "reponses": [réponses à renvoyer au PTY],
+        "alt_change": l'écran alternatif vient d'entrer/sortir}.
+        Une séquence coupée en fin de morceau est conservée pour le suivant."""
+        normal = []
+        reponses = []
+        alt_avant = self.plein_ecran_requis
+        for ch in texte or "":
+            self._analyser_caractere(ch, normal, reponses)
+        return {"normal": "".join(normal), "reponses": reponses,
+                "alt_change": self.plein_ecran_requis != alt_avant}
+
+    def _analyser_caractere(self, ch, normal, reponses):
+        etat = self._etat
+        if etat == "ground":
+            self._caractere_sol(ch, normal)
+        elif etat == "esc":
+            self._seq_brute += ch
+            if ch == "[":
+                self._etat, self._csi_brut = "csi", ""
+            elif ch == "]":
+                self._etat, self._osc_brut, self._osc_echap = "osc", "", False
+            elif ch in "PX^_":
+                self._etat, self._chaine_echap = "chaine", False
+            elif ch in "()*+":
+                self._etat = "charset"
+                self._charset_cible = "()*+".index(ch)
+            elif ch in "#%":
+                self._etat = "esc_inter"
+            elif ch == "\x1b":
+                self._seq_brute = "\x1b"  # ESC ESC : on repart proprement
+            elif "@" <= ch <= "~":
+                self._etat = "ground"
+                self._sequence_esc(ch, normal)
+                self._seq_brute = ""
+            else:
+                # Caractère de contrôle au milieu d'une séquence : abandon.
+                self._etat, self._seq_brute = "ground", ""
+                self._caractere_sol(ch, normal)
+        elif etat in ("charset", "esc_inter"):
+            self._seq_brute += ch
+            if etat == "charset" and self._charset_cible < 2:
+                self._charsets[self._charset_cible] = ch
+            elif self._seq_brute == "\x1b#8":
+                # DECALN : motif d'alignement, remplit l'écran de « E ».
+                for y in range(self.lignes):
+                    for x in range(self.colonnes):
+                        self.grille[y][x] = ["E", self.fg, self.bg,
+                                             self.attrs, 1]
+                self.lignes_modifiees = set(range(self.lignes))
+            self._etat = "ground"
+            if not self.plein_ecran_requis:
+                normal.append(self._seq_brute)
+            self._seq_brute = ""
+        elif etat == "csi":
+            self._seq_brute += ch
+            if "@" <= ch <= "~":
+                brut, seq = self._csi_brut, self._seq_brute
+                self._etat, self._csi_brut, self._seq_brute = "ground", "", ""
+                avant = self.plein_ecran_requis
+                self._sequence_csi(brut, ch, reponses)
+                if not avant and not self.plein_ecran_requis:
+                    normal.append(seq)
+            elif ch == "\x1b":
+                self._etat, self._seq_brute = "esc", "\x1b"
+            elif ord(ch) < 0x20:
+                pass  # contrôle ignoré dans une CSI
+            else:
+                self._csi_brut += ch
+                if len(self._csi_brut) > 256:
+                    self._etat, self._csi_brut, self._seq_brute = \
+                        "ground", "", ""
+        elif etat == "osc":
+            if self._osc_echap:
+                self._seq_brute += ch
+                self._osc_echap = False
+                if ch == "\\":
+                    self._fin_osc(normal)
+                else:
+                    # ESC suivi d'autre chose : OSC abandonnée, nouvelle séquence.
+                    self._etat, self._seq_brute = "esc", "\x1b"
+                    self._analyser_caractere(ch, normal, reponses)
+            elif ch == "\x07":
+                self._seq_brute += ch
+                self._fin_osc(normal)
+            elif ch == "\x1b":
+                self._seq_brute += ch
+                self._osc_echap = True
+            else:
+                if len(self._osc_brut) < 4096:
+                    self._osc_brut += ch
+                if len(self._seq_brute) < 4096:
+                    self._seq_brute += ch
+        elif etat == "chaine":
+            # DCS/APC/PM/SOS : contenu ignoré jusqu'au ST (ESC \).
+            if self._chaine_echap:
+                self._chaine_echap = False
+                if ch == "\\":
+                    self._etat, self._seq_brute = "ground", ""
+                else:
+                    self._etat, self._seq_brute = "esc", "\x1b"
+                    self._analyser_caractere(ch, normal, reponses)
+            elif ch == "\x1b":
+                self._chaine_echap = True
+            elif ch == "\x07" and self._seq_brute.startswith("\x1b_"):
+                self._etat, self._seq_brute = "ground", ""
+
+    def _fin_osc(self, normal):
+        # OSC 0/1/2 : titre de fenêtre ; 8 (hyperlien), 52 (presse-papiers,
+        # jamais appliqué) et les autres sont ignorées proprement.
+        m = re.match(r"([012]);(.*)", self._osc_brut, re.S)
+        if m:
+            self.titre = m.group(2)[:200]
+        if not self.plein_ecran_requis:
+            normal.append(self._seq_brute)
+        self._etat, self._osc_brut, self._seq_brute = "ground", "", ""
+
+    def _caractere_sol(self, ch, normal):
+        if not self.plein_ecran_requis:
+            normal.append(ch)
+        code = ord(ch)
+        if ch == "\x1b":
+            self._etat, self._seq_brute = "esc", "\x1b"
+            if normal and normal[-1] == "\x1b":
+                normal.pop()  # réémis avec la séquence complète, ou jamais
+            return
+        if ch == "\r":
+            self.cx = 0
+            self._en_attente_retour = False
+        elif ch in "\n\x0b\x0c":
+            self._saut_ligne()
+        elif ch == "\x08":
+            self.cx = max(0, self.cx - 1)
+            self._en_attente_retour = False
+        elif ch == "\t":
+            prochaines = [t for t in self._tabulations if t > self.cx]
+            self.cx = min(prochaines) if prochaines else self.colonnes - 1
+            self._en_attente_retour = False
+        elif ch == "\x0e":
+            self._charset_actif = 1
+        elif ch == "\x0f":
+            self._charset_actif = 0
+        elif code < 0x20 or code == 0x7f:
+            pass  # BEL et autres contrôles : sans effet d'écran
+        else:
+            self._poser_caractere(ch)
+
+    def _sequence_esc(self, final, normal):
+        avant = self.plein_ecran_requis
+        if final == "7":
+            self._sauver_curseur()
+        elif final == "8":
+            self._restaurer_curseur()
+        elif final == "D":
+            self._saut_ligne()
+        elif final == "E":
+            self.cx = 0
+            self._saut_ligne()
+        elif final == "M":
+            self._index_inverse()
+        elif final == "H":
+            self._tabulations.add(self.cx)
+        elif final == "c":
+            taille = (self.colonnes, self.lignes)
+            self._initialiser_ecran()
+            self.colonnes, self.lignes = taille
+        elif final == "=":
+            self._indicateurs_controle.add("clavier_application")
+        elif final == ">":
+            self._indicateurs_sortie.add("clavier_normal")
+        # F G l n o | } ~ et autres : modes charset sans effet ici.
+        self._evaluer_controle()
+        if not avant and not self.plein_ecran_requis:
+            normal.append(self._seq_brute)
+
+    # ── Séquences CSI ────────────────────────────────────────────────────
+    @staticmethod
+    def _params_csi(brut):
+        """(préfixe, paramètres, intermédiaires) d'une CSI sans le final.
+
+        Chaque paramètre est une liste de sous-paramètres (séparés par « : »),
+        None pour un champ vide — nécessaire aux couleurs 38:2::r:g:b."""
+        prefixe = ""
+        while brut and brut[0] in "?<>=!":
+            prefixe += brut[0]
+            brut = brut[1:]
+        intermediaires = ""
+        while brut and brut[-1] in " !\"#$%&'()*+,-./":
+            intermediaires = brut[-1] + intermediaires
+            brut = brut[:-1]
+        if brut == "":
+            return prefixe, [], intermediaires
+        params = []
+        for morceau in brut.split(";"):
+            sous = []
+            for champ in morceau.split(":"):
+                try:
+                    sous.append(int(champ) if champ else None)
+                except ValueError:
+                    sous.append(None)
+            params.append(sous)
+        return prefixe, params, intermediaires
+
+    def _sequence_csi(self, brut, final, reponses):
+        prefixe, params, intermediaires = self._params_csi(brut)
+
+        def p(index, defaut=0):
+            if index < len(params) and params[index] \
+                    and params[index][0] is not None:
+                return params[index][0]
+            return defaut
+
+        def n(index=0):
+            return max(1, p(index, 1))
+
+        prive = "?" in prefixe
+        if final == "m" and not prive:
+            self._sgr(params)
+            return
+        if final in "hl":
+            self._modes(params, final == "h", prive)
+            return
+        if final == "c" and not prive:
+            reponses.append("\x1b[?62c")  # DA : terminal type VT220
+            return
+        if final == "n" and not prive:
+            if p(0) == 5:
+                reponses.append("\x1b[0n")
+            elif p(0) == 6:
+                reponses.append(f"\x1b[{self.cy + 1};{self.cx + 1}R")
+            return
+        if prefixe:
+            return  # autres séquences privées/modernisées : ignorées
+        ancien_cy = self.cy
+        if final == "A":
+            self.cy = max(0, self.cy - n())
+        elif final == "B":
+            self.cy = min(self.lignes - 1, self.cy + n())
+        elif final == "C":
+            self.cx = min(self.colonnes - 1, self.cx + n())
+        elif final == "D":
+            self.cx = max(0, self.cx - n())
+        elif final == "E":
+            self.cy = min(self.lignes - 1, self.cy + n())
+            self.cx = 0
+        elif final == "F":
+            self.cy = max(0, self.cy - n())
+            self.cx = 0
+        elif final in "G`":
+            self.cx = min(self.colonnes - 1, n() - 1)
+        elif final in "Hf":
+            self._controle_dessin = True
+            self._evaluer_controle()
+            ligne = n(0) - 1
+            if self._mode_origine:
+                ligne += self._region_haut
+                ligne = min(ligne, self._region_bas)
+            self.cy = max(0, min(self.lignes - 1, ligne))
+            self.cx = max(0, min(self.colonnes - 1, n(1) - 1))
+        elif final == "d":
+            ligne = n() - 1
+            if self._mode_origine:
+                ligne = min(ligne + self._region_haut, self._region_bas)
+            self.cy = max(0, min(self.lignes - 1, ligne))
+        elif final == "e":
+            self.cy = min(self.lignes - 1, self.cy + n())
+        elif final == "a":
+            self.cx = min(self.colonnes - 1, self.cx + n())
+        elif final == "I":
+            for _ in range(n()):
+                prochaines = [t for t in self._tabulations if t > self.cx]
+                self.cx = min(prochaines) if prochaines else self.colonnes - 1
+        elif final == "Z":
+            for _ in range(n()):
+                precedentes = [t for t in self._tabulations if t < self.cx]
+                self.cx = max(precedentes) if precedentes else 0
+        elif final == "g":
+            if p(0) == 3:
+                self._tabulations = set()
+            else:
+                self._tabulations.discard(self.cx)
+            return
+        elif final == "J":
+            mode = p(0)
+            if mode >= 2:
+                self._controle_dessin = True
+                self._evaluer_controle()
+            if mode == 0:
+                self._effacer_plage(self.cy, self.cx, self.colonnes - 1)
+                self._effacer_plage_range(self.cy + 1, self.lignes - 1)
+            elif mode == 1:
+                self._effacer_plage_range(0, self.cy - 1)
+                self._effacer_plage(self.cy, 0, self.cx)
+            else:  # 2 et 3 : tout l'écran (l'historique ColaNet est ailleurs)
+                self._effacer_plage_range(0, self.lignes - 1)
+            return
+        elif final == "K":
+            mode = p(0)
+            if mode == 0:
+                self._effacer_plage(self.cy, self.cx, self.colonnes - 1)
+            elif mode == 1:
+                self._effacer_plage(self.cy, 0, self.cx)
+            else:
+                self._effacer_plage(self.cy, 0, self.colonnes - 1)
+            return
+        elif final == "X":
+            self._effacer_plage(self.cy, self.cx,
+                                min(self.colonnes - 1, self.cx + n() - 1))
+            return
+        elif final == "P":
+            ligne = self.grille[self.cy]
+            for _ in range(min(n(), self.colonnes - self.cx)):
+                del ligne[self.cx]
+                ligne.append(self._cellule_vide(self._fond_effacement()))
+            self._sale(self.cy)
+            return
+        elif final == "@":
+            ligne = self.grille[self.cy]
+            for _ in range(min(n(), self.colonnes - self.cx)):
+                ligne.insert(self.cx,
+                             self._cellule_vide(self._fond_effacement()))
+                ligne.pop()
+            self._sale(self.cy)
+            return
+        elif final == "L":
+            if self._region_haut <= self.cy <= self._region_bas:
+                self._defiler_bas(n(), self.cy, self._region_bas)
+            return
+        elif final == "M":
+            if self._region_haut <= self.cy <= self._region_bas:
+                self._defiler_haut(n(), self.cy, self._region_bas)
+            return
+        elif final == "S":
+            self._defiler_haut(n())
+            return
+        elif final == "T":
+            if not intermediaires:
+                self._defiler_bas(n())
+            return
+        elif final == "r":
+            self._indicateurs_controle.add("region")
+            self._controle_dessin = True
+            self._evaluer_controle()
+            haut, bas = n(0) - 1, p(1, self.lignes) - 1
+            if 0 <= haut < bas < self.lignes:
+                self._region_haut, self._region_bas = haut, bas
+            else:
+                self._region_haut, self._region_bas = 0, self.lignes - 1
+            self.cx = 0
+            self.cy = self._region_haut if self._mode_origine else 0
+            return
+        elif final == "s":
+            self._sauver_curseur()
+            return
+        elif final == "u":
+            self._restaurer_curseur()
+            return
+        elif final == "b":
+            for _ in range(n()):
+                if self._dernier_caractere:
+                    self._poser_caractere(self._dernier_caractere)
+            return
+        else:
+            return  # q (style curseur), x, etc. : sans effet nécessaire
+        self._en_attente_retour = False
+        self._sale(ancien_cy, self.cy)
+
+    def _effacer_plage_range(self, haut, bas):
+        for y in range(max(0, haut), min(self.lignes - 1, bas) + 1):
+            self._effacer_plage(y, 0, self.colonnes - 1)
+
+    def _modes(self, params, activer, prive):
+        for param in params:
+            if not param or param[0] is None:
+                continue
+            mode = param[0]
+            if prive:
+                if mode == 1:
+                    self.mode_curseur_application = activer
+                    if activer:
+                        self._indicateurs_controle.add("curseur_application")
+                    else:
+                        self._indicateurs_sortie.add("curseur_normal")
+                elif mode == 6:
+                    self._mode_origine = activer
+                    self.cx = 0
+                    self.cy = self._region_haut if activer else 0
+                elif mode == 7:
+                    self._retour_auto = activer
+                elif mode == 25:
+                    self.curseur_visible = activer
+                    self._sale(self.cy)
+                    if activer:
+                        self._indicateurs_sortie.add("curseur_visible")
+                    else:
+                        self._indicateurs_controle.add("curseur_masque")
+                elif mode in (47, 1047, 1049):
+                    if activer and mode == 1049:
+                        self._sauver_curseur()
+                    self._basculer_alternatif(activer)
+                    if not activer and mode == 1049:
+                        self._restaurer_curseur()
+                elif mode == 1048:
+                    if activer:
+                        self._sauver_curseur()
+                    else:
+                        self._restaurer_curseur()
+                elif mode == 2004:
+                    self.collage_bracketed = activer
+                elif mode in (1000, 1002, 1003, 1006, 1015):
+                    self.souris_active = activer
+                    if activer:
+                        self._indicateurs_controle.add("souris")
+                # 12 (clignotement), 2026 (rendu synchrone)… : ignorés.
+            elif mode == 4:
+                self._mode_insertion = activer
+        self._evaluer_controle()
+
+    def _sgr(self, params):
+        if not params:
+            params = [[0]]
+        i = 0
+        while i < len(params):
+            sous = params[i]
+            code = sous[0] if sous and sous[0] is not None else 0
+            if code == 0:
+                self.fg = self.bg = None
+                self.attrs = 0
+            elif code == 1:
+                self.attrs |= TERM_ATTR_GRAS
+            elif code == 2:
+                self.attrs |= TERM_ATTR_ATTENUE
+            elif code == 3:
+                self.attrs |= TERM_ATTR_ITALIQUE
+            elif code == 4:
+                self.attrs |= TERM_ATTR_SOULIGNE
+            elif code == 5:
+                self.attrs |= TERM_ATTR_CLIGNOTANT
+            elif code == 7:
+                self.attrs |= TERM_ATTR_INVERSE
+            elif code == 8:
+                self.attrs |= TERM_ATTR_INVISIBLE
+            elif code == 9:
+                self.attrs |= TERM_ATTR_BARRE
+            elif code in (21, 22):
+                self.attrs &= ~(TERM_ATTR_GRAS | TERM_ATTR_ATTENUE)
+            elif code == 23:
+                self.attrs &= ~TERM_ATTR_ITALIQUE
+            elif code == 24:
+                self.attrs &= ~TERM_ATTR_SOULIGNE
+            elif code == 25:
+                self.attrs &= ~TERM_ATTR_CLIGNOTANT
+            elif code == 27:
+                self.attrs &= ~TERM_ATTR_INVERSE
+            elif code == 28:
+                self.attrs &= ~TERM_ATTR_INVISIBLE
+            elif code == 29:
+                self.attrs &= ~TERM_ATTR_BARRE
+            elif 30 <= code <= 37:
+                self.fg = ("idx", code - 30)
+            elif code == 39:
+                self.fg = None
+            elif 40 <= code <= 47:
+                self.bg = ("idx", code - 40)
+            elif code == 49:
+                self.bg = None
+            elif 90 <= code <= 97:
+                self.fg = ("idx", code - 90 + 8)
+            elif 100 <= code <= 107:
+                self.bg = ("idx", code - 100 + 8)
+            elif code in (38, 48, 58):
+                couleur, consommes = self._sgr_couleur_etendue(params, i)
+                if couleur is not None:
+                    if code == 38:
+                        self.fg = couleur
+                    elif code == 48:
+                        self.bg = couleur
+                    # 58 : couleur de soulignement, non rendue.
+                i += consommes
+            i += 1
+
+    @staticmethod
+    def _sgr_couleur_etendue(params, i):
+        """(couleur, paramètres supplémentaires consommés) pour 38/48/58,
+        formes « ;5;n », « ;2;r;g;b » et « :5:n » / « :2::r:g:b »."""
+        sous = params[i]
+        if len(sous) > 1:  # forme à deux-points, tout est dans ce paramètre
+            valeurs = [v for v in sous[1:] if v is not None]
+            if valeurs[:1] == [5] and len(valeurs) >= 2:
+                return ("idx", max(0, min(255, valeurs[1]))), 0
+            if valeurs[:1] == [2] and len(valeurs) >= 4:
+                return ("rgb", valeurs[1], valeurs[2], valeurs[3]), 0
+            return None, 0
+        if i + 1 >= len(params) or not params[i + 1] \
+                or params[i + 1][0] is None:
+            return None, 0
+        genre = params[i + 1][0]
+        if genre == 5 and i + 2 < len(params) and params[i + 2] \
+                and params[i + 2][0] is not None:
+            return ("idx", max(0, min(255, params[i + 2][0]))), 2
+        if genre == 2:
+            composantes = []
+            for j in range(i + 2, min(i + 5, len(params))):
+                if params[j] and params[j][0] is not None:
+                    composantes.append(params[j][0])
+            if len(composantes) == 3:
+                return ("rgb", *composantes), 4
+            return None, min(4, len(params) - i - 1)
+        return None, 1
+
+
+def sequence_touche_terminal(keysym, caractere, etat_modificateurs,
+                             mode_curseur_application=False):
+    """Séquence à envoyer au PTY pour une touche en mode plein écran. Pure.
+
+    keysym/caractere/état sont ceux d'un événement Tk <KeyPress> (état :
+    bit 0 Maj, bit 2 Ctrl, bit 3 Alt sur la plupart des plateformes)."""
+    ctrl = bool(etat_modificateurs & 0x4)
+    alt = bool(etat_modificateurs & 0x8)
+    speciales = {
+        "Return": "\r", "KP_Enter": "\r", "Escape": "\x1b",
+        "BackSpace": "\x7f", "Tab": "\t", "ISO_Left_Tab": "\x1b[Z",
+        "Prior": "\x1b[5~", "Next": "\x1b[6~", "Delete": "\x1b[3~",
+        "Insert": "\x1b[2~",
+        "F1": "\x1bOP", "F2": "\x1bOQ", "F3": "\x1bOR", "F4": "\x1bOS",
+        "F5": "\x1b[15~", "F6": "\x1b[17~", "F7": "\x1b[18~",
+        "F8": "\x1b[19~", "F9": "\x1b[20~", "F10": "\x1b[21~",
+        "F11": "\x1b[23~", "F12": "\x1b[24~",
+    }
+    fleches = {"Up": "A", "Down": "B", "Right": "C", "Left": "D",
+               "Home": "H", "End": "F"}
+    if keysym in fleches:
+        lettre = fleches[keysym]
+        modif = 1 + (1 if etat_modificateurs & 0x1 else 0) \
+            + (2 if alt else 0) + (4 if ctrl else 0)
+        if modif > 1:
+            return f"\x1b[1;{modif}{lettre}"
+        return ("\x1bO" if mode_curseur_application else "\x1b[") + lettre
+    if keysym in speciales:
+        seq = speciales[keysym]
+        return ("\x1b" + seq) if alt and not seq.startswith("\x1b") else seq
+    if ctrl:
+        if len(keysym) == 1 and keysym.isalpha():
+            return chr(ord(keysym.lower()) - 96)
+        ctrl_speciaux = {"space": "\x00", "bracketleft": "\x1b",
+                         "backslash": "\x1c", "bracketright": "\x1d",
+                         "asciicircum": "\x1e", "underscore": "\x1f",
+                         "minus": "\x1f", "at": "\x00"}
+        if keysym in ctrl_speciaux:
+            return ctrl_speciaux[keysym]
+        if caractere and len(caractere) == 1 and ord(caractere) < 0x20:
+            return caractere
+        return ""
+    if caractere and len(caractere) == 1 \
+            and (ord(caractere) >= 0x20 and ord(caractere) != 0x7f):
+        return ("\x1b" + caractere) if alt else caractere
+    return ""
+
+
+
+
 class _SessionTermPosix:
     """Pseudo-terminal POSIX (pty.openpty) : utilisé pour le shell natif sur
     Linux/Unix. Une seule commande à la fois, comme avant, mais avec un vrai
     TTY cette fois."""
 
-    def __init__(self, commande, cwd):
+    def __init__(self, commande, cwd, colonnes=80, lignes=24):
         import pty
         self.master_fd, esclave_fd = pty.openpty()
-        self.proc = subprocess.Popen(commande, shell=True, cwd=cwd,
+        self._decodeur = codecs.getincrementaldecoder("utf-8")("replace")
+        self._fixer_taille(esclave_fd, colonnes, lignes)
+        # TERM/COLORTERM : sans eux, vim/less/top refusent le plein écran ou
+        # se rabattent sur un mode pauvre, et ssh transmet TERM au distant.
+        env = dict(os.environ)
+        env["TERM"] = "xterm-256color"
+        env.setdefault("COLORTERM", "truecolor")
+        env["COLUMNS"] = str(colonnes)
+        env["LINES"] = str(lignes)
+        self.proc = subprocess.Popen(commande, shell=True, cwd=cwd, env=env,
                                      stdin=esclave_fd, stdout=esclave_fd,
                                      stderr=esclave_fd, start_new_session=True)
         os.close(esclave_fd)
+
+    @staticmethod
+    def _fixer_taille(fd, colonnes, lignes):
+        try:
+            import fcntl
+            import termios
+            fcntl.ioctl(fd, termios.TIOCSWINSZ,
+                        struct.pack("HHHH", max(1, lignes),
+                                    max(1, colonnes), 0, 0))
+        except Exception:
+            pass
+
+    def redimensionner(self, colonnes, lignes):
+        self._fixer_taille(self.master_fd, colonnes, lignes)
+        try:
+            # TIOCSWINSZ envoie déjà SIGWINCH au groupe de premier plan ;
+            # l'envoi explicite couvre les shells qui ne le sont pas.
+            os.killpg(os.getpgid(self.proc.pid), signal.SIGWINCH)
+        except Exception:
+            pass
+        return True
 
     def lire(self, delai=0.2):
         import select
@@ -2085,7 +4704,9 @@ class _SessionTermPosix:
             donnees = os.read(self.master_fd, 65536)
         except OSError:
             return ""
-        return donnees.decode("utf-8", errors="replace")
+        # Incrémental : un caractère UTF-8 coupé entre deux lectures est
+        # complété par la suivante au lieu d'être remplacé par «   ».
+        return self._decodeur.decode(donnees)
 
     def ecrire(self, texte):
         try:
@@ -2111,9 +4732,37 @@ class _SessionTermWindows:
     natif et pour wsl.exe (qui est lui-même un exécutable Windows normal du
     point de vue de ColaNet, même s'il lance un shell Linux)."""
 
-    def __init__(self, commande, cwd):
-        self.p = _winpty.PtyProcess.spawn(commande, cwd=cwd)
+    def __init__(self, commande, cwd, colonnes=80, lignes=24):
+        # dimensions=(lignes, colonnes) selon l'API pywinpty ; TERM pour
+        # que ssh annonce un terminal 256 couleurs au distant. Replis si
+        # la version installée n'accepte pas ces paramètres.
+        env = dict(os.environ)
+        env["TERM"] = "xterm-256color"
+        env.setdefault("COLORTERM", "truecolor")
+        try:
+            self.p = _winpty.PtyProcess.spawn(
+                commande, cwd=cwd, dimensions=(lignes, colonnes), env=env)
+        except TypeError:
+            try:
+                self.p = _winpty.PtyProcess.spawn(
+                    commande, cwd=cwd, dimensions=(lignes, colonnes))
+            except TypeError:
+                self.p = _winpty.PtyProcess.spawn(commande, cwd=cwd)
         self._reste_octets = b""
+
+    def redimensionner(self, colonnes, lignes):
+        # Nom de l'API selon les versions de pywinpty ; best effort, le
+        # redimensionnement ConPTY n'est pas testable depuis Linux.
+        for nom in ("setwinsize", "set_winsize", "resize"):
+            methode = getattr(self.p, nom, None)
+            if methode is None:
+                continue
+            try:
+                methode(lignes, colonnes)  # (rows, cols) chez pywinpty
+                return True
+            except Exception:
+                continue
+        return False
 
     def lire(self, delai=0.2):
         # Volontairement SANS passer par PtyProcess.read() de pywinpty : sa
@@ -2152,7 +4801,7 @@ class _SessionTermWindows:
             # Même en gardant jusqu'à 3 octets de côté, toujours pas décodable :
             # ce n'est pas qu'une coupure en fin de bloc, il y a un octet
             # vraiment invalide quelque part dedans. On l'affiche quand même
-            # (remplacé par �) plutôt que de rester bloqué dessus.
+            # (remplacé par  ) plutôt que de rester bloqué dessus.
             self._reste_octets = b""
             return data.decode("utf-8", errors="replace")
         except Exception:
@@ -3180,9 +5829,9 @@ def parallel(items, fn, workers, stop, on_result, on_progress=None):
 
 # Palette ColaNet « Violet Night » inspirée de la référence fournie.
 # Palette « Liquid Glass » : surfaces froides, lavande et reflets doux.
-BG, PANEL, PANEL2, PANEL3 = "#111321", "#20243a", "#2b304b", "#39415f"
-BORDER, FG, MUTED, ACCENT = "#59617f", "#f5f6ff", "#aeb6d1", "#8b83ff"
-ACCENT_DIM = "#484574"
+BG, PANEL, PANEL2, PANEL3 = "#12162f", "#272e55", "#303862", "#3d4778"
+BORDER, FG, MUTED, ACCENT = "#7e8ac0", "#f7f8ff", "#c3cbe6", "#a78bfa"
+ACCENT_DIM = "#4c5596"
 RISK_COLORS = {"CRITIQUE": "#fb7185", "ÉLEVÉ": "#fb923c", "MOYEN": "#fbbf24",
                "FAIBLE": "#60a5fa", "INFO": "#8ba0bd"}
 RISK_BG = {"CRITIQUE": "#2b141d", "ÉLEVÉ": "#2b1c12", "MOYEN": "#2b2410",
@@ -3202,6 +5851,132 @@ THEME_CLAIR = {
 }
 RISK_BG_CLAIR = {"CRITIQUE": "#fde2e6", "ÉLEVÉ": "#fde8d6", "MOYEN": "#fdf3d1",
                 "FAIBLE": "#dbeafe", "INFO": "#e7ecf3"}
+
+# Thèmes Liquid Glass supplémentaires (Réglages > Apparence) : palette,
+# surfaces de verre, dégradé de fond et halos d'ambiance assortis.
+THEMES = {
+    "ocean": {
+        "BG": "#06202b", "PANEL": "#0b3040", "PANEL2": "#0f3d50",
+        "PANEL3": "#155066", "BORDER": "#3d8aa8", "FG": "#f2fbff",
+        "MUTED": "#a8d4e2", "ACCENT": "#22d3ee", "ACCENT_DIM": "#155e75",
+        "VERRE": {"FOND": "#06202b", "BARRE": "#0a2f40", "ENTETE": "#0d3a4d",
+                  "BORD": "#57b6d4", "REFLET": "#e0f7ff", "ACTIF": "#0e7490",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#124a61",
+                  "TEXTE_NAV": "#c4e9f5", "CARTE_SURVOL": "#11455c"},
+        "GRADIENT": ((8, 47, 64), (3, 20, 28)),
+        "ORBES": ("#0ea5c6", "#14b8a6", "#2563eb", "#06b6d4"),
+    },
+    "aurore": {
+        "BG": "#0a1f1a", "PANEL": "#123128", "PANEL2": "#173d31",
+        "PANEL3": "#1f5040", "BORDER": "#4da88a", "FG": "#f2fff8",
+        "MUTED": "#a9d8c3", "ACCENT": "#34d399", "ACCENT_DIM": "#166e52",
+        "VERRE": {"FOND": "#0a1f1a", "BARRE": "#102e25", "ENTETE": "#14382c",
+                  "BORD": "#6fd3ae", "REFLET": "#e6fff3", "ACTIF": "#1d7a5c",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#1a4636",
+                  "TEXTE_NAV": "#c8f0dc", "CARTE_SURVOL": "#1a4636"},
+        "GRADIENT": ((13, 51, 40), (5, 24, 19)),
+        "ORBES": ("#10b981", "#6d5cff", "#14b8a6", "#a3e635"),
+    },
+    "soleil": {
+        "BG": "#241228", "PANEL": "#381b3d", "PANEL2": "#452248",
+        "PANEL3": "#57305c", "BORDER": "#b06a9e", "FG": "#fff5fa",
+        "MUTED": "#e3bcd4", "ACCENT": "#fb923c", "ACCENT_DIM": "#8a4a6e",
+        "VERRE": {"FOND": "#241228", "BARRE": "#33183a", "ENTETE": "#3f1f46",
+                  "BORD": "#d18ac0", "REFLET": "#ffe9f5", "ACTIF": "#9d4a7a",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#4c2754",
+                  "TEXTE_NAV": "#f3d3e8", "CARTE_SURVOL": "#4c2754"},
+        "GRADIENT": ((58, 26, 64), (28, 12, 34)),
+        "ORBES": ("#f97316", "#ec4899", "#8b5cf6", "#f43f5e"),
+    },
+    "rouge": {
+        "BG": "#0a0a0c", "PANEL": "#16161a", "PANEL2": "#1f1f24",
+        "PANEL3": "#2c2c33", "BORDER": "#9e2b33", "FG": "#ffffff",
+        "MUTED": "#c9c9d1", "ACCENT": "#ff2d3f", "ACCENT_DIM": "#7f1d24",
+        "VERRE": {"FOND": "#0a0a0c", "BARRE": "#141418", "ENTETE": "#1a1a20",
+                  "BORD": "#c23b47", "REFLET": "#ffffff", "ACTIF": "#b91c1c",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#2a1215",
+                  "TEXTE_NAV": "#ececf1", "CARTE_SURVOL": "#232329"},
+        "GRADIENT": ((30, 10, 14), (5, 5, 7)),
+        "ORBES": ("#dc2626", "#7f1d1d", "#991b1b", "#3f3f46"),
+    },
+    "bleu": {
+        "BG": "#0a0a0c", "PANEL": "#16161a", "PANEL2": "#1f1f24",
+        "PANEL3": "#2c2c33", "BORDER": "#2b5ea8", "FG": "#ffffff",
+        "MUTED": "#c9c9d1", "ACCENT": "#2f7bff", "ACCENT_DIM": "#1d3f7f",
+        "VERRE": {"FOND": "#0a0a0c", "BARRE": "#141418", "ENTETE": "#1a1a20",
+                  "BORD": "#4a8fe0", "REFLET": "#ffffff", "ACTIF": "#1d5fd1",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#101c2e",
+                  "TEXTE_NAV": "#ececf1", "CARTE_SURVOL": "#232329"},
+        "GRADIENT": ((10, 16, 34), (5, 5, 8)),
+        "ORBES": ("#2563eb", "#1e3a8a", "#1d4ed8", "#3f3f46"),
+    },
+    "vert": {
+        "BG": "#0a0a0c", "PANEL": "#16161a", "PANEL2": "#1f1f24",
+        "PANEL3": "#2c2c33", "BORDER": "#2b9e57", "FG": "#ffffff",
+        "MUTED": "#c9c9d1", "ACCENT": "#2ee66b", "ACCENT_DIM": "#14532d",
+        "VERRE": {"FOND": "#0a0a0c", "BARRE": "#141418", "ENTETE": "#1a1a20",
+                  "BORD": "#3fbf72", "REFLET": "#ffffff", "ACTIF": "#15803d",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#0f2417",
+                  "TEXTE_NAV": "#ececf1", "CARTE_SURVOL": "#232329"},
+        "GRADIENT": ((10, 30, 18), (5, 7, 6)),
+        "ORBES": ("#16a34a", "#14532d", "#22c55e", "#3f3f46"),
+    },
+    "violet": {
+        "BG": "#0a0a0c", "PANEL": "#16161a", "PANEL2": "#1f1f24",
+        "PANEL3": "#2c2c33", "BORDER": "#7e3fa8", "FG": "#ffffff",
+        "MUTED": "#c9c9d1", "ACCENT": "#b04dff", "ACCENT_DIM": "#4c1d95",
+        "VERRE": {"FOND": "#0a0a0c", "BARRE": "#141418", "ENTETE": "#1a1a20",
+                  "BORD": "#9d5fe0", "REFLET": "#ffffff", "ACTIF": "#7e22ce",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#1d1030",
+                  "TEXTE_NAV": "#ececf1", "CARTE_SURVOL": "#232329"},
+        "GRADIENT": ((24, 12, 36), (6, 5, 9)),
+        "ORBES": ("#9333ea", "#581c87", "#a855f7", "#3f3f46"),
+    },
+    "orange": {
+        "BG": "#0a0a0c", "PANEL": "#16161a", "PANEL2": "#1f1f24",
+        "PANEL3": "#2c2c33", "BORDER": "#b35c14", "FG": "#ffffff",
+        "MUTED": "#c9c9d1", "ACCENT": "#ff8a1e", "ACCENT_DIM": "#7c3f0e",
+        "VERRE": {"FOND": "#0a0a0c", "BARRE": "#141418", "ENTETE": "#1a1a20",
+                  "BORD": "#e08a3f", "REFLET": "#ffffff", "ACTIF": "#d96a06",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#2a1a0c",
+                  "TEXTE_NAV": "#ececf1", "CARTE_SURVOL": "#232329"},
+        "GRADIENT": ((34, 20, 8), (7, 6, 5)),
+        "ORBES": ("#ea580c", "#9a3412", "#f97316", "#3f3f46"),
+    },
+    "rose": {
+        "BG": "#0a0a0c", "PANEL": "#16161a", "PANEL2": "#1f1f24",
+        "PANEL3": "#2c2c33", "BORDER": "#b03070", "FG": "#ffffff",
+        "MUTED": "#c9c9d1", "ACCENT": "#ff4da6", "ACCENT_DIM": "#831843",
+        "VERRE": {"FOND": "#0a0a0c", "BARRE": "#141418", "ENTETE": "#1a1a20",
+                  "BORD": "#e05f9e", "REFLET": "#ffffff", "ACTIF": "#db2777",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#2a0f1e",
+                  "TEXTE_NAV": "#ececf1", "CARTE_SURVOL": "#232329"},
+        "GRADIENT": ((34, 10, 24), (7, 5, 7)),
+        "ORBES": ("#ec4899", "#9d174d", "#f472b6", "#3f3f46"),
+    },
+    "jaune": {
+        "BG": "#0a0a0c", "PANEL": "#16161a", "PANEL2": "#1f1f24",
+        "PANEL3": "#2c2c33", "BORDER": "#b39b14", "FG": "#ffffff",
+        "MUTED": "#c9c9d1", "ACCENT": "#ffd21e", "ACCENT_DIM": "#713f12",
+        "VERRE": {"FOND": "#0a0a0c", "BARRE": "#141418", "ENTETE": "#1a1a20",
+                  "BORD": "#e0c53f", "REFLET": "#ffffff", "ACTIF": "#ca9a04",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#29230c",
+                  "TEXTE_NAV": "#ececf1", "CARTE_SURVOL": "#232329"},
+        "GRADIENT": ((34, 30, 8), (7, 7, 5)),
+        "ORBES": ("#eab308", "#854d0e", "#facc15", "#3f3f46"),
+    },
+    "cyan": {
+        "BG": "#0a0a0c", "PANEL": "#16161a", "PANEL2": "#1f1f24",
+        "PANEL3": "#2c2c33", "BORDER": "#149bb3", "FG": "#ffffff",
+        "MUTED": "#c9c9d1", "ACCENT": "#1ee6ff", "ACCENT_DIM": "#155e75",
+        "VERRE": {"FOND": "#0a0a0c", "BARRE": "#141418", "ENTETE": "#1a1a20",
+                  "BORD": "#3fc7e0", "REFLET": "#ffffff", "ACTIF": "#0891b2",
+                  "ACTIF_TEXTE": "#ffffff", "SURVOL": "#0c242a",
+                  "TEXTE_NAV": "#ececf1", "CARTE_SURVOL": "#232329"},
+        "GRADIENT": ((8, 30, 36), (5, 7, 8)),
+        "ORBES": ("#06b6d4", "#155e75", "#22d3ee", "#3f3f46"),
+    },
+}
 
 if sys.platform == "win32":
     FONT, MONO = "Segoe UI", "Consolas"
@@ -3237,13 +6012,63 @@ if _PREFS_POLICE.get("mono"):
 # Thème clair/sombre choisi dans Réglages > Apparence, appliqué pour la même
 # raison et de la même façon que la police ci-dessus : avant toute construction
 # de widget, en remplaçant les constantes de palette par défaut.
-if _PREFS_POLICE.get("theme") == "clair":
+THEME_ACTIF = _PREFS_POLICE.get("theme") or "sombre"
+if THEME_ACTIF not in ("sombre", "clair", *THEMES):
+    THEME_ACTIF = "sombre"
+if THEME_ACTIF == "clair":
     BG, PANEL, PANEL2, PANEL3 = (THEME_CLAIR["BG"], THEME_CLAIR["PANEL"],
                                  THEME_CLAIR["PANEL2"], THEME_CLAIR["PANEL3"])
     BORDER, FG, MUTED, ACCENT = (THEME_CLAIR["BORDER"], THEME_CLAIR["FG"],
                                  THEME_CLAIR["MUTED"], THEME_CLAIR["ACCENT"])
     ACCENT_DIM = THEME_CLAIR["ACCENT_DIM"]
     RISK_BG = RISK_BG_CLAIR
+elif THEME_ACTIF in THEMES:
+    _palette = THEMES[THEME_ACTIF]
+    BG, PANEL, PANEL2, PANEL3 = (_palette["BG"], _palette["PANEL"],
+                                 _palette["PANEL2"], _palette["PANEL3"])
+    BORDER, FG, MUTED, ACCENT = (_palette["BORDER"], _palette["FG"],
+                                 _palette["MUTED"], _palette["ACCENT"])
+    ACCENT_DIM = _palette["ACCENT_DIM"]
+
+# ── Liquid Glass ─────────────────────────────────────────────────────────────
+# Surfaces de « verre » : fond profond, panneaux plus clairs et froids (comme
+# s'ils laissaient passer la lumière du fond), bordure claire = reflet
+# spéculaire sur l'arête, pilule active lumineuse. En thème clair, même
+# principe en blanc bleuté.
+if THEME_ACTIF in THEMES:
+    _verre = THEMES[THEME_ACTIF]["VERRE"]
+    VERRE_FOND = _verre["FOND"]
+    VERRE_BARRE = _verre["BARRE"]
+    VERRE_ENTETE = _verre["ENTETE"]
+    VERRE_BORD = _verre["BORD"]
+    VERRE_REFLET = _verre["REFLET"]
+    VERRE_ACTIF = _verre["ACTIF"]
+    VERRE_ACTIF_TEXTE = _verre["ACTIF_TEXTE"]
+    VERRE_SURVOL = _verre["SURVOL"]
+    VERRE_TEXTE_NAV = _verre["TEXTE_NAV"]
+    VERRE_CARTE_SURVOL = _verre["CARTE_SURVOL"]
+elif THEME_ACTIF == "clair":
+    VERRE_FOND = "#e9edf9"      # coquille / fond derrière les panneaux
+    VERRE_BARRE = "#eef1fd"     # sidebar, bandeaux
+    VERRE_ENTETE = "#f7f9ff"    # barre du haut
+    VERRE_BORD = "#c3cbe8"      # arête lumineuse
+    VERRE_REFLET = "#ffffff"    # ligne spéculaire en haut des cartes
+    VERRE_ACTIF = "#c9d2ff"     # pilule de navigation active
+    VERRE_ACTIF_TEXTE = "#24306b"
+    VERRE_SURVOL = "#dde4ff"
+    VERRE_TEXTE_NAV = "#2a3358"
+    VERRE_CARTE_SURVOL = "#ffffff"
+else:
+    VERRE_FOND = "#12162f"
+    VERRE_BARRE = "#20264c"
+    VERRE_ENTETE = "#262e57"
+    VERRE_BORD = "#7c89c4"
+    VERRE_REFLET = "#e8ecff"
+    VERRE_ACTIF = "#565fb0"
+    VERRE_ACTIF_TEXTE = "#ffffff"
+    VERRE_SURVOL = "#343c6e"
+    VERRE_TEXTE_NAV = "#c9d0f2"
+    VERRE_CARTE_SURVOL = "#2e3560"
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  RAPPORT PDF
@@ -3615,18 +6440,168 @@ def construire_rapport_pdf(chemin, instantane):
     c.save()
 
 
+# ── DES (pour l'authentification VNC) ────────────────────────────────────────
+# Implémentation minimale en pur Python : un seul bloc de 8 octets, juste ce
+# qu'il faut pour répondre au défi d'authentification VNC. Aucune dépendance.
+
+_DES_IP = (58, 50, 42, 34, 26, 18, 10, 2, 60, 52, 44, 36, 28, 20, 12, 4,
+           62, 54, 46, 38, 30, 22, 14, 6, 64, 56, 48, 40, 32, 24, 16, 8,
+           57, 49, 41, 33, 25, 17, 9, 1, 59, 51, 43, 35, 27, 19, 11, 3,
+           61, 53, 45, 37, 29, 21, 13, 5, 63, 55, 47, 39, 31, 23, 15, 7)
+_DES_FP = (40, 8, 48, 16, 56, 24, 64, 32, 39, 7, 47, 15, 55, 23, 63, 31,
+           38, 6, 46, 14, 54, 22, 62, 30, 37, 5, 45, 13, 53, 21, 61, 29,
+           36, 4, 44, 12, 52, 20, 60, 28, 35, 3, 43, 11, 51, 19, 59, 27,
+           34, 2, 42, 10, 50, 18, 58, 26, 33, 1, 41, 9, 49, 17, 57, 25)
+_DES_E = (32, 1, 2, 3, 4, 5, 4, 5, 6, 7, 8, 9, 8, 9, 10, 11, 12, 13,
+          12, 13, 14, 15, 16, 17, 16, 17, 18, 19, 20, 21, 20, 21, 22, 23,
+          24, 25, 24, 25, 26, 27, 28, 29, 28, 29, 30, 31, 32, 1)
+_DES_P = (16, 7, 20, 21, 29, 12, 28, 17, 1, 15, 23, 26, 5, 18, 31, 10,
+          2, 8, 24, 14, 32, 27, 3, 9, 19, 13, 30, 6, 22, 11, 4, 25)
+_DES_PC1 = (57, 49, 41, 33, 25, 17, 9, 1, 58, 50, 42, 34, 26, 18, 10, 2,
+            59, 51, 43, 35, 27, 19, 11, 3, 60, 52, 44, 36, 63, 55, 47, 39,
+            31, 23, 15, 7, 62, 54, 46, 38, 30, 22, 14, 6, 61, 53, 45, 37,
+            29, 21, 13, 5, 28, 20, 12, 4)
+_DES_PC2 = (14, 17, 11, 24, 1, 5, 3, 28, 15, 6, 21, 10, 23, 19, 12, 4,
+            26, 8, 16, 7, 27, 20, 13, 2, 41, 52, 31, 37, 47, 55, 30, 40,
+            51, 45, 33, 48, 44, 49, 39, 56, 34, 53, 46, 42, 50, 36, 29, 32)
+_DES_DECALAGES = (1, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 1)
+_DES_S = (
+    (14, 4, 13, 1, 2, 15, 11, 8, 3, 10, 6, 12, 5, 9, 0, 7,
+     0, 15, 7, 4, 14, 2, 13, 1, 10, 6, 12, 11, 9, 5, 3, 8,
+     4, 1, 14, 8, 13, 6, 2, 11, 15, 12, 9, 7, 3, 10, 5, 0,
+     15, 12, 8, 2, 4, 9, 1, 7, 5, 11, 3, 14, 10, 0, 6, 13),
+    (15, 1, 8, 14, 6, 11, 3, 4, 9, 7, 2, 13, 12, 0, 5, 10,
+     3, 13, 4, 7, 15, 2, 8, 14, 12, 0, 1, 10, 6, 9, 11, 5,
+     0, 14, 7, 11, 10, 4, 13, 1, 5, 8, 12, 6, 9, 3, 2, 15,
+     13, 8, 10, 1, 3, 15, 4, 2, 11, 6, 7, 12, 0, 5, 14, 9),
+    (10, 0, 9, 14, 6, 3, 15, 5, 1, 13, 12, 7, 11, 4, 2, 8,
+     13, 7, 0, 9, 3, 4, 6, 10, 2, 8, 5, 14, 12, 11, 15, 1,
+     13, 6, 4, 9, 8, 15, 3, 0, 11, 1, 2, 12, 5, 10, 14, 7,
+     1, 10, 13, 0, 6, 9, 8, 7, 4, 15, 14, 3, 11, 5, 2, 12),
+    (7, 13, 14, 3, 0, 6, 9, 10, 1, 2, 8, 5, 11, 12, 4, 15,
+     13, 8, 11, 5, 6, 15, 0, 3, 4, 7, 2, 12, 1, 10, 14, 9,
+     10, 6, 9, 0, 12, 11, 7, 13, 15, 1, 3, 14, 5, 2, 8, 4,
+     3, 15, 0, 6, 10, 1, 13, 8, 9, 4, 5, 11, 12, 7, 2, 14),
+    (2, 12, 4, 1, 7, 10, 11, 6, 8, 5, 3, 15, 13, 0, 14, 9,
+     14, 11, 2, 12, 4, 7, 13, 1, 5, 0, 15, 10, 3, 9, 8, 6,
+     4, 2, 1, 11, 10, 13, 7, 8, 15, 9, 12, 5, 6, 3, 0, 14,
+     11, 8, 12, 7, 1, 14, 2, 13, 6, 15, 0, 9, 10, 4, 5, 3),
+    (12, 1, 10, 15, 9, 2, 6, 8, 0, 13, 3, 4, 14, 7, 5, 11,
+     10, 15, 4, 2, 7, 12, 9, 5, 6, 1, 13, 14, 0, 11, 3, 8,
+     9, 14, 15, 5, 2, 8, 12, 3, 7, 0, 4, 10, 1, 13, 11, 6,
+     4, 3, 2, 12, 9, 5, 15, 10, 11, 14, 1, 7, 6, 0, 8, 13),
+    (4, 11, 2, 14, 15, 0, 8, 13, 3, 12, 9, 7, 5, 10, 6, 1,
+     13, 0, 11, 7, 4, 9, 1, 10, 14, 3, 5, 12, 2, 15, 8, 6,
+     1, 4, 11, 13, 12, 3, 7, 14, 10, 15, 6, 8, 0, 5, 9, 2,
+     6, 11, 13, 8, 1, 4, 10, 7, 9, 5, 0, 15, 14, 2, 3, 12),
+    (13, 2, 8, 4, 6, 15, 11, 1, 10, 9, 3, 14, 5, 0, 12, 7,
+     1, 15, 13, 8, 10, 3, 7, 4, 12, 5, 6, 11, 0, 14, 9, 2,
+     7, 11, 4, 1, 9, 12, 14, 2, 0, 6, 10, 13, 15, 3, 5, 8,
+     2, 1, 14, 7, 4, 10, 8, 13, 15, 12, 9, 0, 3, 5, 6, 11),
+)
+
+
+def _des_permuter(valeur, table, bits_entree):
+    sortie = 0
+    for position in table:
+        sortie = (sortie << 1) | ((valeur >> (bits_entree - position)) & 1)
+    return sortie
+
+
+def _des_chiffrer_bloc(cle, bloc):
+    """Chiffre un bloc de 8 octets en DES avec une clé de 8 octets."""
+    cle56 = _des_permuter(int.from_bytes(cle, "big"), _DES_PC1, 64)
+    c, d = cle56 >> 28, cle56 & 0x0FFFFFFF
+    sous_cles = []
+    for decalage in _DES_DECALAGES:
+        c = ((c << decalage) | (c >> (28 - decalage))) & 0x0FFFFFFF
+        d = ((d << decalage) | (d >> (28 - decalage))) & 0x0FFFFFFF
+        sous_cles.append(_des_permuter((c << 28) | d, _DES_PC2, 56))
+    valeur = _des_permuter(int.from_bytes(bloc, "big"), _DES_IP, 64)
+    gauche, droite = valeur >> 32, valeur & 0xFFFFFFFF
+    for sous_cle in sous_cles:
+        melange = _des_permuter(droite, _DES_E, 32) ^ sous_cle
+        sortie_s = 0
+        for i in range(8):
+            six = (melange >> (42 - 6 * i)) & 0x3F
+            ligne = ((six >> 4) & 2) | (six & 1)
+            colonne = (six >> 1) & 0xF
+            sortie_s = (sortie_s << 4) | _DES_S[i][ligne * 16 + colonne]
+        gauche, droite = droite, gauche ^ _des_permuter(sortie_s, _DES_P, 32)
+    resultat = _des_permuter((droite << 32) | gauche, _DES_FP, 64)
+    return resultat.to_bytes(8, "big")
+
+
+def _vnc_reponse_auth(mot_de_passe, defi):
+    """Réponse au défi d'authentification VNC (16 octets).
+
+    Particularité historique du protocole : les bits de chaque octet du mot
+    de passe sont inversés avant de servir de clé DES.
+    """
+    brut = (mot_de_passe or "").encode("latin-1", "ignore")[:8].ljust(8, b"\x00")
+    cle = bytes(int(f"{octet:08b}"[::-1], 2) for octet in brut)
+    return (_des_chiffrer_bloc(cle, defi[:8])
+            + _des_chiffrer_bloc(cle, defi[8:16]))
+
+
 class App(ctk.CTk):
+    # Les threads de fond (IP publique, scans, mises à jour…) renvoient leurs
+    # résultats à l'interface via after(0, ...). Si ColaNet se ferme ou
+    # redémarre (changement de thème) avant leur réponse, Tk lève
+    # « RuntimeError: main thread is not in main loop » dans la console.
+    # On avale cette erreur précise : l'application s'en va, le résultat
+    # n'a plus personne à qui être affiché.
+    def after(self, ms, func=None, *args):
+        try:
+            return super().after(ms, func, *args)
+        except (RuntimeError, tk.TclError):
+            return None
+
+    def after_idle(self, func, *args):
+        try:
+            return super().after_idle(func, *args)
+        except (RuntimeError, tk.TclError):
+            return None
+
     def __init__(self):
         charge_cache_oui()
         super().__init__()
         self.title(f"ColaNet · inventaire réseau · v{VERSION}")
-        self.geometry("1600x1000")
-        self.minsize(1280, 820)
-        ctk.set_widget_scaling(1.0)
+        # Affichage « de près » : on ouvre grand, centré, presque plein écran,
+        # au lieu d'une fenêtre de taille fixe posée au hasard par le système
+        # (loin / petite sur un grand écran, débordante sur un petit).
+        ecran_l = max(800, self.winfo_screenwidth())
+        ecran_h = max(600, self.winfo_screenheight())
+        largeur = min(1760, max(980, int(ecran_l * 0.98)))
+        hauteur = min(1080, max(680, int(ecran_h * 0.96)))
+        largeur = min(largeur, ecran_l)
+        hauteur = min(hauteur, ecran_h)
+        pos_x = max(0, (ecran_l - largeur) // 2)
+        pos_y = max(0, (ecran_h - hauteur) // 2)
+        self.geometry(f"{largeur}x{hauteur}+{pos_x}+{pos_y}")
+        # Taille mini adaptée à l'écran : l'ancienne (1280x820) dépassait les
+        # écrans 1366x768 et repoussait la fenêtre hors champ.
+        self.minsize(min(1180, max(900, ecran_l - 24)),
+                     min(760, max(620, ecran_h - 48)))
+        # Léger zoom des widgets CustomTkinter : boutons, menus et cartes
+        # plus grands et plus lisibles, sans casser la mise en page défilante.
+        ctk.set_widget_scaling(1.08)
         ctk.set_window_scaling(1.0)
-        ctk.set_appearance_mode("dark")
+        ctk.set_appearance_mode(
+            "light" if _PREFS_POLICE.get("theme") == "clair" else "dark")
         ctk.set_default_color_theme("dark-blue")
-        self.configure(fg_color="#111321")
+        self.configure(fg_color=BG)
+        # Maximisée dès l'ouverture (la géométrie ci-dessus reste la taille
+        # de restauration, centrée, quand on « dé-maximise »).
+        self.update_idletasks()
+        try:
+            if sys.platform == "win32":
+                self.state("zoomed")
+            elif sys.platform.startswith("linux"):
+                self.attributes("-zoomed", True)
+        except Exception:
+            pass  # la géométrie centrée quasi plein écran suffit
+        self.lift()
         self._charge_logo()
 
         self.q = queue.Queue()
@@ -3660,6 +6635,24 @@ class App(ctk.CTk):
         self.capture_sock = None
         self.capture_avec_ethernet = True
         self.capture_stop = threading.Event()
+        # Bureau VNC : connexion RFB, framebuffer local, file d'événements.
+        self.vnc_sock = None
+        self.vnc_thread = None
+        self.vnc_stop = threading.Event()
+        self.vnc_q = queue.Queue()
+        self.vnc_verrou_envoi = threading.Lock()
+        self.vnc_connecte = False
+        self.vnc_fb = bytearray()
+        self.vnc_largeur = 0
+        self.vnc_hauteur = 0
+        self.vnc_image = None
+        self.vnc_echelle = 1.0
+        self.vnc_decalage = (0, 0)
+        self.vnc_boutons = 0
+        self.vnc_plein = False
+        self.vnc_fenetre_plein = None
+        self.vnc_canvas_plein = None
+        self.vnc_ecran_message = ""
         self.capture_q = queue.Queue()
         self.capture_paquets = {}
         self.capture_no = 0
@@ -3670,6 +6663,13 @@ class App(ctk.CTk):
         self._page_current = None
         self._page_transition_id = None
         self._page_transition_target = None
+        # Liquid Glass : animations en cours (par widget), dernières couleurs
+        # connues (point de départ des fondus), phase des halos d'ambiance.
+        self._glass_anim_ids = {}
+        self._glass_couleurs = {}
+        self._ambiance_phase = 0.0
+        self._ambiance_id = None
+        self._entree_ids = []
         self._build()
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.after(80, self._poll)
@@ -3693,6 +6693,32 @@ class App(ctk.CTk):
         except Exception:
             pass
 
+    def _centrer_fenetre(self, fen, largeur, hauteur):
+        """Ouvre une fenêtre secondaire centrée sur ColaNet, au premier plan.
+
+        Avant, chaque fenêtre secondaire n'avait qu'une taille : le système la
+        posait où il voulait (souvent un coin, loin de l'œil). Ici elle arrive
+        juste devant, centrée, et bornée à la taille de l'écran.
+        """
+        try:
+            ecran_l = max(640, self.winfo_screenwidth())
+            ecran_h = max(480, self.winfo_screenheight())
+            largeur = min(int(largeur), ecran_l - 32)
+            hauteur = min(int(hauteur), ecran_h - 64)
+            if self.winfo_width() > 1:
+                pos_x = self.winfo_rootx() + (self.winfo_width() - largeur) // 2
+                pos_y = self.winfo_rooty() + (self.winfo_height() - hauteur) // 2
+            else:
+                pos_x = (ecran_l - largeur) // 2
+                pos_y = (ecran_h - hauteur) // 2
+            pos_x = min(max(0, pos_x), max(0, ecran_l - largeur))
+            pos_y = min(max(0, pos_y), max(0, ecran_h - hauteur))
+            fen.geometry(f"{largeur}x{hauteur}+{pos_x}+{pos_y}")
+            fen.lift()
+            fen.after(30, fen.lift)
+        except Exception:
+            fen.geometry(f"{largeur}x{hauteur}")
+
     # ── style ─────────────────────────────────────────────────────────────────
     def _style(self):
         """Style ttk conservé pour Treeview, Text/Scrollbar et widgets spécialisés.
@@ -3704,29 +6730,41 @@ class App(ctk.CTk):
         st = ttk.Style(self)
         st.theme_use("clam")
         st.configure(".", background=BG, foreground=FG, fieldbackground=PANEL2,
-                     font=(FONT, 11), bordercolor=BORDER, lightcolor=BORDER,
+                     font=(FONT, 12), bordercolor=BORDER, lightcolor=BORDER,
                      darkcolor=BORDER, troughcolor=PANEL)
         st.configure("TFrame", background=BG)
         st.configure("TLabel", background=BG, foreground=FG)
-        st.configure("Muted.TLabel", foreground=MUTED, font=(FONT, 10))
+        st.configure("Muted.TLabel", foreground=MUTED, font=(FONT, 11))
         st.configure("TEntry", fieldbackground=PANEL2, foreground=FG, insertcolor=ACCENT,
-                     padding=8, borderwidth=0)
+                     padding=10, borderwidth=0)
         st.configure("TCombobox", fieldbackground=PANEL2, background=PANEL2, foreground=FG,
-                     arrowcolor=FG, padding=7, borderwidth=0)
+                     arrowcolor=FG, padding=9, borderwidth=0)
         st.map("TCombobox", fieldbackground=[("readonly", PANEL2)], foreground=[("readonly", FG)])
         st.configure("TSpinbox", fieldbackground=PANEL2, foreground=FG, arrowcolor=FG,
-                     padding=7, borderwidth=0)
-        st.configure("TCheckbutton", background=PANEL, foreground=FG, font=(FONT, 10))
+                     padding=9, borderwidth=0)
+        st.configure("TCheckbutton", background=PANEL, foreground=FG, font=(FONT, 11))
         st.map("TCheckbutton", background=[("active", PANEL)])
-        st.configure("TButton", background=PANEL3, foreground=FG, padding=(12, 8),
-                     borderwidth=0, focusthickness=0, font=(FONT, 10))
+        st.configure("TRadiobutton", background=PANEL, foreground=FG, font=(FONT, 11))
+        st.map("TRadiobutton", background=[("active", PANEL)])
+        st.configure("TButton", background=PANEL3, foreground=FG, padding=(14, 9),
+                     borderwidth=0, focusthickness=0, font=(FONT, 11))
         st.map("TButton", background=[("active", BORDER), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
         st.configure("Accent.TButton", background=ACCENT, foreground="#ffffff",
-                     font=(FONT, 11, "bold"), padding=(20, 10))
+                     font=(FONT, 12, "bold"), padding=(22, 11))
         st.map("Accent.TButton", background=[("active", "#9278ff"), ("disabled", PANEL2)],
                foreground=[("disabled", MUTED)])
         st.configure("Ghost.TButton", background=PANEL2, foreground=MUTED)
+        st.configure("Petit.TButton", background=PANEL2, foreground=FG,
+                     padding=(11, 7), borderwidth=0, focusthickness=0,
+                     font=(FONT, 10, "bold"))
+        st.map("Petit.TButton", background=[("active", PANEL3)],
+               foreground=[("active", FG)])
+        st.configure("PetitAccent.TButton", background=ACCENT, foreground="#ffffff",
+                     padding=(11, 7), borderwidth=0, focusthickness=0,
+                     font=(FONT, 10, "bold"))
+        st.map("PetitAccent.TButton", background=[("active", "#9278ff")],
+               foreground=[("active", "#ffffff")])
         st.map("Ghost.TButton", background=[("active", PANEL3)], foreground=[("active", FG)])
         st.configure("Danger.TButton", background="#71304f", foreground="#ffe1ed")
         st.map("Danger.TButton", background=[("active", "#9b3d68"), ("disabled", PANEL)],
@@ -3738,59 +6776,286 @@ class App(ctk.CTk):
                      font=(FONT, 11, "bold"), padding=(15, 10), anchor="w", borderwidth=0)
         st.map("NavOn.TButton", background=[("active", ACCENT_DIM)])
         st.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=PANEL2,
-                     borderwidth=0, thickness=5)
+                     borderwidth=0, thickness=7)
         st.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
-                     rowheight=36, borderwidth=0, font=(FONT, 11))
+                     rowheight=42, borderwidth=0, font=(FONT, 12))
         st.configure("Treeview.Heading", background=PANEL2, foreground=MUTED,
-                     relief="flat", font=(FONT, 9, "bold"), padding=(12, 12))
+                     relief="flat", font=(FONT, 10, "bold"), padding=(6, 12))
         st.map("Treeview.Heading", background=[("active", PANEL3)])
+        # Tableaux denses (Appareils) : police un cran plus petite pour que
+        # les adresses MAC et les en-têtes courts tiennent sans être coupés.
+        st.configure("Compact.Treeview", background=PANEL, fieldbackground=PANEL,
+                     foreground=FG, rowheight=40, borderwidth=0, font=(FONT, 11))
+        st.configure("Compact.Treeview.Heading", background=PANEL2,
+                     foreground=MUTED, relief="flat", font=(FONT, 9, "bold"),
+                     padding=(6, 11))
+        st.map("Compact.Treeview.Heading", background=[("active", PANEL3)])
+        st.map("Compact.Treeview", background=[("selected", ACCENT_DIM)],
+               foreground=[("selected", FG)])
         st.map("Treeview", background=[("selected", ACCENT_DIM)], foreground=[("selected", FG)])
         st.configure("TNotebook", background=PANEL, borderwidth=0, tabmargins=(8, 6, 8, 0))
         st.configure("TNotebook.Tab", background=PANEL, foreground=MUTED,
-                     padding=(14, 9), borderwidth=0, font=(FONT, 10, "bold"))
+                     padding=(16, 10), borderwidth=0, font=(FONT, 11, "bold"))
         st.map("TNotebook.Tab", background=[("selected", PANEL2)], foreground=[("selected", ACCENT)])
         # Style dédié : l'animation de sélection des onglets ne modifie pas
         # les autres Notebook éventuellement créés par des composants tiers.
         st.configure("Liquid.TNotebook", background=PANEL, borderwidth=0,
                      tabmargins=(8, 6, 8, 0))
         st.configure("Liquid.TNotebook.Tab", background=PANEL, foreground=MUTED,
-                     padding=(16, 10), borderwidth=0, font=(FONT, 10, "bold"))
-        st.map("Liquid.TNotebook.Tab", background=[("selected", "#51418a"), ("active", "#343052")],
-               foreground=[("selected", "#ffffff"), ("active", FG)])
-        st.configure("Vertical.TScrollbar", background=PANEL3, troughcolor=PANEL,
-                     arrowcolor=MUTED, borderwidth=0, arrowsize=13)
+                     padding=(18, 11), borderwidth=0, font=(FONT, 11, "bold"))
+        st.map("Liquid.TNotebook.Tab", background=[("selected", VERRE_ACTIF), ("active", VERRE_SURVOL)],
+               foreground=[("selected", VERRE_ACTIF_TEXTE), ("active", FG)])
+        for _sb in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+            st.configure(_sb, background=PANEL3, troughcolor=PANEL2,
+                         arrowcolor=MUTED, borderwidth=0, arrowsize=14,
+                         bordercolor=PANEL, lightcolor=PANEL3, darkcolor=PANEL3,
+                         relief="flat")
+            st.map(_sb, background=[("active", ACCENT_DIM), ("pressed", ACCENT)])
         self.option_add("*TCombobox*Listbox.background", PANEL2)
         self.option_add("*TCombobox*Listbox.foreground", FG)
         self.option_add("*TCombobox*Listbox.selectBackground", ACCENT_DIM)
 
+    # ── Liquid Glass : moteur d'animation ────────────────────────────────────
+    @staticmethod
+    def _ease_out_cubic(t):
+        return 1 - (1 - t) ** 3
+
+    @staticmethod
+    def _ease_out_back(t, depassement=1.35):
+        """Ressort doux façon Apple : dépasse légèrement, puis se pose."""
+        t -= 1
+        return 1 + (depassement + 1) * t ** 3 + depassement * t ** 2
+
+    def _anime_couleurs(self, widget, cibles, duree=240):
+        """Fait fondre les couleurs d'un widget vers leurs cibles.
+
+        cibles : {attribut: "#rrggbb"} (fg_color, border_color, text_color…).
+        Le départ est la dernière couleur connue du widget, donc enchaîner
+        survol → clic → sélection reste fluide, sans saut.
+        """
+        cle = id(widget)
+        ancien = self._glass_anim_ids.pop(cle, None)
+        if ancien is not None:
+            try:
+                self.after_cancel(ancien)
+            except (tk.TclError, ValueError):
+                pass
+        connues = self._glass_couleurs.setdefault(cle, {})
+        depart = {}
+        for attr, cible in cibles.items():
+            actuel = connues.get(attr, cible)
+            if not (isinstance(actuel, str) and actuel.startswith("#")):
+                actuel = VERRE_BARRE  # "transparent" et compagnie
+            depart[attr] = actuel
+        debut = time.monotonic()
+
+        def tick():
+            try:
+                if not widget.winfo_exists():
+                    return
+            except tk.TclError:
+                return
+            t = min(1.0, (time.monotonic() - debut) * 1000 / max(1, duree))
+            e = self._ease_out_cubic(t)
+            try:
+                widget.configure(**{
+                    attr: self._blend_hex(depart[attr], cible, e)
+                    for attr, cible in cibles.items()})
+            except tk.TclError:
+                return
+            if t < 1.0:
+                self._glass_anim_ids[cle] = self.after(16, tick)
+            else:
+                self._glass_anim_ids.pop(cle, None)
+                connues.update(cibles)
+
+        tick()
+
+    def _anime_nombre(self, widget, attribut, cible, duree=180, depart=None):
+        """Anime une propriété numérique (hauteur d'un bouton qui s'écrase…)."""
+        cle = (id(widget), attribut)
+        ancien = self._glass_anim_ids.pop(cle, None)
+        if ancien is not None:
+            try:
+                self.after_cancel(ancien)
+            except (tk.TclError, ValueError):
+                pass
+        if depart is None:
+            try:
+                depart = float(widget.cget(attribut))
+            except Exception:
+                depart = cible
+        debut = time.monotonic()
+
+        def tick():
+            try:
+                if not widget.winfo_exists():
+                    return
+            except tk.TclError:
+                return
+            t = min(1.0, (time.monotonic() - debut) * 1000 / max(1, duree))
+            valeur = depart + (cible - depart) * self._ease_out_back(t, 1.1)
+            try:
+                widget.configure(**{attribut: max(1, round(valeur))})
+            except tk.TclError:
+                return
+            if t < 1.0:
+                self._glass_anim_ids[cle] = self.after(16, tick)
+            else:
+                self._glass_anim_ids.pop(cle, None)
+
+        tick()
+
+    def _bouton_presse(self, widget, hauteur_repos, enfonce):
+        """Écrasement élastique au clic, comme les boutons Liquid Glass."""
+        self._anime_nombre(widget, "height",
+                           hauteur_repos - 4 if enfonce else hauteur_repos,
+                           duree=150, depart=None)
+
+    def _pointeur_dans(self, widget):
+        try:
+            x, y = widget.winfo_pointerxy()
+            return (widget.winfo_rootx() <= x < widget.winfo_rootx() + widget.winfo_width()
+                    and widget.winfo_rooty() <= y < widget.winfo_rooty() + widget.winfo_height())
+        except tk.TclError:
+            return False
+
+    def _carte_survol(self, carte, entre):
+        """La carte s'illumine en fondu quand le pointeur la survole."""
+        if not entre and self._pointeur_dans(carte):
+            return  # on est passé sur un enfant, pas vraiment sorti
+        if entre:
+            self._anime_couleurs(carte, {"fg_color": VERRE_CARTE_SURVOL,
+                                         "border_color": VERRE_REFLET}, 220)
+        else:
+            self._anime_couleurs(carte, {"fg_color": PANEL,
+                                         "border_color": BORDER}, 300)
+
+    def _animation_entree(self):
+        """Entrée en scène : la coquille monte en ressort, le menu cascade."""
+        try:
+            self.rail_scroll._parent_canvas.yview_moveto(0)
+        except Exception:
+            pass
+        debut = time.monotonic()
+        duree = 620
+
+        def tick_coquille():
+            t = min(1.0, (time.monotonic() - debut) * 1000 / duree)
+            e = self._ease_out_back(t, 1.15)
+            y = round(44 + (12 - 44) * e)
+            try:
+                tk.Widget.place_configure(self.shell, x=12, y=y, relwidth=1,
+                                          relheight=1, width=-24, height=-24)
+            except tk.TclError:
+                return
+            if t < 1.0:
+                self._entree_ids.append(self.after(16, tick_coquille))
+
+        tick_coquille()
+        for i, bouton in enumerate(getattr(self, "_nav_tout_boutons", [])):
+            try:
+                bouton.pack_configure(padx=(38, 10))
+            except tk.TclError:
+                continue
+
+            def glisse(btn=bouton, t0=time.monotonic() + i * 0.045):
+                t = min(1.0, max(0.0, (time.monotonic() - t0) * 1000 / 420))
+                e = self._ease_out_back(t, 1.25)
+                try:
+                    btn.pack_configure(padx=(round(38 + (10 - 38) * e), 10))
+                except tk.TclError:
+                    return
+                if t < 1.0:
+                    self._entree_ids.append(self.after(16, glisse))
+
+            glisse()
+
+    def _anime_ambiance(self):
+        """Halos colorés qui dérivent lentement derrière le verre."""
+        self._ambiance_phase += 0.011
+        try:
+            self._dessine_orbes()
+        except tk.TclError:
+            self._ambiance_id = None
+            return
+        self._ambiance_id = self.after(60, self._anime_ambiance)
+
+    def _dessine_orbes(self):
+        """Reflets d'ambiance (violet, cyan, rose) simulant la lumière qui
+        traverse le verre : anneaux concentriques fondus vers le fond."""
+        canvas = getattr(self, "_bg_canvas", None)
+        if canvas is None:
+            return
+        w = max(1, canvas.winfo_width())
+        h = max(1, canvas.winfo_height())
+        canvas.delete("orbe")
+        phase = self._ambiance_phase
+        clair = THEME_ACTIF == "clair"
+        fond = VERRE_FOND
+        if THEME_ACTIF in THEMES:
+            couleurs = THEMES[THEME_ACTIF]["ORBES"]
+        elif clair:
+            couleurs = ("#c9b8ff", "#a8e6ff", "#ffc7dd", "#b8ccff")
+        else:
+            couleurs = ("#6d5cff", "#1e7fa8", "#8a3a6e", "#2b4a9e")
+        orbes = [
+            (0.06 + 0.03 * _sin(phase), 0.02 + 0.03 * _cos(phase * 0.8),
+             0.34, couleurs[0]),
+            (0.97 + 0.02 * _cos(phase * 0.7), 0.10 + 0.04 * _sin(phase * 0.9),
+             0.30, couleurs[1]),
+            (0.88 + 0.03 * _sin(phase * 0.6 + 2), 1.02 + 0.02 * _cos(phase),
+             0.36, couleurs[2]),
+            (0.10 + 0.02 * _cos(phase * 0.5 + 4), 1.04,
+             0.30, couleurs[3]),
+        ]
+        base = max(w, h)
+        for relx, rely, relr, couleur in orbes:
+            cx, cy, r = relx * w, rely * h, relr * base
+            anneaux = 16
+            for i in range(anneaux, 0, -1):
+                t = i / anneaux
+                teinte = self._blend_hex(couleur, fond, 1 - (1 - t) ** 2 * 0.92)
+                rr = r * t
+                canvas.create_oval(cx - rr, cy - rr, cx + rr, cy + rr,
+                                   fill=teinte, outline=teinte, tags="orbe")
+        canvas.tag_lower("orbe")
+        canvas.tag_lower("gradient")
+
     # ── construction ──────────────────────────────────────────────────────────
     def _build(self):
         """Interface ColaNet : tableau de bord premium, sidebar défilante et pages."""
-        self._bg_canvas = tk.Canvas(self, highlightthickness=0, bd=0, bg="#9b83ee")
+        self._bg_canvas = tk.Canvas(self, highlightthickness=0, bd=0, bg=BG)
         self._bg_canvas.place(relx=0, rely=0, relwidth=1, relheight=1)
         self._bg_canvas.bind("<Configure>", self._draw_outer_gradient)
 
-        self.shell = ctk.CTkFrame(self, fg_color="#171b2d", corner_radius=36,
-                                  border_width=1, border_color="#777b9b")
-        self.shell.place(relx=0.5, rely=0.5, relwidth=0.955, relheight=0.94, anchor="center")
+        # Coquille de verre flottante : presque pleine fenêtre (12 px de
+        # marge, on reste « de près »), coins très arrondis et arête claire.
+        # Les halos d'ambiance du fond se voient dans la marge et les coins,
+        # comme la lumière derrière une plaque de verre.
+        self.shell = ctk.CTkFrame(self, fg_color=VERRE_FOND, corner_radius=30,
+                                  border_width=1, border_color=VERRE_BORD)
+        tk.Widget.place(self.shell, x=12, y=12, relwidth=1, relheight=1,
+                        width=-24, height=-24)
 
         # Header principal inspiré du panneau supérieur de la référence.
-        top = ctk.CTkFrame(self.shell, fg_color="#252a43", corner_radius=0, height=88,
+        top = ctk.CTkFrame(self.shell, fg_color=VERRE_ENTETE, corner_radius=26, height=88,
                            border_width=0)
-        top.pack(fill="x")
+        top.pack(fill="x", padx=14, pady=(14, 0))
         top.pack_propagate(False)
-        logo_box = ctk.CTkFrame(top, fg_color="#3b4263", corner_radius=16, width=52, height=52)
+        logo_box = ctk.CTkFrame(top, fg_color=PANEL3, corner_radius=18, width=56, height=56,
+                                border_width=1, border_color=VERRE_BORD)
         logo_box.pack(side="left", padx=(22, 14), pady=15)
         logo_box.pack_propagate(False)
         if self._logo_entete is not None:
-            tk.Label(logo_box, image=self._logo_entete, bg="#3b4263", bd=0).pack(expand=True)
+            tk.Label(logo_box, image=self._logo_entete, bg=PANEL3, bd=0).pack(expand=True)
         title_box = ctk.CTkFrame(top, fg_color="transparent")
         title_box.pack(side="left", pady=12)
         ctk.CTkLabel(title_box, text="ColaNet", text_color=FG,
-                     font=(FONT, 27, "bold")).pack(anchor="w")
+                     font=(FONT, 30, "bold")).pack(anchor="w")
         ctk.CTkLabel(title_box,
                      text=f"NETWORK INTELLIGENCE   ·   PORTS   ·   MAC   ·   CVE   ·   v{VERSION}",
-                     text_color="#9186b9", font=(FONT, 9)).pack(anchor="w", pady=(3, 0))
+                     text_color="#b3a9d9", font=(FONT, 10)).pack(anchor="w", pady=(3, 0))
 
         self.status = tk.StringVar(value="Prêt.")
         self.spinner_txt = tk.StringVar(value="")
@@ -3798,24 +7063,31 @@ class App(ctk.CTk):
         status_box.pack(side="right", padx=24)
         ctk.CTkLabel(status_box, textvariable=self.spinner_txt, text_color=ACCENT,
                      font=(FONT, 14, "bold"), width=22).pack(side="left")
-        ctk.CTkLabel(status_box, textvariable=self.status, text_color="#b9afd8",
-                     font=(FONT, 10)).pack(side="left", padx=(5, 0))
+        ctk.CTkLabel(status_box, textvariable=self.status, text_color="#cfc8ee",
+                     font=(FONT, 11)).pack(side="left", padx=(5, 0))
         self._spinner_compte = 0
         self._spinner_id = None
         self._spinner_frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 
-        self.bandeau_pub = ctk.CTkFrame(self.shell, fg_color="#20263d", corner_radius=0, height=40)
-        self.bandeau_pub.pack(fill="x")
+        self.bandeau_pub = ctk.CTkFrame(self.shell, fg_color=VERRE_BARRE, corner_radius=20, height=42,
+                                        border_width=1, border_color=VERRE_BORD)
+        self.bandeau_pub.pack(fill="x", padx=14, pady=(10, 0))
         self.bandeau_pub.pack_propagate(False)
         self.pub_txt = tk.StringVar(value="IP publique : résolution…")
-        ctk.CTkLabel(self.bandeau_pub, textvariable=self.pub_txt, text_color="#a69bc9",
-                     font=(MONO, 9)).pack(side="left", padx=24)
+        ctk.CTkLabel(self.bandeau_pub, textvariable=self.pub_txt, text_color=MUTED,
+                     font=(MONO, 10)).pack(side="left", padx=24)
         self.btn_facade = ctk.CTkButton(
             self.bandeau_pub, text="Contrôler la façade  ↗", command=self._facade_scan,
-            state="disabled", width=184, height=29, corner_radius=10,
-            fg_color="#55518c", hover_color="#6965a5", text_color=FG,
+            state="disabled", width=196, height=32, corner_radius=20,
+            fg_color=VERRE_ACTIF, hover_color=VERRE_SURVOL,
+            text_color=VERRE_ACTIF_TEXTE,
+            border_width=1, border_color=VERRE_BORD,
             font=(FONT, 10, "bold"))
-        self.btn_facade.pack(side="right", padx=17, pady=4)
+        self.btn_facade.pack(side="right", padx=12, pady=4)
+        self.btn_facade.bind("<ButtonPress-1>",
+                             lambda e: self._bouton_presse(self.btn_facade, 32, True), add="+")
+        self.btn_facade.bind("<ButtonRelease-1>",
+                             lambda e: self._bouton_presse(self.btn_facade, 32, False), add="+")
 
         self.bandeau_alerte = tk.Frame(self.shell, bg=RISK_COLORS["ÉLEVÉ"])
         self.alerte_txt = tk.StringVar(value="")
@@ -3826,28 +7098,30 @@ class App(ctk.CTk):
         ttk.Button(self.bandeau_alerte, text="OK", style="Ghost.TButton",
                    command=self._masquer_alerte).pack(side="right", padx=14, pady=4)
 
-        corps = ctk.CTkFrame(self.shell, fg_color="#171b2d", corner_radius=0)
-        corps.pack(fill="both", expand=True)
+        corps = ctk.CTkFrame(self.shell, fg_color=VERRE_FOND, corner_radius=0)
+        corps.pack(fill="both", expand=True, padx=14, pady=14)
         # Sidebar défilante : les entrées restent accessibles sur les petits écrans.
         # Le conteneur extérieur garde une largeur fixe ; seul son contenu défile.
-        rail = ctk.CTkFrame(corps, width=204, fg_color="#20253d", corner_radius=0,
-                            border_width=0)
-        rail.pack(side="left", fill="y")
+        rail = ctk.CTkFrame(corps, width=288, fg_color=VERRE_BARRE, corner_radius=28,
+                            border_width=1, border_color=VERRE_BORD)
+        rail.pack(side="left", fill="y", padx=(0, 12))
         rail.pack_propagate(False)
         rail_scroll = ctk.CTkScrollableFrame(
-            rail, width=184, corner_radius=0, fg_color="#20253d",
-            scrollbar_fg_color="#20253d", scrollbar_button_color="#51478a",
-            scrollbar_button_hover_color="#8d79ff",
+            rail, width=268, corner_radius=24, fg_color=VERRE_BARRE,
+            scrollbar_fg_color=VERRE_BARRE, scrollbar_button_color="#4a548c",
+            scrollbar_button_hover_color=ACCENT,
             label_text=None
         )
-        rail_scroll.pack(fill="both", expand=True, padx=0, pady=0)
+        rail_scroll.pack(fill="both", expand=True, padx=6, pady=6)
+        self.rail_scroll = rail_scroll
         # Tous les groupes et boutons de navigation sont placés dans cette zone.
         rail_content = rail_scroll
         self.nav_btns = {}
+        self._nav_tout_boutons = []
         icones_nav = {
             "analyse": "▦", "appareils": "▣", "vulns": "△", "fiche": "▤",
             "facade": "◎", "plan": "⌘", "monde": "◉", "wifi": "◔",
-            "terminal": "▱", "reseau": "⌂", "json": "{}", "csv": "▥",
+            "terminal": "▱", "vnc": "▭", "reseau": "⌂", "json": "{}", "csv": "▥",
             "capture": "◈", "reglages": "⚙", "historique": "◷",
         }
         groupes = (
@@ -3856,17 +7130,19 @@ class App(ctk.CTk):
              ("facade", "Façade"), ("plan", "Carte réseau"),
              ("monde", "Carte du monde"), ("wifi", "Wi-Fi à proximité"),
              ("historique", "Historique"))),
-            ("TOOLS", (("terminal", "Terminal"), ("capture", "Capture"))),
+            ("TOOLS", (("terminal", "Terminal"), ("vnc", "Bureau VNC"),
+             ("capture", "Capture"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORT", (("json", "Exporter JSON"), ("csv", "Exporter CSV"))),
             ("PREFERENCES", (("reglages", "Apparence"),)),
         )
         for groupe, items in groupes:
-            ctk.CTkLabel(rail_content, text=groupe, text_color="#8177a6",
-                         font=(FONT, 9, "bold")).pack(anchor="w", padx=17, pady=(18, 7))
+            ctk.CTkLabel(rail_content, text=groupe, text_color="#a79fd0",
+                         font=(FONT, 10, "bold")).pack(anchor="w", padx=17, pady=(13, 5))
             for cle, libelle in items:
                 if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan",
-                           "monde", "wifi", "terminal", "capture", "reglages", "historique"):
+                           "monde", "wifi", "terminal", "vnc", "capture", "reglages",
+                           "historique"):
                     commande = lambda k=cle: self._nav(k)
                 elif cle == "reseau":
                     commande = self._fill_local
@@ -3874,32 +7150,39 @@ class App(ctk.CTk):
                     commande = lambda k=cle: self.export(k)
                 b = ctk.CTkButton(
                     rail_content, text=f"{icones_nav.get(cle, '•')}    {libelle}", command=commande,
-                    anchor="w", height=42, corner_radius=14, fg_color="transparent",
-                    hover_color="#414765", text_color="#dce1f5",
-                    border_width=1, border_color="#343c59",
-                    font=(FONT, 11, "bold"))
-                b.pack(fill="x", padx=9, pady=2)
+                    anchor="w", height=42, corner_radius=21, fg_color=VERRE_BARRE,
+                    hover_color=VERRE_SURVOL, text_color=VERRE_TEXTE_NAV,
+                    border_width=1, border_color=VERRE_BARRE,
+                    font=(FONT, 12, "bold"))
+                b.pack(fill="x", padx=10, pady=2)
+                self._glass_couleurs[id(b)] = {
+                    "fg_color": VERRE_BARRE, "border_color": VERRE_BARRE,
+                    "text_color": VERRE_TEXTE_NAV}
+                self._nav_tout_boutons.append(b)
                 b.bind("<Enter>", lambda e, btn=b, key=cle: self._nav_hover(btn, key, True), add="+")
                 b.bind("<Leave>", lambda e, btn=b, key=cle: self._nav_hover(btn, key, False), add="+")
+                b.bind("<ButtonPress-1>", lambda e, btn=b: self._bouton_presse(btn, 42, True), add="+")
+                b.bind("<ButtonRelease-1>", lambda e, btn=b: self._bouton_presse(btn, 42, False), add="+")
                 if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan",
-                           "monde", "wifi", "terminal", "capture", "reglages", "historique"):
+                           "monde", "wifi", "terminal", "vnc", "capture", "reglages",
+                           "historique"):
                     self.nav_btns[cle] = b
 
-        self.centre = ctk.CTkFrame(corps, fg_color="#171b2d", corner_radius=0)
-        self.centre.pack(side="left", fill="both", expand=True, padx=(0, 3))
-        page_head = ctk.CTkFrame(self.centre, fg_color="transparent", height=62)
-        page_head.pack(fill="x", padx=25, pady=(9, 2))
+        self.centre = ctk.CTkFrame(corps, fg_color=VERRE_FOND, corner_radius=0)
+        self.centre.pack(side="left", fill="both", expand=True)
+        page_head = ctk.CTkFrame(self.centre, fg_color="transparent", height=68)
+        page_head.pack(fill="x", padx=20, pady=(10, 2))
         page_head.pack_propagate(False)
         self.page_heading = ctk.CTkLabel(page_head, text="Dashboard", text_color=FG,
-                                         font=(FONT, 26, "normal"))
+                                         font=(FONT, 29, "bold"))
         self.page_heading.pack(side="left", anchor="center")
         self.page_subheading = ctk.CTkLabel(
-            page_head, text="Vue d'ensemble de votre réseau", text_color="#8177a6",
-            font=(FONT, 10))
+            page_head, text="Vue d'ensemble de votre réseau", text_color="#a79fd0",
+            font=(FONT, 11))
         self.page_subheading.pack(side="left", anchor="center", padx=(14, 0), pady=(8, 0))
 
         self.pages = tk.Frame(self.centre, bg=BG)
-        self.pages.pack(fill="both", expand=True, padx=22, pady=(0, 8))
+        self.pages.pack(fill="both", expand=True, padx=18, pady=(0, 12))
 
         def _page_scrollable():
             """Chaque onglet est un CTkScrollableFrame : on peut y construire le
@@ -3911,8 +7194,8 @@ class App(ctk.CTk):
             vers le cadre extérieur réel : _nav()/_transition_page() n'ont donc
             besoin d'aucun changement."""
             return ctk.CTkScrollableFrame(
-                self.pages, fg_color=BG, corner_radius=0, border_width=0,
-                scrollbar_fg_color=BG, scrollbar_button_color=PANEL3,
+                self.pages, fg_color=VERRE_FOND, corner_radius=0, border_width=0,
+                scrollbar_fg_color=VERRE_FOND, scrollbar_button_color="#4a548c",
                 scrollbar_button_hover_color=ACCENT, label_text=None)
 
         self.page_analyse = _page_scrollable()
@@ -3924,6 +7207,7 @@ class App(ctk.CTk):
         self.page_monde = _page_scrollable()
         self.page_wifi = _page_scrollable()
         self.page_terminal = _page_scrollable()
+        self.page_vnc = _page_scrollable()
         self.page_capture = _page_scrollable()
         self.page_reglages = _page_scrollable()
         self.page_historique = _page_scrollable()
@@ -3953,29 +7237,38 @@ class App(ctk.CTk):
         self._build_monde()
         self._build_wifi()
         self._build_terminal()
+        self._build_vnc()
         self._build_capture()
         self._build_reglages()
         self._build_historique()
         self._nav("analyse")
 
         self.progress = ttk.Progressbar(self.centre, mode="determinate", maximum=100)
-        self.progress.pack(fill="x", padx=20, pady=(0, 2))
-        tk.Label(self.centre, bg=BG, fg="#77709a", font=(FONT, 8),
-                 text="Analyse locale · identité MAC/OUI · CVE informatives · données conservées localement.").pack(
-                     anchor="w", padx=22, pady=(0, 6))
+        # Masquée au repos : une longue barre vide en bas faisait bizarre.
+        self.pied_label = tk.Label(
+            self.centre, bg=BG, fg="#9aa3c4", font=(FONT, 9),
+            text="Analyse locale · identité MAC/OUI · CVE informatives · données conservées localement.")
+        self.pied_label.pack(anchor="w", padx=22, pady=(2, 6))
         self.after(1500, self._verifier_maj_arriere_plan)
+        # Liquid Glass : entrée en ressort + halos d'ambiance en dérive.
+        self._animation_entree()
+        self._anime_ambiance()
 
     def _draw_outer_gradient(self, event=None):
-        """Dessine un dégradé lavande discret autour du panneau principal."""
+        """Dégradé profond derrière la coquille de verre (+ halos d'ambiance)."""
         if not hasattr(self, "_bg_canvas"):
             return
         canvas = self._bg_canvas
         w = max(1, canvas.winfo_width())
         h = max(1, canvas.winfo_height())
         canvas.delete("gradient")
-        top = (199, 205, 255)
-        bottom = (105, 117, 176)
-        bands = 90
+        if THEME_ACTIF in THEMES:
+            top, bottom = THEMES[THEME_ACTIF]["GRADIENT"]
+        elif THEME_ACTIF == "clair":
+            top, bottom = (238, 241, 253), (214, 222, 246)
+        else:
+            top, bottom = (30, 34, 72), (13, 16, 38)
+        bands = 56
         for i in range(bands):
             t = i / max(1, bands - 1)
             rgb = tuple(round(top[j] * (1 - t) + bottom[j] * t) for j in range(3))
@@ -3984,15 +7277,27 @@ class App(ctk.CTk):
             y1 = int(h * (i + 1) / bands) + 1
             canvas.create_rectangle(0, y0, w, y1, fill=color, outline=color, tags="gradient")
         canvas.tag_lower("gradient")
+        self._dessine_orbes()
 
     def _carte(self, parent):
-        """Surface inspirée du Liquid Glass : verre dépoli simulé, liseré clair et grands rayons.
+        """Carte Liquid Glass : grand rayon, arête lumineuse, reflet
+        spéculaire en haut et illumination en fondu au survol.
 
-        CustomTkinter ne gère pas la transparence/blur par widget ; on utilise donc
-        des teintes superposées, des bordures lumineuses et des surfaces froides.
+        CustomTkinter ne gère ni transparence ni flou par widget ; le verre
+        est simulé par une teinte froide plus claire que le fond, une bordure
+        claire (l'arête qui attrape la lumière) et une fine ligne de reflet.
         """
-        return ctk.CTkFrame(parent, fg_color=PANEL, corner_radius=24,
-                            border_width=1, border_color="#59617f")
+        carte = ctk.CTkFrame(parent, fg_color=PANEL, corner_radius=24,
+                             border_width=1, border_color=BORDER)
+        reflet = ctk.CTkFrame(carte, fg_color=VERRE_REFLET, corner_radius=2,
+                              height=2)
+        reflet.pack(fill="x", padx=24, pady=(2, 0))
+        reflet.pack_propagate(False)
+        self._glass_couleurs[id(carte)] = {"fg_color": PANEL,
+                                           "border_color": BORDER}
+        carte.bind("<Enter>", lambda e, c=carte: self._carte_survol(c, True), add="+")
+        carte.bind("<Leave>", lambda e, c=carte: self._carte_survol(c, False), add="+")
+        return carte
 
     def _build_config(self):
         cfg = self._carte(self.dash_scan)
@@ -4088,8 +7393,8 @@ class App(ctk.CTk):
             bande.columnconfigure(i, weight=1, uniform="kpi")
             card = self._carte(bande)
             card.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 7, 0))
-            card.bind("<Enter>", lambda e, w=card: w.configure(border_color="#8d82d4"), add="+")
-            card.bind("<Leave>", lambda e, w=card: w.configure(border_color="#59617f"), add="+")
+            card.bind("<Enter>", lambda e, w=card: w.configure(border_color=VERRE_REFLET), add="+")
+            card.bind("<Leave>", lambda e, w=card: w.configure(border_color=BORDER), add="+")
             card.configure(height=94)
             card.grid_propagate(False)
             body = tk.Frame(card, bg=PANEL)
@@ -4111,8 +7416,8 @@ class App(ctk.CTk):
     def _build_overview(self):
         card = self._carte(self.dash_overview)
         card.pack(fill="both", expand=True)
-        card.bind("<Enter>", lambda e: card.configure(border_color="#8d82d4"), add="+")
-        card.bind("<Leave>", lambda e: card.configure(border_color="#59617f"), add="+")
+        card.bind("<Enter>", lambda e: card.configure(border_color=VERRE_REFLET), add="+")
+        card.bind("<Leave>", lambda e: card.configure(border_color=BORDER), add="+")
         top = tk.Frame(card, bg=PANEL)
         top.pack(fill="x", padx=18, pady=(16, 3))
         tk.Label(top, text="NETWORK OVERVIEW", bg=PANEL, fg=ACCENT,
@@ -4186,7 +7491,7 @@ class App(ctk.CTk):
                             sashwidth=8, sashrelief="flat")
         pw.pack(fill="both", expand=True)
         gauche = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=22,
-                              border_width=1, border_color="#59617f")
+                              border_width=1, border_color=BORDER)
         cols = ("ip", "port", "service", "risk", "detail")
         self.tree = ttk.Treeview(gauche, columns=cols, show="headings", selectmode="browse")
         entetes = {"ip": ("ADRESSE", 125), "port": ("PORT", 58), "service": ("SERVICE", 105),
@@ -4205,7 +7510,7 @@ class App(ctk.CTk):
         pw.add(gauche, minsize=470, stretch="always")
 
         droite = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=22,
-                              border_width=1, border_color="#59617f")
+                              border_width=1, border_color=BORDER)
         self.detail_nb = ttk.Notebook(droite, style="Liquid.TNotebook")
         self.detail_nb.pack(fill="both", expand=True, padx=7, pady=7)
         self.detail_nb.bind("<<NotebookTabChanged>>", self._animate_tab_selection, add="+")
@@ -4276,19 +7581,32 @@ class App(ctk.CTk):
         return w
 
     def _build_appareils(self):
-        pw = tk.PanedWindow(self.page_appareils, orient="horizontal", bg=BG, bd=0, sashwidth=7)
+        pw = tk.PanedWindow(self.page_appareils, orient="horizontal",
+                            bg=VERRE_FOND, bd=0, sashwidth=10, sashrelief="flat")
         pw.pack(fill="both", expand=True)
 
-        gauche = tk.Frame(pw, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        gauche = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24,
+                              border_width=1, border_color=BORDER)
         barre_confiance = tk.Frame(gauche, bg=PANEL)
-        barre_confiance.pack(fill="x", padx=8, pady=(8, 0))
-        ttk.Button(barre_confiance, text="Marquer comme connu", style="Ghost.TButton",
+        barre_confiance.pack(fill="x", padx=12, pady=(12, 4))
+        ttk.Button(barre_confiance, text="✓  Marquer connu", style="Petit.TButton",
                   command=self._basculer_confiance).pack(side="left")
+        ttk.Button(barre_confiance, text="Terminal SSH", style="Petit.TButton",
+                   command=lambda: self._term_ouvrir_appareil("ssh")).pack(
+                       side="left", padx=(8, 0))
+        ttk.Button(barre_confiance, text="Terminal Telnet", style="Petit.TButton",
+                   command=lambda: self._term_ouvrir_appareil("telnet")).pack(
+                       side="left", padx=(8, 0))
+        ttk.Button(barre_confiance, text="🖥  Écran VNC", style="Petit.TButton",
+                   command=self._vnc_depuis_appareil).pack(
+                       side="left", padx=(8, 0))
         cols = ("ip", "label", "mac", "ouverts", "fermes", "filtres", "confiance")
-        self.host_tree = ttk.Treeview(gauche, columns=cols, show="headings", selectmode="browse")
-        entetes = {"ip": ("ADRESSE", 108), "label": ("NOM / TYPE", 118), "mac": ("MAC", 122),
-                   "ouverts": ("OUV.", 42), "fermes": ("FERM.", 48), "filtres": ("FILTR.", 48),
-                   "confiance": ("CONFIANCE", 86)}
+        self.host_tree = ttk.Treeview(gauche, columns=cols, show="headings",
+                                      selectmode="browse", style="Compact.Treeview")
+        entetes = {"ip": ("ADRESSE", 118), "label": ("NOM / TYPE", 104),
+                   "mac": ("MAC", 142), "ouverts": ("OUV", 46),
+                   "fermes": ("FER", 46), "filtres": ("FIL", 46),
+                   "confiance": ("CONF.", 72)}
         for c in cols:
             self.host_tree.heading(c, text=entetes[c][0])
             self.host_tree.column(c, width=entetes[c][1],
@@ -4301,20 +7619,22 @@ class App(ctk.CTk):
         self.host_tree.tag_configure("inconnu", foreground=RISK_COLORS["ÉLEVÉ"])
         sb = ttk.Scrollbar(gauche, orient="vertical", command=self.host_tree.yview)
         self.host_tree.configure(yscrollcommand=sb.set)
-        self.host_tree.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
+        self.host_tree.pack(side="left", fill="both", expand=True,
+                            padx=(10, 0), pady=(6, 10))
+        sb.pack(side="right", fill="y", padx=(0, 8), pady=(6, 10))
         self.host_tree.bind("<<TreeviewSelect>>", lambda e: self._refresh_ports(force=True))
-        pw.add(gauche, minsize=450, width=460)
+        pw.add(gauche, minsize=480, width=640)
 
-        droite = tk.Frame(pw, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        droite = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24,
+                              border_width=1, border_color=BORDER)
         haut = tk.Frame(droite, bg=PANEL)
-        haut.pack(fill="x", padx=13, pady=(11, 0))
+        haut.pack(fill="x", padx=16, pady=(14, 0))
         self.ports_title = tk.StringVar(value="Aucun appareil sélectionné")
         tk.Label(haut, textvariable=self.ports_title, bg=PANEL, fg=FG,
                  font=(FONT, 12, "bold"), anchor="w", justify="left").pack(fill="x")
 
         legende = tk.Frame(droite, bg=PANEL)
-        legende.pack(fill="x", padx=13, pady=(5, 8))
+        legende.pack(fill="x", padx=16, pady=(5, 8))
         for code, txt in ((ST_OPEN, "ouvert"), (ST_CLOSED, "fermé"), (ST_FILTERED, "filtré")):
             tk.Label(legende, text="●", bg=PANEL, fg=STATE_COLORS[code],
                      font=(FONT, 11)).pack(side="left")
@@ -4322,7 +7642,7 @@ class App(ctk.CTk):
                      font=(FONT, 9)).pack(side="left")
 
         ctl = tk.Frame(droite, bg=PANEL)
-        ctl.pack(fill="x", padx=13, pady=(0, 6))
+        ctl.pack(fill="x", padx=16, pady=(0, 6))
         tk.Label(ctl, text="Afficher", bg=PANEL, fg=MUTED, font=(FONT, 10)).pack(side="left")
         self.port_filter = tk.StringVar(value="Tous")
         cb = ttk.Combobox(ctl, textvariable=self.port_filter, state="readonly", width=12,
@@ -4333,12 +7653,18 @@ class App(ctk.CTk):
         ttk.Checkbutton(ctl, text="port par port", variable=self.per_port,
                         command=lambda: self._refresh_ports(force=True)).pack(side="left", padx=(6, 0))
 
+        ttk.Button(droite, text="Voir l'analyse du port sélectionné",
+                   style="Petit.TButton",
+                   command=self._port_double_click).pack(
+                       side="bottom", fill="x", padx=16, pady=(0, 14))
         enveloppe = tk.Frame(droite, bg=PANEL)
-        enveloppe.pack(fill="both", expand=True, padx=13, pady=(0, 11))
+        enveloppe.pack(fill="both", expand=True, padx=16, pady=(0, 12))
         pcols = ("ports", "state", "count", "service", "risk")
-        self.port_tree = ttk.Treeview(enveloppe, columns=pcols, show="headings", selectmode="browse")
-        ph = {"ports": ("PORT(S)", 115), "state": ("ÉTAT", 78), "count": ("NB", 46),
-              "service": ("SERVICE", 120), "risk": ("RISQUE", 85)}
+        self.port_tree = ttk.Treeview(enveloppe, columns=pcols, show="headings",
+                                      selectmode="browse", style="Compact.Treeview")
+        ph = {"ports": ("PORT(S)", 105), "state": ("ÉTAT", 84),
+              "count": ("NB", 54), "service": ("SERVICE", 130),
+              "risk": ("RISQUE", 92)}
         for c in pcols:
             self.port_tree.heading(c, text=ph[c][0])
             self.port_tree.column(c, width=ph[c][1], anchor="w", stretch=(c == "service"))
@@ -4350,9 +7676,7 @@ class App(ctk.CTk):
         self.port_tree.pack(side="left", fill="both", expand=True)
         psb.pack(side="right", fill="y")
         self.port_tree.bind("<Double-1>", self._port_double_click)
-        ttk.Button(droite, text="Voir l'analyse du port sélectionné",
-                   command=self._port_double_click).pack(fill="x", padx=13, pady=(0, 11))
-        pw.add(droite, minsize=430, stretch="always")
+        pw.add(droite, minsize=380, stretch="always")
 
     def _build_fiche(self):
         enveloppe = tk.Frame(self.page_fiche, bg=PANEL, highlightbackground=BORDER,
@@ -4877,7 +8201,7 @@ class App(ctk.CTk):
                                       selectmode="browse")
         entetes = {"ssid": ("SSID", 200), "bssid": ("BSSID (MAC)", 150),
                    "constructeur": ("CONSTRUCTEUR", 150), "signal": ("SIGNAL", 80),
-                   "canal": ("CANAL", 60), "securite": ("SÉCURITÉ", 160)}
+                   "canal": ("CANAL", 78), "securite": ("SÉCURITÉ", 160)}
         for c in cols:
             self.wifi_tree.heading(c, text=entetes[c][0])
             # minwidth empêche la colonne SSID de disparaître si on réduit la
@@ -4932,7 +8256,7 @@ class App(ctk.CTk):
         fen = tk.Toplevel(self)
         fen.title("Sortie brute de l'utilitaire Wi-Fi système")
         fen.configure(bg=PANEL)
-        fen.geometry("820x520")
+        self._centrer_fenetre(fen, 820, 520)
         txt = tk.Text(fen, bg=PANEL, fg=FG, bd=0, highlightthickness=0, padx=14, pady=12,
                      wrap="none", font=(MONO, 9))
         sb = ttk.Scrollbar(fen, orient="vertical", command=txt.yview)
@@ -5008,17 +8332,810 @@ class App(ctk.CTk):
             msg += "\n\n⚠ " + indice
         self.wifi_msg.set(msg)
 
-    # ── Terminal intégré ─────────────────────────────────────────────────────
+    # ── Terminal intégré (multi-onglets) ─────────────────────────────────────
+    # Chaque onglet possède son état complet (sortie, session/PTY, dossier
+    # courant, mode shell, état ANSI, saisie en cours) dans un dict de
+    # self.term_onglets ; la barre de saisie, le sélecteur de shell et les
+    # boutons d'action sont partagés et reflètent toujours l'onglet actif.
+    # Les threads de session ne touchent jamais Tk directement : ils postent
+    # (id_onglet, genre, données) dans self.term_q, et _term_poll route
+    # chaque morceau vers le bon onglet — y compris en arrière-plan.
+    # ── Bureau VNC (client RFB intégré) ──────────────────────────────────────
+    # Client VNC écrit en pur Python (protocole RFB) : aucun programme
+    # extérieur à installer. Authentification VNC classique (défi DES) ou
+    # sans mot de passe, encodages Raw et CopyRect, souris + clavier.
+    # Le mot de passe n'est ni enregistré ni journalisé.
+
+    def _build_vnc(self):
+        pw = tk.PanedWindow(self.page_vnc, orient="horizontal",
+                            bg=VERRE_FOND, bd=0, sashwidth=10, sashrelief="flat")
+        pw.pack(fill="both", expand=True)
+
+        gauche = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24, height=620,
+                              border_width=1, border_color=BORDER)
+        entete_vnc = tk.Frame(gauche, bg=PANEL)
+        entete_vnc.pack(fill="x", padx=16, pady=(10, 2))
+        tk.Label(entete_vnc, text="PORTS VNC DÉTECTÉS", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(side="left")
+        ttk.Button(entete_vnc, text="↻ Actualiser", style="Petit.TButton",
+                   command=self._vnc_rafraichir).pack(side="right")
+        tk.Label(gauche, text="Depuis la dernière analyse (ports 5900 à 5919)",
+                 bg=PANEL, fg=MUTED, font=(FONT, 9)).pack(anchor="w", padx=16)
+        self.vnc_tree = ttk.Treeview(
+            gauche, columns=("appareil", "adresse", "port"), show="headings",
+            selectmode="browse", height=3, style="Compact.Treeview")
+        for col, titre, larg in (("appareil", "APPAREIL", 130),
+                                 ("adresse", "ADRESSE", 118),
+                                 ("port", "PORT", 58)):
+            self.vnc_tree.heading(col, text=titre)
+            self.vnc_tree.column(col, width=larg, anchor="w",
+                                 stretch=(col == "appareil"))
+        self.vnc_tree.pack(fill="x", padx=12, pady=(8, 6))
+        self.vnc_tree.bind("<<TreeviewSelect>>", self._vnc_selection)
+        self.vnc_tree.bind("<Double-1>", lambda e: self._vnc_connecter())
+        form = tk.Frame(gauche, bg=PANEL)
+        form.pack(fill="x", padx=16, pady=(10, 0))
+        self.vnc_hote = tk.StringVar()
+        self.vnc_port = tk.StringVar(value="5900")
+        self.vnc_identifiant = tk.StringVar()
+        self.vnc_mdp = tk.StringVar()
+        self.vnc_lecture_seule = tk.BooleanVar(value=False)
+        champs = (
+            # (libellé, variable, masque, ligne, colonne, étendue)
+            ("ADRESSE DE LA MACHINE", self.vnc_hote, "", 0, 0, 2),
+            ("PORT", self.vnc_port, "", 2, 0, 1),
+            ("IDENTIFIANT", self.vnc_identifiant, "", 2, 1, 1),
+            ("MOT DE PASSE (VNC ou de session)", self.vnc_mdp, "•", 4, 0, 2),
+        )
+        for libelle, var, masque, ligne, colonne, etendue in champs:
+            tk.Label(form, text=libelle, bg=PANEL, fg=MUTED,
+                     font=(FONT, 9, "bold")).grid(
+                         row=ligne, column=colonne, columnspan=etendue,
+                         sticky="w", pady=(4, 2),
+                         padx=(8, 0) if colonne else 0)
+            ttk.Entry(form, textvariable=var, show=masque,
+                      font=(MONO, 11)).grid(
+                          row=ligne + 1, column=colonne, columnspan=etendue,
+                          sticky="ew", ipady=1,
+                          padx=(8, 0) if colonne else 0)
+        form.columnconfigure(0, weight=1)
+        form.columnconfigure(1, weight=2)
+        ttk.Checkbutton(form, text="Lecture seule (ne rien envoyer)",
+                        variable=self.vnc_lecture_seule).grid(
+                            row=6, column=0, columnspan=2, sticky="w",
+                            pady=(7, 0))
+
+        boutons = tk.Frame(gauche, bg=PANEL)
+        boutons.pack(fill="x", padx=16, pady=(10, 4))
+        self.vnc_btn_connect = ttk.Button(
+            boutons, text="Se connecter  →", style="PetitAccent.TButton",
+            command=self._vnc_connecter)
+        self.vnc_btn_connect.pack(side="left")
+        self.vnc_btn_disconnect = ttk.Button(
+            boutons, text="Déconnecter", style="Petit.TButton",
+            command=self._vnc_deconnecter, state="disabled")
+        self.vnc_btn_disconnect.pack(side="left", padx=(8, 0))
+
+        self.vnc_statut = tk.StringVar(
+            value="Choisis un port VNC détecté, ou saisis une adresse.")
+        tk.Label(gauche, textvariable=self.vnc_statut, bg=PANEL, fg=MUTED,
+                 font=(FONT, 10), wraplength=300, justify="left",
+                 anchor="w").pack(fill="x", padx=16, pady=(4, 6))
+        tk.Label(gauche, bg=PANEL, fg=RISK_COLORS["MOYEN"], font=(FONT, 9),
+                 wraplength=300, justify="left", anchor="w",
+                 text="⚠ Tes propres machines seulement, ou avec "
+                      "autorisation. Hors réseau local, passe par un VPN "
+                      "ou un tunnel SSH."
+                 ).pack(fill="x", padx=16, pady=(0, 14))
+        pw.add(gauche, minsize=300, width=340)
+
+        droite = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24, height=620,
+                              border_width=1, border_color=BORDER)
+        barre = tk.Frame(droite, bg=PANEL)
+        barre.pack(fill="x", padx=16, pady=(10, 8))
+        self.vnc_titre = tk.StringVar(value="Écran distant")
+        tk.Label(barre, textvariable=self.vnc_titre, bg=PANEL, fg=FG,
+                 font=(FONT, 12, "bold")).pack(side="left")
+        ttk.Button(barre, text="Plein écran", style="Petit.TButton",
+                   command=self._vnc_plein_ecran).pack(side="right")
+        ttk.Button(barre, text="Ctrl+Alt+Suppr", style="Petit.TButton",
+                   command=self._vnc_ctrl_alt_suppr).pack(side="right", padx=(0, 8))
+        self.vnc_canvas = tk.Canvas(droite, bg="#05070f", highlightthickness=0,
+                                    bd=0, width=520, height=530, cursor="crosshair",
+                                    takefocus=1)
+        self.vnc_canvas.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        self.vnc_canvas.bind("<Configure>",
+                             lambda e: self._vnc_dessiner(self.vnc_canvas))
+        self.vnc_canvas.bind("<ButtonPress-1>", lambda e: self._vnc_souris(e, 1, True))
+        self.vnc_canvas.bind("<ButtonRelease-1>", lambda e: self._vnc_souris(e, 1, False))
+        self.vnc_canvas.bind("<ButtonPress-2>", lambda e: self._vnc_souris(e, 2, True))
+        self.vnc_canvas.bind("<ButtonRelease-2>", lambda e: self._vnc_souris(e, 2, False))
+        self.vnc_canvas.bind("<ButtonPress-3>", lambda e: self._vnc_souris(e, 4, True))
+        self.vnc_canvas.bind("<ButtonRelease-3>", lambda e: self._vnc_souris(e, 4, False))
+        self.vnc_canvas.bind("<Motion>", lambda e: self._vnc_souris(e, 0, None))
+        self.vnc_canvas.bind("<MouseWheel>", self._vnc_molette)
+        self.vnc_canvas.bind("<Button-4>", lambda e: self._vnc_molette(e, 1))
+        self.vnc_canvas.bind("<Button-5>", lambda e: self._vnc_molette(e, -1))
+        self.vnc_canvas.bind("<KeyPress>", lambda e: self._vnc_clavier(e, True))
+        self.vnc_canvas.bind("<KeyRelease>", lambda e: self._vnc_clavier(e, False))
+        pw.add(droite, minsize=420, stretch="always")
+        self._vnc_dessiner()
+        self.after(60, self._vnc_poll)
+
+    def _vnc_rafraichir(self):
+        """Liste les ports VNC ouverts vus par la dernière analyse."""
+        if not hasattr(self, "vnc_tree"):
+            return
+        trouves = {}
+        for r in self.results:
+            if 5900 <= r.port <= 5919 or (r.service or "").upper() == "VNC":
+                trouves[(r.ip, r.port)] = r
+        for ip, arr in self.states.items():
+            for port in self.scanned_ports:
+                if 5900 <= port <= 5919 and port < len(arr) and arr[port] == ST_OPEN:
+                    trouves.setdefault((ip, port), None)
+        self.vnc_tree.delete(*self.vnc_tree.get_children())
+        for ip, port in sorted(trouves, key=lambda x: (_cle_tri_ip(x[0]), x[1])):
+            info = self.hosts_info.get(ip)
+            nom = info.device_label() if info else "—"
+            self.vnc_tree.insert("", "end", iid=f"{ip}:{port}",
+                                 values=(nom, ip, port))
+        if not trouves and not self.vnc_connecte:
+            self.vnc_statut.set(
+                "Aucun port VNC détecté pour l'instant. Lance une analyse "
+                "(le port 5900 est dans les profils habituels), ou saisis "
+                "une adresse à la main ci-dessous.")
+
+    def _vnc_selection(self, _event=None):
+        sel = self.vnc_tree.selection()
+        if not sel:
+            return
+        valeurs = self.vnc_tree.item(sel[0], "values")
+        if len(valeurs) >= 3:
+            self.vnc_hote.set(valeurs[1])
+            self.vnc_port.set(str(valeurs[2]))
+            self.vnc_statut.set(
+                f"{valeurs[0]} · {valeurs[1]}:{valeurs[2]} — "
+                "double-clic ou « Se connecter ».")
+
+    def _vnc_depuis_appareil(self):
+        """Depuis la page Appareils : ouvre l'onglet VNC sur l'appareil choisi."""
+        sel = self.host_tree.selection() if hasattr(self, "host_tree") else ()
+        ip = sel[0] if sel else ""
+        self._nav("vnc")
+        if ip:
+            self.vnc_hote.set(ip)
+            # Si un port VNC a été vu ouvert sur cet appareil, le proposer.
+            for port in range(5900, 5920):
+                arr = self.states.get(ip)
+                if arr and port < len(arr) and arr[port] == ST_OPEN:
+                    self.vnc_port.set(str(port))
+                    break
+            else:
+                self.vnc_port.set("5900")
+            self.vnc_statut.set(f"Appareil {ip} — vérifie le port, puis "
+                                "« Se connecter ».")
+
+    def _vnc_connecter(self):
+        hote = self.vnc_hote.get().strip()
+        if not hote:
+            self.vnc_statut.set("Saisis d'abord l'adresse de la machine, "
+                                "ou choisis un port détecté dans la liste.")
+            return
+        try:
+            port = int(self.vnc_port.get().strip())
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            self.vnc_statut.set("Port invalide : un nombre entre 1 et 65535 "
+                                "(5900 par défaut, 5901 pour l'écran :1…).")
+            return
+        self._vnc_deconnecter(silencieux=True)
+        self.vnc_statut.set(f"Connexion à {hote}:{port}…")
+        self.vnc_ecran_message = f"Connexion à {hote}:{port}…"
+        self._vnc_dessiner()
+        self.vnc_titre.set(f"Écran distant · {hote}:{port}")
+        self.vnc_btn_connect.configure(state="disabled")
+        self.vnc_btn_disconnect.configure(state="normal")
+        self.vnc_stop = threading.Event()
+        mdp = self.vnc_mdp.get()
+        identifiant = self.vnc_identifiant.get().strip()
+        self.vnc_thread = threading.Thread(
+            target=self._vnc_worker,
+            args=(hote, port, identifiant, mdp, self.vnc_stop), daemon=True)
+        self.vnc_thread.start()
+
+    def _vnc_deconnecter(self, silencieux=False):
+        self.vnc_stop.set()
+        sock, self.vnc_sock = self.vnc_sock, None
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
+        self.vnc_connecte = False
+        self.vnc_boutons = 0
+        if hasattr(self, "vnc_btn_connect"):
+            self.vnc_btn_connect.configure(state="normal")
+            self.vnc_btn_disconnect.configure(state="disabled")
+        if not silencieux and hasattr(self, "vnc_statut"):
+            self.vnc_statut.set("Déconnecté.")
+
+    def _vnc_envoyer(self, donnees):
+        sock = self.vnc_sock
+        if sock is None or not self.vnc_connecte:
+            return False
+        try:
+            with self.vnc_verrou_envoi:
+                sock.sendall(donnees)
+            return True
+        except OSError:
+            return False
+
+    # ── Protocole RFB ────────────────────────────────────────────────────────
+    @staticmethod
+    def _vnc_lire(sock, n):
+        morceaux = []
+        reste = n
+        while reste > 0:
+            bloc = sock.recv(reste)
+            if not bloc:
+                raise ConnectionError("connexion fermée par le serveur VNC")
+            morceaux.append(bloc)
+            reste -= len(bloc)
+        return b"".join(morceaux)
+
+    def _vnc_worker(self, hote, port, identifiant, mdp, stop):
+        sock = None
+        try:
+            sock = socket.create_connection((hote, port), timeout=8)
+            sock.settimeout(12)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            self.vnc_sock = sock
+            version = self._vnc_lire(sock, 12)
+            if not version.startswith(b"RFB "):
+                raise ConnectionError(
+                    "ce port ne répond pas comme un serveur VNC (RFB)")
+            try:
+                majeur = int(version[4:7])
+                mineur = int(version[8:11])
+            except ValueError:
+                majeur, mineur = 3, 8
+            if (majeur, mineur) >= (3, 8):
+                proto = (3, 8)
+            elif (majeur, mineur) >= (3, 7):
+                proto = (3, 7)
+            else:
+                proto = (3, 3)
+            sock.sendall(b"RFB %03d.%03d\n" % proto)
+
+            if proto == (3, 3):
+                type_secu = struct.unpack(">I", self._vnc_lire(sock, 4))[0]
+                types = [type_secu]
+            else:
+                nb = self._vnc_lire(sock, 1)[0]
+                if nb == 0:
+                    longueur = struct.unpack(">I", self._vnc_lire(sock, 4))[0]
+                    raison = self._vnc_lire(sock, longueur).decode(
+                        "utf-8", "replace")
+                    raise ConnectionError(f"le serveur refuse : {raison}")
+                types = list(self._vnc_lire(sock, nb))
+                if 19 in types and (identifiant or not ({1, 2} & set(types))):
+                    type_secu = 19
+                elif 2 in types:
+                    type_secu = 2
+                elif 1 in types:
+                    type_secu = 1
+                else:
+                    raise ConnectionError(
+                        "ce serveur n'accepte pas l'authentification VNC "
+                        f"classique (types proposés : {types}).\n\n"
+                        "Si c'est le RealVNC d'un Raspberry Pi : sur le Pi, "
+                        "clic droit sur l'icône VNC → Options → Security → "
+                        "Authentication : « VNC password » (définis un mot "
+                        "de passe VNC), Encryption : « Prefer off », puis "
+                        "Apply. Reconnecte-toi ensuite avec ce mot de "
+                        "passe VNC.")
+                sock.sendall(bytes([type_secu]))
+
+            if type_secu == 0:
+                longueur = struct.unpack(">I", self._vnc_lire(sock, 4))[0]
+                raison = self._vnc_lire(sock, longueur).decode(
+                    "utf-8", "replace")
+                raise ConnectionError(f"le serveur refuse : {raison}")
+            if type_secu == 19:
+                sock = self._vnc_vencrypt(sock, hote, identifiant, mdp)
+                self.vnc_sock = sock
+            if type_secu == 2:
+                defi = self._vnc_lire(sock, 16)
+                sock.sendall(_vnc_reponse_auth(mdp, defi))
+            if proto == (3, 8) or type_secu in (2, 19):
+                resultat = struct.unpack(">I", self._vnc_lire(sock, 4))[0]
+                if resultat != 0:
+                    detail = ""
+                    if proto == (3, 8):
+                        try:
+                            longueur = struct.unpack(
+                                ">I", self._vnc_lire(sock, 4))[0]
+                            detail = self._vnc_lire(sock, longueur).decode(
+                                "utf-8", "replace")
+                        except Exception:
+                            pass
+                    raise ConnectionError(
+                        "authentification refusée — vérifie l'identifiant "
+                        "et le mot de passe (sur un Raspberry Pi, ce sont "
+                        "ceux de ta session du Pi). " + detail)
+
+            sock.sendall(b"\x01")  # ClientInit : session partagée
+            entete = self._vnc_lire(sock, 24)
+            largeur, hauteur = struct.unpack(">HH", entete[:4])
+            longueur_nom = struct.unpack(">I", entete[20:24])[0]
+            nom = self._vnc_lire(sock, longueur_nom).decode(
+                "utf-8", "replace") if longueur_nom else ""
+            if not (0 < largeur <= 7680 and 0 < hauteur <= 4320):
+                raise ConnectionError(
+                    f"taille d'écran invraisemblable : {largeur}x{hauteur}")
+            self.vnc_largeur, self.vnc_hauteur = largeur, hauteur
+            self.vnc_fb = bytearray(largeur * hauteur * 3)
+            # Format pixel demandé : 32 bits, vrai couleur, octets B,G,R,X.
+            sock.sendall(struct.pack(
+                ">BxxxBBBBHHHBBBxxx", 0, 32, 24, 0, 1, 255, 255, 255, 16, 8, 0))
+            # Encodages : Raw, CopyRect, changement de taille du bureau.
+            sock.sendall(struct.pack(">BxHiii", 2, 3, 0, 1, -223))
+            self.vnc_connecte = True
+            sock.settimeout(None)
+            self.vnc_q.put(("connecte", nom or hote, largeur, hauteur))
+            self._vnc_demander_image(incremental=0)
+
+            while not stop.is_set():
+                type_msg = self._vnc_lire(sock, 1)[0]
+                if type_msg == 0:  # FramebufferUpdate
+                    self._vnc_lire(sock, 1)
+                    nb_rects = struct.unpack(">H", self._vnc_lire(sock, 2))[0]
+                    for _ in range(nb_rects):
+                        x, y, w, h, enc = struct.unpack(
+                            ">HHHHi", self._vnc_lire(sock, 12))
+                        if enc == 0:  # Raw
+                            donnees = self._vnc_lire(sock, w * h * 4)
+                            self._vnc_peindre_brut(x, y, w, h, donnees)
+                        elif enc == 1:  # CopyRect
+                            sx, sy = struct.unpack(
+                                ">HH", self._vnc_lire(sock, 4))
+                            self._vnc_copier_rect(x, y, w, h, sx, sy)
+                        elif enc == -223:  # DesktopSize
+                            self.vnc_largeur, self.vnc_hauteur = w, h
+                            self.vnc_fb = bytearray(w * h * 3)
+                        else:
+                            raise ConnectionError(
+                                f"encodage VNC non pris en charge : {enc}")
+                    self.vnc_q.put(("image",))
+                    self._vnc_demander_image(incremental=1)
+                elif type_msg == 1:  # SetColourMapEntries : ignoré
+                    self._vnc_lire(sock, 1)
+                    _premier, nb = struct.unpack(
+                        ">HH", self._vnc_lire(sock, 4))
+                    self._vnc_lire(sock, nb * 6)
+                elif type_msg == 2:  # Bell
+                    pass
+                elif type_msg == 3:  # ServerCutText
+                    self._vnc_lire(sock, 3)
+                    longueur = struct.unpack(">I", self._vnc_lire(sock, 4))[0]
+                    self._vnc_lire(sock, longueur)
+                else:
+                    raise ConnectionError(
+                        f"message VNC inconnu : {type_msg}")
+        except Exception as e:
+            if not stop.is_set():
+                if isinstance(e, socket.timeout):
+                    message = ("délai dépassé — la machine ne répond pas "
+                               "sur ce port.")
+                elif isinstance(e, ConnectionError):
+                    message = str(e)
+                elif isinstance(e, OSError):
+                    message = f"connexion impossible : {e.strerror or e}"
+                else:
+                    message = str(e)
+                self.vnc_q.put(("erreur", message))
+        finally:
+            if self.vnc_sock is sock:
+                self.vnc_sock = None
+            self.vnc_connecte = False
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+            self.vnc_q.put(("ferme",))
+
+    def _vnc_vencrypt(self, sock, hote, identifiant, mdp):
+        """Authentification VeNCrypt (type 19), celle du Raspberry Pi.
+
+        Négocie un sous-type, chiffre en TLS quand le serveur le propose
+        (X509Plain/TLSPlain en priorité), puis envoie identifiant + mot de
+        passe de session — ou le défi DES pour les sous-types Vnc.
+        Retourne le socket (éventuellement enveloppé en TLS).
+        """
+        majeur, mineur = self._vnc_lire(sock, 2)
+        if majeur != 0 or mineur < 1:
+            raise ConnectionError(
+                f"version VeNCrypt inconnue : {majeur}.{mineur}")
+        sock.sendall(bytes([0, min(mineur, 2)]))
+        if self._vnc_lire(sock, 1)[0] != 0:
+            raise ConnectionError("le serveur refuse la version VeNCrypt")
+        nb = self._vnc_lire(sock, 1)[0]
+        if nb == 0:
+            raise ConnectionError("aucun sous-type VeNCrypt proposé")
+        if mineur >= 2:
+            sous_types = [struct.unpack(">I", self._vnc_lire(sock, 4))[0]
+                          for _ in range(nb)]
+        else:  # VeNCrypt 0.1 : sous-types sur un octet, numérotés 19 à 25
+            correspondance = {19: 256, 20: 257, 21: 258, 22: 259,
+                              23: 260, 24: 261, 25: 262}
+            sous_types = [correspondance.get(o, o)
+                          for o in self._vnc_lire(sock, nb)]
+        # Préférence : identifiant+mot de passe chiffrés, puis mot de passe
+        # VNC chiffré, puis sans authentification chiffré, Plain en dernier
+        # recours (en clair, seulement sur ton réseau local).
+        if identifiant:
+            ordre = (262, 259, 261, 258, 260, 257, 256)
+        else:
+            ordre = (261, 258, 262, 259, 260, 257, 256)
+        choix = next((st for st in ordre if st in sous_types), None)
+        if choix is None:
+            raise ConnectionError(
+                "sous-types VeNCrypt non pris en charge : "
+                f"{sous_types}")
+        if choix in (256, 259, 262) and not identifiant:
+            raise ConnectionError(
+                "ce serveur demande un identifiant + mot de passe de "
+                "session : remplis le champ « Identifiant » (par exemple "
+                "ton utilisateur du Raspberry Pi), puis reconnecte-toi.")
+        if mineur >= 2:
+            sock.sendall(struct.pack(">I", choix))
+        else:
+            inverse = {v: k for k, v in correspondance.items()}
+            sock.sendall(bytes([inverse[choix]]))
+        if choix != 256:  # sous-types TLS/X509 : accusé de réception = 1
+            if self._vnc_lire(sock, 1)[0] != 1:
+                raise ConnectionError(
+                    "le serveur refuse le sous-type VeNCrypt choisi")
+            contexte = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            contexte.check_hostname = False
+            # Certificat auto-signé du serveur local : pas de vérification
+            # possible, on chiffre sans authentifier le serveur.
+            contexte.verify_mode = ssl.CERT_NONE
+            try:
+                contexte.set_ciphers("ALL:@SECLEVEL=0")
+            except ssl.SSLError:
+                pass
+            try:
+                sock = contexte.wrap_socket(sock, server_hostname=None)
+            except (ssl.SSLError, OSError) as e:
+                raise ConnectionError(
+                    f"chiffrement TLS impossible avec ce serveur : {e}")
+        if choix in (256, 259, 262):  # Plain : identifiant + mot de passe
+            utilisateur = identifiant.encode("utf-8")
+            secret = (mdp or "").encode("utf-8")
+            sock.sendall(struct.pack(">II", len(utilisateur), len(secret))
+                         + utilisateur + secret)
+            if choix == 256:
+                self.vnc_q.put(("info",
+                                "⚠ Identifiant et mot de passe envoyés "
+                                "sans chiffrement (sous-type Plain) : "
+                                "réseau local uniquement."))
+        elif choix in (258, 261):  # Vnc : défi DES dans le tunnel TLS
+            defi = self._vnc_lire(sock, 16)
+            sock.sendall(_vnc_reponse_auth(mdp, defi))
+        return sock
+
+    def _vnc_demander_image(self, incremental=1):
+        self._vnc_envoyer(struct.pack(
+            ">BBHHHH", 3, incremental, 0, 0,
+            self.vnc_largeur, self.vnc_hauteur))
+
+    def _vnc_peindre_brut(self, x, y, w, h, donnees):
+        """Rectangle Raw BGRA → framebuffer RGB local."""
+        fb, largeur = self.vnc_fb, self.vnc_largeur
+        rgb = bytearray(w * h * 3)
+        rgb[0::3] = donnees[2::4]
+        rgb[1::3] = donnees[1::4]
+        rgb[2::3] = donnees[0::4]
+        for ligne in range(h):
+            if y + ligne >= self.vnc_hauteur:
+                break
+            debut_fb = ((y + ligne) * largeur + x) * 3
+            debut_rgb = ligne * w * 3
+            fb[debut_fb:debut_fb + w * 3] = rgb[debut_rgb:debut_rgb + w * 3]
+
+    def _vnc_copier_rect(self, x, y, w, h, sx, sy):
+        fb, largeur = self.vnc_fb, self.vnc_largeur
+        lignes = range(h - 1, -1, -1) if sy < y else range(h)
+        for ligne in lignes:
+            if y + ligne >= self.vnc_hauteur or sy + ligne >= self.vnc_hauteur:
+                continue
+            debut_src = ((sy + ligne) * largeur + sx) * 3
+            debut_dst = ((y + ligne) * largeur + x) * 3
+            fb[debut_dst:debut_dst + w * 3] = fb[debut_src:debut_src + w * 3]
+
+    def _vnc_poll(self):
+        """Applique dans l'interface ce que le thread VNC a reçu."""
+        try:
+            image_a_dessiner = False
+            while True:
+                try:
+                    evenement = self.vnc_q.get_nowait()
+                except queue.Empty:
+                    break
+                genre = evenement[0]
+                if genre == "connecte":
+                    _g, nom, largeur, hauteur = evenement
+                    self.vnc_statut.set(
+                        f"Connecté à {nom} · {largeur}×{hauteur}. "
+                        "Clique dans l'écran pour contrôler.")
+                    self.vnc_titre.set(f"Écran distant · {nom}")
+                    self.vnc_canvas.focus_set()
+                elif genre == "info":
+                    self.vnc_statut.set(evenement[1])
+                elif genre == "image":
+                    image_a_dessiner = True
+                elif genre == "erreur":
+                    self.vnc_statut.set(
+                        "✕ " + evenement[1].split("\n")[0])
+                    self.vnc_ecran_message = "✕ " + evenement[1]
+                    self._vnc_dessiner()
+                    self.vnc_btn_connect.configure(state="normal")
+                    self.vnc_btn_disconnect.configure(state="disabled")
+                elif genre == "ferme":
+                    if self.vnc_connecte is False:
+                        self.vnc_btn_connect.configure(state="normal")
+                        self.vnc_btn_disconnect.configure(state="disabled")
+            if image_a_dessiner:
+                self._vnc_dessiner()
+        except tk.TclError:
+            return
+        self.after(50, self._vnc_poll)
+
+    def _vnc_dessiner(self, canvas=None):
+        if canvas is None:
+            canvas = self.vnc_canvas_plein or getattr(self, "vnc_canvas", None)
+        if canvas is None:
+            return
+        try:
+            if not canvas.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        cw = max(50, canvas.winfo_width())
+        ch = max(50, canvas.winfo_height())
+        canvas.delete("all")
+        if not self.vnc_fb or not self.vnc_largeur:
+            canvas.create_text(
+                cw // 2, ch // 2, fill="#8f9ac7", font=(FONT, 12),
+                width=max(200, cw - 80),
+                text=self.vnc_ecran_message or
+                     "🖥\n\nL'écran distant s'affichera ici.\n"
+                     "Choisis un port VNC détecté à gauche, puis "
+                     "« Se connecter ».", justify="center")
+            canvas._vnc_image = None
+            if canvas is getattr(self, "vnc_canvas", None):
+                self.vnc_image = None
+            return
+        ppm = (f"P6\n{self.vnc_largeur} {self.vnc_hauteur}\n255\n".encode()
+               + bytes(self.vnc_fb))
+        try:
+            image = tk.PhotoImage(data=ppm)
+        except tk.TclError:
+            return
+        echelle = min(cw / self.vnc_largeur, ch / self.vnc_hauteur)
+        if echelle < 1:
+            facteur = max(1, int(1 / echelle + 0.999))
+            if facteur > 1:
+                image = image.subsample(facteur, facteur)
+        elif echelle > 1.05:
+            # Zoom rationnel (z/s) pour remplir l'écran au plus près :
+            # PhotoImage ne sait que zoomer/réduire par des entiers.
+            zoom, reduction = min(
+                ((z, d) for z in range(1, 9) for d in range(1, 9)),
+                key=lambda zd: abs(zd[0] / zd[1] - echelle)
+                + (10 if zd[0] / zd[1] > echelle * 1.02 else 0)
+                + (10 if self.vnc_largeur * zd[0] > 4200
+                   or self.vnc_hauteur * zd[0] > 2400 else 0))
+            if zoom > 1:
+                image = image.zoom(zoom, zoom)
+            if reduction > 1:
+                image = image.subsample(reduction, reduction)
+        canvas._vnc_image = image
+        canvas._vnc_echelle = image.width() / self.vnc_largeur
+        canvas._vnc_decalage = ((cw - image.width()) / 2,
+                                (ch - image.height()) / 2)
+        if canvas is getattr(self, "vnc_canvas", None):
+            self.vnc_image = image
+            self.vnc_echelle = canvas._vnc_echelle
+            self.vnc_decalage = canvas._vnc_decalage
+        canvas.create_image(cw // 2, ch // 2, image=image, anchor="center")
+
+    def _vnc_coords(self, event):
+        canvas = getattr(event, "widget", None)
+        echelle = getattr(canvas, "_vnc_echelle", self.vnc_echelle)
+        decalage = getattr(canvas, "_vnc_decalage", self.vnc_decalage)
+        if not self.vnc_largeur or not echelle:
+            return None
+        x = int((event.x - decalage[0]) / echelle)
+        y = int((event.y - decalage[1]) / echelle)
+        return (min(max(0, x), self.vnc_largeur - 1),
+                min(max(0, y), self.vnc_hauteur - 1))
+
+    def _vnc_souris(self, event, bouton, enfonce):
+        widget = getattr(event, "widget", None)
+        (widget or self.vnc_canvas).focus_set()
+        if enfonce is True:
+            self.vnc_boutons |= bouton
+        elif enfonce is False:
+            self.vnc_boutons &= ~bouton
+        if not self.vnc_connecte or self.vnc_lecture_seule.get():
+            return
+        coords = self._vnc_coords(event)
+        if coords:
+            self._vnc_envoyer(struct.pack(
+                ">BBHH", 5, self.vnc_boutons, coords[0], coords[1]))
+
+    def _vnc_molette(self, event, sens=None):
+        if not self.vnc_connecte or self.vnc_lecture_seule.get():
+            return
+        if sens is None:
+            sens = 1 if getattr(event, "delta", 0) > 0 else -1
+        coords = self._vnc_coords(event)
+        if not coords:
+            return
+        bouton = 8 if sens > 0 else 16  # molette haut / bas (bits 4 et 5)
+        for masque in (self.vnc_boutons | bouton, self.vnc_boutons):
+            self._vnc_envoyer(struct.pack(
+                ">BBHH", 5, masque, coords[0], coords[1]))
+
+    _VNC_TOUCHES = {
+        "Return": 0xff0d, "KP_Enter": 0xff8d, "Escape": 0xff1b,
+        "BackSpace": 0xff08, "Tab": 0xff09, "Delete": 0xffff,
+        "Insert": 0xff63, "Home": 0xff50, "End": 0xff57,
+        "Left": 0xff51, "Up": 0xff52, "Right": 0xff53, "Down": 0xff54,
+        "Prior": 0xff55, "Next": 0xff56, "Shift_L": 0xffe1,
+        "Shift_R": 0xffe2, "Control_L": 0xffe3, "Control_R": 0xffe4,
+        "Alt_L": 0xffe9, "Alt_R": 0xffea, "Super_L": 0xffeb,
+        "Super_R": 0xffec, "Caps_Lock": 0xffe5, "space": 0x20,
+        **{f"F{i}": 0xffbe + i - 1 for i in range(1, 13)},
+    }
+
+    def _vnc_clavier(self, event, enfonce):
+        if event.keysym == "F11" and enfonce:
+            self._vnc_plein_ecran()
+            return "break"
+        if (event.keysym == "Escape" and enfonce
+                and self.vnc_fenetre_plein is not None):
+            self._vnc_fermer_plein_ecran()
+            return "break"
+        if not self.vnc_connecte or self.vnc_lecture_seule.get():
+            return None
+        keysym = self._VNC_TOUCHES.get(event.keysym)
+        if keysym is None and event.char and len(event.char) == 1:
+            keysym = ord(event.char)
+        if keysym is None and len(event.keysym) == 1:
+            keysym = ord(event.keysym)
+        if keysym:
+            self._vnc_envoyer(struct.pack(
+                ">BBxxI", 4, 1 if enfonce else 0, keysym))
+        return "break"
+
+    def _vnc_ctrl_alt_suppr(self):
+        if not self.vnc_connecte or self.vnc_lecture_seule.get():
+            self.vnc_statut.set("Connecte-toi d'abord (et sors du mode "
+                                "lecture seule) pour envoyer Ctrl+Alt+Suppr.")
+            return
+        for keysym, enfonce in ((0xffe3, 1), (0xffe9, 1), (0xffff, 1),
+                                (0xffff, 0), (0xffe9, 0), (0xffe3, 0)):
+            self._vnc_envoyer(struct.pack(">BBxxI", 4, enfonce, keysym))
+
+    def _vnc_lier_canvas(self, canvas):
+        canvas.bind("<Configure>", lambda e: self._vnc_dessiner(canvas))
+        canvas.bind("<ButtonPress-1>", lambda e: self._vnc_souris(e, 1, True))
+        canvas.bind("<ButtonRelease-1>", lambda e: self._vnc_souris(e, 1, False))
+        canvas.bind("<ButtonPress-2>", lambda e: self._vnc_souris(e, 2, True))
+        canvas.bind("<ButtonRelease-2>", lambda e: self._vnc_souris(e, 2, False))
+        canvas.bind("<ButtonPress-3>", lambda e: self._vnc_souris(e, 4, True))
+        canvas.bind("<ButtonRelease-3>", lambda e: self._vnc_souris(e, 4, False))
+        canvas.bind("<Motion>", lambda e: self._vnc_souris(e, 0, None))
+        canvas.bind("<MouseWheel>", self._vnc_molette)
+        canvas.bind("<Button-4>", lambda e: self._vnc_molette(e, 1))
+        canvas.bind("<Button-5>", lambda e: self._vnc_molette(e, -1))
+        canvas.bind("<KeyPress>", lambda e: self._vnc_clavier(e, True))
+        canvas.bind("<KeyRelease>", lambda e: self._vnc_clavier(e, False))
+
+    def _vnc_plein_ecran(self):
+        """Bascule le vrai plein écran VNC (toute la surface de l'écran)."""
+        if self.vnc_fenetre_plein is not None:
+            self._vnc_fermer_plein_ecran()
+            return
+        fenetre = tk.Toplevel(self)
+        fenetre.title("ColaNet · Bureau VNC plein écran")
+        fenetre.configure(bg="#05070f")
+        barre = tk.Frame(fenetre, bg=PANEL)
+        barre.pack(fill="x")
+        tk.Label(barre, textvariable=self.vnc_titre, bg=PANEL, fg=FG,
+                 font=(FONT, 11, "bold")).pack(side="left", padx=14, pady=7)
+        tk.Label(barre, text="Échap ou F11 pour sortir", bg=PANEL, fg=MUTED,
+                 font=(FONT, 9)).pack(side="left", padx=(4, 0))
+        ttk.Button(barre, text="✕ Quitter le plein écran",
+                   style="Petit.TButton",
+                   command=self._vnc_fermer_plein_ecran).pack(
+                       side="right", padx=(8, 12), pady=6)
+        ttk.Button(barre, text="Déconnecter", style="Petit.TButton",
+                   command=lambda: (self._vnc_deconnecter(),
+                                    self._vnc_fermer_plein_ecran())).pack(
+                       side="right", pady=6)
+        ttk.Button(barre, text="Ctrl+Alt+Suppr", style="Petit.TButton",
+                   command=self._vnc_ctrl_alt_suppr).pack(
+                       side="right", padx=(0, 8), pady=6)
+        canvas = tk.Canvas(fenetre, bg="#05070f", highlightthickness=0, bd=0,
+                           cursor="crosshair", takefocus=1)
+        canvas.pack(fill="both", expand=True)
+        self._vnc_lier_canvas(canvas)
+        fenetre.protocol("WM_DELETE_WINDOW", self._vnc_fermer_plein_ecran)
+        fenetre.bind("<Escape>", lambda e: self._vnc_fermer_plein_ecran())
+        fenetre.bind("<F11>", lambda e: self._vnc_fermer_plein_ecran())
+        self.vnc_fenetre_plein = fenetre
+        self.vnc_canvas_plein = canvas
+        self.vnc_plein = True
+        fenetre.geometry(
+            f"{fenetre.winfo_screenwidth()}x"
+            f"{fenetre.winfo_screenheight()}+0+0")
+        try:
+            fenetre.attributes("-fullscreen", True)
+        except tk.TclError:
+            pass
+        fenetre.lift()
+        canvas.focus_set()
+        self.after(150, lambda: self._vnc_dessiner(canvas))
+
+    def _vnc_fermer_plein_ecran(self):
+        fenetre, self.vnc_fenetre_plein = self.vnc_fenetre_plein, None
+        self.vnc_canvas_plein = None
+        self.vnc_plein = False
+        if fenetre is not None:
+            try:
+                fenetre.destroy()
+            except tk.TclError:
+                pass
+        self._vnc_dessiner(self.vnc_canvas)
+        self.vnc_canvas.focus_set()
+
     def _build_terminal(self):
-        self.term_cwd_natif = os.path.expanduser("~") or os.getcwd()
-        self.term_cwd_wsl = "~"
-        self.term_cwd = self.term_cwd_natif
-        self.term_session = None
         self.term_q = queue.Queue()
-        self.term_historique = []
-        self.term_hist_pos = 0
+        # Callbacks UI postés depuis les threads de diagnostic/assistant :
+        # Tk n'est pas thread-safe, ils sont exécutés par _term_poll dans
+        # le fil principal plutôt que via after() depuis un worker.
+        self._term_ui_q = queue.Queue()
+        self.term_onglets = []
+        self._term_compteur_onglet = 0
+        self._term_onglet_actif_id = None
         self._wsl_ok = _wsl_disponible()
         self.term_cb_mode = None
+        config = charger_config_terminal()
+        self.term_profils = config["profils"]
+        self.term_historique = config["historique"]
+        self.term_garde_fous = config.get("garde_fous", True)
+        self.term_plein_ecran = config.get("plein_ecran", True)
+        self.term_journal_multi = config.get("journal_multi", [])
+        # Métriques de la police du terminal, pour convertir la taille du
+        # widget en colonnes/lignes du PTY (lot 4).
+        police = tkfont.Font(family=MONO, size=10)
+        self._term_largeur_caractere = max(1, police.measure("M"))
+        self._term_hauteur_ligne = max(1, police.metrics("linespace"))
+        self._term_multi_annulation = None
+        self._term_multi_en_cours = False
+        self._term_recherche_positions = []
+        self._term_recherche_index = -1
 
         haut = tk.Frame(self.page_terminal, bg=BG)
         haut.pack(fill="x", pady=(0, 6))
@@ -5044,13 +9161,64 @@ class App(ctk.CTk):
             nom_shell = os.environ.get("SHELL", "/bin/sh")
             texte_aide = (f"Terminal intégré ({nom_shell}) — les commandes s'exécutent avec "
                           "les droits de ce poste, exactement comme dans un terminal normal.")
-        tk.Label(haut, text=texte_aide, bg=BG, fg=MUTED, font=(FONT, 10), wraplength=560,
+        tk.Label(haut, text=texte_aide, bg=BG, fg=MUTED, font=(FONT, 10), wraplength=430,
                  justify="left").pack(side="left")
         self.btn_term_stop = ttk.Button(haut, text="Arrêter la commande", style="Danger.TButton",
                                         command=self._term_stop, state="disabled")
         self.btn_term_stop.pack(side="right")
         ttk.Button(haut, text="Effacer", style="Ghost.TButton",
                   command=self._term_effacer).pack(side="right", padx=(0, 8))
+
+        barre = tk.Frame(self.page_terminal, bg=BG)
+        barre.pack(fill="x", pady=(0, 6))
+        for libelle, commande in (
+                ("＋ Nouvel onglet", lambda: self._term_nouvel_onglet()),
+                ("Fermer l'onglet", lambda: self._term_fermer_onglet()),
+                ("Renommer", self._term_renommer_onglet),
+                ("Profils…", self._term_dialogue_profils),
+                ("Historique…", self._term_dialogue_historique),
+                ("Rechercher (Ctrl+F)", self._term_ouvrir_recherche),
+                ("Exporter la session…", self._term_exporter_session)):
+            ttk.Button(barre, text=libelle, style="Petit.TButton",
+                       command=commande).pack(side="left", padx=(0, 6))
+        tk.Label(barre, text="● en cours · • activité en arrière-plan",
+                 bg=BG, fg=MUTED, font=(FONT, 9), wraplength=220,
+                 justify="left").pack(side="left", padx=(6, 0))
+
+        barre2 = tk.Frame(self.page_terminal, bg=BG)
+        barre2.pack(fill="x", pady=(0, 6))
+        ttk.Button(barre2, text="Diagnostics…", style="Petit.TButton",
+                   command=self._term_dialogue_diagnostics).pack(side="left")
+        ttk.Button(barre2, text="Internet ne marche pas ?",
+                   style="PetitAccent.TButton",
+                   command=self._term_dialogue_internet).pack(
+                       side="left", padx=(6, 0))
+        ttk.Button(barre2, text="Multi-machines SSH…",
+                   style="Petit.TButton",
+                   command=self._term_dialogue_multi).pack(
+                       side="left", padx=(6, 0))
+        self.term_garde_fous_var = tk.BooleanVar(value=self.term_garde_fous)
+        ttk.Checkbutton(
+            barre2, text="Garde-fous (confirmation)",
+            variable=self.term_garde_fous_var,
+            command=self._term_garde_fous_change).pack(side="left", padx=(12, 0))
+        # Interrupteur de repli du lot 4 : décoché, l'émulateur plein écran
+        # est coupé et le rendu historique (séquences de curseur filtrées)
+        # reprend la main, au cas où un programme exotique casse l'affichage.
+        self.term_plein_ecran_var = tk.BooleanVar(value=self.term_plein_ecran)
+        ttk.Checkbutton(
+            barre2, text="Programmes plein écran",
+            variable=self.term_plein_ecran_var,
+            command=self._term_plein_ecran_change).pack(side="left", padx=(12, 0))
+        admin = droits_admin_actuels()
+        if admin:
+            nom_admin = "Administrateur" if sys.platform == "win32" else "root"
+            tk.Label(barre2, text=f"⚠ Droits {nom_admin}",
+                     bg=BG, fg=RISK_COLORS["ÉLEVÉ"],
+                     font=(FONT, 9, "bold")).pack(side="right")
+        elif admin is False:
+            tk.Label(barre2, text="Droits standard",
+                     bg=BG, fg=MUTED, font=(FONT, 9)).pack(side="right")
 
         # La barre de saisie doit être empaquetée AVANT la zone de sortie :
         # en pack(), le premier widget à réclamer un côté (ici "bottom") voit
@@ -5068,48 +9236,332 @@ class App(ctk.CTk):
         self.term_entry.bind("<Return>", self._term_execute)
         self.term_entry.bind("<Up>", self._term_hist_haut)
         self.term_entry.bind("<Down>", self._term_hist_bas)
-        ttk.Button(bas, text="Exécuter", style="Accent.TButton",
-                  command=self._term_execute).pack(side="right")
+        self.btn_term_executer = ttk.Button(
+            bas, text="Exécuter", style="Accent.TButton",
+            command=self._term_execute)
+        self.btn_term_executer.pack(side="right")
 
-        enveloppe = tk.Frame(self.page_terminal, bg=PANEL, highlightbackground=BORDER,
-                             highlightthickness=1)
-        enveloppe.pack(fill="both", expand=True)
-        self.term_out = tk.Text(enveloppe, bg="#05080e", fg="#c9d6e8", bd=0,
-                                highlightthickness=0, padx=10, pady=8, wrap="none",
-                                font=(MONO, 10), state="disabled")
-        sb = ttk.Scrollbar(enveloppe, orient="vertical", command=self.term_out.yview)
-        sbh = ttk.Scrollbar(enveloppe, orient="horizontal", command=self.term_out.xview)
-        self.term_out.configure(yscrollcommand=sb.set, xscrollcommand=sbh.set)
-        self.term_out.grid(row=0, column=0, sticky="nsew")
-        sb.grid(row=0, column=1, sticky="ns")
-        sbh.grid(row=1, column=0, sticky="ew")
-        enveloppe.rowconfigure(0, weight=1)
-        enveloppe.columnconfigure(0, weight=1)
-        self.term_out.tag_configure("prompt", foreground=ACCENT, font=(MONO, 10, "bold"))
-        self.term_out.tag_configure("erreur", foreground=RISK_COLORS["ÉLEVÉ"])
-        # État du rendu des couleurs ANSI (voir _term_ecrit_ansi) : remis à
-        # zéro à chaque nouvelle commande/session (_term_execute) et au
-        # nettoyage de l'écran (_term_effacer).
-        self._term_ansi_etat = {"fg": None, "bg": None, "bold": False}
-        self._term_ansi_reste = ""
-        self._term_ansi_tags_connues = set()
+        # Barre de recherche (Ctrl+F), masquée jusqu'à son ouverture ; elle
+        # s'empile juste au-dessus de la barre de saisie.
+        self.term_recherche_barre = tk.Frame(self.page_terminal, bg=BG)
+        tk.Label(self.term_recherche_barre, text="Rechercher :", bg=BG, fg=MUTED,
+                 font=(FONT, 10)).pack(side="left")
+        self.term_recherche_var = tk.StringVar()
+        self.term_recherche_var.trace_add(
+            "write", lambda *_: self._term_recherche_appliquer(voir=True))
+        self.term_recherche_entry = ttk.Entry(
+            self.term_recherche_barre, textvariable=self.term_recherche_var,
+            font=(MONO, 10), width=32)
+        self.term_recherche_entry.pack(side="left", padx=(6, 6))
+        self.term_recherche_entry.bind(
+            "<Return>", lambda _e: self._term_recherche_suivant(1))
+        self.term_recherche_entry.bind(
+            "<Shift-Return>", lambda _e: self._term_recherche_suivant(-1))
+        self.term_recherche_entry.bind(
+            "<Escape>", lambda _e: self._term_fermer_recherche())
+        ttk.Button(self.term_recherche_barre, text="Précédent", style="Ghost.TButton",
+                   command=lambda: self._term_recherche_suivant(-1)).pack(side="left")
+        ttk.Button(self.term_recherche_barre, text="Suivant", style="Ghost.TButton",
+                   command=lambda: self._term_recherche_suivant(1)).pack(
+                       side="left", padx=(6, 6))
+        self.term_recherche_compteur = tk.StringVar(value="")
+        tk.Label(self.term_recherche_barre, textvariable=self.term_recherche_compteur,
+                 bg=BG, fg=MUTED, font=(FONT, 10)).pack(side="left")
+        ttk.Button(self.term_recherche_barre, text="Fermer (Échap)",
+                   style="Ghost.TButton",
+                   command=self._term_fermer_recherche).pack(side="right")
+        self._term_recherche_visible = False
 
-        self._term_maj_prompt()
-        self._term_ecrit(f"Terminal prêt. Dossier de départ : {self.term_cwd}\n", "muted")
+        self.term_notebook = ttk.Notebook(self.page_terminal, style="Liquid.TNotebook")
+        self.term_notebook.pack(fill="both", expand=True)
+        self.term_notebook.bind("<<NotebookTabChanged>>", self._term_onglet_change)
+        self.term_notebook.bind("<Double-Button-1>", self._term_onglet_double_clic)
+        self.term_notebook.bind("<Button-2>", self._term_onglet_clic_milieu)
+        for widget in (self.term_entry, self.term_notebook):
+            widget.bind("<Control-f>", lambda _e: self._term_ouvrir_recherche())
+            widget.bind("<Control-t>", lambda _e: self._term_nouvel_onglet())
+            widget.bind("<Control-w>", lambda _e: self._term_fermer_onglet())
+
+        onglet = self._term_nouvel_onglet(titre="Terminal 1", activer=True)
+        self._term_ecrit(f"Terminal prêt. Dossier de départ : {onglet['cwd']}\n",
+                         "muted", onglet)
         self._term_ecrit("ssh fonctionne directement (installation automatique proposée si "
                          "absent) ; telnet est intégré nativement à ColaNet, aucune "
-                         "installation requise (« telnet <hôte> [port] »).\n", "muted")
+                         "installation requise (« telnet <hôte> [port] »).\n",
+                         "muted", onglet)
+        self._term_ecrit("Ctrl+T : nouvel onglet · Ctrl+W : fermer l'onglet · "
+                         "Ctrl+F : rechercher dans la sortie · ↑/↓ : historique "
+                         "des commandes (conservé entre les sessions).\n",
+                         "muted", onglet)
+        self._term_ecrit("Les programmes plein écran (vim, less, htop, nano…) "
+                         "s'affichent en grille avec touches directes ; en "
+                         "sortant, l'historique réapparaît. La case "
+                         "« Programmes plein écran » permet de revenir à "
+                         "l'ancien rendu si un programme casse l'affichage.\n",
+                         "muted", onglet)
         if sys.platform == "win32" and not self._wsl_ok:
             self._term_ecrit("WSL non détecté : « Linux (WSL) » restera indisponible tant "
-                             "qu'il n'est pas installé.\n", "muted")
+                             "qu'il n'est pas installé.\n", "muted", onglet)
         if sys.platform == "win32" and not HAS_WINPTY:
             self._term_ecrit("Le paquet « pywinpty » n'est pas installé : les commandes "
                              "interactives (ssh avec mot de passe, sudo...) proposeront "
                              "de l'installer automatiquement dès que tu en lances une.\n",
-                             "muted")
+                             "muted", onglet)
         self.after(80, self._term_poll)
 
-    def _term_mode_actuel(self):
+    # ── Onglets ──────────────────────────────────────────────────────────────
+    def _term_nouvel_onglet(self, titre=None, commande=None, activer=True,
+                            mode=None):
+        self._term_compteur_onglet += 1
+        numero = self._term_compteur_onglet
+        cadre = tk.Frame(self.term_notebook, bg=PANEL,
+                         highlightbackground=BORDER, highlightthickness=1)
+        sortie = tk.Text(cadre, bg="#05080e", fg="#c9d6e8", bd=0,
+                         highlightthickness=0, padx=10, pady=8, wrap="none",
+                         font=(MONO, 10), state="disabled")
+        sb = ttk.Scrollbar(cadre, orient="vertical", command=sortie.yview)
+        sbh = ttk.Scrollbar(cadre, orient="horizontal", command=sortie.xview)
+        sortie.configure(yscrollcommand=sb.set, xscrollcommand=sbh.set)
+        sortie.grid(row=0, column=0, sticky="nsew")
+        sb.grid(row=0, column=1, sticky="ns")
+        sbh.grid(row=1, column=0, sticky="ew")
+        cadre.rowconfigure(0, weight=1)
+        cadre.columnconfigure(0, weight=1)
+        sortie.tag_configure("prompt", foreground=ACCENT, font=(MONO, 10, "bold"))
+        sortie.tag_configure("erreur", foreground=RISK_COLORS["ÉLEVÉ"])
+        sortie.tag_configure("muted", foreground=MUTED)
+        sortie.tag_configure("recherche", background="#5b4a1f", foreground="#ffffff")
+        sortie.tag_configure("recherche_actuelle", background=ACCENT,
+                             foreground="#ffffff")
+        # Surlignage des marqueurs d'erreur (lot 2) : fond rouge sombre
+        # lisible sur le fond du terminal, sans écraser les couleurs ANSI
+        # du reste de la ligne. La recherche Ctrl+F reste au-dessus.
+        sortie.tag_configure("erreur_sortie", background="#5c1a24",
+                             foreground="#ffd7dd", font=(MONO, 10, "bold"))
+        sortie.tag_raise("erreur_sortie")
+        sortie.tag_raise("recherche")
+        sortie.tag_raise("recherche_actuelle")
+        sortie.bind("<Control-f>", lambda _e: self._term_ouvrir_recherche())
+        sortie.bind("<Control-t>", lambda _e: self._term_nouvel_onglet())
+        sortie.bind("<Control-w>", lambda _e: self._term_fermer_onglet())
+
+        # Grille plein écran (lot 4) : même cellule que l'historique, masquée
+        # tant que le programme n'a pas pris l'écran alternatif. L'historique
+        # reste intact en dessous et réapparaît à la sortie du programme.
+        grille = tk.Text(cadre, bg="#05080e", fg="#c9d6e8", bd=0,
+                         highlightthickness=0, padx=10, pady=8, wrap="none",
+                         font=(MONO, 10), state="disabled",
+                         insertbackground="#c9d6e8")
+        grille.grid(row=0, column=0, sticky="nsew")
+        grille.grid_remove()
+        grille.tag_configure("curseur", background=ACCENT, foreground="#05080e")
+
+        cwd_natif = os.path.expanduser("~") or os.getcwd()
+        onglet = {
+            "id": numero,
+            "titre": titre or f"Terminal {numero}",
+            "cadre": cadre,
+            "out": sortie,
+            "session": None,
+            "en_cours": False,
+            "annulation": False,
+            "ferme": False,
+            "activite": False,
+            "cwd_natif": cwd_natif,
+            "cwd_wsl": "~",
+            "cwd": "~" if mode == "wsl" else cwd_natif,
+            "mode": mode or "natif",
+            "saisie": commande or "",
+            "hist_pos": len(self.term_historique),
+            "ansi_etat": {"fg": None, "bg": None, "bold": False,
+                          "italic": False, "underline": False},
+            "ansi_reste": "",
+            "ansi_tags": set(),
+            "telnet_demarrage": "",
+            "entrees_en_attente": [],
+            # Lot 4 : émulateur d'écran propre à l'onglet, grille plein
+            # écran et taille du PTY en colonnes/lignes.
+            "emulateur": _EmulateurTerminal(80, 24),
+            "grille": grille,
+            "grille_tags": set(),
+            "grille_signatures": [],
+            "grille_nb_lignes": 0,
+            "plein_ecran": False,
+            "taille_term": (80, 24),
+            "redim_apres": None,
+            "rendu_planifie": False,
+        }
+        # En plein écran, TOUTES les touches vont au programme (Ctrl+F,
+        # Ctrl+T… compris) : pas de raccourcis ColaNet sur la grille.
+        grille.bind("<KeyPress>",
+                    lambda e, o=onglet: self._term_touche_plein_ecran(e, o))
+        grille.bind("<<Paste>>",
+                    lambda e, o=onglet: self._term_coller_plein_ecran(o))
+        grille.bind("<Button-1>", lambda _e: grille.focus_set())
+        cadre.bind("<Configure>",
+                   lambda e, o=onglet: self._term_cadre_redimensionne(e, o))
+        self.term_onglets.append(onglet)
+        self.term_notebook.add(cadre, text=onglet["titre"])
+        if activer:
+            self.term_notebook.select(cadre)
+            self._term_activer_onglet(onglet)
+            if commande:
+                self.term_entry.delete(0, "end")
+                self.term_entry.insert(0, commande)
+                onglet["saisie"] = commande
+            self.term_entry.focus_set()
+        return onglet
+
+    def _term_onglet_par_id(self, onglet_id):
+        for onglet in self.term_onglets:
+            if onglet["id"] == onglet_id and not onglet["ferme"]:
+                return onglet
+        return None
+
+    def _term_actif(self):
+        onglet = self._term_onglet_par_id(self._term_onglet_actif_id)
+        if onglet is not None:
+            return onglet
+        return self.term_onglets[0] if self.term_onglets else None
+
+    def _term_maj_titre_onglet(self, onglet):
+        if onglet["ferme"]:
+            return
+        symbole = "● " if onglet["en_cours"] else ("• " if onglet["activite"] else "")
+        try:
+            self.term_notebook.tab(onglet["cadre"], text=symbole + onglet["titre"])
+        except tk.TclError:
+            pass
+
+    def _term_activer_onglet(self, onglet):
+        """Reflète l'onglet choisi dans les contrôles partagés (saisie,
+        prompt, sélecteur de shell, bouton Arrêter)."""
+        precedent = self._term_onglet_par_id(self._term_onglet_actif_id)
+        if precedent is not None and precedent is not onglet:
+            precedent["saisie"] = self.term_entry.get()
+        self._term_onglet_actif_id = onglet["id"]
+        onglet["activite"] = False
+        self._term_maj_titre_onglet(onglet)
+        # Alias de compatibilité pour le reste de l'app (focus, etc.).
+        self.term_out = onglet["out"]
+        self.term_cwd = onglet["cwd"]
+        if sys.platform == "win32":
+            self.term_mode_var.set(self._term_mode_libelle(onglet["mode"]))
+        self.term_entry.delete(0, "end")
+        if onglet["saisie"]:
+            self.term_entry.insert(0, onglet["saisie"])
+        self._term_maj_prompt(onglet)
+        self._term_synchroniser_controles()
+        if onglet.get("plein_ecran"):
+            onglet["grille"].focus_set()
+            self._term_demander_rendu_grille(onglet, tout=True)
+        if getattr(self, "_term_recherche_visible", False):
+            self._term_recherche_appliquer(voir=False)
+
+    def _term_synchroniser_controles(self):
+        onglet = self._term_actif()
+        en_cours = bool(onglet and onglet["en_cours"])
+        plein_ecran = bool(onglet and onglet.get("plein_ecran"))
+        self.btn_term_stop.configure(state="normal" if en_cours else "disabled")
+        # En plein écran, la saisie ligne ColaNet ne doit pas intercepter :
+        # les touches partent directement au programme via la grille.
+        self.term_entry.configure(state="disabled" if plein_ecran else "normal")
+        if getattr(self, "btn_term_executer", None) is not None:
+            self.btn_term_executer.configure(
+                state="disabled" if plein_ecran else "normal")
+        if self.term_cb_mode is not None:
+            self.term_cb_mode.configure(
+                state="disabled" if en_cours or plein_ecran else "readonly")
+
+    def _term_onglet_change(self, _event=None):
+        try:
+            cadre = self.term_notebook.select()
+        except tk.TclError:
+            return
+        for onglet in self.term_onglets:
+            if str(onglet["cadre"]) == str(cadre):
+                if onglet["id"] != self._term_onglet_actif_id:
+                    self._term_activer_onglet(onglet)
+                return
+
+    def _term_onglet_double_clic(self, event):
+        try:
+            index = self.term_notebook.index(f"@{event.x},{event.y}")
+            self.term_notebook.select(index)
+        except tk.TclError:
+            return
+        self._term_renommer_onglet()
+
+    def _term_onglet_clic_milieu(self, event):
+        try:
+            index = self.term_notebook.index(f"@{event.x},{event.y}")
+            cadre = self.term_notebook.tabs()[index]
+        except (tk.TclError, IndexError):
+            return
+        for onglet in list(self.term_onglets):
+            if str(onglet["cadre"]) == str(cadre):
+                self._term_fermer_onglet(onglet)
+                return
+
+    def _term_renommer_onglet(self):
+        onglet = self._term_actif()
+        if onglet is None:
+            return
+        nouveau = simpledialog.askstring(
+            "Renommer l'onglet", "Nom de l'onglet :",
+            initialvalue=onglet["titre"], parent=self)
+        if nouveau is None:
+            return
+        nouveau = " ".join(nouveau.split())[:40]
+        if nouveau:
+            onglet["titre"] = nouveau
+            self._term_maj_titre_onglet(onglet)
+
+    def _term_fermer_onglet(self, onglet=None, confirmer=True):
+        onglet = onglet or self._term_actif()
+        if onglet is None or onglet["ferme"]:
+            return False
+        if onglet["en_cours"] and confirmer and not messagebox.askyesno(
+                "Fermer l'onglet",
+                f"Une commande tourne encore dans « {onglet['titre']} ». "
+                "La fermer l'arrêtera. Continuer ?"):
+            return False
+        etait_actif = onglet["id"] == self._term_onglet_actif_id
+        onglet["ferme"] = True
+        if onglet["en_cours"]:
+            self._term_stop(onglet, silencieux=True)
+        self.term_onglets = [o for o in self.term_onglets if o is not onglet]
+        try:
+            self.term_notebook.forget(onglet["cadre"])
+            onglet["cadre"].destroy()
+        except tk.TclError:
+            pass
+        if not self.term_onglets:
+            # Toujours garder un onglet utilisable.
+            self._term_onglet_actif_id = None
+            self._term_nouvel_onglet(activer=True)
+        elif etait_actif:
+            self._term_onglet_actif_id = None
+            try:
+                cadre = self.term_notebook.select()
+            except tk.TclError:
+                cadre = None
+            cible = next((o for o in self.term_onglets
+                          if str(o["cadre"]) == str(cadre)), self.term_onglets[0])
+            self.term_notebook.select(cible["cadre"])
+            self._term_activer_onglet(cible)
+        return True
+
+    # ── Mode shell / prompt ──────────────────────────────────────────────────
+    def _term_mode_libelle(self, mode):
+        return {"wsl": "Linux (WSL)",
+                "powershell": "Windows (PowerShell)"}.get(
+                    mode, "Windows (cmd.exe)")
+
+    def _term_mode_actuel(self, onglet=None):
+        onglet = onglet or self._term_actif()
+        if onglet is not None:
+            return onglet["mode"]
         if sys.platform != "win32":
             return "natif"
         valeur = self.term_mode_var.get()
@@ -5119,39 +9571,329 @@ class App(ctk.CTk):
             return "powershell"
         return "natif"
 
+    def _term_mode_shell_citation(self, onglet=None):
+        """Mode à passer à construire_commande_connexion pour citer les args."""
+        mode = self._term_mode_actuel(onglet)
+        if mode == "powershell":
+            return "powershell"
+        if mode == "wsl" or sys.platform != "win32":
+            return "posix"
+        return "cmd"
+
     def _term_mode_change(self, _=None):
-        mode = self._term_mode_actuel()
+        onglet = self._term_actif()
+        if onglet is None:
+            return
+        valeur = self.term_mode_var.get()
+        if valeur.startswith("Linux"):
+            mode = "wsl"
+        elif valeur.startswith("Windows (PowerShell"):
+            mode = "powershell"
+        else:
+            mode = "natif"
+        onglet["mode"] = mode
         if mode == "wsl" and not self._wsl_ok:
             self._term_ecrit("WSL ne semble pas installé ou accessible sur ce PC. "
                              "Installe-le avec « wsl --install » dans une invite de "
                              "commandes Windows en administrateur, redémarre, puis "
-                             "réessaie.\n", "erreur")
-        self.term_cwd = self.term_cwd_wsl if mode == "wsl" else self.term_cwd_natif
-        self._term_maj_prompt()
-        nom = {"wsl": "Linux (WSL)", "powershell": "Windows (PowerShell)"}.get(
-            mode, "Windows (cmd.exe)")
-        self._term_ecrit(f"— Shell actif : {nom} —\n", "muted")
+                             "réessaie.\n", "erreur", onglet)
+        onglet["cwd"] = onglet["cwd_wsl"] if mode == "wsl" else onglet["cwd_natif"]
+        self._term_maj_prompt(onglet)
+        self._term_ecrit(f"— Shell actif : {self._term_mode_libelle(mode)} —\n",
+                         "muted", onglet)
 
-    def _term_maj_prompt(self):
-        mode = self._term_mode_actuel()
+    def _term_maj_prompt(self, onglet=None):
+        onglet = onglet or self._term_actif()
+        if onglet is None:
+            return
+        mode = onglet["mode"]
         prefixe = {"wsl": "[WSL] ", "powershell": "[PS] "}.get(
             mode, "[cmd] " if sys.platform == "win32" else "")
-        self.term_prompt_var.set(prefixe + self.term_cwd + " >")
+        if onglet["id"] == self._term_onglet_actif_id:
+            if onglet.get("plein_ecran"):
+                self.term_prompt_var.set(
+                    "Plein écran — touches directes au programme >")
+            else:
+                self.term_prompt_var.set(prefixe + onglet["cwd"] + " >")
+            self.term_cwd = onglet["cwd"]
 
-    def _term_ecrit(self, texte, tag=None):
-        self.term_out.configure(state="normal")
+    # ── Plein écran / émulateur (lot 4) ──────────────────────────────────────
+    def _term_plein_ecran_change(self):
+        self.term_plein_ecran = bool(self.term_plein_ecran_var.get())
+        self._term_sauver_config()
+        if not self.term_plein_ecran:
+            # Repli immédiat : tout onglet en grille revient à l'historique.
+            for onglet in list(self.term_onglets):
+                if onglet.get("plein_ecran"):
+                    onglet["emulateur"].forcer_sortie_alternatif()
+                    self._term_basculer_plein_ecran(onglet, False)
+        self.status.set(
+            "Programmes plein écran activés (vim, less, htop…)."
+            if self.term_plein_ecran else
+            "Programmes plein écran désactivés : ancien rendu du terminal.")
+
+    def _term_cadre_redimensionne(self, event, onglet):
+        # Anti-rebond : un redimensionnement de fenêtre génère une rafale
+        # d'événements Configure, on ne propage au PTY que la taille finale.
+        if onglet["ferme"] or event.width < 50 or event.height < 50:
+            return
+        if onglet["redim_apres"] is not None:
+            try:
+                self.after_cancel(onglet["redim_apres"])
+            except tk.TclError:
+                pass
+        onglet["redim_apres"] = self.after(
+            120, lambda o=onglet: self._term_appliquer_taille(o))
+
+    def _term_taille_depuis_widget(self, onglet):
+        cadre = onglet["cadre"]
+        largeur = cadre.winfo_width()
+        hauteur = cadre.winfo_height()
+        if largeur < 50 or hauteur < 50:
+            return onglet["taille_term"]
+        # Padding des zones de texte (padx=10, pady=8) et barre de
+        # défilement horizontale en bas du cadre.
+        colonnes = int((largeur - 20) // self._term_largeur_caractere)
+        lignes = int((hauteur - 16 - 18) // self._term_hauteur_ligne)
+        return (max(20, min(300, colonnes)), max(5, min(100, lignes)))
+
+    def _term_appliquer_taille(self, onglet):
+        onglet["redim_apres"] = None
+        if onglet["ferme"]:
+            return
+        taille = self._term_taille_depuis_widget(onglet)
+        if taille == onglet["taille_term"]:
+            return
+        onglet["taille_term"] = taille
+        onglet["emulateur"].redimensionner(*taille)
+        session = onglet.get("session")
+        if session is not None and hasattr(session, "redimensionner"):
+            try:
+                session.redimensionner(*taille)
+            except Exception:
+                pass
+        if onglet.get("plein_ecran"):
+            onglet["grille_signatures"] = []
+            self._term_demander_rendu_grille(onglet, tout=True)
+
+    def _term_basculer_plein_ecran(self, onglet, entrer):
+        if onglet.get("plein_ecran") == entrer:
+            if entrer:
+                self._term_demander_rendu_grille(onglet)
+            return
+        onglet["plein_ecran"] = entrer
+        cadre = onglet["cadre"]
+        if entrer:
+            onglet["out"].grid_remove()
+            for enfant in cadre.grid_slaves():
+                if enfant not in (onglet["out"], onglet["grille"]):
+                    enfant.grid_remove()  # barres de défilement
+            onglet["grille"].grid(row=0, column=0, sticky="nsew")
+            onglet["grille_signatures"] = []
+            self._term_rendre_grille(onglet, tout=True)
+            if onglet["id"] == self._term_onglet_actif_id:
+                onglet["grille"].focus_set()
+        else:
+            onglet["grille"].grid_remove()
+            onglet["out"].grid(row=0, column=0, sticky="nsew")
+            # Restaure les barres de défilement à leur place d'origine.
+            enfants = cadre.winfo_children()
+            for enfant in enfants:
+                if enfant in (onglet["out"], onglet["grille"]):
+                    continue
+                if isinstance(enfant, ttk.Scrollbar):
+                    orient = str(enfant.cget("orient"))
+                    if orient == "vertical":
+                        enfant.grid(row=0, column=1, sticky="ns")
+                    else:
+                        enfant.grid(row=1, column=0, sticky="ew")
+            if onglet["id"] == self._term_onglet_actif_id:
+                onglet["out"].see("end")
+                self.term_entry.focus_set()
+        self._term_maj_prompt(onglet)
+        self._term_synchroniser_controles()
+
+    def _term_tag_cellule(self, onglet, fg, bg, attrs, curseur=False):
+        gras = bool(attrs & TERM_ATTR_GRAS)
+        couleur_fg = couleur_ansi_hex(fg, True, gras)
+        couleur_bg = couleur_ansi_hex(bg, False)
+        if attrs & TERM_ATTR_INVERSE:
+            couleur_fg, couleur_bg = couleur_bg, couleur_fg
+        if attrs & TERM_ATTR_ATTENUE and fg is None:
+            couleur_fg = "#8b98b8"
+        if attrs & TERM_ATTR_INVISIBLE:
+            couleur_fg = couleur_bg
+        if curseur:
+            couleur_fg, couleur_bg = "#05080e", ACCENT
+        styles = []
+        if gras:
+            styles.append("bold")
+        if attrs & TERM_ATTR_ITALIQUE:
+            styles.append("italic")
+        if attrs & TERM_ATTR_SOULIGNE:
+            styles.append("underline")
+        if attrs & TERM_ATTR_BARRE:
+            styles.append("overstrike")
+        nom = (f"cell_{couleur_fg[1:]}_{couleur_bg[1:]}_"
+               f"{'-'.join(styles) or 'normal'}")
+        if nom not in onglet["grille_tags"]:
+            police = (MONO, 10, " ".join(styles)) if styles else (MONO, 10)
+            onglet["grille"].tag_configure(
+                nom, foreground=couleur_fg, background=couleur_bg, font=police)
+            onglet["grille_tags"].add(nom)
+        return nom
+
+    def _term_demander_rendu_grille(self, onglet, tout=False):
+        if onglet["ferme"] or not onglet.get("plein_ecran"):
+            return
+        if tout:
+            onglet["grille_signatures"] = []
+        if onglet["rendu_planifie"]:
+            return
+        onglet["rendu_planifie"] = True
+        self.after_idle(lambda o=onglet: self._term_rendre_grille_planifie(o))
+
+    def _term_rendre_grille_planifie(self, onglet):
+        onglet["rendu_planifie"] = False
+        if not onglet["ferme"] and onglet.get("plein_ecran"):
+            self._term_rendre_grille(onglet)
+
+    def _term_rendre_grille(self, onglet, tout=False):
+        """Redessine les lignes modifiées de la grille (toutes si demandé ou
+        si la taille a changé). Cache de tags par onglet, signatures par
+        ligne pour ne pas retoucher ce qui n'a pas changé."""
+        emu = onglet["emulateur"]
+        grille = onglet["grille"]
+        lignes_sale = emu.consommer_lignes_modifiees()
+        if tout or onglet["grille_nb_lignes"] != emu.lignes \
+                or not onglet["grille_signatures"]:
+            lignes_sale = set(range(emu.lignes))
+            onglet["grille_signatures"] = [None] * emu.lignes
+        grille.configure(state="normal")
+        if onglet["grille_nb_lignes"] != emu.lignes:
+            grille.delete("1.0", "end")
+            grille.insert("1.0", "\n".join([""] * emu.lignes))
+            onglet["grille_nb_lignes"] = emu.lignes
+        for y in sorted(lignes_sale):
+            if y >= emu.lignes:
+                continue
+            cellules = [emu.cellule(x, y) for x in range(emu.colonnes)]
+            curseur_x = emu.cx if (emu.curseur_visible and y == emu.cy) else -1
+            signature = (tuple(cellules), curseur_x)
+            if onglet["grille_signatures"][y] == signature:
+                continue
+            onglet["grille_signatures"][y] = signature
+            grille.delete(f"{y + 1}.0", f"{y + 1}.end")
+            # Regroupe les cellules contiguës de même apparence en un insert.
+            morceaux = []  # (texte, tag)
+            largeur_affichee = 0
+            for x, (ch, fg, bg, attrs, largeur) in enumerate(cellules):
+                if largeur == 0:
+                    continue  # continuation d'un caractère large
+                tag = self._term_tag_cellule(
+                    onglet, fg, bg, attrs, curseur=(x == curseur_x))
+                texte = ch if ch else " "
+                if morceaux and morceaux[-1][1] == tag:
+                    morceaux[-1] = (morceaux[-1][0] + texte, tag)
+                else:
+                    morceaux.append((texte, tag))
+                largeur_affichee += largeur
+            if largeur_affichee < emu.colonnes:
+                tag = self._term_tag_cellule(onglet, None, None, 0)
+                remplissage = " " * (emu.colonnes - largeur_affichee)
+                if morceaux and morceaux[-1][1] == tag:
+                    morceaux[-1] = (morceaux[-1][0] + remplissage, tag)
+                else:
+                    morceaux.append((remplissage, tag))
+            for texte, tag in morceaux:
+                grille.insert(f"{y + 1}.end", texte, tag)
+        grille.configure(state="disabled")
+        grille.see("1.0")
+
+    def _term_envoyer_pty(self, onglet, texte):
+        if not texte:
+            return
+        if onglet.get("session") is not None:
+            onglet["session"].ecrire(texte)
+        elif onglet.get("en_cours"):
+            onglet["entrees_en_attente"].append(texte)
+
+    def _term_touche_plein_ecran(self, event, onglet):
+        if not onglet.get("plein_ecran"):
+            return None
+        # Coller : Ctrl+Maj+V / Cmd+V, le reste part au programme.
+        if (event.keysym in ("v", "V")
+                and event.state & 0x4 and event.state & 0x1) \
+                or (event.keysym in ("v", "V") and event.state & 0x100000):
+            return self._term_coller_plein_ecran(onglet)
+        seq = sequence_touche_terminal(
+            event.keysym, event.char, event.state,
+            onglet["emulateur"].mode_curseur_application)
+        self._term_envoyer_pty(onglet, seq)
+        return "break"
+
+    def _term_coller_plein_ecran(self, onglet):
+        if not onglet.get("plein_ecran"):
+            return None
+        try:
+            texte = self.clipboard_get()
+        except tk.TclError:
+            return "break"
+        if onglet["emulateur"].collage_bracketed:
+            texte = "\x1b[200~" + texte + "\x1b[201~"
+        else:
+            texte = texte.replace("\r\n", "\r").replace("\n", "\r")
+        self._term_envoyer_pty(onglet, texte)
+        return "break"
+
+    # ── Affichage / ANSI ─────────────────────────────────────────────────────
+    def _term_ecrit(self, texte, tag=None, onglet=None, surligner=True):
+        onglet = onglet or self._term_actif()
+        if onglet is None or onglet["ferme"]:
+            return
+        if tag is not None and onglet.get("plein_ecran"):
+            # Message de l'appli (arrêt, erreur…) pendant un plein écran :
+            # on restaure d'abord l'historique pour l'y afficher.
+            onglet["emulateur"].forcer_sortie_alternatif()
+            self._term_basculer_plein_ecran(onglet, False)
+        sortie = onglet["out"]
+        sortie.configure(state="normal")
         if tag is not None:
             # Message de l'appli elle-même (invite, erreur, info) : jamais de
             # code ANSI dedans, inséré tel quel avec son tag.
-            self.term_out.insert("end", texte, tag)
+            sortie.insert("end", texte, tag)
+        elif getattr(self, "term_plein_ecran", True) \
+                and onglet.get("emulateur") is not None:
+            # Lot 4 : l'émulateur suit tout le flux. Ce qui survient hors
+            # écran alternatif va au rendu historique existant (couleurs
+            # ANSI, surlignage, Ctrl+F) ; ce qui se passe dans l'écran
+            # alternatif ne va que dans la grille.
+            resultat = onglet["emulateur"].feed(texte)
+            if resultat["normal"]:
+                self._term_ecrit_ansi(resultat["normal"], onglet,
+                                      surligner=surligner)
+            for reponse in resultat["reponses"]:
+                self._term_envoyer_pty(onglet, reponse)
+            if onglet["emulateur"].plein_ecran_requis:
+                if not onglet.get("plein_ecran"):
+                    self._term_basculer_plein_ecran(onglet, True)
+                else:
+                    self._term_demander_rendu_grille(onglet)
+            elif onglet.get("plein_ecran"):
+                self._term_basculer_plein_ecran(onglet, False)
         else:
-            # Sortie brute d'une vraie commande/session : peut contenir des
-            # couleurs ANSI à interpréter (voir _term_ecrit_ansi).
-            self._term_ecrit_ansi(texte)
-        self.term_out.see("end")
-        self.term_out.configure(state="disabled")
+            # Émulateur coupé (interrupteur de repli) : rendu historique
+            # d'origine, séquences de curseur filtrées.
+            self._term_ecrit_ansi(texte, onglet, surligner=surligner)
+        if onglet["id"] == self._term_onglet_actif_id \
+                and not onglet.get("plein_ecran"):
+            sortie.see("end")
+        elif onglet["id"] != self._term_onglet_actif_id:
+            onglet["activite"] = True
+            self._term_maj_titre_onglet(onglet)
+        sortie.configure(state="disabled")
 
-    def _term_ecrit_ansi(self, texte):
+    def _term_ecrit_ansi(self, texte, onglet, surligner=True):
         """Insère de la sortie de terminal en couleur : les séquences ANSI
         SGR (\\x1b[...m — couleurs, gras, reset) sont interprétées et
         appliquées comme des tags Tk sur le texte qui suit, au lieu d'être
@@ -5160,18 +9902,18 @@ class App(ctk.CTk):
         modes spéciaux...) n'ont pas d'équivalent dans une zone de texte
         simple : elles sont retirées silencieusement, comme avant.
 
-        L'état de couleur courant (self._term_ansi_etat) et un éventuel
-        fragment de séquence coupé en fin de bloc (self._term_ansi_reste)
-        sont conservés d'un appel à l'autre : un code ANSI peut très bien
-        se retrouver à cheval sur deux lectures du pseudo-terminal."""
-        data = self._term_ansi_reste + texte
-        self._term_ansi_reste = ""
+        L'état de couleur courant et un éventuel fragment de séquence coupé
+        en fin de bloc sont conservés par onglet d'un appel à l'autre : un
+        code ANSI peut très bien se retrouver à cheval sur deux lectures du
+        pseudo-terminal."""
+        data = onglet["ansi_reste"] + texte
+        onglet["ansi_reste"] = ""
         pos = 0
         for m in _RE_ANSI_TOUT.finditer(data):
             if m.start() > pos:
-                self._term_insere_segment_ansi(data[pos:m.start()])
+                self._term_insere_segment_ansi(data[pos:m.start()], onglet, surligner)
             if m.group(1) is not None:
-                self._term_maj_etat_ansi(m.group(1))
+                self._term_maj_etat_ansi(m.group(1), onglet)
             pos = m.end()
         reste = data[pos:]
         idx_esc = reste.rfind("\x1b")
@@ -5179,43 +9921,88 @@ class App(ctk.CTk):
             # Un "\x1b" en toute fin de bloc, sans le reste de la séquence :
             # probablement coupé par la lecture suivante. On le garde de
             # côté plutôt que de l'afficher brut ou de le perdre.
-            self._term_insere_segment_ansi(reste[:idx_esc])
-            self._term_ansi_reste = reste[idx_esc:]
+            self._term_insere_segment_ansi(reste[:idx_esc], onglet, surligner)
+            onglet["ansi_reste"] = reste[idx_esc:]
         else:
-            self._term_insere_segment_ansi(reste)
+            self._term_insere_segment_ansi(reste, onglet, surligner)
 
-    def _term_insere_segment_ansi(self, texte):
+    def _term_insere_segment_ansi(self, texte, onglet, surligner=True):
         if not texte:
             return
-        etat = self._term_ansi_etat
-        if etat["fg"] is None and etat["bg"] is None and not etat["bold"]:
-            self.term_out.insert("end", texte)
-            return
-        nom_tag = f"ansi_{etat['fg']}_{etat['bg']}_{int(etat['bold'])}"
-        if nom_tag not in self._term_ansi_tags_connues:
-            options = {}
-            if etat["fg"] is not None:
-                options["foreground"] = _ANSI_FG.get(etat["fg"], "#c9d6e8")
-            if etat["bg"] is not None:
-                options["background"] = _ANSI_BG.get(etat["bg"], "#05080e")
-            if etat["bold"]:
-                options["font"] = (MONO, 10, "bold")
-            self.term_out.tag_configure(nom_tag, **options)
-            self._term_ansi_tags_connues.add(nom_tag)
-        self.term_out.insert("end", texte, nom_tag)
+        sortie = onglet["out"]
+        etat = onglet["ansi_etat"]
+        # Position d'insertion avant écriture, pour pouvoir surligner les
+        # marqueurs d'erreur du segment sans rescanner tout l'historique.
+        debut = sortie.index("end-1c")
+        if etat["fg"] is None and etat["bg"] is None and not etat["bold"] \
+                and not etat.get("italic") and not etat.get("underline"):
+            sortie.insert("end", texte)
+        else:
+            nom_tag = (f"ansi_{etat['fg']}_{etat['bg']}_{int(etat['bold'])}"
+                       f"_{int(bool(etat.get('italic')))}"
+                       f"_{int(bool(etat.get('underline')))}")
+            nom_tag = re.sub(r"[^A-Za-z0-9_]", "_", nom_tag)
+            if nom_tag not in onglet["ansi_tags"]:
+                options = {}
+                if etat["fg"] is not None:
+                    options["foreground"] = couleur_ansi_hex(
+                        etat["fg"], True, etat["bold"]) \
+                        if isinstance(etat["fg"], tuple) \
+                        else _ANSI_FG.get(etat["fg"], "#c9d6e8")
+                if etat["bg"] is not None:
+                    options["background"] = couleur_ansi_hex(
+                        etat["bg"], False) \
+                        if isinstance(etat["bg"], tuple) \
+                        else _ANSI_BG.get(etat["bg"], "#05080e")
+                styles = []
+                if etat["bold"]:
+                    styles.append("bold")
+                if etat.get("italic"):
+                    styles.append("italic")
+                if etat.get("underline"):
+                    styles.append("underline")
+                if styles:
+                    options["font"] = (MONO, 10, " ".join(styles))
+                sortie.tag_configure(nom_tag, **options)
+                onglet["ansi_tags"].add(nom_tag)
+                # Le surlignage d'erreur et la recherche restent au-dessus
+                # des couleurs ANSI créées à la volée.
+                sortie.tag_raise("erreur_sortie")
+                sortie.tag_raise("recherche")
+                sortie.tag_raise("recherche_actuelle")
+            sortie.insert("end", texte, nom_tag)
+        if surligner:
+            for d, f in positions_marqueurs_erreur(texte):
+                sortie.tag_add("erreur_sortie",
+                               f"{debut}+{d}c", f"{debut}+{f}c")
 
-    def _term_maj_etat_ansi(self, codes_str):
-        etat = self._term_ansi_etat
-        codes = [int(c) if c else 0 for c in codes_str.split(";")] if codes_str else [0]
-        for code in codes:
+    def _term_maj_etat_ansi(self, codes_str, onglet):
+        # Même analyse SGR que l'émulateur (lot 4) : 16/256/truecolor,
+        # gras, italique, souligné. fg/bg valent None, un code palette
+        # historique (30-37…) ou un tuple ("idx"/"rgb", …).
+        etat = onglet["ansi_etat"]
+        _prefixe, params, _inter = _EmulateurTerminal._params_csi(codes_str)
+        if not params:
+            params = [[0]]
+        i = 0
+        while i < len(params):
+            sous = params[i]
+            code = sous[0] if sous and sous[0] is not None else 0
             if code == 0:
-                etat["fg"] = None
-                etat["bg"] = None
-                etat["bold"] = False
+                etat.update(fg=None, bg=None, bold=False,
+                            italic=False, underline=False)
             elif code == 1:
                 etat["bold"] = True
+            elif code == 3:
+                etat["italic"] = True
+            elif code == 4:
+                etat["underline"] = True
             elif code == 22:
                 etat["bold"] = False
+            elif code == 23:
+                etat["italic"] = False
+            elif code == 24:
+                etat["underline"] = False
             elif code == 39:
                 etat["fg"] = None
             elif code == 49:
@@ -5224,40 +10011,1369 @@ class App(ctk.CTk):
                 etat["fg"] = code
             elif code in _ANSI_BG:
                 etat["bg"] = code
-            # Les autres codes (souligné, italique, clignotant...) n'ont pas
-            # d'équivalent utile ici et sont ignorés sans erreur.
+            elif code in (38, 48, 58):
+                couleur, consommes = \
+                    _EmulateurTerminal._sgr_couleur_etendue(params, i)
+                if couleur is not None:
+                    if code == 38:
+                        etat["fg"] = couleur
+                    elif code == 48:
+                        etat["bg"] = couleur
+                i += consommes
+            i += 1
 
-    def _term_reset_ansi(self):
-        self._term_ansi_etat = {"fg": None, "bg": None, "bold": False}
-        self._term_ansi_reste = ""
+    def _term_reset_ansi(self, onglet=None):
+        onglet = onglet or self._term_actif()
+        if onglet is not None:
+            onglet["ansi_etat"] = {"fg": None, "bg": None, "bold": False,
+                                   "italic": False, "underline": False}
+            onglet["ansi_reste"] = ""
 
     def _term_effacer(self):
-        self.term_out.configure(state="normal")
-        self.term_out.delete("1.0", "end")
-        self.term_out.configure(state="disabled")
-        self._term_reset_ansi()
+        onglet = self._term_actif()
+        if onglet is None:
+            return
+        if onglet.get("plein_ecran"):
+            # Efface l'écran visible (la grille), pas l'historique caché.
+            onglet["emulateur"].effacer_ecran()
+            self._term_demander_rendu_grille(onglet, tout=True)
+            return
+        onglet["out"].configure(state="normal")
+        onglet["out"].delete("1.0", "end")
+        onglet["out"].configure(state="disabled")
+        self._term_reset_ansi(onglet)
+        if self._term_recherche_visible:
+            self._term_recherche_appliquer(voir=False)
+
+    # ── Historique persistant ────────────────────────────────────────────────
+    def _term_sauver_config(self):
+        sauver_config_terminal({"profils": self.term_profils,
+                                "historique": self.term_historique,
+                                "garde_fous": getattr(
+                                    self, "term_garde_fous", True),
+                                "plein_ecran": getattr(
+                                    self, "term_plein_ecran", True),
+                                "journal_multi": getattr(
+                                    self, "term_journal_multi", [])})
+
+    def _term_garde_fous_change(self):
+        self.term_garde_fous = bool(self.term_garde_fous_var.get())
+        self._term_sauver_config()
+        self.status.set(
+            "Garde-fous activés : confirmation avant commande destructrice."
+            if self.term_garde_fous else
+            "Garde-fous désactivés (mode expert) : aucune confirmation "
+            "avant commande destructrice.")
+
+    def _term_ajouter_historique(self, commande, onglet=None):
+        avant = self.term_historique
+        self.term_historique = ajouter_historique_terminal(avant, commande)
+        if self.term_historique != avant:
+            self._term_sauver_config()
+        onglet = onglet or self._term_actif()
+        if onglet is not None:
+            onglet["hist_pos"] = len(self.term_historique)
 
     def _term_hist_haut(self, _=None):
-        if not self.term_historique:
+        onglet = self._term_actif()
+        if onglet is None or not self.term_historique:
             return "break"
-        self.term_hist_pos = max(0, self.term_hist_pos - 1)
+        onglet["hist_pos"] = max(0, onglet["hist_pos"] - 1)
         self.term_entry.delete(0, "end")
-        self.term_entry.insert(0, self.term_historique[self.term_hist_pos])
+        self.term_entry.insert(0, self.term_historique[onglet["hist_pos"]])
         return "break"
 
     def _term_hist_bas(self, _=None):
-        if not self.term_historique:
+        onglet = self._term_actif()
+        if onglet is None or not self.term_historique:
             return "break"
-        self.term_hist_pos = min(len(self.term_historique), self.term_hist_pos + 1)
+        onglet["hist_pos"] = min(len(self.term_historique), onglet["hist_pos"] + 1)
         self.term_entry.delete(0, "end")
-        if self.term_hist_pos < len(self.term_historique):
-            self.term_entry.insert(0, self.term_historique[self.term_hist_pos])
+        if onglet["hist_pos"] < len(self.term_historique):
+            self.term_entry.insert(0, self.term_historique[onglet["hist_pos"]])
         return "break"
 
+    def _term_dialogue_historique(self):
+        fen = tk.Toplevel(self)
+        fen.title("Historique des commandes du terminal")
+        fen.configure(bg=BG)
+        fen.transient(self)
+        self._centrer_fenetre(fen, 720, 460)
+        tk.Label(fen, text="Double-clique une commande pour la remettre dans la "
+                           "barre de saisie (↑/↓ y naviguent aussi).",
+                 bg=BG, fg=MUTED, font=(FONT, 10)).pack(
+                     anchor="w", padx=14, pady=(12, 8))
+        cadre = tk.Frame(fen, bg=PANEL, highlightbackground=BORDER,
+                         highlightthickness=1)
+        cadre.pack(fill="both", expand=True, padx=14)
+        liste = tk.Listbox(cadre, bg="#05080e", fg="#c9d6e8", bd=0,
+                           highlightthickness=0, font=(MONO, 10),
+                           selectbackground=ACCENT_DIM)
+        sb = ttk.Scrollbar(cadre, orient="vertical", command=liste.yview)
+        liste.configure(yscrollcommand=sb.set)
+        liste.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        commandes = list(reversed(self.term_historique))
+        for commande in commandes:
+            liste.insert("end", commande)
+        if commandes:
+            liste.selection_set(0)
+
+        def utiliser(_event=None):
+            sel = liste.curselection()
+            if not sel:
+                return
+            self.term_entry.delete(0, "end")
+            self.term_entry.insert(0, commandes[sel[0]])
+            fen.destroy()
+            self.term_entry.focus_set()
+
+        def effacer():
+            if not messagebox.askyesno(
+                    "Historique", "Effacer tout l'historique des commandes ?",
+                    parent=fen):
+                return
+            self.term_historique = []
+            for onglet in self.term_onglets:
+                onglet["hist_pos"] = 0
+            self._term_sauver_config()
+            fen.destroy()
+
+        liste.bind("<Double-Button-1>", utiliser)
+        liste.bind("<Return>", utiliser)
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=14, pady=12)
+        ttk.Button(boutons, text="Utiliser", style="Accent.TButton",
+                   command=utiliser).pack(side="left")
+        ttk.Button(boutons, text="Tout effacer", style="Danger.TButton",
+                   command=effacer).pack(side="left", padx=(8, 0))
+        ttk.Button(boutons, text="Fermer", style="Ghost.TButton",
+                   command=fen.destroy).pack(side="right")
+        liste.focus_set()
+
+    # ── Recherche dans la sortie (Ctrl+F) ────────────────────────────────────
+    def _term_ouvrir_recherche(self):
+        onglet = self._term_actif()
+        if onglet is not None and onglet.get("plein_ecran"):
+            # Ctrl+F appartient au programme plein écran ; la recherche
+            # ColaNet porte sur l'historique, visible à la sortie.
+            self.status.set("Recherche indisponible en plein écran : "
+                            "quitte le programme pour retrouver l'historique.")
+            return "break"
+        if not self._term_recherche_visible:
+            self.term_recherche_barre.pack(side="bottom", fill="x", pady=(6, 0))
+            self._term_recherche_visible = True
+        self._term_recherche_appliquer(voir=True)
+        self.term_recherche_entry.focus_set()
+        self.term_recherche_entry.select_range(0, "end")
+        return "break"
+
+    def _term_fermer_recherche(self):
+        onglet = self._term_actif()
+        if onglet is not None:
+            onglet["out"].tag_remove("recherche", "1.0", "end")
+            onglet["out"].tag_remove("recherche_actuelle", "1.0", "end")
+        self._term_recherche_positions = []
+        self._term_recherche_index = -1
+        self.term_recherche_compteur.set("")
+        if self._term_recherche_visible:
+            self.term_recherche_barre.pack_forget()
+            self._term_recherche_visible = False
+        self.term_entry.focus_set()
+        return "break"
+
+    def _term_recherche_appliquer(self, voir=False):
+        onglet = self._term_actif()
+        if onglet is None or not getattr(self, "_term_recherche_visible", False):
+            return
+        sortie = onglet["out"]
+        sortie.tag_remove("recherche", "1.0", "end")
+        sortie.tag_remove("recherche_actuelle", "1.0", "end")
+        requete = self.term_recherche_var.get()
+        texte = sortie.get("1.0", "end-1c")
+        brutes = positions_recherche_terminal(texte, requete)
+        self._term_recherche_positions = [
+            (f"1.0+{debut}c", f"1.0+{fin}c") for debut, fin in brutes]
+        for debut, fin in self._term_recherche_positions:
+            sortie.tag_add("recherche", debut, fin)
+        if not self._term_recherche_positions:
+            self._term_recherche_index = -1
+            self.term_recherche_compteur.set(
+                "Aucun résultat" if requete else "")
+            return
+        if not 0 <= self._term_recherche_index < len(self._term_recherche_positions):
+            self._term_recherche_index = 0
+        self._term_recherche_marquer(voir=voir)
+
+    def _term_recherche_marquer(self, voir=True):
+        onglet = self._term_actif()
+        if onglet is None or not self._term_recherche_positions:
+            return
+        sortie = onglet["out"]
+        sortie.tag_remove("recherche_actuelle", "1.0", "end")
+        debut, fin = self._term_recherche_positions[self._term_recherche_index]
+        sortie.tag_add("recherche_actuelle", debut, fin)
+        sortie.tag_raise("recherche_actuelle")
+        if voir:
+            sortie.see(debut)
+        self.term_recherche_compteur.set(
+            f"{self._term_recherche_index + 1}/{len(self._term_recherche_positions)}")
+
+    def _term_recherche_suivant(self, sens=1):
+        if not self._term_recherche_positions:
+            self._term_recherche_appliquer(voir=True)
+            return "break"
+        self._term_recherche_index = (
+            self._term_recherche_index + sens) % len(self._term_recherche_positions)
+        self._term_recherche_marquer(voir=True)
+        return "break"
+
+    # ── Export de session ────────────────────────────────────────────────────
+    def _term_exporter_session(self):
+        onglet = self._term_actif()
+        if onglet is None:
+            return
+        maintenant = datetime.datetime.now()
+        chemin = filedialog.asksaveasfilename(
+            title="Exporter la session du terminal",
+            initialfile=nom_fichier_export_terminal(onglet["titre"], maintenant),
+            defaultextension=".log",
+            filetypes=[("Journal", "*.log"), ("Texte", "*.txt")])
+        if not chemin:
+            return
+        if onglet.get("plein_ecran"):
+            contenu = onglet["emulateur"].texte_ecran()
+        else:
+            contenu = onglet["out"].get("1.0", "end-1c")
+        entete = (f"ColaNet — session terminal « {onglet['titre']} »\n"
+                  f"Exportée le {maintenant.strftime('%d/%m/%Y à %H:%M:%S')}\n"
+                  f"{'-' * 60}\n")
+        try:
+            with open(chemin, "w", encoding="utf-8") as f:
+                f.write(entete)
+                f.write(contenu)
+                if contenu and not contenu.endswith("\n"):
+                    f.write("\n")
+        except OSError as e:
+            messagebox.showerror("Export de session", str(e))
+            return
+        self.status.set(f"Session exportée : {chemin}")
+
+    # ── Profils de connexion ─────────────────────────────────────────────────
+    def _term_lancer_profil(self, profil):
+        profil = normaliser_profil_terminal(profil)
+        onglet = self._term_nouvel_onglet(titre=profil["nom"], activer=True)
+        if profil["protocole"] == "telnet":
+            onglet["telnet_demarrage"] = profil["commande_demarrage"]
+        commande = construire_commande_connexion(
+            profil, self._term_mode_shell_citation(onglet))
+        self._term_executer_commande(onglet, commande)
+        return onglet
+
+    def _term_dialogue_profils(self):
+        fen = tk.Toplevel(self)
+        fen.title("Profils de connexion du terminal")
+        fen.configure(bg=BG)
+        fen.transient(self)
+        self._centrer_fenetre(fen, 860, 520)
+        tk.Label(fen, text="Profils SSH/Telnet sauvegardés localement. "
+                           "Aucun mot de passe n'est stocké : il sera demandé "
+                           "dans le terminal à la connexion.",
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=820,
+                 justify="left").pack(anchor="w", padx=14, pady=(12, 8))
+        corps = tk.Frame(fen, bg=BG)
+        corps.pack(fill="both", expand=True, padx=14)
+        gauche = tk.Frame(corps, bg=PANEL, highlightbackground=BORDER,
+                          highlightthickness=1)
+        gauche.pack(side="left", fill="y")
+        liste = tk.Listbox(gauche, bg="#05080e", fg="#c9d6e8", bd=0,
+                           highlightthickness=0, font=(FONT, 10), width=30,
+                           selectbackground=ACCENT_DIM)
+        liste.pack(fill="both", expand=True)
+        droite = tk.Frame(corps, bg=BG)
+        droite.pack(side="left", fill="both", expand=True, padx=(14, 0))
+        droite.columnconfigure(1, weight=1)
+        variables = {cle: tk.StringVar() for cle in
+                     ("nom", "protocole", "hote", "port", "utilisateur",
+                      "cle", "commande_demarrage")}
+        variables["protocole"].set("ssh")
+        variables["port"].set("22")
+        champs = (("Nom", "nom"), ("Protocole", "protocole"),
+                  ("Hôte", "hote"), ("Port", "port"),
+                  ("Utilisateur", "utilisateur"),
+                  ("Clé SSH (chemin, optionnel)", "cle"),
+                  ("Commande de démarrage (optionnel)", "commande_demarrage"))
+        for ligne, (libelle, cle) in enumerate(champs):
+            tk.Label(droite, text=libelle, bg=BG, fg=MUTED,
+                     font=(FONT, 10)).grid(row=ligne, column=0, sticky="w",
+                                           pady=4, padx=(0, 10))
+            if cle == "protocole":
+                widget = ttk.Combobox(droite, textvariable=variables[cle],
+                                      values=["ssh", "telnet"], state="readonly")
+            else:
+                widget = ttk.Entry(droite, textvariable=variables[cle],
+                                   font=(MONO, 10))
+            widget.grid(row=ligne, column=1, sticky="ew", pady=4)
+            if cle == "cle":
+                def choisir_cle():
+                    chemin = filedialog.askopenfilename(
+                        title="Choisir la clé privée SSH", parent=fen)
+                    if chemin:
+                        variables["cle"].set(chemin)
+                ttk.Button(droite, text="Parcourir…", style="Ghost.TButton",
+                           command=choisir_cle).grid(row=ligne, column=2,
+                                                     padx=(8, 0), pady=4)
+
+        def rafraichir_liste(selection=None):
+            liste.delete(0, "end")
+            for profil in self.term_profils:
+                liste.insert("end", f"{profil['nom']}  "
+                                    f"({profil['protocole']}://{profil['hote']}:"
+                                    f"{profil['port']})")
+            if selection is not None and 0 <= selection < len(self.term_profils):
+                liste.selection_set(selection)
+
+        def remplir(profil):
+            for cle, var in variables.items():
+                var.set(str(profil.get(cle, "")))
+
+        def profil_formulaire():
+            return normaliser_profil_terminal(
+                {cle: var.get() for cle, var in variables.items()})
+
+        def selection():
+            sel = liste.curselection()
+            return sel[0] if sel else None
+
+        def sur_selection(_event=None):
+            idx = selection()
+            if idx is not None:
+                remplir(self.term_profils[idx])
+
+        def nouveau():
+            liste.selection_clear(0, "end")
+            remplir({"nom": "", "protocole": "ssh", "hote": "", "port": 22,
+                     "utilisateur": "", "cle": "", "commande_demarrage": ""})
+
+        def enregistrer():
+            try:
+                profil = profil_formulaire()
+            except ValueError as e:
+                messagebox.showerror("Profil", str(e), parent=fen)
+                return None
+            idx = selection()
+            if idx is None:
+                # Même nom = mise à jour plutôt que doublon.
+                idx = next((i for i, p in enumerate(self.term_profils)
+                            if p["nom"].lower() == profil["nom"].lower()), None)
+            if idx is None:
+                if len(self.term_profils) >= TERM_PROFILS_MAX:
+                    messagebox.showerror(
+                        "Profil", f"Maximum {TERM_PROFILS_MAX} profils.", parent=fen)
+                    return None
+                self.term_profils.append(profil)
+                idx = len(self.term_profils) - 1
+            else:
+                self.term_profils[idx] = profil
+            self._term_sauver_config()
+            rafraichir_liste(idx)
+            return profil
+
+        def supprimer():
+            idx = selection()
+            if idx is None:
+                messagebox.showinfo("Profil", "Sélectionne d'abord un profil.",
+                                    parent=fen)
+                return
+            if not messagebox.askyesno(
+                    "Profil", f"Supprimer le profil « {self.term_profils[idx]['nom']} » ?",
+                    parent=fen):
+                return
+            del self.term_profils[idx]
+            self._term_sauver_config()
+            rafraichir_liste()
+            nouveau()
+
+        def connecter():
+            profil = enregistrer()
+            if profil is None:
+                return
+            fen.destroy()
+            self._nav("terminal")
+            self._term_lancer_profil(profil)
+
+        liste.bind("<<ListboxSelect>>", sur_selection)
+        liste.bind("<Double-Button-1>", lambda _e: connecter())
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=14, pady=12)
+        ttk.Button(boutons, text="Nouveau", style="Ghost.TButton",
+                   command=nouveau).pack(side="left")
+        ttk.Button(boutons, text="Enregistrer", style="Ghost.TButton",
+                   command=enregistrer).pack(side="left", padx=(8, 0))
+        ttk.Button(boutons, text="Supprimer", style="Danger.TButton",
+                   command=supprimer).pack(side="left", padx=(8, 0))
+        ttk.Button(boutons, text="Connecter", style="Accent.TButton",
+                   command=connecter).pack(side="left", padx=(8, 0))
+        ttk.Button(boutons, text="Fermer", style="Ghost.TButton",
+                   command=fen.destroy).pack(side="right")
+        rafraichir_liste(0 if self.term_profils else None)
+        if self.term_profils:
+            remplir(self.term_profils[0])
+
+    # ── Diagnostics prédéfinis (lot 2) ───────────────────────────────────────
+    def _term_mode_diagnostic(self, onglet=None):
+        """Mode de génération des commandes de diagnostic pour le shell de
+        l'onglet : posix/darwin/wsl/cmd/powershell."""
+        mode = self._term_mode_actuel(onglet)
+        if mode in ("wsl", "powershell"):
+            return mode
+        if sys.platform == "win32":
+            return "cmd"
+        return "darwin" if sys.platform == "darwin" else "posix"
+
+    def _term_lancer_diagnostic(self, diagnostic, nouvel_onglet=True):
+        commande = diagnostic.get("commande")
+        if not commande:
+            messagebox.showinfo(
+                "Diagnostic",
+                diagnostic.get("indisponible") or
+                "Ce diagnostic n'est pas disponible sur ce poste.")
+            return None
+        actif = self._term_actif()
+        mode = actif["mode"] if actif else "natif"
+        if nouvel_onglet or actif is None or actif["en_cours"]:
+            # Nouvel onglet par défaut, et toujours si une session tourne
+            # dans l'onglet actif : on n'écrase jamais un SSH en cours.
+            onglet = self._term_nouvel_onglet(
+                titre=diagnostic["titre"][:40], activer=True, mode=mode)
+        else:
+            onglet = actif
+        self._term_ecrit(f"— Diagnostic : {diagnostic['titre']} —\n"
+                         f"{diagnostic['explication']}\n", "muted", onglet)
+        self._term_executer_commande(onglet, commande)
+        return onglet
+
+    def _term_dialogue_diagnostics(self):
+        onglet_actif = self._term_actif()
+        mode = self._term_mode_diagnostic(onglet_actif)
+        fen = tk.Toplevel(self)
+        fen.title("Diagnostics réseau prédéfinis")
+        fen.configure(bg=BG)
+        fen.transient(self)
+        self._centrer_fenetre(fen, 820, 540)
+        tk.Label(fen, text="Commandes de diagnostic adaptées au shell de "
+                           "l'onglet actif, préremplies avec la passerelle "
+                           "et le DNS détectés sur ce poste quand c'est "
+                           "possible. Le lancement se fait dans un nouvel "
+                           "onglet, sans toucher aux sessions en cours.",
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=780,
+                 justify="left").pack(anchor="w", padx=14, pady=(12, 8))
+        contexte_var = tk.StringVar(value="Détection de la passerelle et du DNS…")
+        tk.Label(fen, textvariable=contexte_var, bg=BG, fg=MUTED,
+                 font=(FONT, 9)).pack(anchor="w", padx=14)
+        corps = tk.Frame(fen, bg=BG)
+        corps.pack(fill="both", expand=True, padx=14, pady=(8, 0))
+        gauche = tk.Frame(corps, bg=PANEL, highlightbackground=BORDER,
+                          highlightthickness=1)
+        gauche.pack(side="left", fill="y")
+        liste = tk.Listbox(gauche, bg="#05080e", fg="#c9d6e8", bd=0,
+                           highlightthickness=0, font=(FONT, 10), width=38,
+                           selectbackground=ACCENT_DIM)
+        liste.pack(fill="both", expand=True)
+        droite = tk.Frame(corps, bg=BG)
+        droite.pack(side="left", fill="both", expand=True, padx=(14, 0))
+        titre_var = tk.StringVar()
+        tk.Label(droite, textvariable=titre_var, bg=BG, fg=FG,
+                 font=(FONT, 12, "bold"), wraplength=420,
+                 justify="left").pack(anchor="w")
+        explication_var = tk.StringVar()
+        tk.Label(droite, textvariable=explication_var, bg=BG, fg=MUTED,
+                 font=(FONT, 10), wraplength=420,
+                 justify="left").pack(anchor="w", pady=(6, 10))
+        tk.Label(droite, text="Commande qui sera exécutée :", bg=BG,
+                 fg=MUTED, font=(FONT, 9)).pack(anchor="w")
+        commande_var = tk.StringVar()
+        tk.Label(droite, textvariable=commande_var, bg="#05080e",
+                 fg="#c9d6e8", font=(MONO, 10), wraplength=420,
+                 justify="left", padx=8, pady=6).pack(anchor="w", fill="x",
+                                                      pady=(4, 0))
+        etat = {"diagnostics": diagnostics_terminal(mode, {})}
+
+        def selection():
+            sel = liste.curselection()
+            return sel[0] if sel else None
+
+        def rafraichir():
+            liste.delete(0, "end")
+            for diag in etat["diagnostics"]:
+                suffixe = "" if diag["commande"] else " (indisponible)"
+                liste.insert("end", diag["titre"] + suffixe)
+            if etat["diagnostics"]:
+                liste.selection_set(0)
+                sur_selection()
+
+        def sur_selection(_event=None):
+            idx = selection()
+            if idx is None:
+                return
+            diag = etat["diagnostics"][idx]
+            titre_var.set(diag["titre"])
+            explication_var.set(diag["explication"])
+            commande_var.set(diag["commande"] or
+                             diag.get("indisponible") or "Indisponible.")
+
+        def lancer(nouvel_onglet=True):
+            idx = selection()
+            if idx is None:
+                return
+            diag = etat["diagnostics"][idx]
+            if not diag["commande"]:
+                messagebox.showinfo("Diagnostic",
+                                    diag.get("indisponible") or
+                                    "Diagnostic indisponible.", parent=fen)
+                return
+            fen.destroy()
+            self._nav("terminal")
+            self._term_lancer_diagnostic(diag, nouvel_onglet=nouvel_onglet)
+
+        liste.bind("<<ListboxSelect>>", sur_selection)
+        liste.bind("<Double-Button-1>", lambda _e: lancer(True))
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=14, pady=12)
+        ttk.Button(boutons, text="Lancer dans un nouvel onglet",
+                   style="Accent.TButton",
+                   command=lambda: lancer(True)).pack(side="left")
+        btn_actif = ttk.Button(boutons, text="Lancer dans l'onglet actif",
+                               style="Ghost.TButton",
+                               command=lambda: lancer(False))
+        btn_actif.pack(side="left", padx=(8, 0))
+        if onglet_actif is not None and onglet_actif["en_cours"]:
+            btn_actif.configure(state="disabled")
+        ttk.Button(boutons, text="Fermer", style="Ghost.TButton",
+                   command=fen.destroy).pack(side="right")
+        rafraichir()
+
+        def detecter():
+            contexte = detecter_contexte_reseau()
+
+            def appliquer():
+                if not fen.winfo_exists():
+                    return
+                etat["diagnostics"] = diagnostics_terminal(mode, contexte)
+                morceaux = []
+                if contexte.get("ip_locale"):
+                    morceaux.append(f"IP locale : {contexte['ip_locale']}")
+                if contexte.get("passerelle"):
+                    morceaux.append(f"Passerelle : {contexte['passerelle']}")
+                if contexte.get("dns"):
+                    morceaux.append(f"DNS : {contexte['dns']}")
+                contexte_var.set(" · ".join(morceaux) if morceaux else
+                                 "Passerelle/DNS non détectés sur ce poste.")
+                rafraichir()
+            self._term_ui_post(appliquer)
+        threading.Thread(target=detecter, daemon=True).start()
+
+    # ── Assistant « Internet ne marche pas » (lot 2) ─────────────────────────
+    def _term_dialogue_internet(self):
+        fen = tk.Toplevel(self)
+        fen.title("Internet ne marche pas ?")
+        fen.configure(bg=BG)
+        fen.transient(self)
+        self._centrer_fenetre(fen, 760, 600)
+        tk.Label(fen, text="ColaNet teste la chaîne complète, dans l'ordre : "
+                           "ce poste, ta box, le DNS, Internet, puis HTTPS. "
+                           "Chaque test a un délai maximal ; tu peux annuler "
+                           "à tout moment.",
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=720,
+                 justify="left").pack(anchor="w", padx=14, pady=(12, 10))
+
+        lignes = {}
+        for cle, libelle in ETAPES_DIAGNOSTIC_INTERNET:
+            cadre = tk.Frame(fen, bg=PANEL, highlightbackground=BORDER,
+                             highlightthickness=1)
+            cadre.pack(fill="x", padx=14, pady=3)
+            icone = tk.Label(cadre, text="…", bg=PANEL, fg=MUTED,
+                             font=(FONT, 12, "bold"), width=3)
+            icone.pack(side="left", padx=(8, 0), pady=6)
+            textes = tk.Frame(cadre, bg=PANEL)
+            textes.pack(side="left", fill="x", expand=True, pady=6)
+            tk.Label(textes, text=libelle, bg=PANEL, fg=FG,
+                     font=(FONT, 10, "bold")).pack(anchor="w")
+            detail_var = tk.StringVar(value="En attente…")
+            tk.Label(textes, textvariable=detail_var, bg=PANEL, fg=MUTED,
+                     font=(FONT, 9), wraplength=620,
+                     justify="left").pack(anchor="w")
+            lignes[cle] = (icone, detail_var)
+
+        verdict_var = tk.StringVar(value="Diagnostic en cours…")
+        tk.Label(fen, textvariable=verdict_var, bg=BG, fg=FG,
+                 font=(FONT, 11, "bold"), wraplength=720,
+                 justify="left").pack(anchor="w", padx=14, pady=(12, 2))
+        conseils = tk.Text(fen, bg="#05080e", fg="#c9d6e8", bd=0,
+                           highlightthickness=1, highlightbackground=BORDER,
+                           font=(FONT, 10), wrap="word", height=9,
+                           state="disabled")
+        conseils.pack(fill="both", expand=True, padx=14, pady=(4, 0))
+
+        annulation = threading.Event()
+        etat = {"termine": False, "rapport": ""}
+
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=14, pady=12)
+        btn_annuler = ttk.Button(boutons, text="Annuler le diagnostic",
+                                 style="Danger.TButton",
+                                 command=annulation.set)
+        btn_annuler.pack(side="left")
+        btn_onglet = ttk.Button(boutons, text="Afficher dans un onglet",
+                                style="Ghost.TButton", state="disabled",
+                                command=lambda: self._term_rapport_internet_onglet(
+                                    etat["rapport"]))
+        btn_onglet.pack(side="left", padx=(8, 0))
+
+        def fermer():
+            annulation.set()
+            fen.destroy()
+        ttk.Button(boutons, text="Fermer", style="Ghost.TButton",
+                   command=fermer).pack(side="right")
+        fen.protocol("WM_DELETE_WINDOW", fermer)
+
+        def progression(cle, etat_test, detail):
+            def appliquer():
+                if not fen.winfo_exists() or cle not in lignes:
+                    return
+                icone, detail_var = lignes[cle]
+                symbole, couleur = {
+                    True: ("✅", "#4ade80"),
+                    False: ("❌", RISK_COLORS["ÉLEVÉ"]),
+                    None: ("—", MUTED)}.get(etat_test, ("…", MUTED))
+                icone.configure(text=symbole, fg=couleur)
+                detail_var.set(detail or "")
+            self._term_ui_post(appliquer)
+
+        def travail():
+            contexte = detecter_contexte_reseau()
+            resultats, details, verdict = executer_diagnostic_internet(
+                contexte=contexte, annulation=annulation,
+                progression=progression)
+            rapport_lignes = ["Diagnostic « Internet ne marche pas »", ""]
+            for cle, libelle in ETAPES_DIAGNOSTIC_INTERNET:
+                symbole = {True: "[OK]", False: "[ÉCHEC]",
+                           None: "[NON TESTÉ]"}.get(resultats.get(cle), "[?]")
+                rapport_lignes.append(f"{symbole} {libelle}")
+                if details.get(cle):
+                    rapport_lignes.append(f"    {details[cle]}")
+            rapport_lignes += ["", verdict["titre"], verdict["cause"], "",
+                               "Prochaines étapes :"]
+            rapport_lignes += [f"- {c}" for c in verdict["conseils"]]
+            rapport = "\n".join(rapport_lignes) + "\n"
+
+            def terminer():
+                if not fen.winfo_exists():
+                    return
+                etat["termine"] = True
+                etat["rapport"] = rapport
+                verdict_var.set(verdict["titre"])
+                conseils.configure(state="normal")
+                conseils.delete("1.0", "end")
+                conseils.insert("end", verdict["cause"] + "\n\n"
+                                       "Prochaines étapes :\n")
+                for conseil in verdict["conseils"]:
+                    conseils.insert("end", f"• {conseil}\n")
+                conseils.configure(state="disabled")
+                btn_annuler.configure(state="disabled")
+                btn_onglet.configure(state="normal")
+            self._term_ui_post(terminer)
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _term_rapport_internet_onglet(self, rapport):
+        if not rapport:
+            return
+        self._nav("terminal")
+        onglet = self._term_nouvel_onglet(titre="Diagnostic Internet",
+                                          activer=True)
+        self._term_ecrit(rapport, "muted", onglet)
+
+    # ── Garde-fous sur les commandes destructrices (lot 2) ───────────────────
+    def _term_confirmer_commande_destructrice(self, commande, alerte):
+        """Dialogue de confirmation modal. Retourne True si l'utilisateur
+        confirme l'exécution. La case « mode expert » désactive les
+        garde-fous de façon persistante, uniquement si la commande est
+        effectivement lancée."""
+        fen = tk.Toplevel(self)
+        fen.title("Commande destructrice détectée")
+        fen.configure(bg=BG)
+        fen.transient(self)
+        self._centrer_fenetre(fen, 640, 380)
+        fen.grab_set()
+        tk.Label(fen, text=f"⚠ {alerte['risque']}", bg=BG,
+                 fg=RISK_COLORS["ÉLEVÉ"], font=(FONT, 13, "bold"),
+                 wraplength=600, justify="left").pack(
+                     anchor="w", padx=16, pady=(16, 8))
+        tk.Label(fen, text=alerte["explication"], bg=BG, fg=FG,
+                 font=(FONT, 10), wraplength=600,
+                 justify="left").pack(anchor="w", padx=16)
+        tk.Label(fen, text="Commande saisie :", bg=BG, fg=MUTED,
+                 font=(FONT, 9)).pack(anchor="w", padx=16, pady=(12, 2))
+        tk.Label(fen, text=commande, bg="#05080e", fg="#c9d6e8",
+                 font=(MONO, 10), wraplength=600, justify="left",
+                 padx=8, pady=6).pack(anchor="w", fill="x", padx=16)
+        tk.Label(fen, text="Ce garde-fou ne couvre que les commandes saisies "
+                           "dans ColaNet, pas ce que lancent ensuite les "
+                           "scripts ou programmes démarrés depuis le terminal.",
+                 bg=BG, fg=MUTED, font=(FONT, 9), wraplength=600,
+                 justify="left").pack(anchor="w", padx=16, pady=(10, 0))
+        expert_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            fen, text="Ne plus demander (mode expert : désactive les "
+                      "garde-fous, réactivables dans le terminal)",
+            variable=expert_var).pack(anchor="w", padx=16, pady=(12, 0))
+        resultat = {"confirme": False}
+
+        def confirmer():
+            resultat["confirme"] = True
+            if expert_var.get():
+                self.term_garde_fous = False
+                if getattr(self, "term_garde_fous_var", None) is not None:
+                    self.term_garde_fous_var.set(False)
+                self._term_sauver_config()
+            fen.destroy()
+
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=16, pady=16, side="bottom")
+        ttk.Button(boutons, text="Annuler (ne pas exécuter)",
+                   style="Accent.TButton",
+                   command=fen.destroy).pack(side="left")
+        ttk.Button(boutons, text="Exécuter quand même",
+                   style="Danger.TButton",
+                   command=confirmer).pack(side="right")
+        fen.protocol("WM_DELETE_WINDOW", fen.destroy)
+        fen.wait_window()
+        return resultat["confirme"]
+
+    # ── Connexion depuis un appareil scanné ──────────────────────────────────
+    def _term_port_ssh_detecte(self, ip):
+        """Port SSH réellement détecté ouvert sur l'appareil, sinon None.
+
+        Sert au mode multi-machines : seuls les appareils de confiance avec
+        un SSH détecté sont proposés comme cibles."""
+        arr = self.states.get(ip)
+        if arr is None:
+            return None
+        if arr[22] == ST_OPEN:
+            return 22
+        for port in self.scanned_ports:
+            if arr[port] != ST_OPEN:
+                continue
+            service = (service_name(port) or "").lower()
+            resultat = self.res_map.get((ip, port))
+            if resultat is not None:
+                service += " " + (resultat.service or "").lower()
+            if "ssh" in service:
+                return port
+        return None
+
+    def _term_port_detecte(self, ip, protocole):
+        """Port SSH/Telnet réellement ouvert sur l'appareil, sinon le port
+        standard du protocole."""
+        defaut = 22 if protocole == "ssh" else 23
+        if protocole == "ssh":
+            return self._term_port_ssh_detecte(ip) or defaut
+        arr = self.states.get(ip)
+        if arr is not None and arr[defaut] == ST_OPEN:
+            return defaut
+        for port in self.scanned_ports:
+            if arr is None or arr[port] != ST_OPEN:
+                continue
+            service = (service_name(port) or "").lower()
+            resultat = self.res_map.get((ip, port))
+            if resultat is not None:
+                service += " " + (resultat.service or "").lower()
+            if protocole in service:
+                return port
+        return defaut
+
+    def _term_ouvrir_appareil(self, protocole):
+        sel = self.host_tree.selection()
+        if not sel:
+            messagebox.showinfo("Terminal", "Sélectionne d'abord un appareil "
+                                            "dans la liste.")
+            return
+        ip = sel[0]
+        port = self._term_port_detecte(ip, protocole)
+        profil = {"nom": f"{protocole.upper()} {ip}", "protocole": protocole,
+                  "hote": ip, "port": port}
+        # Commande préremplie dans un nouvel onglet : l'utilisateur peut
+        # ajouter un utilisateur/une clé avant d'appuyer sur Entrée.
+        commande = construire_commande_connexion(
+            profil, self._term_mode_shell_citation())
+        self._nav("terminal")
+        self._term_nouvel_onglet(titre=profil["nom"], commande=commande,
+                                 activer=True)
+        self.status.set(f"Commande {protocole.upper()} préremplie pour {ip}:{port} "
+                        "— appuie sur Entrée pour te connecter.")
+
+    # ── Mode multi-machines SSH (lot 3) ──────────────────────────────────────
+    def _term_cibles_multi_disponibles(self):
+        """Cibles proposées : appareils de confiance avec SSH détecté et
+        profils SSH sauvegardés, dédoublonnées par identité de connexion."""
+        cibles = []
+        index = {}
+
+        def ajouter(cible, source_libelle):
+            try:
+                cible = normaliser_cible_multi(cible)
+            except ValueError:
+                return
+            cle = (cible["hote"].lower(), cible["port"],
+                   cible["utilisateur"], cible["cle"])
+            if cle in index:
+                existante = cibles[index[cle]]
+                if source_libelle not in existante["source_libelle"]:
+                    existante["source_libelle"] += f" + {source_libelle}"
+                # Un profil apporte nom/utilisateur/clé : il enrichit la
+                # cible appareil plutôt que de créer un doublon d'envoi.
+                if cible["source"] == "profil":
+                    existante["cible"] = cible
+                return
+            index[cle] = len(cibles)
+            cibles.append({"cible": cible, "source_libelle": source_libelle})
+
+        confiance = self._macs_confiance()
+        for ip, info in sorted(getattr(self, "hosts_info", {}).items()):
+            if not info.mac or info.mac.lower() not in confiance:
+                continue
+            port = self._term_port_ssh_detecte(ip)
+            if port is None:
+                continue
+            ajouter({"nom": info.label(), "hote": ip, "port": port,
+                     "source": "appareil"}, "appareil de confiance")
+        for profil in getattr(self, "term_profils", []):
+            if profil.get("protocole") != "ssh":
+                continue
+            ajouter({**profil, "source": "profil"}, "profil SSH")
+        cibles.sort(key=lambda e: e["cible"]["nom"].lower())
+        return cibles
+
+    def _term_dialogue_multi(self):
+        if getattr(self, "_term_multi_en_cours", False):
+            messagebox.showinfo(
+                "Multi-machines",
+                "Un envoi multi-machines est déjà en cours : attends sa "
+                "fin ou annule-le avant d'en lancer un autre.")
+            return
+        fen = tk.Toplevel(self)
+        fen.title("Multi-machines SSH — envoyer une commande")
+        fen.configure(bg=BG)
+        fen.transient(self)
+        self._centrer_fenetre(fen, 1020, 760)
+        tk.Label(fen, text="Envoie la même commande SSH sur plusieurs de tes "
+                           "machines autorisées, en parallèle. Authentification "
+                           "par clé/agent SSH uniquement : aucun mot de passe "
+                           "ne sera demandé, et la clé d'hôte doit déjà être "
+                           "connue (connecte-toi une fois manuellement depuis "
+                           "le terminal pour vérifier son empreinte). Aucune "
+                           "cible n'est cochée par défaut.",
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=980,
+                 justify="left").pack(anchor="w", padx=14, pady=(12, 8))
+
+        corps = tk.Frame(fen, bg=BG)
+        corps.pack(fill="both", expand=True, padx=14)
+        gauche = tk.Frame(corps, bg=BG)
+        gauche.pack(side="left", fill="both", expand=True)
+        tk.Label(gauche, text="Machines cibles (coche explicitement) :",
+                 bg=BG, fg=FG, font=(FONT, 11, "bold")).pack(anchor="w")
+        cadre_liste = tk.Frame(gauche, bg=PANEL, highlightbackground=BORDER,
+                               highlightthickness=1)
+        cadre_liste.pack(fill="both", expand=True, pady=(6, 0))
+        canevas = tk.Canvas(cadre_liste, bg=PANEL, highlightthickness=0)
+        sb = ttk.Scrollbar(cadre_liste, orient="vertical",
+                           command=canevas.yview)
+        canevas.configure(yscrollcommand=sb.set)
+        canevas.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        interieur = tk.Frame(canevas, bg=PANEL)
+        fenetre_canevas = canevas.create_window((0, 0), window=interieur,
+                                                anchor="nw")
+        interieur.bind("<Configure>", lambda _e: canevas.configure(
+            scrollregion=canevas.bbox("all")))
+        canevas.bind("<Configure>", lambda e: canevas.itemconfigure(
+            fenetre_canevas, width=e.width))
+
+        entrees = []  # {cible, var} — aucune case cochée par défaut
+
+        def maj_apercu(*_):
+            selection = [e["cible"] for e in entrees if e["var"].get()]
+            commande = commande_var.get().strip()
+            lignes = [f"{len(selection)} cible(s) sélectionnée(s) :"]
+            lignes += [f"  • {libelle_cible_multi(c)}" for c in selection]
+            lignes += ["", "Commande exacte :",
+                       f"    {commande or '(à saisir)'}", "",
+                       f"En parallèle : {concurrence_var.get()} à la fois · "
+                       f"connexion max {timeout_conn_var.get()} s · "
+                       f"délai global {timeout_global_var.get()} s/machine"]
+            apercu.configure(state="normal")
+            apercu.delete("1.0", "end")
+            apercu.insert("end", "\n".join(lignes))
+            apercu.configure(state="disabled")
+            btn_lancer.configure(
+                state="normal" if selection and commande else "disabled")
+
+        def ajouter_entree(cible, source_libelle):
+            cle = (cible["hote"].lower(), cible["port"],
+                   cible["utilisateur"], cible["cle"])
+            for entree in entrees:
+                existante = entree["cible"]
+                if (existante["hote"].lower(), existante["port"],
+                        existante["utilisateur"],
+                        existante["cle"]) == cle:
+                    return False
+            var = tk.BooleanVar(value=False)
+            utilisateur = cible["utilisateur"] or "utilisateur par défaut"
+            texte = (f"{libelle_cible_multi(cible)} · {utilisateur} · "
+                     f"{source_libelle}")
+            ttk.Checkbutton(interieur, text=texte, variable=var,
+                            command=maj_apercu).pack(anchor="w", padx=8,
+                                                     pady=3)
+            entrees.append({"cible": cible, "var": var})
+            return True
+
+        disponibles = self._term_cibles_multi_disponibles()
+        if not disponibles:
+            tk.Label(interieur,
+                     text="Aucun appareil de confiance avec SSH détecté et "
+                          "aucun profil SSH sauvegardé.\nLance un scan, "
+                          "marque tes machines comme connues, crée un profil "
+                          "SSH, ou ajoute une cible manuellement ci-contre.",
+                     bg=PANEL, fg=MUTED, font=(FONT, 10), wraplength=430,
+                     justify="left").pack(anchor="w", padx=10, pady=10)
+        for entree in disponibles:
+            ajouter_entree(entree["cible"], entree["source_libelle"])
+
+        droite = tk.Frame(corps, bg=BG, width=460)
+        droite.pack(side="right", fill="both", padx=(14, 0))
+        droite.pack_propagate(False)
+        tk.Label(droite, text="Ajouter une cible manuellement :",
+                 bg=BG, fg=FG, font=(FONT, 11, "bold")).pack(anchor="w")
+        champs = {}
+        for ligne, (cle, libelle, defaut) in enumerate((
+                ("nom", "Nom (optionnel)", ""),
+                ("hote", "Hôte / IP", ""),
+                ("port", "Port", "22"),
+                ("utilisateur", "Utilisateur (optionnel)", ""),
+                ("cle", "Clé SSH (optionnel)", ""))):
+            tk.Label(droite, text=libelle, bg=BG, fg=MUTED,
+                     font=(FONT, 9)).grid(row=ligne, column=0, sticky="w",
+                                          pady=2)
+            var = tk.StringVar(value=defaut)
+            champs[cle] = var
+            ttk.Entry(droite, textvariable=var, font=(MONO, 10)).grid(
+                row=ligne, column=1, sticky="ew", padx=(8, 0), pady=2)
+        droite.columnconfigure(1, weight=1)
+
+        def choisir_cle():
+            chemin = filedialog.askopenfilename(
+                title="Choisir la clé privée SSH", parent=fen)
+            if chemin:
+                champs["cle"].set(chemin)
+
+        def ajouter_manuelle():
+            try:
+                cible = normaliser_cible_multi({
+                    "nom": champs["nom"].get(), "hote": champs["hote"].get(),
+                    "port": champs["port"].get() or 22,
+                    "utilisateur": champs["utilisateur"].get(),
+                    "cle": champs["cle"].get(), "source": "manuel"})
+            except ValueError as e:
+                messagebox.showerror("Cible manuelle", str(e), parent=fen)
+                return
+            if not ajouter_entree(cible, "manuel"):
+                messagebox.showinfo(
+                    "Cible manuelle",
+                    "Cette cible est déjà dans la liste.", parent=fen)
+                return
+            maj_apercu()
+            self.status.set(f"Cible ajoutée : {libelle_cible_multi(cible)}")
+
+        boutons_manuel = tk.Frame(droite, bg=BG)
+        boutons_manuel.grid(row=5, column=0, columnspan=2, sticky="w",
+                            pady=(6, 12))
+        ttk.Button(boutons_manuel, text="Parcourir… (clé)",
+                   style="Ghost.TButton", command=choisir_cle).pack(
+                       side="left")
+        ttk.Button(boutons_manuel, text="Ajouter la cible",
+                   style="Ghost.TButton", command=ajouter_manuelle).pack(
+                       side="left", padx=(8, 0))
+
+        tk.Label(droite, text="Commande à exécuter sur chaque machine :",
+                 bg=BG, fg=FG, font=(FONT, 11, "bold")).grid(
+                     row=6, column=0, columnspan=2, sticky="w")
+        commande_var = tk.StringVar()
+        commande_var.trace_add("write", maj_apercu)
+        ttk.Entry(droite, textvariable=commande_var,
+                  font=(MONO, 11)).grid(row=7, column=0, columnspan=2,
+                                        sticky="ew", pady=(4, 10))
+        reglages = tk.Frame(droite, bg=BG)
+        reglages.grid(row=8, column=0, columnspan=2, sticky="ew")
+        concurrence_var = tk.StringVar(value="5")
+        timeout_conn_var = tk.StringVar(value="10")
+        timeout_global_var = tk.StringVar(value="60")
+        for colonne, (libelle, var, mini, maxi) in enumerate((
+                ("En parallèle", concurrence_var, 1, 20),
+                ("Connexion (s)", timeout_conn_var, 1, 120),
+                ("Délai global (s)", timeout_global_var, 5, 600))):
+            tk.Label(reglages, text=libelle, bg=BG, fg=MUTED,
+                     font=(FONT, 9)).grid(row=0, column=colonne, sticky="w",
+                                          padx=(0, 8))
+            spin = ttk.Spinbox(reglages, from_=mini, to=maxi, width=7,
+                               textvariable=var, font=(MONO, 10))
+            spin.grid(row=1, column=colonne, sticky="w", padx=(0, 8))
+            var.trace_add("write", maj_apercu)
+        tk.Label(droite, text="Aperçu avant envoi (confirmation obligatoire "
+                              "ensuite) :",
+                 bg=BG, fg=MUTED, font=(FONT, 9)).grid(
+                     row=9, column=0, columnspan=2, sticky="w", pady=(12, 4))
+        apercu = tk.Text(droite, bg="#05080e", fg="#c9d6e8", bd=0,
+                         highlightthickness=1, highlightbackground=BORDER,
+                         font=(MONO, 9), wrap="word", height=11,
+                         state="disabled")
+        apercu.grid(row=10, column=0, columnspan=2, sticky="nsew")
+        droite.rowconfigure(10, weight=1)
+
+        def lancer():
+            selection = [e["cible"] for e in entrees if e["var"].get()]
+            try:
+                commande = valider_commande_multi(commande_var.get())
+                concurrence = int(concurrence_var.get())
+                timeout_conn = int(timeout_conn_var.get())
+                timeout_global = int(timeout_global_var.get())
+                if not selection:
+                    raise ValueError("Coche au moins une machine cible.")
+                # Valide aussi bornes/concurrence avant la confirmation.
+                construire_arguments_ssh_multi(selection[0], commande,
+                                               timeout_conn)
+                if not 1 <= concurrence <= 20:
+                    raise ValueError("Concurrence : entre 1 et 20.")
+                if not 5 <= timeout_global <= 600:
+                    raise ValueError("Délai global : entre 5 et 600 s.")
+            except ValueError as e:
+                messagebox.showerror("Multi-machines", str(e), parent=fen)
+                return
+            if not shutil.which("ssh"):
+                messagebox.showerror(
+                    "Client SSH introuvable",
+                    "Le client ssh du système est introuvable. Sous "
+                    "Windows, installe « Client OpenSSH » (Paramètres > "
+                    "Applications > Fonctionnalités facultatives), puis "
+                    "relance ColaNet.", parent=fen)
+                return
+            alerte = (alerte_commande_multi(commande)
+                      if getattr(self, "term_garde_fous", True) else None)
+            if not self._term_confirmer_envoi_multi(selection, commande,
+                                                    alerte):
+                self.status.set("Envoi multi-machines annulé.")
+                return
+            fen.destroy()
+            self._term_lancer_multi(selection, commande, concurrence,
+                                    timeout_conn, timeout_global)
+
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=14, pady=12)
+        btn_lancer = ttk.Button(boutons, text="Vérifier puis envoyer…",
+                                style="Accent.TButton", command=lancer,
+                                state="disabled")
+        btn_lancer.pack(side="left")
+        ttk.Button(boutons, text="Journal des envois…",
+                   style="Ghost.TButton",
+                   command=lambda: self._term_dialogue_journal_multi(
+                       parent=fen)).pack(side="left", padx=(8, 0))
+        ttk.Button(boutons, text="Fermer", style="Ghost.TButton",
+                   command=fen.destroy).pack(side="right")
+        maj_apercu()
+
+    def _term_confirmer_envoi_multi(self, cibles, commande, alerte=None):
+        """Confirmation obligatoire avant tout envoi multi-machines.
+
+        Récapitule cibles et commande exacte ; l'avertissement garde-fou du
+        lot 2 s'y ajoute si la commande est classée destructrice (sauf mode
+        expert, mais cette confirmation-ci reste toujours requise)."""
+        fen = tk.Toplevel(self)
+        fen.title("Confirmer l'envoi multi-machines")
+        fen.configure(bg=BG)
+        fen.transient(self)
+        self._centrer_fenetre(fen, 720, 560)
+        fen.grab_set()
+        tk.Label(fen, text="⚠ Confirmation avant envoi",
+                 bg=BG, fg=RISK_COLORS["MOYEN"] if alerte else FG,
+                 font=(FONT, 13, "bold")).pack(anchor="w", padx=16,
+                                               pady=(16, 8))
+        cadre = tk.Frame(fen, bg="#05080e", highlightbackground=BORDER,
+                         highlightthickness=1)
+        cadre.pack(fill="both", expand=True, padx=16)
+        texte = tk.Text(cadre, bg="#05080e", fg="#c9d6e8", bd=0,
+                        highlightthickness=0, font=(MONO, 10), wrap="word",
+                        padx=10, pady=8)
+        sb = ttk.Scrollbar(cadre, orient="vertical", command=texte.yview)
+        texte.configure(yscrollcommand=sb.set)
+        texte.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        texte.insert("end", texte_confirmation_multi(cibles, commande,
+                                                     alerte))
+        texte.configure(state="disabled")
+        resultat = {"confirme": False}
+
+        def confirmer():
+            resultat["confirme"] = True
+            fen.destroy()
+
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=16, pady=16)
+        ttk.Button(boutons, text="Annuler (ne rien envoyer)",
+                   style="Accent.TButton", command=fen.destroy).pack(
+                       side="left")
+        ttk.Button(boutons,
+                   text=f"Envoyer sur {len(cibles)} machine(s)",
+                   style="Danger.TButton" if alerte else "Accent.TButton",
+                   command=confirmer).pack(side="right")
+        fen.protocol("WM_DELETE_WINDOW", fen.destroy)
+        fen.wait_window()
+        return resultat["confirme"]
+
+    def _term_lancer_multi(self, cibles, commande, concurrence,
+                           timeout_conn, timeout_global):
+        annulation = threading.Event()
+        self._term_multi_annulation = annulation
+        self._term_multi_en_cours = True
+        fen = tk.Toplevel(self)
+        fen.title("Multi-machines SSH — résultats")
+        fen.configure(bg=BG)
+        fen.transient(self)
+        self._centrer_fenetre(fen, 900, 680)
+        progression_var = tk.StringVar(
+            value=f"Envoi sur {len(cibles)} machine(s)…")
+        tk.Label(fen, textvariable=progression_var, bg=BG, fg=FG,
+                 font=(FONT, 11, "bold"), wraplength=860,
+                 justify="left").pack(anchor="w", padx=14, pady=(12, 8))
+        cadre = tk.Frame(fen, bg="#05080e", highlightbackground=BORDER,
+                         highlightthickness=1)
+        cadre.pack(fill="both", expand=True, padx=14)
+        sortie = tk.Text(cadre, bg="#05080e", fg="#c9d6e8", bd=0,
+                         highlightthickness=0, font=(MONO, 10), wrap="none",
+                         padx=10, pady=8, state="disabled")
+        sb = ttk.Scrollbar(cadre, orient="vertical", command=sortie.yview)
+        sbh = ttk.Scrollbar(cadre, orient="horizontal", command=sortie.xview)
+        sortie.configure(yscrollcommand=sb.set, xscrollcommand=sbh.set)
+        sortie.grid(row=0, column=0, sticky="nsew")
+        sb.grid(row=0, column=1, sticky="ns")
+        sbh.grid(row=1, column=0, sticky="ew")
+        cadre.rowconfigure(0, weight=1)
+        cadre.columnconfigure(0, weight=1)
+        etat = {"resultats": [None] * len(cibles), "rapport": "",
+                "termine": False}
+
+        def afficher(rapport):
+            sortie.configure(state="normal")
+            sortie.delete("1.0", "end")
+            sortie.insert("end", rapport)
+            sortie.configure(state="disabled")
+            sortie.see("end")
+
+        def progression(index, resultat):
+            def appliquer():
+                etat["resultats"][index] = resultat
+                termines = [r for r in etat["resultats"] if r is not None]
+                progression_var.set(
+                    f"{len(termines)}/{len(cibles)} machine(s) terminée(s)…")
+                if fen.winfo_exists():
+                    afficher(formater_rapport_multi(commande, termines))
+            self._term_ui_post(appliquer)
+
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=14, pady=12)
+        btn_annuler = ttk.Button(boutons, text="Annuler l'envoi",
+                                 style="Danger.TButton",
+                                 command=annulation.set)
+        btn_annuler.pack(side="left")
+        btn_export = ttk.Button(boutons, text="Exporter le rapport…",
+                                style="Ghost.TButton", state="disabled")
+        btn_export.pack(side="left", padx=(8, 0))
+        btn_onglet = ttk.Button(boutons, text="Afficher dans un onglet",
+                                style="Ghost.TButton", state="disabled")
+        btn_onglet.pack(side="left", padx=(8, 0))
+
+        def exporter():
+            chemin = filedialog.asksaveasfilename(
+                title="Exporter le rapport multi-machines", parent=fen,
+                initialfile=nom_fichier_export_terminal("multi-machines"),
+                defaultextension=".log",
+                filetypes=[("Journal", "*.log"), ("Texte", "*.txt")])
+            if not chemin:
+                return
+            try:
+                with open(chemin, "w", encoding="utf-8") as f:
+                    f.write(etat["rapport"])
+            except OSError as e:
+                messagebox.showerror("Export du rapport", str(e), parent=fen)
+                return
+            self.status.set(f"Rapport multi-machines exporté : {chemin}")
+
+        def vers_onglet():
+            self._nav("terminal")
+            onglet = self._term_nouvel_onglet(titre="Multi-machines",
+                                              activer=True)
+            self._term_ecrit(etat["rapport"], None, onglet)
+
+        btn_export.configure(command=exporter)
+        btn_onglet.configure(command=vers_onglet)
+
+        def fermer():
+            if not etat["termine"]:
+                # On annule et on attend la fin propre des processus ssh
+                # avant de fermer, pour journaliser le résultat réel.
+                annulation.set()
+                progression_var.set("Annulation demandée, arrêt des "
+                                    "connexions en cours…")
+                return
+            fen.destroy()
+
+        ttk.Button(boutons, text="Fermer", style="Ghost.TButton",
+                   command=fermer).pack(side="right")
+        fen.protocol("WM_DELETE_WINDOW", fermer)
+
+        def terminer(resultats):
+            self._term_multi_en_cours = False
+            self._term_multi_annulation = None
+            etat["resultats"] = resultats
+            etat["rapport"] = formater_rapport_multi(commande, resultats)
+            etat["termine"] = True
+            # Journal local : métadonnées uniquement, jamais la sortie.
+            self.term_journal_multi = ajouter_journal_multi(
+                getattr(self, "term_journal_multi", []),
+                entree_journal_multi(commande, resultats))
+            self._term_sauver_config()
+            resume = resume_resultats_multi(resultats)
+            self.status.set(
+                f"Multi-machines terminé : {resume['ok']} réussite(s), "
+                f"{resume['echec'] + resume['timeout'] + resume['erreur']} "
+                f"échec(s)/erreur(s), {resume['annule']} annulé(s).")
+            if not fen.winfo_exists():
+                return
+            progression_var.set(
+                f"Terminé : {resume['ok']} réussite(s) sur "
+                f"{resume['total']} machine(s).")
+            afficher(etat["rapport"])
+            btn_annuler.configure(state="disabled")
+            btn_export.configure(state="normal")
+            btn_onglet.configure(state="normal")
+
+        def travail():
+            try:
+                resultats = executer_multi_ssh(
+                    cibles, commande, concurrence=concurrence,
+                    timeout_connexion=timeout_conn,
+                    timeout_global=timeout_global, annulation=annulation,
+                    progression=progression)
+            except ValueError as e:
+                resultats = [_resultat_multi(c, "erreur", None, 0.0,
+                                             erreur=str(e)) for c in cibles]
+            self._term_ui_post(lambda: terminer(resultats))
+
+        threading.Thread(target=travail, daemon=True).start()
+        return fen
+
+    def _term_dialogue_journal_multi(self, parent=None):
+        fen = tk.Toplevel(self)
+        fen.title("Journal des envois multi-machines")
+        fen.configure(bg=BG)
+        fen.transient(parent or self)
+        self._centrer_fenetre(fen, 860, 540)
+        tk.Label(fen, text="Envois multi-machines passés (métadonnées "
+                           "uniquement : la sortie complète n'est jamais "
+                           "journalisée, elle ne part que dans l'export "
+                           "manuel du rapport).",
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=820,
+                 justify="left").pack(anchor="w", padx=14, pady=(12, 8))
+        corps = tk.Frame(fen, bg=BG)
+        corps.pack(fill="both", expand=True, padx=14)
+        liste = tk.Listbox(corps, bg="#05080e", fg="#c9d6e8", bd=0,
+                           highlightthickness=1, highlightbackground=BORDER,
+                           font=(FONT, 10), width=42,
+                           selectbackground=ACCENT_DIM)
+        liste.pack(side="left", fill="y")
+        detail = tk.Text(corps, bg="#05080e", fg="#c9d6e8", bd=0,
+                         highlightthickness=1, highlightbackground=BORDER,
+                         font=(MONO, 10), wrap="word", padx=10, pady=8,
+                         state="disabled")
+        detail.pack(side="left", fill="both", expand=True, padx=(12, 0))
+        entrees = list(reversed(getattr(self, "term_journal_multi", [])))
+
+        def afficher_detail(_event=None):
+            sel = liste.curselection()
+            detail.configure(state="normal")
+            detail.delete("1.0", "end")
+            if sel and sel[0] < len(entrees):
+                entree = entrees[sel[0]]
+                resume = entree["resume"]
+                lignes = [f"Date : {entree['date'].replace('T', ' ')}",
+                          f"Commande : {entree['commande']}",
+                          f"Résumé : {resume['ok']} réussite(s), "
+                          f"{resume['echec']} échec(s), "
+                          f"{resume['timeout']} délai(s) dépassé(s), "
+                          f"{resume['annule']} annulé(s), "
+                          f"{resume['erreur']} erreur(s)", ""]
+                for cible in entree["cibles"]:
+                    code = cible["code_retour"]
+                    lignes.append(
+                        f"• {cible['nom']} — "
+                        f"{(cible['utilisateur'] + '@') if cible['utilisateur'] else ''}"
+                        f"{cible['hote']}:{cible['port']} : "
+                        f"{TERM_MULTI_LIBELLES_STATUT.get(cible['statut'], cible['statut'])}"
+                        + (f" (code {code})" if code is not None else "")
+                        + f", {cible['duree']:.1f} s")
+                detail.insert("end", "\n".join(lignes))
+            elif not entrees:
+                detail.insert("end", "Aucun envoi multi-machines pour le "
+                                     "moment.")
+            detail.configure(state="disabled")
+
+        for entree in entrees:
+            resume = entree["resume"]
+            liste.insert("end", f"{entree['date'].replace('T', ' ')} · "
+                                f"{resume['ok']}/{resume['total']} OK · "
+                                f"{entree['commande'][:40]}")
+        if entrees:
+            liste.selection_set(0)
+        liste.bind("<<ListboxSelect>>", afficher_detail)
+        afficher_detail()
+
+        def effacer():
+            if not messagebox.askyesno(
+                    "Journal multi-machines",
+                    "Effacer tout le journal des envois multi-machines ?",
+                    parent=fen):
+                return
+            self.term_journal_multi = []
+            self._term_sauver_config()
+            fen.destroy()
+
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=14, pady=12)
+        ttk.Button(boutons, text="Tout effacer", style="Danger.TButton",
+                   command=effacer).pack(side="left")
+        ttk.Button(boutons, text="Fermer", style="Ghost.TButton",
+                   command=fen.destroy).pack(side="right")
+
+    # ── Exécution ────────────────────────────────────────────────────────────
     def _term_execute(self, _=None):
+        onglet = self._term_actif()
+        if onglet is None:
+            return
         saisie = self.term_entry.get()
         self.term_entry.delete(0, "end")
-        if self.term_session is not None and self.term_session.vivant():
+        onglet["saisie"] = ""
+        self._term_executer_commande(onglet, saisie)
+
+    def _term_executer_commande(self, onglet, saisie):
+        if onglet["en_cours"]:
             # Une commande tourne déjà dans un vrai pseudo-terminal : ce qui
             # est tapé sert à répondre à ce qu'elle demande (mot de passe
             # ssh/sudo, confirmation y/n...), pas à lancer une nouvelle
@@ -5265,25 +11381,58 @@ class App(ctk.CTk):
             # pseudo-terminal le fait déjà lui-même s'il y a écho local, et
             # ne le fait justement PAS pour un mot de passe (ECHO désactivé
             # par le programme) — exactement comme un vrai terminal.
-            self.term_session.ecrire(saisie + "\n")
+            if onglet["session"] is not None:
+                onglet["session"].ecrire(saisie + "\n")
+            else:
+                # Session encore en démarrage : on met la réponse en file,
+                # le worker l'enverra dès que le PTY/socket existera.
+                onglet["entrees_en_attente"].append(saisie + "\n")
             return
         commande = saisie
         if not commande.strip():
             return
-        mode = self._term_mode_actuel()
+        mode = onglet["mode"]
         if mode == "wsl" and not self._wsl_ok:
             self._term_ecrit("WSL n'est pas disponible sur ce PC : repasse sur "
                              "« Windows (cmd.exe) », « Windows (PowerShell) » ou installe "
-                             "WSL.\n", "erreur")
+                             "WSL.\n", "erreur", onglet)
             return
-        self.term_historique.append(commande)
-        self.term_hist_pos = len(self.term_historique)
+        # Garde-fous (lot 2) : confirmation avant une commande destructrice
+        # évidente saisie dans ColaNet. Les saisies envoyées à une session
+        # déjà en cours (mot de passe, y/n…) ne passent pas par ici : elles
+        # sont gérées par le bloc « en_cours » ci-dessus.
+        if getattr(self, "term_garde_fous", True):
+            alerte = analyser_commande_destructrice(
+                commande, self._term_mode_diagnostic(onglet))
+            if alerte is not None and not \
+                    self._term_confirmer_commande_destructrice(commande, alerte):
+                onglet["saisie"] = commande
+                if onglet["id"] == self._term_onglet_actif_id:
+                    self.term_entry.delete(0, "end")
+                    self.term_entry.insert(0, commande)
+                    self.term_entry.focus_set()
+                self._term_ecrit("[Commande annulée par le garde-fou — elle "
+                                 "reste dans la barre de saisie si tu veux la "
+                                 "corriger.]\n", "muted", onglet)
+                self.status.set("Commande destructrice annulée.")
+                return
+        self._term_ajouter_historique(commande, onglet)
         # Nouvelle commande/session : état de couleur ANSI remis à zéro
         # (voir _term_ecrit_ansi), pour ne rien garder d'une commande
         # précédente qui aurait laissé une couleur "ouverte".
-        self._term_reset_ansi()
-        self._term_ecrit(self.term_cwd + " > ", "prompt")
-        self._term_ecrit(commande + "\n")
+        self._term_reset_ansi(onglet)
+        # Nouvelle commande : émulateur remis à zéro (taille conservée,
+        # resynchronisée sur le widget) pour ne rien garder d'un programme
+        # précédent resté en écran alternatif.
+        if onglet.get("plein_ecran"):
+            self._term_basculer_plein_ecran(onglet, False)
+        onglet["taille_term"] = self._term_taille_depuis_widget(onglet)
+        onglet["emulateur"].redimensionner(*onglet["taille_term"])
+        onglet["emulateur"].reinitialiser()
+        self._term_ecrit(onglet["cwd"] + " > ", "prompt", onglet)
+        # Écho de la commande tapée : pas de surlignage d'erreur dessus
+        # (grep error, echo "failed"… ne sont pas des erreurs de sortie).
+        self._term_ecrit(commande + "\n", None, onglet, surligner=False)
 
         # cd doit changer le dossier courant du terminal, pas celui (perdu)
         # d'un sous-processus ponctuel : on l'intercepte nous-mêmes.
@@ -5292,13 +11441,9 @@ class App(ctk.CTk):
             defaut = "~" if mode == "wsl" else os.path.expanduser("~")
             cible = mots[1].strip().strip('"') if len(mots) > 1 else defaut
             if mode == "wsl":
-                self._term_cd_wsl(cible)
+                self._term_cd_wsl(onglet, cible)
             else:
-                self._term_cd_natif(cible)
-            return
-
-        if sys.platform == "win32" and not HAS_WINPTY:
-            self._term_proposer_winpty()
+                self._term_cd_natif(onglet, cible)
             return
 
         # telnet : client intégré directement à ColaNet (voir _SessionTelnet),
@@ -5308,63 +11453,62 @@ class App(ctk.CTk):
         if mots and mots[0].lower() == "telnet":
             args_telnet = commande.strip().split()[1:]
             if not args_telnet:
-                self._term_ecrit("Usage : telnet <hôte> [port]\n", "erreur")
+                self._term_ecrit("Usage : telnet <hôte> [port]\n", "erreur", onglet)
                 return
             hote = args_telnet[0]
             port_telnet = 23
             if len(args_telnet) > 1:
                 try:
                     port_telnet = int(args_telnet[1])
+                    if not 1 <= port_telnet <= 65535:
+                        raise ValueError
                 except ValueError:
-                    self._term_ecrit(f"Port invalide : {args_telnet[1]!r}\n", "erreur")
+                    self._term_ecrit(f"Port invalide : {args_telnet[1]!r}\n",
+                                     "erreur", onglet)
                     return
-            self._term_lancer_telnet(hote, port_telnet)
+            demarrage = onglet["telnet_demarrage"]
+            onglet["telnet_demarrage"] = ""
+            self._term_lancer_telnet(onglet, hote, port_telnet, demarrage)
             return
 
-        # nmap : le VRAI binaire officiel (nmap.org), jamais une
-        # réimplémentation maison — sur Windows, s'il n'est pas déjà
-        # installé sur ce PC, on utilise l'installeur officiel embarqué
-        # dans ColaNet.exe (voir build_exe_windows.bat) pour l'installer
-        # silencieusement une bonne fois pour toutes, puis on relance la
-        # commande telle quelle. Sur Linux/macOS, on laisse tomber dans le
-        # lancement générique ci-dessous : ça utilise le nmap du système
-        # s'il est installé (apt/brew...), sinon le shell renverra la même
-        # erreur "commande introuvable" que pour n'importe quel programme
-        # absent — pas de réinstallation automatique multiplateforme ici.
-        if mots and mots[0].lower() == "nmap" and sys.platform == "win32":
-            chemin_nmap = _chemin_nmap_installe()
-            if chemin_nmap is None:
-                self._term_installer_nmap_reel(commande, mode)
-                return
-            reste = commande.strip()[len(mots[0]):]
-            commande = f'"{chemin_nmap}"' + reste
+        if sys.platform == "win32" and not HAS_WINPTY:
+            self._term_proposer_winpty(onglet)
+            return
 
-        if self.term_cb_mode is not None:
-            self.term_cb_mode.configure(state="disabled")
-        self.btn_term_stop.configure(state="normal")
-        threading.Thread(target=self._term_worker, args=(commande, self.term_cwd, mode),
+        onglet["en_cours"] = True
+        onglet["annulation"] = False
+        onglet["session"] = None
+        self._term_maj_titre_onglet(onglet)
+        self._term_synchroniser_controles()
+        threading.Thread(target=self._term_worker,
+                         args=(onglet["id"], commande, onglet["cwd"], mode,
+                               onglet["taille_term"]),
                          daemon=True).start()
 
-    def _term_cd_natif(self, cible):
-        nouveau = cible if os.path.isabs(cible) else os.path.join(self.term_cwd, cible)
+    def _term_cd_natif(self, onglet, cible):
+        nouveau = cible if os.path.isabs(cible) else os.path.join(onglet["cwd"], cible)
         nouveau = os.path.normpath(nouveau)
         if os.path.isdir(nouveau):
-            self.term_cwd = nouveau
-            self.term_cwd_natif = nouveau
-            self._term_maj_prompt()
+            onglet["cwd"] = nouveau
+            onglet["cwd_natif"] = nouveau
+            self._term_maj_prompt(onglet)
         else:
-            self._term_ecrit(f"Dossier introuvable : {nouveau}\n", "erreur")
+            self._term_ecrit(f"Dossier introuvable : {nouveau}\n", "erreur", onglet)
 
-    def _term_cd_wsl(self, cible):
+    def _term_cd_wsl(self, onglet, cible):
         # Le dossier courant WSL vit dans un autre système de fichiers (Linux,
         # pas Windows) : on ne peut pas le vérifier avec os.path depuis ici, il
         # faut demander à bash lui-même de résoudre et confirmer le chemin.
-        if self.term_cb_mode is not None:
-            self.term_cb_mode.configure(state="disabled")
-        threading.Thread(target=self._term_cd_wsl_worker, args=(cible,), daemon=True).start()
+        onglet["en_cours"] = True
+        onglet["annulation"] = False
+        self._term_maj_titre_onglet(onglet)
+        self._term_synchroniser_controles()
+        threading.Thread(target=self._term_cd_wsl_worker,
+                         args=(onglet["id"], cible), daemon=True).start()
 
-    def _term_cd_wsl_worker(self, cible):
-        base = self.term_cwd_wsl
+    def _term_cd_wsl_worker(self, onglet_id, cible):
+        onglet = self._term_onglet_par_id(onglet_id)
+        base = onglet["cwd_wsl"] if onglet else "~"
         script = f"cd {shlex.quote(base)} 2>/dev/null; cd {shlex.quote(cible)} 2>/dev/null && pwd"
         try:
             r = subprocess.run(["wsl.exe", "--", "bash", "-lc", script],
@@ -5372,24 +11516,37 @@ class App(ctk.CTk):
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             chemin = r.stdout.decode("utf-8", errors="replace").strip()
         except Exception as e:
-            self.after(0, self._term_cd_wsl_fin, None, f"{type(e).__name__}: {e}")
+            self.after(0, self._term_cd_wsl_fin, onglet_id, None,
+                       f"{type(e).__name__}: {e}")
             return
         if r.returncode == 0 and chemin:
-            self.after(0, self._term_cd_wsl_fin, chemin, None)
+            self.after(0, self._term_cd_wsl_fin, onglet_id, chemin, None)
         else:
-            self.after(0, self._term_cd_wsl_fin, None, cible)
+            self.after(0, self._term_cd_wsl_fin, onglet_id, None, cible)
 
-    def _term_cd_wsl_fin(self, nouveau_chemin, erreur_cible):
-        if self.term_cb_mode is not None:
-            self.term_cb_mode.configure(state="readonly")
+    def _term_cd_wsl_fin(self, onglet_id, nouveau_chemin, erreur_cible):
+        onglet = self._term_onglet_par_id(onglet_id)
+        if onglet is None:
+            return
+        annule = onglet["annulation"]
+        onglet["en_cours"] = False
+        onglet["annulation"] = False
+        onglet["entrees_en_attente"] = []
+        self._term_maj_titre_onglet(onglet)
+        self._term_synchroniser_controles()
+        if annule:
+            return
         if nouveau_chemin:
-            self.term_cwd = nouveau_chemin
-            self.term_cwd_wsl = nouveau_chemin
-            self._term_maj_prompt()
+            onglet["cwd"] = nouveau_chemin
+            onglet["cwd_wsl"] = nouveau_chemin
+            self._term_maj_prompt(onglet)
         else:
-            self._term_ecrit(f"Dossier introuvable (WSL) : {erreur_cible}\n", "erreur")
+            self._term_ecrit(f"Dossier introuvable (WSL) : {erreur_cible}\n",
+                             "erreur", onglet)
 
-    def _term_worker(self, commande, cwd, mode="natif"):
+    def _term_worker(self, onglet_id, commande, cwd, mode="natif",
+                     taille=(80, 24)):
+        colonnes, lignes = taille
         # Chaque commande obtient maintenant un vrai pseudo-terminal (TTY),
         # pas de simples tubes stdin/stdout : indispensable pour ssh, sudo,
         # et tout programme qui refuse de fonctionner sans terminal reel
@@ -5398,9 +11555,11 @@ class App(ctk.CTk):
             if mode == "wsl":
                 # wsl.exe est un process Windows normal, donc ConPTY (via
                 # pywinpty) s'applique a lui comme a n'importe quel .exe.
-                script = f"cd {shlex.quote(cwd)} 2>/dev/null; {commande}"
+                script = (f"export TERM=xterm-256color COLORTERM=truecolor; "
+                          f"cd {shlex.quote(cwd)} 2>/dev/null; {commande}")
                 session = _SessionTermWindows(["wsl.exe", "--", "bash", "-lc", script],
-                                              cwd=None)
+                                              cwd=None, colonnes=colonnes,
+                                              lignes=lignes)
             elif sys.platform == "win32" and mode != "powershell":
                 # Important : passer par "cmd.exe /c", pas juste la commande
                 # brute. Beaucoup de commandes usuelles (dir, copy, del, cd,
@@ -5422,7 +11581,8 @@ class App(ctk.CTk):
                 # "Répertoire de ..."). Forcer l'UTF-8 côté console avant la
                 # vraie commande règle ça à la source.
                 commande_cp = f"chcp 65001>nul & {commande}"
-                session = _SessionTermWindows(["cmd.exe", "/c", commande_cp], cwd)
+                session = _SessionTermWindows(["cmd.exe", "/c", commande_cp], cwd,
+                                              colonnes, lignes)
             elif mode == "powershell":
                 # Même idée que "chcp 65001" pour cmd.exe : forcer l'UTF-8
                 # côté console avant la vraie commande, sans quoi les
@@ -5430,9 +11590,11 @@ class App(ctk.CTk):
                 # -NoProfile" évite le bandeau de bienvenue et le profil de
                 # l'utilisateur (potentiellement lent ou source d'erreurs).
                 commande_ps = ("[Console]::OutputEncoding="
-                              "[System.Text.Encoding]::UTF8; " + commande)
+                              "[System.Text.Encoding]::UTF8; "
+                              "$env:TERM='xterm-256color'; " + commande)
                 session = _SessionTermWindows(
-                    ["powershell.exe", "-NoLogo", "-NoProfile", "-Command", commande_ps], cwd)
+                    ["powershell.exe", "-NoLogo", "-NoProfile", "-Command", commande_ps],
+                    cwd, colonnes, lignes)
             else:
                 # start_new_session=True (= setsid) place la commande dans son
                 # propre groupe de processus : indispensable pour pouvoir tuer
@@ -5441,30 +11603,46 @@ class App(ctk.CTk):
                 # orphelin sinon, qui garde le pseudo-terminal ouvert pour
                 # toujours, empechant le bouton Arreter de faire quoi que ce
                 # soit de concret).
-                session = _SessionTermPosix(commande, cwd)
+                session = _SessionTermPosix(commande, cwd, colonnes, lignes)
         except Exception as e:
-            self.term_q.put(("erreur", f"{type(e).__name__}: {e}\n"))
+            self.term_q.put((onglet_id, "erreur", f"{type(e).__name__}: {e}\n"))
             return
-        self.term_session = session
+        onglet = self._term_onglet_par_id(onglet_id)
+        if onglet is None or onglet["annulation"]:
+            # Onglet fermé (ou arrêt demandé) pendant le démarrage.
+            self._term_tuer_session(session)
+            session.fermer()
+            self.term_q.put((onglet_id, "fin", None))
+            return
+        onglet["session"] = session
+        if hasattr(session, "redimensionner"):
+            try:  # taille éventuellement changée pendant le démarrage
+                session.redimensionner(*onglet["taille_term"])
+            except Exception:
+                pass
+        for entree in onglet["entrees_en_attente"]:
+            session.ecrire(entree)
+        onglet["entrees_en_attente"] = []
         while session.vivant():
             morceau = session.lire(0.2)
             if morceau:
                 morceau = self._term_normalise_sortie(morceau, mode)
-                self.term_q.put(("sortie", morceau))
+                self.term_q.put((onglet_id, "sortie", morceau))
         # Dernieres donnees arrivees juste avant la fin du processus : sans
         # cette relecture, la toute fin de la sortie peut etre perdue.
         reste = session.lire(0.05)
         while reste:
-            self.term_q.put(("sortie", self._term_normalise_sortie(reste, mode)))
+            self.term_q.put((onglet_id, "sortie",
+                             self._term_normalise_sortie(reste, mode)))
             reste = session.lire(0.05)
         session.fermer()
-        self.term_q.put(("fin", None))
+        self.term_q.put((onglet_id, "fin", None))
 
     def _term_normalise_sortie(self, texte, mode):
-        # Les s\u00e9quences ANSI (couleurs, curseur, modes...) ne sont plus
-        # retir\u00e9es ici : elles sont maintenant interpr\u00e9t\u00e9es \u00e0 l'affichage,
+        # Les séquences ANSI (couleurs, curseur, modes...) ne sont plus
+        # retirées ici : elles sont maintenant interprétées à l'affichage,
         # voir _term_ecrit_ansi (les couleurs sont rendues comme telles, le
-        # reste est retir\u00e9 silencieusement \u00e0 ce moment-l\u00e0).
+        # reste est retiré silencieusement à ce moment-là).
         # Sur Windows en mode cmd.exe natif, winpty/ConPTY renvoie deja du
         # texte Unicode decode, mais certains caracteres d'espacement
         # exotiques (espaces insecables, etc.) restent a nettoyer comme pour
@@ -5474,28 +11652,53 @@ class App(ctk.CTk):
             return re.sub("[\xa0\u202f\u2007\u2060]", " ", texte)
         return texte
 
+    def _term_ui_post(self, fonction):
+        self._term_ui_q.put(fonction)
+
     def _term_poll(self):
         try:
             while True:
-                genre, data = self.term_q.get_nowait()
+                fonction = self._term_ui_q.get_nowait()
+                try:
+                    fonction()
+                except tk.TclError:
+                    pass  # fenêtre fermée entre-temps
+        except queue.Empty:
+            pass
+        try:
+            while True:
+                onglet_id, genre, data = self.term_q.get_nowait()
+                onglet = self._term_onglet_par_id(onglet_id)
+                if onglet is None:
+                    continue  # onglet fermé entre-temps : sortie abandonnée
                 if genre == "sortie":
-                    self._term_ecrit(data)
+                    self._term_ecrit(data, None, onglet)
+                    if (onglet["id"] == self._term_onglet_actif_id
+                            and self._term_recherche_visible):
+                        self._term_recherche_appliquer(voir=False)
                 elif genre == "erreur":
-                    self._term_ecrit(data, "erreur")
-                    self._term_commande_terminee()
+                    self._term_ecrit(data, "erreur", onglet)
+                    self._term_commande_terminee(onglet)
                 elif genre == "fin":
-                    self._term_commande_terminee()
+                    self._term_commande_terminee(onglet)
         except queue.Empty:
             pass
         self.after(80, self._term_poll)
 
-    def _term_commande_terminee(self):
-        self.term_session = None
-        self.btn_term_stop.configure(state="disabled")
-        if self.term_cb_mode is not None:
-            self.term_cb_mode.configure(state="readonly")
+    def _term_commande_terminee(self, onglet):
+        # Programme mort en plein écran (tué, crash) : restauration de
+        # l'historique comme le ferait un vrai terminal.
+        if onglet.get("plein_ecran"):
+            onglet["emulateur"].forcer_sortie_alternatif()
+            self._term_basculer_plein_ecran(onglet, False)
+        onglet["session"] = None
+        onglet["entrees_en_attente"] = []
+        onglet["en_cours"] = False
+        onglet["annulation"] = False
+        self._term_maj_titre_onglet(onglet)
+        self._term_synchroniser_controles()
 
-    def _term_proposer_winpty(self):
+    def _term_proposer_winpty(self, onglet):
         if getattr(sys, "frozen", False):
             messagebox.showerror(
                 "Terminal interactif",
@@ -5516,105 +11719,63 @@ class App(ctk.CTk):
             "connexion Internet est necessaire, ca prend quelques secondes)\n\n"
             f"Detail de l'erreur : {WINPTY_IMPORT_ERROR or '(aucun detail disponible)'}")
         if reponse:
-            threading.Thread(target=self._installer_winpty_worker, daemon=True).start()
+            threading.Thread(target=self._installer_winpty_worker,
+                             args=(onglet["id"],), daemon=True).start()
 
-    def _term_lancer_telnet(self, hote, port):
+    def _term_lancer_telnet(self, onglet, hote, port, commande_demarrage=""):
         """Lance une session telnet intégrée (voir _SessionTelnet) : aucune
-        dépendance système, fonctionne donc aussi dans l'exécutable autonome."""
-        commande = f"telnet {hote} {port}"
-        self.term_historique.append(commande)
-        self.term_hist_pos = len(self.term_historique)
-        self._term_ecrit(self.term_cwd + " > ", "prompt")
-        self._term_ecrit(commande + "\n")
-        if self.term_cb_mode is not None:
-            self.term_cb_mode.configure(state="disabled")
-        self.btn_term_stop.configure(state="normal")
-        threading.Thread(target=self._term_worker_telnet, args=(hote, port), daemon=True).start()
+        dépendance système, fonctionne donc aussi dans l'exécutable autonome.
+        L'invite et la commande ont déjà été affichées par l'appelant."""
+        onglet["en_cours"] = True
+        onglet["annulation"] = False
+        onglet["session"] = None
+        self._term_maj_titre_onglet(onglet)
+        self._term_synchroniser_controles()
+        threading.Thread(target=self._term_worker_telnet,
+                         args=(onglet["id"], hote, port, commande_demarrage,
+                               onglet["taille_term"]),
+                         daemon=True).start()
 
-    def _term_worker_telnet(self, hote, port):
+    def _term_worker_telnet(self, onglet_id, hote, port, commande_demarrage="",
+                            taille=(80, 24)):
+        colonnes, lignes = taille
         try:
-            session = _SessionTelnet(hote, port)
+            session = _SessionTelnet(hote, port, colonnes=colonnes,
+                                     lignes=lignes)
         except Exception as e:
-            self.term_q.put(("erreur",
+            self.term_q.put((onglet_id, "erreur",
                              f"Connexion telnet à {hote}:{port} impossible : "
                              f"{type(e).__name__}: {e}\n"))
-            self.term_q.put(("fin", None))
+            self.term_q.put((onglet_id, "fin", None))
             return
-        self.term_session = session
+        onglet = self._term_onglet_par_id(onglet_id)
+        if onglet is None or onglet["annulation"]:
+            session.fermer()
+            self.term_q.put((onglet_id, "fin", None))
+            return
+        onglet["session"] = session
+        if hasattr(session, "redimensionner"):
+            try:  # taille éventuellement changée pendant le démarrage
+                session.redimensionner(*onglet["taille_term"])
+            except Exception:
+                pass
+        for entree in onglet["entrees_en_attente"]:
+            session.ecrire(entree)
+        onglet["entrees_en_attente"] = []
+        if commande_demarrage:
+            session.ecrire(commande_demarrage + "\n")
         while session.vivant():
             morceau = session.lire(0.2)
             if morceau:
-                self.term_q.put(("sortie", morceau))
+                self.term_q.put((onglet_id, "sortie", morceau))
         reste = session.lire(0.05)
         while reste:
-            self.term_q.put(("sortie", reste))
+            self.term_q.put((onglet_id, "sortie", reste))
             reste = session.lire(0.05)
         session.fermer()
-        self.term_q.put(("fin", None))
+        self.term_q.put((onglet_id, "fin", None))
 
-    def _term_installer_nmap_reel(self, commande_originale, mode):
-        """Installe le VRAI nmap (nmap.org), jamais une réimplémentation
-        maison, à partir de l'installeur officiel embarqué dans
-        ColaNet.exe (voir build_exe_windows.bat) — puis relance la commande
-        d'origine une fois l'installation terminée."""
-        installeur = _chemin_installeur_nmap_bundle()
-        if installeur is None:
-            self._term_ecrit(
-                "nmap n'est pas installé sur ce PC, et cette version de ColaNet "
-                "n'embarque pas l'installeur officiel nmap.org (reconstruis "
-                "l'exécutable avec la version à jour de build_exe_windows.bat, qui "
-                "le télécharge automatiquement depuis nmap.org), ou installe-le "
-                "toi-même depuis https://nmap.org/download.html.\n", "erreur")
-            return
-        self._term_ecrit(
-            "nmap n'est pas installé sur ce PC : installation de la version "
-            "officielle (nmap.org) en arrière-plan — une fenêtre d'autorisation "
-            "Windows (UAC) va s'ouvrir, accepte-la pour continuer…\n", "muted")
-        if self.term_cb_mode is not None:
-            self.term_cb_mode.configure(state="disabled")
-        self.btn_term_stop.configure(state="normal")
-        threading.Thread(target=self._term_installer_nmap_worker,
-                         args=(installeur, commande_originale, mode), daemon=True).start()
-
-    def _term_installer_nmap_worker(self, installeur, commande_originale, mode):
-        try:
-            # /S : mode silencieux standard des installeurs NSIS (celui de
-            # nmap.org en fait partie) — pas d'assistant à l'écran, mais la
-            # fenêtre d'autorisation administrateur Windows (UAC), elle,
-            # reste bien affichée : c'est elle qui demande l'accord de
-            # l'utilisateur, pas nous. Npcap (inclus dans l'installeur) est
-            # installé par défaut avec ce mode, nécessaire à la plupart des
-            # types de scan de nmap.
-            subprocess.run([installeur, "/S"], timeout=180,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        except Exception as e:
-            self.term_q.put(("erreur", f"Échec de l'installation de nmap : "
-                                       f"{type(e).__name__}: {e}\n"))
-            self.term_q.put(("fin", None))
-            return
-        chemin_nmap = _chemin_nmap_installe()
-        if chemin_nmap is None:
-            self.term_q.put(("erreur",
-                             "L'installation de nmap ne semble pas avoir abouti "
-                             "(fenêtre d'autorisation refusée ou fermée ?). "
-                             "Réessaie, ou installe-le toi-même depuis "
-                             "https://nmap.org/download.html.\n"))
-            self.term_q.put(("fin", None))
-            return
-        self.term_q.put(("sortie", f"nmap installé ({chemin_nmap}).\n"))
-        mots = commande_originale.strip().split(None, 1)
-        reste = commande_originale.strip()[len(mots[0]):]
-        commande_reelle = f'"{chemin_nmap}"' + reste
-        self.after(0, self._term_relancer, commande_reelle, mode)
-
-    def _term_relancer(self, commande, mode):
-        if self.term_cb_mode is not None:
-            self.term_cb_mode.configure(state="disabled")
-        self.btn_term_stop.configure(state="normal")
-        threading.Thread(target=self._term_worker, args=(commande, self.term_cwd, mode),
-                         daemon=True).start()
-
-    def _installer_winpty_worker(self):
+    def _installer_winpty_worker(self, onglet_id):
         try:
             r = subprocess.run([sys.executable, "-m", "pip", "install", "pywinpty"],
                                capture_output=True, text=True, timeout=120)
@@ -5622,13 +11783,15 @@ class App(ctk.CTk):
                 r = subprocess.run(
                     [sys.executable, "-m", "pip", "install", "--user", "pywinpty"],
                     capture_output=True, text=True, timeout=120)
-            self.after(0, self._installer_winpty_fin, r.returncode == 0,
-                      (r.stdout or "") + (r.stderr or ""))
+            self.after(0, self._installer_winpty_fin, onglet_id,
+                       r.returncode == 0, (r.stdout or "") + (r.stderr or ""))
         except Exception as e:
-            self.after(0, self._installer_winpty_fin, False, f"{type(e).__name__}: {e}")
+            self.after(0, self._installer_winpty_fin, onglet_id, False,
+                       f"{type(e).__name__}: {e}")
 
-    def _installer_winpty_fin(self, succes, sortie):
+    def _installer_winpty_fin(self, onglet_id, succes, sortie):
         global HAS_WINPTY, WINPTY_IMPORT_ERROR, _winpty
+        onglet = self._term_onglet_par_id(onglet_id) or self._term_actif()
         if succes:
             try:
                 import winpty as _w
@@ -5636,26 +11799,25 @@ class App(ctk.CTk):
                 HAS_WINPTY = True
                 WINPTY_IMPORT_ERROR = ""
                 self._term_ecrit("pywinpty installe : relance ta commande, le terminal "
-                                 "interactif est pret.\n", "muted")
+                                 "interactif est pret.\n", "muted", onglet)
                 return
             except Exception as e:
                 succes = False
                 sortie = (sortie or "") + f"\n{type(e).__name__}: {e}"
         self._term_ecrit("Echec de l'installation automatique de pywinpty :\n" +
                          sortie[-1500:] + "\nInstalle-le manuellement avec : "
-                         f"{sys.executable} -m pip install pywinpty\n", "erreur")
+                         f"{sys.executable} -m pip install pywinpty\n",
+                         "erreur", onglet)
 
-    def _term_stop(self):
-        if self.term_session is None:
-            return
-        pid = self.term_session.pid()
+    def _term_tuer_session(self, session):
+        pid = session.pid()
         try:
             if pid is None:
                 # Pas de process/pid à tuer (ex. session telnet intégrée,
                 # simple socket) : fermer la connexion suffit à faire sortir
                 # la boucle du thread de la session (son prochain lire()
                 # échoue et vivant() devient False de lui-même).
-                self.term_session.fermer()
+                session.fermer()
             elif sys.platform == "win32":
                 # terminate() seul ne tue que le process lance (le shell, ou
                 # wsl.exe en mode Linux/WSL), pas les commandes qu'il a
@@ -5674,7 +11836,16 @@ class App(ctk.CTk):
                 os.killpg(os.getpgid(pid), signal.SIGTERM)
         except Exception:
             pass
-        self._term_ecrit("[Commande interrompue]\n", "erreur")
+
+    def _term_stop(self, onglet=None, silencieux=False):
+        onglet = onglet or self._term_actif()
+        if onglet is None or not onglet["en_cours"]:
+            return
+        onglet["annulation"] = True
+        if onglet["session"] is not None:
+            self._term_tuer_session(onglet["session"])
+        if not silencieux and not onglet["ferme"]:
+            self._term_ecrit("[Commande interrompue]\n", "erreur", onglet)
 
 
     # ── Capture de paquets (façon Wireshark) ────────────────────────────────
@@ -5748,8 +11919,8 @@ class App(ctk.CTk):
         cols = ("no", "temps", "src", "dst", "proto", "longueur", "info")
         libelles = {"no": "N°", "temps": "Heure", "src": "Source", "dst": "Destination",
                    "proto": "Protocole", "longueur": "Long.", "info": "Info"}
-        largeurs = {"no": 55, "temps": 90, "src": 170, "dst": 170, "proto": 80,
-                   "longueur": 60, "info": 420}
+        largeurs = {"no": 55, "temps": 90, "src": 170, "dst": 170, "proto": 104,
+                   "longueur": 70, "info": 420}
         self.cap_tree = ttk.Treeview(haut_pan, columns=cols, show="headings", height=12)
         for c in cols:
             self.cap_tree.heading(c, text=libelles[c])
@@ -5995,14 +12166,31 @@ class App(ctk.CTk):
 
         tk.Label(inner, text="Thème", bg=PANEL, fg=FG,
                  font=(FONT, 11)).grid(row=4, column=0, sticky="w", pady=(0, 4))
-        self.reglage_theme_var = tk.StringVar(
-            value=("clair" if _PREFS_POLICE.get("theme") == "clair" else "sombre"))
+        self.reglage_theme_var = tk.StringVar(value=THEME_ACTIF)
         theme_frame = tk.Frame(inner, bg=PANEL)
         theme_frame.grid(row=5, column=0, sticky="w", pady=(0, 14))
-        ttk.Radiobutton(theme_frame, text="Sombre", value="sombre",
-                       variable=self.reglage_theme_var).pack(side="left")
-        ttk.Radiobutton(theme_frame, text="Clair", value="clair",
-                       variable=self.reglage_theme_var).pack(side="left", padx=(14, 0))
+        for i, (valeur, libelle, pastille) in enumerate((
+                ("sombre", "Violet Night", "#a78bfa"),
+                ("ocean", "Océan", "#22d3ee"),
+                ("aurore", "Aurore boréale", "#34d399"),
+                ("soleil", "Coucher de soleil", "#fb923c"),
+                ("rouge", "Rouge Noir Blanc", "#ff2d3f"),
+                ("bleu", "Bleu Noir Blanc", "#2f7bff"),
+                ("vert", "Vert Noir Blanc", "#2ee66b"),
+                ("violet", "Violet Noir Blanc", "#b04dff"),
+                ("orange", "Orange Noir Blanc", "#ff8a1e"),
+                ("rose", "Rose Noir Blanc", "#ff4da6"),
+                ("jaune", "Jaune Noir Blanc", "#ffd21e"),
+                ("cyan", "Cyan Noir Blanc", "#1ee6ff"),
+                ("clair", "Clair", "#0d9488"))):
+            cellule = tk.Frame(theme_frame, bg=PANEL)
+            cellule.grid(row=i // 3, column=i % 3, sticky="w",
+                         padx=(0, 22), pady=3)
+            tk.Label(cellule, text="●", bg=PANEL, fg=pastille,
+                     font=(FONT, 13)).pack(side="left")
+            ttk.Radiobutton(cellule, text=libelle, value=valeur,
+                            variable=self.reglage_theme_var,
+                            command=self._reglage_maj_apercu).pack(side="left")
 
         tk.Label(inner, text="APERÇU", bg=PANEL, fg=MUTED,
                  font=(FONT, 9, "bold")).grid(row=6, column=0, sticky="w", pady=(4, 4))
@@ -6046,6 +12234,15 @@ class App(ctk.CTk):
         try:
             self.reglage_apercu1.configure(font=(self.reglage_police_var.get() or FONT, 12))
             self.reglage_apercu2.configure(font=(self.reglage_mono_var.get() or MONO, 11))
+            theme = self.reglage_theme_var.get()
+            if theme in THEMES:
+                fond, texte = THEMES[theme]["PANEL2"], THEMES[theme]["FG"]
+            elif theme == "clair":
+                fond, texte = THEME_CLAIR["PANEL2"], THEME_CLAIR["FG"]
+            else:
+                fond, texte = "#303862", "#f7f8ff"
+            self.reglage_apercu1.configure(bg=fond, fg=texte)
+            self.reglage_apercu2.configure(bg=fond, fg=texte)
         except Exception:
             pass
 
@@ -6412,17 +12609,18 @@ class App(ctk.CTk):
         self.bandeau_alerte.pack_forget()
 
     def _nav_hover(self, button, key, entered):
-        """Survol doux des éléments de navigation Liquid Glass."""
-        actif = getattr(self, "_page_current", None) == key
-        if actif:
+        """Survol en fondu des pilules de navigation Liquid Glass."""
+        if getattr(self, "_page_current", None) == key:
             return
-        try:
-            button.configure(
-                fg_color="#343052" if entered else "transparent",
-                border_color="#7770a8" if entered else "#343c59",
-                text_color="#ffffff" if entered else "#b9afd8")
-        except tk.TclError:
-            pass
+        if entered:
+            self._anime_couleurs(button, {
+                "fg_color": VERRE_SURVOL, "border_color": VERRE_BORD,
+                "text_color": VERRE_ACTIF_TEXTE if _PREFS_POLICE.get("theme") != "clair"
+                else VERRE_TEXTE_NAV}, duree=200)
+        else:
+            self._anime_couleurs(button, {
+                "fg_color": VERRE_BARRE, "border_color": VERRE_BARRE,
+                "text_color": VERRE_TEXTE_NAV}, duree=280)
 
     @staticmethod
     def _blend_hex(c1, c2, t):
@@ -6442,25 +12640,29 @@ class App(ctk.CTk):
                 pass
             self._tab_animation_id = None
         style = ttk.Style(self)
-        base, glow = "#292640", "#725cff"
+        base, glow = VERRE_ACTIF, "#8f7bff"
 
         def frame(step=0):
-            t = step / 7
-            color = self._blend_hex(base, glow, t) if step <= 3 else self._blend_hex(glow, base, (step - 3) / 4)
+            t = step / 14
+            # Aller-retour en cloche douce (sinus), pas de cassure au sommet.
+            color = self._blend_hex(base, glow, _sin(t * 3.14159))
             style.map("Liquid.TNotebook.Tab",
-                      background=[("selected", color), ("active", "#343052")],
-                      foreground=[("selected", "#ffffff"), ("active", FG)])
-            if step < 7:
-                self._tab_animation_id = self.after(24, frame, step + 1)
+                      background=[("selected", color), ("active", VERRE_SURVOL)],
+                      foreground=[("selected", VERRE_ACTIF_TEXTE), ("active", FG)])
+            if step < 14:
+                self._tab_animation_id = self.after(22, frame, step + 1)
             else:
                 self._tab_animation_id = None
 
         frame()
 
     def _transition_page(self, old_page, new_page, direction=1):
-        """Transition horizontale courte entre deux pages, sans reconstruire les widgets."""
+        """Glissement à ressort entre deux pages, façon Liquid Glass :
+        la nouvelle page arrive de côté en dépassant très légèrement sa
+        place avant de se poser, l'ancienne recule et s'efface en arrière.
+        """
         try:
-            new_page.place(x=direction * 34, y=0, relwidth=1, relheight=1)
+            new_page.place(x=direction * 64, y=14, relwidth=1, relheight=1)
             old_page.place(x=0, y=0, relwidth=1, relheight=1)
             old_page.lift()
             new_page.lift()
@@ -6468,22 +12670,31 @@ class App(ctk.CTk):
             new_page.pack(fill="both", expand=True)
             return
 
-        steps = 9
-        def tick(step=0):
+        debut = time.monotonic()
+        duree = 440
+
+        def _placer(page, x, y):
+            # place_configure doit viser le cadre extérieur du
+            # CTkScrollableFrame, sinon la page reste décalée (voir plus haut).
+            cible = getattr(page, "_parent_frame", page)
+            tk.Widget.place_configure(cible, x=x, y=y,
+                                      relwidth=1, relheight=1)
+
+        def tick():
             if not new_page.winfo_exists():
                 return
-            progress = step / steps
-            # Ease-out : déplacement rapide au début, doux à la fin.
-            eased = 1 - (1 - progress) ** 3
-            x_new = int(direction * 34 * (1 - eased))
-            x_old = int(-direction * 12 * eased)
-            new_page.place_configure(x=x_new, y=0, relwidth=1, relheight=1)
-            old_page.place_configure(x=x_old, y=0, relwidth=1, relheight=1)
-            if step < steps:
-                self._page_transition_id = self.after(16, tick, step + 1)
+            t = min(1.0, (time.monotonic() - debut) * 1000 / duree)
+            e = self._ease_out_back(t, 1.05)       # ressort de la nouvelle
+            e_doux = self._ease_out_cubic(t)        # recul de l'ancienne
+            _placer(new_page, round(direction * 64 * (1 - e)),
+                    round(14 * (1 - e)))
+            _placer(old_page, round(-direction * 26 * e_doux),
+                    round(-8 * e_doux))
+            if t < 1.0:
+                self._page_transition_id = self.after(16, tick)
             else:
                 old_page.place_forget()
-                new_page.place_configure(x=0, y=0, relwidth=1, relheight=1)
+                _placer(new_page, 0, 0)
                 self._page_transition_id = None
 
         tick()
@@ -6499,6 +12710,7 @@ class App(ctk.CTk):
             "monde": ("Carte du monde", "Localisation géographique des adresses publiques"),
             "wifi": ("Wi-Fi à proximité", "Réseaux sans fil détectés"),
             "terminal": ("Terminal", "Outils et commandes réseau"),
+            "vnc": ("Bureau VNC", "Se connecter aux écrans VNC détectés"),
             "capture": ("Capture", "Observation du trafic réseau"),
             "reglages": ("Apparence", "Personnalisation et préférences de ColaNet"),
             "historique": ("Historique", "Analyses et profils enregistrés"),
@@ -6508,7 +12720,8 @@ class App(ctk.CTk):
             "vulns": self.page_vulns, "fiche": self.page_fiche,
             "facade": self.page_facade, "plan": self.page_plan,
             "monde": self.page_monde, "wifi": self.page_wifi,
-            "terminal": self.page_terminal, "capture": self.page_capture,
+            "terminal": self.page_terminal, "vnc": self.page_vnc,
+            "capture": self.page_capture,
             "reglages": self.page_reglages, "historique": self.page_historique,
         }
         if cle not in pages:
@@ -6516,6 +12729,14 @@ class App(ctk.CTk):
         if hasattr(self, "page_heading") and cle in titres:
             self.page_heading.configure(text=titres[cle][0])
             self.page_subheading.configure(text=titres[cle][1])
+            # Le titre « se condense » : il apparaît en fondu depuis le verre.
+            self._glass_couleurs.setdefault(id(self.page_heading), {})[
+                "text_color"] = VERRE_BORD
+            self._anime_couleurs(self.page_heading, {"text_color": FG}, 380)
+            self._glass_couleurs.setdefault(id(self.page_subheading), {})[
+                "text_color"] = VERRE_BARRE
+            self._anime_couleurs(self.page_subheading,
+                                 {"text_color": MUTED}, 460)
 
         # Si l'utilisateur clique très vite, termine proprement l'animation en cours.
         if self._page_transition_id is not None:
@@ -6541,9 +12762,21 @@ class App(ctk.CTk):
 
         for nom, button in self.nav_btns.items():
             actif = nom == cle
-            button.configure(fg_color="#5947a0" if actif else "transparent",
-                             border_color="#8175c5" if actif else "#343c59",
-                             text_color="#ffffff" if actif else "#b9afd8")
+            if actif:
+                cibles = {"fg_color": VERRE_ACTIF, "border_color": VERRE_REFLET,
+                          "text_color": VERRE_ACTIF_TEXTE}
+            else:
+                cibles = {"fg_color": VERRE_BARRE, "border_color": VERRE_BARRE,
+                          "text_color": VERRE_TEXTE_NAV}
+            if actif or nom == previous_key:
+                # La pilule de verre fond de l'ancien élément vers le nouveau.
+                self._anime_couleurs(button, cibles, duree=320)
+            else:
+                try:
+                    button.configure(**cibles)
+                except tk.TclError:
+                    pass
+                self._glass_couleurs[id(button)] = dict(cibles)
 
         if cle == "appareils":
             self._refresh_ports(force=True)
@@ -6557,6 +12790,8 @@ class App(ctk.CTk):
             self._render_monde()
         if cle == "terminal":
             self.term_entry.focus_set()
+        if cle == "vnc":
+            self._vnc_rafraichir()
         if cle == "historique":
             self._historique_rafraichir_profils()
             self._historique_rafraichir()
@@ -6746,6 +12981,8 @@ class App(ctk.CTk):
         self._cibles = ", ".join(cibles)
         self.t0 = time.time()
         self.progress.configure(mode="indeterminate")
+        self.progress.pack(fill="x", padx=20, pady=(0, 2),
+                           before=self.pied_label)
         self.progress.start(12)
         self.btn_scan.configure(state="disabled")
         self.btn_stop.configure(state="normal")
@@ -6895,6 +13132,8 @@ class App(ctk.CTk):
         self.progress.stop()
         self.progress.configure(mode="determinate")
         self.progress["value"] = 100
+        self.after(1400, lambda: (not self.scanning
+                                  and self.progress.pack_forget()))
         interrompu = self.stop_evt.is_set()
         duree = time.time() - self.t0
         self._maj_stats()
@@ -7328,7 +13567,7 @@ class App(ctk.CTk):
         cols = ("appareil", "port", "service", "risque", "cve", "constat", "conseil")
         self.vuln_tree = ttk.Treeview(enveloppe, columns=cols, show="headings",
                                       selectmode="browse")
-        entetes = {"appareil": ("APPAREIL", 150), "port": ("PORT", 55),
+        entetes = {"appareil": ("APPAREIL", 150), "port": ("PORT", 68),
                    "service": ("SERVICE", 95), "risque": ("RISQUE", 80),
                    "cve": ("CVE", 120), "constat": ("CONSTAT", 260),
                    "conseil": ("CONSEIL", 220)}
@@ -7512,8 +13751,22 @@ class App(ctk.CTk):
             messagebox.showerror("Export", str(e))
 
     def _close(self):
+        if getattr(self, "_ambiance_id", None) is not None:
+            try:
+                self.after_cancel(self._ambiance_id)
+            except (tk.TclError, ValueError):
+                pass
+            self._ambiance_id = None
         self.stop_evt.set()
         self.capture_stop.set()
+        self._vnc_deconnecter(silencieux=True)
+        annulation_multi = getattr(self, "_term_multi_annulation", None)
+        if annulation_multi is not None:
+            annulation_multi.set()
+        for onglet in list(getattr(self, "term_onglets", [])):
+            if onglet.get("en_cours"):
+                onglet["ferme"] = True
+                self._term_stop(onglet, silencieux=True)
         sauve_cache_oui()
         self.destroy()
 
@@ -7534,6 +13787,17 @@ def _rapporte(exc_type, exc, tb):
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        # Sans ceci, Windows étire l'image de la fenêtre sur les écrans
+        # réglés à 125 %/150 % : texte flou et impression d'éloignement.
+        try:
+            import ctypes
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(2)  # par moniteur
+            except Exception:
+                ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
     if getattr(sys, "frozen", False):
         try:
             import ctypes
