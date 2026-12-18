@@ -175,7 +175,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 29f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.0.3", 15f, "#8f9ac7"))
+        entete.addView(texte("v1.0.4", 15f, "#8f9ac7"))
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 15f, "#c9c9d1").apply {
             background = verre("#101014", 999f); setPadding(30, 18, 30, 18)
@@ -193,7 +193,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 12 }
         })
         nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(0, 14, 0, 22)
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, 14, 0, 30); gravity = Gravity.CENTER_VERTICAL
         }
         racine.addView(nav)
         setContentView(racine)
@@ -203,17 +203,20 @@ class MainActivity : Activity() {
 
     private fun afficher() {
         contenu.removeAllViews(); nav.removeAllViews()
-        val pages = listOf("dashboard" to "🏠 Accueil", "appareils" to "📱 Appareils",
-            "carte" to "🫧 Carte", "securite" to "🛡 Sécu", "bluetooth" to "ᛒ BT", "plus" to "🎨 Plus")
+        val pages = listOf("dashboard" to "🏠\nAccueil", "appareils" to "📱\nAppareils",
+            "carte" to "🫧\nCarte", "securite" to "🛡\nSécu", "bluetooth" to "ᛒ\nBT", "plus" to "🎨\nPlus")
         pages.forEach { (cle, libelle) ->
             nav.addView(Button(this).apply {
-                text = libelle; textSize = 12f; isAllCaps = false
+                text = libelle; textSize = 11f; isAllCaps = false
+                setPadding(0, 0, 0, 0); minWidth = 0; minimumWidth = 0
+                minHeight = 0; minimumHeight = 0; maxLines = 2
+                gravity = Gravity.CENTER
                 setTextColor(if (cle == page) Color.WHITE else Color.parseColor("#c9c9d1"))
                 background = if (cle == page) GradientDrawable().apply {
                     setColor(Color.parseColor(accent())); cornerRadius = 999f
                 } else verre("#101014", 999f)
                 setOnClickListener { page = cle; afficher() }
-                layoutParams = LinearLayout.LayoutParams(0, 118, 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 150, 1f).apply {
                     leftMargin = 5; rightMargin = 5
                 }
             })
@@ -617,7 +620,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.0.3 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.0.4 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
