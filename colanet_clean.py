@@ -12,6 +12,25 @@ Cette version :
   • Affichage « de près » : fenêtre centrée et maximisée au démarrage, contenu
     pleine fenêtre (sans cadre flottant), textes et zones cliquables agrandis,
     fenêtres secondaires centrées sur la fenêtre principale.
+  • 0.18.8 : rapport PDF entièrement représenté — page de
+    garde magazine, sommaire, donut des risques, fiches
+    appareils en cartes.
+  • 0.18.7 : rapport PDF refait aux couleurs de ton thème
+    (fond, accent, cartes), score de sécurité en anneau,
+    page carte réseau en bulles et page recommandations.
+  • 0.18.6 : retrait de la fenêtre Trafic par appareil
+    (à la demande de cola).
+  • 0.18.5 : correctif — les boutons Réveiller et Trafic de la
+    page Appareils étaient coupés hors du panneau, barre en
+    deux rangées.
+  • 0.18.4 : trafic par appareil — bouton « 📈 Trafic » dans
+    Appareils : latence en direct (graphique), connexions entre
+    ton PC et l'appareil, débit mesuré vers l'appareil.
+  • 0.18.3 : onglet Capture sans administrateur — sans les droits
+    admin, ColaNet bascule en « connexions en direct » (netstat)
+    au lieu de refuser : plus aucune demande de permission.
+  • 0.18.2 : icône ColaNet dans l'exe Windows (fini l'icône par
+    défaut de PyInstaller) — colanet.ico + --icon dans le .bat.
   • 0.18.1 : beaucoup moins gourmand — boucles d'interface au ralenti
     quand rien ne se passe (scan, capture, terminal, VNC), halos
     d'ambiance et carte en direct moins souvent redessinés, pause
@@ -69,7 +88,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.18.1-beta"
+VERSION = "0.18.8-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -4863,6 +4882,46 @@ ICMP_TYPES = {0: "Echo (ping) reply", 3: "Destination unreachable", 4: "Source q
              14: "Timestamp reply"}
 
 
+def _connexions_actives():
+    """Connexions réseau actives SANS droits administrateur (netstat/ss).
+    Sert de mode de repli à l'onglet Capture : la vraie capture de paquets
+    exige l'admin sur Windows (comme Wireshark/Npcap), mais voir les
+    connexions de sa propre machine ne demande aucune permission."""
+    lignes = []
+    try:
+        if sys.platform == "win32":
+            cmd = ["netstat", "-ano"]
+        else:
+            cmd = ["ss", "-tunap"] if shutil.which("ss") else ["netstat", "-an"]
+        r = subprocess.run(cmd, capture_output=True, timeout=8,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        texte = _decode_sortie_console_windows(r.stdout) if sys.platform == "win32" \
+            else r.stdout.decode("utf-8", "replace")
+    except Exception:
+        return lignes
+    for ligne in texte.splitlines():
+        champs = ligne.split()
+        if len(champs) < 4:
+            continue
+        proto = champs[0].upper()
+        if proto not in ("TCP", "UDP", "TCP6", "UDP6"):
+            continue
+        if sys.platform == "win32":
+            local, distant = champs[1], champs[2]
+            etat = champs[3] if proto == "TCP" and len(champs) > 4 else ""
+            pid = champs[-1] if champs[-1].isdigit() else ""
+        else:
+            local, distant = champs[4], champs[5]
+            etat = champs[1]
+            pid = ""
+            m = re.search(r'users:\(\("([^"]+)",pid=(\d+)', ligne)
+            if m:
+                pid = f"{m.group(1)} ({m.group(2)})"
+        lignes.append({"proto": proto[:3], "src": local, "dst": distant,
+                       "info": (etat + (f" · PID {pid}" if pid else "")).strip(" ·")})
+    return lignes
+
+
 def _capture_disponible():
     """(possible, message_si_impossible)."""
     if sys.platform == "darwin":
@@ -6254,6 +6313,23 @@ PDF_FOND_BANDE = "#e4f6e3"
 PDF_TEXTE = "#13261a"
 PDF_TEXTE_DOUX = "#4b6657"
 
+
+def _pdf_appliquer_theme():
+    """Le rapport PDF prend les couleurs du thème actif de ColaNet :
+    fond, panneaux, texte et accent assortis à ce que tu vois à l'écran."""
+    global PDF_VERT_FONCE, PDF_VERT, PDF_VERT_CLAIR, PDF_VERT_VIF
+    global PDF_FOND, PDF_FOND_BANDE, PDF_TEXTE, PDF_TEXTE_DOUX
+    clair = _luminance_hex(BG) > 0.5
+    PDF_FOND = BG
+    PDF_FOND_BANDE = PANEL
+    PDF_TEXTE = FG
+    PDF_TEXTE_DOUX = MUTED
+    PDF_VERT = ACCENT_DIM
+    PDF_VERT_CLAIR = ACCENT
+    PDF_VERT_VIF = ACCENT
+    PDF_VERT_FONCE = _melange_hex(BG, "#000000", 0.35) if not clair \
+        else _melange_hex(ACCENT, "#000000", 0.45)
+
 _logo_cache = {}
 
 
@@ -6293,8 +6369,12 @@ def _pdf_arrondi(c, x, y, w, h, rayon, couleur, trait=None):
 def _pdf_entete_page(c, largeur, hauteur, titre):
     """Bande verte en haut de chaque page intérieure, avec mini-logo et titre
     — répété sur chaque page pour un rendu de rapport cohérent."""
+    c.setFillColor(PDF_FOND)
+    c.rect(0, 0, largeur, hauteur, fill=1, stroke=0)
     bande_h = 20 * MM_PDF
     _degrade_vertical(c, 0, hauteur - bande_h, largeur, bande_h, PDF_VERT, PDF_VERT_FONCE)
+    c.setFillColor(ACCENT)
+    c.rect(0, hauteur - bande_h - 1.2 * MM_PDF, largeur, 1.2 * MM_PDF, fill=1, stroke=0)
     try:
         c.drawImage(_logo_pdf_reader(), 10 * MM_PDF, hauteur - bande_h + 2.5 * MM_PDF,
                    width=15 * MM_PDF, height=15 * MM_PDF, mask="auto",
@@ -6305,7 +6385,7 @@ def _pdf_entete_page(c, largeur, hauteur, titre):
     c.setFont(f"{PDF_FONT}-Bold", 15)
     c.drawString(30 * MM_PDF, hauteur - bande_h + 10.5 * MM_PDF, "ColaNet")
     c.setFont(PDF_FONT, 9)
-    c.setFillColor(PDF_VERT_VIF)
+    c.setFillColor(ACCENT)
     c.drawString(30 * MM_PDF, hauteur - bande_h + 4.5 * MM_PDF, titre)
     return hauteur - bande_h - 6 * MM_PDF  # y de départ du contenu
 
@@ -6328,8 +6408,8 @@ def _cle_tri_ip(ip):
 
 
 def _pdf_carte_stat(c, x, y, w, h, valeur, libelle, couleur):
-    _pdf_arrondi(c, x, y, w, h, 2.6 * MM_PDF, "#ffffff")
-    c.setStrokeColor("#dcefe0")
+    _pdf_arrondi(c, x, y, w, h, 2.6 * MM_PDF, PANEL)
+    c.setStrokeColor(BORDER)
     c.setLineWidth(0.6)
     c.roundRect(x, y, w, h, 2.6 * MM_PDF, fill=0, stroke=1)
     c.setFillColor(couleur)
@@ -6343,121 +6423,265 @@ def _pdf_carte_stat(c, x, y, w, h, valeur, libelle, couleur):
 
 
 def _pdf_page_garde(c, largeur, hauteur, instantane):
-    _degrade_vertical(c, 0, 0, largeur, hauteur, PDF_VERT_CLAIR, PDF_VERT_FONCE)
-    c.setFillColor(PDF_VERT_VIF)
-    c.rect(0, 0, largeur, 9 * MM_PDF, fill=1, stroke=0)
+    """Page de garde magazine : grande bande accent à gauche, titre énorme,
+    score en anneau et chiffres clés en bas."""
+    c.setFillColor(PDF_FOND)
+    c.rect(0, 0, largeur, hauteur, fill=1, stroke=0)
+    # Halos d'ambiance
+    for cx, cy, r in ((175, 255, 55), (195, 180, 36), (150, 40, 60)):
+        for i in range(14, 0, -1):
+            c.setFillColor(_melange_hex(PDF_FOND, ACCENT, 0.04 + 0.018 * (14 - i)))
+            c.circle(cx * MM_PDF, cy * MM_PDF, r * MM_PDF * i / 14, fill=1, stroke=0)
+    # Bande accent verticale
+    c.setFillColor(ACCENT)
+    c.rect(0, 0, 14 * MM_PDF, hauteur, fill=1, stroke=0)
+    c.setFillColor(_melange_hex(ACCENT, "#000000", 0.35))
+    c.rect(14 * MM_PDF, 0, 2.2 * MM_PDF, hauteur, fill=1, stroke=0)
     try:
-        taille = 50 * MM_PDF
-        c.drawImage(_logo_pdf_reader(), (largeur - taille) / 2, hauteur - 95 * MM_PDF,
-                   width=taille, height=taille, mask="auto", preserveAspectRatio=True)
+        c.drawImage(_logo_pdf_reader(), 24 * MM_PDF, hauteur - 62 * MM_PDF,
+                    width=34 * MM_PDF, height=34 * MM_PDF, mask="auto",
+                    preserveAspectRatio=True)
     except Exception:
         pass
-    c.setFillColor("#ffffff")
-    c.setFont(f"{PDF_FONT}-Bold", 34)
-    c.drawCentredString(largeur / 2, hauteur - 122 * MM_PDF, "ColaNet")
-    c.setFont(PDF_FONT, 14.5)
-    c.setFillColor(PDF_VERT_VIF)
-    c.drawCentredString(largeur / 2, hauteur - 132 * MM_PDF, "Rapport d'audit réseau")
-    c.setFont(PDF_FONT, 10.5)
-    c.setFillColor("#e2f7e4")
-    c.drawCentredString(largeur / 2, hauteur - 144 * MM_PDF, f"Cible analysée : {instantane['cible']}")
-    c.drawCentredString(largeur / 2, hauteur - 151 * MM_PDF, f"Analyse du {instantane['horodatage_scan']}")
+    c.setFillColor(ACCENT)
+    c.setFont(f"{PDF_FONT}-Bold", 11)
+    c.drawString(24 * MM_PDF, hauteur - 76 * MM_PDF, "AUDIT RÉSEAU LOCAL")
+    c.setFillColor(PDF_TEXTE)
+    c.setFont(f"{PDF_FONT}-Bold", 46)
+    c.drawString(22 * MM_PDF, hauteur - 95 * MM_PDF, "ColaNet")
+    c.setFont(PDF_FONT, 17)
+    c.setFillColor(PDF_TEXTE_DOUX)
+    c.drawString(24 * MM_PDF, hauteur - 106 * MM_PDF, "Rapport d'analyse de ton réseau")
+    c.setStrokeColor(ACCENT)
+    c.setLineWidth(1.4 * MM_PDF)
+    c.line(24 * MM_PDF, hauteur - 114 * MM_PDF, 74 * MM_PDF, hauteur - 114 * MM_PDF)
+    c.setFont(PDF_FONT, 11.5)
+    c.setFillColor(PDF_TEXTE)
+    c.drawString(24 * MM_PDF, hauteur - 126 * MM_PDF,
+                 f"Cible analysée : {instantane['cible']}")
+    c.setFillColor(PDF_TEXTE_DOUX)
+    c.drawString(24 * MM_PDF, hauteur - 133 * MM_PDF,
+                 f"Analyse du {instantane['horodatage_scan']}")
 
-    # Cartouche résumé en bas de page de garde
-    marge = 20 * MM_PDF
-    cart_h = 46 * MM_PDF
-    cart_y = 24 * MM_PDF
-    cart_w = largeur - 2 * marge
-    _pdf_arrondi(c, marge, cart_y, cart_w, cart_h, 4 * MM_PDF, "#ffffff")
-    c.setFillColor(PDF_VERT_FONCE)
-    c.setFont(f"{PDF_FONT}-Bold", 10)
-    c.drawString(marge + 6 * MM_PDF, cart_y + cart_h - 9 * MM_PDF, "Résumé de l'analyse")
-    specs = [("hôte(s)", instantane["nb_hotes"], PDF_VERT),
-            ("port(s) ouvert(s)", instantane["nb_ouverts"], "#16a34a"),
-            ("critique(s)", instantane["totaux"].get("CRITIQUE", 0), RISK_COLORS["CRITIQUE"]),
-            ("élevé(s)", instantane["totaux"].get("ÉLEVÉ", 0), RISK_COLORS["ÉLEVÉ"]),
-            ("moyen(s)", instantane["totaux"].get("MOYEN", 0), RISK_COLORS["MOYEN"])]
-    n = len(specs)
-    larg_case = cart_w / n
+    # Score en anneau, à droite
+    score = _pdf_score(instantane)
+    cx, cy, r = largeur - 42 * MM_PDF, hauteur - 128 * MM_PDF, 24 * MM_PDF
+    c.setStrokeColor(BORDER)
+    c.setLineWidth(5 * MM_PDF)
+    c.circle(cx, cy, r, fill=0, stroke=1)
+    coul = RISK_COLORS["FAIBLE"] if score >= 80 else \
+        RISK_COLORS["MOYEN"] if score >= 50 else RISK_COLORS["CRITIQUE"]
+    c.setStrokeColor(coul)
+    p = c.beginPath()
+    p.arc(cx - r, cy - r, cx + r, cy + r, startAng=90, extent=-360 * score / 100)
+    c.drawPath(p, fill=0, stroke=1)
+    c.setFillColor(PDF_TEXTE)
+    c.setFont(f"{PDF_FONT}-Bold", 30)
+    c.drawCentredString(cx, cy - 4 * MM_PDF, str(score))
+    c.setFillColor(PDF_TEXTE_DOUX)
+    c.setFont(PDF_FONT, 9)
+    c.drawCentredString(cx, cy - 11 * MM_PDF, "score de sécurité")
+
+    # Chiffres clés en bas, en cartes
+    specs = [("appareils", instantane["nb_hotes"], ACCENT),
+             ("ports ouverts", instantane["nb_ouverts"], RISK_COLORS["FAIBLE"]),
+             ("critiques", instantane["totaux"].get("CRITIQUE", 0), RISK_COLORS["CRITIQUE"]),
+             ("élevés", instantane["totaux"].get("ÉLEVÉ", 0), RISK_COLORS["ÉLEVÉ"]),
+             ("moyens", instantane["totaux"].get("MOYEN", 0), RISK_COLORS["MOYEN"])]
+    marge, ecart = 24 * MM_PDF, 4 * MM_PDF
+    larg = (largeur - marge - 14 * MM_PDF - 4 * ecart) / 5
+    y = 30 * MM_PDF
     for i, (libelle, valeur, couleur) in enumerate(specs):
-        cx = marge + i * larg_case + larg_case / 2
+        x = marge + i * (larg + ecart)
+        _pdf_arrondi(c, x, y, larg, 34 * MM_PDF, 3.5 * MM_PDF, PANEL, trait=BORDER)
         c.setFillColor(couleur)
-        c.setFont(f"{PDF_FONT}-Bold", 20)
-        c.drawCentredString(cx, cart_y + cart_h - 26 * MM_PDF, str(valeur))
+        c.roundRect(x, y + 30.5 * MM_PDF, larg, 3.5 * MM_PDF, 1.5 * MM_PDF,
+                    fill=1, stroke=0)
+        c.setFont(f"{PDF_FONT}-Bold", 24)
+        c.drawCentredString(x + larg / 2, y + 16 * MM_PDF, str(valeur))
         c.setFillColor(PDF_TEXTE_DOUX)
-        c.setFont(PDF_FONT, 7.6)
-        c.drawCentredString(cx, cart_y + 7 * MM_PDF, libelle)
-        if i:
-            c.setStrokeColor("#e4f0e4")
-            c.line(marge + i * larg_case, cart_y + 6 * MM_PDF,
-                  marge + i * larg_case, cart_y + cart_h - 8 * MM_PDF)
+        c.setFont(PDF_FONT, 8)
+        c.drawCentredString(x + larg / 2, y + 8 * MM_PDF, libelle)
+    c.setFillColor(PDF_TEXTE_DOUX)
+    c.setFont(PDF_FONT, 8.5)
+    c.drawString(24 * MM_PDF, 16 * MM_PDF,
+                 "Usage défensif uniquement : tes propres équipements, "
+                 "ou avec autorisation écrite.")
     c.showPage()
+
+
+def _pdf_page_sommaire(c, largeur, hauteur, instantane, numero_page, horodatage_pied):
+    y = _pdf_entete_page(c, largeur, hauteur, "Sommaire")
+    marge = 14 * MM_PDF
+    score = _pdf_score(instantane)
+    verdict = ("Beau réseau, rien d'inquiétant." if score >= 80 else
+               "Quelques points à corriger." if score >= 50 else
+               "Plusieurs risques sérieux à traiter.")
+    _pdf_arrondi(c, marge, y - 30 * MM_PDF, largeur - 2 * marge, 26 * MM_PDF,
+                 4 * MM_PDF, PANEL, trait=BORDER)
+    c.setFillColor(ACCENT)
+    c.rect(marge, y - 30 * MM_PDF, 2.4 * MM_PDF, 26 * MM_PDF, fill=1, stroke=0)
+    c.setFillColor(PDF_TEXTE)
+    c.setFont(f"{PDF_FONT}-Bold", 13)
+    c.drawString(marge + 8 * MM_PDF, y - 14 * MM_PDF, verdict)
+    c.setFillColor(PDF_TEXTE_DOUX)
+    c.setFont(PDF_FONT, 9.5)
+    c.drawString(marge + 8 * MM_PDF, y - 22 * MM_PDF,
+                 f"Score {score}/100 · {instantane['nb_hotes']} appareil(s) · "
+                 f"{instantane['nb_ouverts']} service(s) · cible {instantane['cible']}")
+    y -= 44 * MM_PDF
+    chapitres = [
+        ("01", "Résumé de l'analyse", "Chiffres clés et répartition des risques"),
+        ("02", "Carte du réseau", "Tes appareils en bulles, comme dans ColaNet"),
+        ("03", "Appareils détectés", "Une fiche par appareil : IP, MAC, ports"),
+        ("04", "Ports et services", "Le détail de tout ce qui répond"),
+        ("05", "Vulnérabilités", "Les constats de risque moyen et plus"),
+        ("06", "Recommandations", "Quoi corriger, dans quel ordre"),
+    ]
+    for num, titre, desc in chapitres:
+        _pdf_arrondi(c, marge, y - 17 * MM_PDF, largeur - 2 * marge, 15 * MM_PDF,
+                     3 * MM_PDF, PANEL, trait=BORDER)
+        c.setFillColor(ACCENT)
+        c.setFont(f"{PDF_FONT}-Bold", 15)
+        c.drawString(marge + 6 * MM_PDF, y - 11.5 * MM_PDF, num)
+        c.setFillColor(PDF_TEXTE)
+        c.setFont(f"{PDF_FONT}-Bold", 11)
+        c.drawString(marge + 22 * MM_PDF, y - 8.5 * MM_PDF, titre)
+        c.setFillColor(PDF_TEXTE_DOUX)
+        c.setFont(PDF_FONT, 8.5)
+        c.drawString(marge + 22 * MM_PDF, y - 13.5 * MM_PDF, desc)
+        y -= 19 * MM_PDF
+    _pdf_pied_page(c, largeur, numero_page[0], horodatage_pied)
+    c.showPage()
+    numero_page[0] += 1
 
 
 def _pdf_page_resume(c, largeur, hauteur, instantane, numero_page, horodatage_pied):
-    y = _pdf_entete_page(c, largeur, hauteur, "Résumé de l'analyse")
-    marge = 12 * MM_PDF
+    y = _pdf_entete_page(c, largeur, hauteur, "01 · Résumé de l'analyse")
+    marge = 14 * MM_PDF
     largeur_dispo = largeur - 2 * marge
-
-    # 5 cartes KPI sur une ligne
-    cart_h = 26 * MM_PDF
-    ecart = 4 * MM_PDF
-    larg_case = (largeur_dispo - 4 * ecart) / 5
-    specs = [("Appareils actifs", instantane["nb_hotes"], PDF_VERT),
-            ("Ports ouverts", instantane["nb_ouverts"], "#16a34a"),
-            ("Critique", instantane["totaux"].get("CRITIQUE", 0), RISK_COLORS["CRITIQUE"]),
-            ("Élevé", instantane["totaux"].get("ÉLEVÉ", 0), RISK_COLORS["ÉLEVÉ"]),
-            ("Moyen", instantane["totaux"].get("MOYEN", 0), RISK_COLORS["MOYEN"])]
-    x = marge
-    y -= cart_h
-    for libelle, valeur, couleur in specs:
-        _pdf_carte_stat(c, x, y, larg_case, cart_h, valeur, libelle, couleur)
-        x += larg_case + ecart
-    y -= 12 * MM_PDF
-
-    # Barre de répartition des risques (reprend l'esprit de la barre de
-    # l'application : une bande colorée proportionnelle à chaque niveau).
-    total_risque = sum(instantane["totaux"].get(n, 0) for n in RISK_ORDER) or 1
-    c.setFillColor(PDF_TEXTE)
-    c.setFont(f"{PDF_FONT}-Bold", 9.5)
-    c.drawString(marge, y, "Répartition des constats par niveau de risque")
-    y -= 7 * MM_PDF
-    barre_h = 7 * MM_PDF
-    xx = marge
-    for niveau in ("CRITIQUE", "ÉLEVÉ", "MOYEN", "FAIBLE", "INFO"):
-        n = instantane["totaux"].get(niveau, 0)
-        if not n:
-            continue
-        w = largeur_dispo * n / total_risque
-        c.setFillColor(RISK_COLORS[niveau])
-        c.rect(xx, y - barre_h, w, barre_h, fill=1, stroke=0)
-        xx += w
-    y -= barre_h + 10 * MM_PDF
-
-    # Légende
-    c.setFont(PDF_FONT, 8)
-    lx = marge
-    for niveau in ("CRITIQUE", "ÉLEVÉ", "MOYEN", "FAIBLE", "INFO"):
-        n = instantane["totaux"].get(niveau, 0)
-        c.setFillColor(RISK_COLORS[niveau])
-        c.rect(lx, y - 3 * MM_PDF, 3.2 * MM_PDF, 3.2 * MM_PDF, fill=1, stroke=0)
+    # Donut des risques à gauche, légende à droite
+    total = sum(instantane["totaux"].get(n, 0) for n in RISK_ORDER)
+    cx, cy, r = marge + 34 * MM_PDF, y - 42 * MM_PDF, 30 * MM_PDF
+    if total:
+        debut = 90
+        for niveau in ("CRITIQUE", "ÉLEVÉ", "MOYEN", "FAIBLE", "INFO"):
+            n = instantane["totaux"].get(niveau, 0)
+            if not n:
+                continue
+            part = 360 * n / total
+            c.setFillColor(RISK_COLORS[niveau])
+            c.wedge(cx - r, cy - r, cx + r, cy + r, startAng=debut,
+                    extent=-part, fill=1, stroke=0)
+            debut -= part
+        c.setFillColor(PDF_FOND)
+        c.circle(cx, cy, r * 0.58, fill=1, stroke=0)
         c.setFillColor(PDF_TEXTE)
-        c.drawString(lx + 4.5 * MM_PDF, y - 2.9 * MM_PDF, f"{niveau} ({n})")
-        lx += 34 * MM_PDF
-    y -= 14 * MM_PDF
-
+        c.setFont(f"{PDF_FONT}-Bold", 22)
+        c.drawCentredString(cx, cy - 3 * MM_PDF, str(total))
+        c.setFillColor(PDF_TEXTE_DOUX)
+        c.setFont(PDF_FONT, 8)
+        c.drawCentredString(cx, cy - 9 * MM_PDF, "constats")
+    ly = y - 16 * MM_PDF
+    for niveau in ("CRITIQUE", "ÉLEVÉ", "MOYEN", "FAIBLE", "INFO"):
+        n = instantane["totaux"].get(niveau, 0)
+        x = marge + 78 * MM_PDF
+        _pdf_arrondi(c, x, ly - 9 * MM_PDF, largeur_dispo - 78 * MM_PDF,
+                     11 * MM_PDF, 2.5 * MM_PDF, PANEL, trait=BORDER)
+        c.setFillColor(RISK_COLORS[niveau])
+        c.circle(x + 6 * MM_PDF, ly - 3.5 * MM_PDF, 2.2 * MM_PDF, fill=1, stroke=0)
+        c.setFillColor(PDF_TEXTE)
+        c.setFont(f"{PDF_FONT}-Bold", 9.5)
+        c.drawString(x + 11 * MM_PDF, ly - 5 * MM_PDF, niveau)
+        c.setFont(f"{PDF_FONT}-Bold", 12)
+        c.drawRightString(x + largeur_dispo - 78 * MM_PDF - 5 * MM_PDF,
+                          ly - 5.5 * MM_PDF, str(n))
+        ly -= 13.5 * MM_PDF
+    y -= 88 * MM_PDF
+    # Cartes chiffres clés
+    specs = [("Appareils actifs", instantane["nb_hotes"], ACCENT),
+             ("Ports ouverts", instantane["nb_ouverts"], RISK_COLORS["FAIBLE"]),
+             ("Score de sécurité", f"{_pdf_score(instantane)}/100", ACCENT)]
+    ecart = 5 * MM_PDF
+    larg = (largeur_dispo - 2 * ecart) / 3
+    for i, (libelle, valeur, couleur) in enumerate(specs):
+        x = marge + i * (larg + ecart)
+        _pdf_arrondi(c, x, y - 30 * MM_PDF, larg, 30 * MM_PDF, 3.5 * MM_PDF,
+                     PANEL, trait=BORDER)
+        c.setFillColor(couleur)
+        c.setFont(f"{PDF_FONT}-Bold", 24)
+        c.drawCentredString(x + larg / 2, y - 16 * MM_PDF, str(valeur))
+        c.setFillColor(PDF_TEXTE_DOUX)
+        c.setFont(PDF_FONT, 8.5)
+        c.drawCentredString(x + larg / 2, y - 24 * MM_PDF, libelle)
+    y -= 44 * MM_PDF
     c.setFillColor(PDF_TEXTE_DOUX)
-    c.setFont(PDF_FONT, 8.4)
+    c.setFont(PDF_FONT, 9.5)
     texte = (f"{instantane['nb_hotes']} appareil(s) détecté(s) sur {instantane['cible']}, "
-            f"pour {instantane['nb_ouverts']} service(s) identifié(s) au total. "
-            "Ce rapport est purement informatif : il ne contient aucune instruction "
-            "d'exploitation, uniquement des constats et des pistes de correction.")
-    for ligne in _pdf_decoupe_texte(c, texte, largeur_dispo, PDF_FONT, 8.4):
+             f"pour {instantane['nb_ouverts']} service(s) identifié(s) au total. "
+             "Ce rapport est purement informatif : il ne contient aucune instruction "
+             "d'exploitation, uniquement des constats et des pistes de correction.")
+    for ligne in _pdf_decoupe_texte(c, texte, largeur_dispo, PDF_FONT, 9.5):
         c.drawString(marge, y, ligne)
-        y -= 4.6 * MM_PDF
-
+        y -= 5.4 * MM_PDF
     _pdf_pied_page(c, largeur, numero_page, horodatage_pied)
     c.showPage()
+
+
+def _pdf_page_appareils(c, largeur, hauteur, instantane, numero_page, horodatage_pied):
+    """Une fiche-carte par appareil, en grille de 2 colonnes."""
+    marge = 14 * MM_PDF
+    largeur_dispo = largeur - 2 * marge
+    ecart = 5 * MM_PDF
+    larg_carte = (largeur_dispo - ecart) / 2
+    haut_carte = 30 * MM_PDF
+
+    def entete(suffixe=""):
+        return _pdf_entete_page(c, largeur, hauteur,
+                                "03 · Appareils détectés" + suffixe)
+
+    y = entete()
+    if not instantane["hotes"]:
+        c.setFillColor(PDF_TEXTE_DOUX)
+        c.setFont(PDF_FONT, 10)
+        c.drawString(marge, y - 10 * MM_PDF, "Aucun appareil détecté.")
+    for i, h in enumerate(instantane["hotes"]):
+        if i % 2 == 0:
+            if y - haut_carte < 18 * MM_PDF:
+                _pdf_pied_page(c, largeur, numero_page[0], horodatage_pied)
+                c.showPage()
+                numero_page[0] += 1
+                y = entete(" (suite)")
+            ligne_y = y - haut_carte
+            y -= haut_carte + ecart
+        x = marge + (i % 2) * (larg_carte + ecart)
+        coul = RISK_COLORS["ÉLEVÉ"] if h["ouverts"] >= 5 else \
+            RISK_COLORS["MOYEN"] if h["ouverts"] >= 2 else RISK_COLORS["FAIBLE"]
+        _pdf_arrondi(c, x, ligne_y, larg_carte, haut_carte, 3.5 * MM_PDF,
+                     PANEL, trait=BORDER)
+        c.setFillColor(coul)
+        c.circle(x + 9 * MM_PDF, ligne_y + haut_carte - 9 * MM_PDF,
+                 4.5 * MM_PDF, fill=1, stroke=0)
+        c.setFillColor("#ffffff")
+        c.circle(x + 7.6 * MM_PDF, ligne_y + haut_carte - 7.4 * MM_PDF,
+                 1.4 * MM_PDF, fill=1, stroke=0)
+        c.setFillColor(PDF_TEXTE)
+        c.setFont(f"{PDF_FONT}-Bold", 11)
+        c.drawString(x + 17 * MM_PDF, ligne_y + haut_carte - 11 * MM_PDF,
+                     (h["label"] or h["ip"])[:26])
+        c.setFillColor(ACCENT)
+        c.setFont(f"{PDF_FONT}-Bold", 9.5)
+        c.drawString(x + 17 * MM_PDF, ligne_y + haut_carte - 17 * MM_PDF, h["ip"])
+        c.setFillColor(PDF_TEXTE_DOUX)
+        c.setFont(PDF_FONT, 8)
+        c.drawString(x + 6 * MM_PDF, ligne_y + 9 * MM_PDF,
+                     f"MAC {h['mac'] or '—'}")
+        c.drawString(x + 6 * MM_PDF, ligne_y + 4.5 * MM_PDF,
+                     f"{h['ouverts']} ouvert(s) · {h['fermes']} fermé(s) · "
+                     f"{h['filtres']} filtré(s)")
+    _pdf_pied_page(c, largeur, numero_page[0], horodatage_pied)
+    c.showPage()
+    numero_page[0] += 1
 
 
 def _pdf_decoupe_texte(c, texte, largeur_max, police, taille):
@@ -6476,56 +6700,6 @@ def _pdf_decoupe_texte(c, texte, largeur_max, police, taille):
     return lignes
 
 
-def _pdf_page_appareils(c, largeur, hauteur, instantane, numero_page, horodatage_pied):
-    marge = 12 * MM_PDF
-    largeur_table = largeur - 2 * marge
-    colonnes = [("ADRESSE IP", 30), ("APPAREIL", 46), ("ADRESSE MAC", 30),
-               ("OUV.", 12), ("FERM.", 12), ("FILTR.", 0)]
-    total_mm = sum(w for _, w in colonnes if w)
-    reste_mm = max(0, (largeur_table / MM_PDF) - total_mm)
-
-    def entete():
-        y = _pdf_entete_page(c, largeur, hauteur, "Appareils détectés sur le réseau")
-        c.setFillColor(PDF_VERT_FONCE)
-        c.rect(marge, y - 7 * MM_PDF, largeur_table, 7 * MM_PDF, fill=1, stroke=0)
-        c.setFillColor("#ffffff")
-        c.setFont(f"{PDF_FONT}-Bold", 7.6)
-        xx = marge + 2 * MM_PDF
-        for nom, w in colonnes:
-            c.drawString(xx, y - 5 * MM_PDF, nom)
-            xx += (w if w else reste_mm) * MM_PDF
-        return y - 7 * MM_PDF
-
-    y = entete()
-    hauteur_ligne = 6.6 * MM_PDF
-    if not instantane["hotes"]:
-        c.setFillColor(PDF_TEXTE_DOUX)
-        c.setFont(PDF_FONT, 9)
-        c.drawString(marge + 2 * MM_PDF, y - 8 * MM_PDF, "Aucun appareil détecté.")
-    for i, h in enumerate(instantane["hotes"]):
-        if y < 20 * MM_PDF:
-            _pdf_pied_page(c, largeur, numero_page[0], horodatage_pied)
-            c.showPage()
-            numero_page[0] += 1
-            y = entete()
-        if i % 2 == 0:
-            c.setFillColor(PDF_FOND_BANDE)
-            c.rect(marge, y - hauteur_ligne, largeur_table, hauteur_ligne, fill=1, stroke=0)
-        x = marge + 2 * MM_PDF
-        c.setFont(PDF_FONT, 7.8)
-        c.setFillColor(PDF_TEXTE)
-        c.drawString(x, y - hauteur_ligne + 2.2 * MM_PDF, h["ip"]); x += colonnes[0][1] * MM_PDF
-        c.drawString(x, y - hauteur_ligne + 2.2 * MM_PDF, h["label"][:28]); x += colonnes[1][1] * MM_PDF
-        c.drawString(x, y - hauteur_ligne + 2.2 * MM_PDF, h["mac"]); x += colonnes[2][1] * MM_PDF
-        c.setFillColor("#16a34a" if h["ouverts"] else PDF_TEXTE_DOUX)
-        c.drawString(x, y - hauteur_ligne + 2.2 * MM_PDF, str(h["ouverts"])); x += colonnes[3][1] * MM_PDF
-        c.setFillColor(PDF_TEXTE_DOUX)
-        c.drawString(x, y - hauteur_ligne + 2.2 * MM_PDF, str(h["fermes"])); x += colonnes[4][1] * MM_PDF
-        c.drawString(x, y - hauteur_ligne + 2.2 * MM_PDF, str(h["filtres"]))
-        y -= hauteur_ligne
-    _pdf_pied_page(c, largeur, numero_page[0], horodatage_pied)
-    c.showPage()
-    numero_page[0] += 1
 
 
 def _pdf_page_resultats(c, largeur, hauteur, lignes, titre, numero_page, horodatage_pied,
@@ -6538,9 +6712,9 @@ def _pdf_page_resultats(c, largeur, hauteur, lignes, titre, numero_page, horodat
 
     def entete(suffixe=""):
         y = _pdf_entete_page(c, largeur, hauteur, titre + suffixe)
-        c.setFillColor(PDF_VERT_FONCE)
+        c.setFillColor(ACCENT_DIM)
         c.rect(marge, y - 7 * MM_PDF, largeur_table, 7 * MM_PDF, fill=1, stroke=0)
-        c.setFillColor("#ffffff")
+        c.setFillColor(texte_sur_couleur(ACCENT_DIM))
         c.setFont(f"{PDF_FONT}-Bold", 7.6)
         xx = marge + 2 * MM_PDF
         for nom, w in colonnes:
@@ -6586,28 +6760,159 @@ def _pdf_page_resultats(c, largeur, hauteur, lignes, titre, numero_page, horodat
     numero_page[0] += 1
 
 
+def _pdf_score(instantane):
+    score = 100 - 15 * instantane["totaux"].get("CRITIQUE", 0) \
+        - 8 * instantane["totaux"].get("ÉLEVÉ", 0) \
+        - 3 * instantane["totaux"].get("MOYEN", 0)
+    return max(0, min(100, score))
+
+
+def _pdf_page_carte(c, largeur, hauteur, instantane, numero_page, horodatage_pied):
+    """Carte réseau en bulles, comme dans l'application."""
+    y = _pdf_entete_page(c, largeur, hauteur, "02 · Carte du réseau")
+    hotes = instantane["hotes"]
+    cx, cy = largeur / 2, y - 95 * MM_PDF
+    if not hotes:
+        c.setFillColor(PDF_TEXTE_DOUX)
+        c.setFont(PDF_FONT, 10)
+        c.drawCentredString(cx, cy, "Aucun appareil détecté.")
+    else:
+        passerelle = next((h for h in hotes if h["ip"].endswith(".1")), hotes[0])
+        autres = [h for h in hotes if h is not passerelle]
+        positions = {}
+        for i, h in enumerate(autres):
+            angle = 2 * 3.14159 * i / max(1, len(autres)) - 1.5708
+            anneau = 0.58 if i % 2 == 0 else 0.95
+            positions[h["ip"]] = (cx + 78 * MM_PDF * anneau * __import__("math").cos(angle),
+                                  cy + 72 * MM_PDF * anneau * __import__("math").sin(angle))
+        for x, yy in positions.values():
+            c.setStrokeColor(_melange_hex(PDF_FOND, ACCENT, 0.45))
+            c.setLineWidth(0.8)
+            c.line(cx, cy, x, yy)
+        for h in autres:
+            x, yy = positions[h["ip"]]
+            coul = RISK_COLORS["ÉLEVÉ"] if h["ouverts"] >= 5 else \
+                RISK_COLORS["MOYEN"] if h["ouverts"] >= 2 else RISK_COLORS["FAIBLE"]
+            c.setFillColor(coul)
+            c.circle(x, yy, 7.5 * MM_PDF, fill=1, stroke=0)
+            c.setFillColor("#ffffff")
+            c.circle(x - 2.4 * MM_PDF, yy + 2.6 * MM_PDF, 2 * MM_PDF, fill=1, stroke=0)
+            c.setFillColor(PDF_TEXTE)
+            c.setFont(f"{PDF_FONT}-Bold", 7)
+            c.drawCentredString(x, yy - 11.5 * MM_PDF, (h["label"] or h["ip"])[:20])
+            c.setFillColor(PDF_TEXTE_DOUX)
+            c.setFont(PDF_FONT, 6.5)
+            c.drawCentredString(x, yy - 15 * MM_PDF,
+                                f"{h['ip']} · {h['ouverts']} port(s)")
+        c.setFillColor(ACCENT)
+        c.circle(cx, cy, 11 * MM_PDF, fill=1, stroke=0)
+        c.setFillColor("#ffffff")
+        c.circle(cx - 3.5 * MM_PDF, cy + 4 * MM_PDF, 3 * MM_PDF, fill=1, stroke=0)
+        c.setFillColor(PDF_TEXTE)
+        c.setFont(f"{PDF_FONT}-Bold", 8)
+        c.drawCentredString(cx, cy - 16 * MM_PDF,
+                            (passerelle["label"] or "Passerelle")[:24])
+        c.setFillColor(PDF_TEXTE_DOUX)
+        c.setFont(PDF_FONT, 7)
+        c.drawCentredString(cx, cy - 20 * MM_PDF, passerelle["ip"])
+    _pdf_pied_page(c, largeur, numero_page[0], horodatage_pied)
+    c.showPage()
+    numero_page[0] += 1
+
+
+def _pdf_page_recommandations(c, largeur, hauteur, instantane, numero_page,
+                              horodatage_pied):
+    y = _pdf_entete_page(c, largeur, hauteur, "06 · Recommandations")
+    marge = 12 * MM_PDF
+    largeur_dispo = largeur - 2 * marge
+    score = _pdf_score(instantane)
+    # Anneau de score
+    cx, cy, r = marge + 22 * MM_PDF, y - 24 * MM_PDF, 17 * MM_PDF
+    c.setStrokeColor(BORDER)
+    c.setLineWidth(4.5 * MM_PDF)
+    c.circle(cx, cy, r, fill=0, stroke=1)
+    coul = RISK_COLORS["FAIBLE"] if score >= 80 else \
+        RISK_COLORS["MOYEN"] if score >= 50 else RISK_COLORS["CRITIQUE"]
+    c.setStrokeColor(coul)
+    p = c.beginPath()
+    p.arc(cx - r, cy - r, cx + r, cy + r, startAng=90, extent=-360 * score / 100)
+    c.drawPath(p, fill=0, stroke=1)
+    c.setFillColor(PDF_TEXTE)
+    c.setFont(f"{PDF_FONT}-Bold", 20)
+    c.drawCentredString(cx, cy - 3 * MM_PDF, str(score))
+    c.setFillColor(PDF_TEXTE_DOUX)
+    c.setFont(PDF_FONT, 8)
+    c.drawCentredString(cx, cy - 8 * MM_PDF, "/ 100")
+    c.setFillColor(PDF_TEXTE)
+    c.setFont(f"{PDF_FONT}-Bold", 12)
+    verdict = ("Beau réseau, rien d'inquiétant." if score >= 80 else
+               "Quelques points à corriger." if score >= 50 else
+               "Plusieurs risques sérieux à traiter.")
+    c.drawString(marge + 48 * MM_PDF, cy + 6 * MM_PDF, verdict)
+    c.setFillColor(PDF_TEXTE_DOUX)
+    c.setFont(PDF_FONT, 9)
+    c.drawString(marge + 48 * MM_PDF, cy - 2 * MM_PDF,
+                 "Score de sécurité calculé depuis les constats de cette analyse.")
+    y -= 56 * MM_PDF
+    c.setFillColor(PDF_TEXTE)
+    c.setFont(f"{PDF_FONT}-Bold", 10.5)
+    c.drawString(marge, y, "À faire en priorité")
+    y -= 8 * MM_PDF
+    conseils = []
+    for v in instantane["vulns"][:8]:
+        conseils.append(f"[{v['risk']}] {v['ip']}:{v['port']} — {v['headline']}")
+    if not conseils:
+        conseils = ["Rien d'urgent : garde tes équipements à jour et "
+                    "relance une analyse de temps en temps."]
+    conseils += ["Change les mots de passe par défaut (box, caméras, NAS).",
+                 "Désactive les services que tu n'utilises pas (Telnet, FTP…).",
+                 "Mets à jour le firmware de ta box et de tes appareils."]
+    for texte in conseils:
+        for ligne in _pdf_decoupe_texte(c, "•  " + texte, largeur_dispo, PDF_FONT, 9):
+            if y < 22 * MM_PDF:
+                _pdf_pied_page(c, largeur, numero_page[0], horodatage_pied)
+                c.showPage()
+                numero_page[0] += 1
+                y = _pdf_entete_page(c, largeur, hauteur, "06 · Recommandations (suite)")
+            c.setFillColor(PDF_TEXTE)
+            c.setFont(PDF_FONT, 9)
+            c.drawString(marge, y, ligne)
+            y -= 5.2 * MM_PDF
+        y -= 1.5 * MM_PDF
+    _pdf_pied_page(c, largeur, numero_page[0], horodatage_pied)
+    c.showPage()
+    numero_page[0] += 1
+
+
 def construire_rapport_pdf(chemin, instantane):
     """Construit le rapport PDF complet sur disque à partir d'un instantané de
     données déjà figées (voir App._construire_instantane_pdf) : aucune lecture
     de widget Tk ici, pour pouvoir tourner en toute sécurité dans un thread à
     part et ne jamais geler l'interface pendant la génération."""
+    _pdf_appliquer_theme()
     c = _pdfcanvas.Canvas(chemin, pagesize=A4)
+    c.setTitle("ColaNet — Rapport d'audit réseau")
+    c.setAuthor("ColaNet")
     largeur, hauteur = A4
     horodatage_pied = time.strftime("%d/%m/%Y %H:%M")
     numero_page = [1]
 
     _pdf_page_garde(c, largeur, hauteur, instantane)
     numero_page[0] += 1
+    _pdf_page_sommaire(c, largeur, hauteur, instantane, numero_page, horodatage_pied)
     _pdf_page_resume(c, largeur, hauteur, instantane, numero_page[0], horodatage_pied)
     numero_page[0] += 1
+    _pdf_page_carte(c, largeur, hauteur, instantane, numero_page, horodatage_pied)
     _pdf_page_appareils(c, largeur, hauteur, instantane, numero_page, horodatage_pied)
     _pdf_page_resultats(c, largeur, hauteur, instantane["resultats"],
-                        "Détail des ports et services détectés", numero_page,
+                        "04 · Ports et services détectés", numero_page,
                         horodatage_pied, "Aucun service détecté.")
     _pdf_page_resultats(c, largeur, hauteur, instantane["vulns"],
-                        "Vulnérabilités (risque moyen et plus)", numero_page,
+                        "05 · Vulnérabilités (risque moyen et plus)", numero_page,
                         horodatage_pied, "Aucune vulnérabilité de niveau moyen ou "
                         "supérieur détectée. Beau travail.")
+    _pdf_page_recommandations(c, largeur, hauteur, instantane, numero_page,
+                              horodatage_pied)
     c.save()
 
 
@@ -6868,6 +7173,15 @@ class App(ctk.CTk):
             self._logo_icone = img.subsample(4, 4)   # ~120x120, pour la barre des tâches
             self._logo_entete = img.subsample(11, 11)  # ~44x44, pour l'en-tête
             self.iconphoto(True, self._logo_icone)
+        except Exception:
+            pass
+        # Windows : l'icône .ico embarquée dans l'exe donne aussi la bonne
+        # icône dans la barre des tâches et Alt+Tab.
+        try:
+            base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+            ico = os.path.join(base, "colanet.ico")
+            if os.path.exists(ico):
+                self.iconbitmap(ico)
         except Exception:
             pass
 
@@ -7814,7 +8128,9 @@ class App(ctk.CTk):
         gauche = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24,
                               border_width=1, border_color=BORDER)
         barre_confiance = tk.Frame(gauche, bg=PANEL)
-        barre_confiance.pack(fill="x", padx=12, pady=(12, 4))
+        barre_confiance.pack(fill="x", padx=12, pady=(12, 2))
+        barre_confiance2 = tk.Frame(gauche, bg=PANEL)
+        barre_confiance2.pack(fill="x", padx=12, pady=(0, 4))
         ttk.Button(barre_confiance, text="✓  Marquer connu", style="Petit.TButton",
                   command=self._basculer_confiance).pack(side="left")
         ttk.Button(barre_confiance, text="Terminal SSH", style="Petit.TButton",
@@ -7823,10 +8139,9 @@ class App(ctk.CTk):
         ttk.Button(barre_confiance, text="Terminal Telnet", style="Petit.TButton",
                    command=lambda: self._term_ouvrir_appareil("telnet")).pack(
                        side="left", padx=(8, 0))
-        ttk.Button(barre_confiance, text="🖥  Écran VNC", style="Petit.TButton",
-                   command=self._vnc_depuis_appareil).pack(
-                       side="left", padx=(8, 0))
-        ttk.Button(barre_confiance, text="⏰  Réveiller", style="Petit.TButton",
+        ttk.Button(barre_confiance2, text="🖥  Écran VNC", style="Petit.TButton",
+                   command=self._vnc_depuis_appareil).pack(side="left")
+        ttk.Button(barre_confiance2, text="⏰  Réveiller", style="Petit.TButton",
                    command=self._wol_appareil).pack(side="left", padx=(8, 0))
         cols = ("ip", "label", "mac", "ouverts", "fermes", "filtres", "confiance")
         self.host_tree = ttk.Treeview(gauche, columns=cols, show="headings",
@@ -12200,9 +12515,9 @@ class App(ctk.CTk):
 
         disponible, message_indispo = _capture_disponible()
         if sys.platform == "win32":
-            aide = ("Capture au niveau IP, droits Administrateur requis — exactement "
-                    "comme Wireshark/Npcap sur Windows. Relance ColaNet en administrateur "
-                    "si la capture refuse de démarrer.")
+            aide = ("Sans administrateur : ColaNet affiche tes connexions en direct "
+                    "(aucune permission demandée). En administrateur : capture "
+                    "complète des paquets, comme Wireshark/Npcap.")
         elif not disponible:
             aide = message_indispo
         else:
@@ -12315,16 +12630,10 @@ class App(ctk.CTk):
         try:
             sock, avec_ethernet = _capture_ouvrir_socket(interface, promiscuite)
         except PermissionError:
-            if sys.platform == "win32":
-                msg = ("Droits insuffisants pour capturer des paquets : relance "
-                      "ColaNet en tant qu'Administrateur (clic droit → « Exécuter "
-                      "en tant qu'administrateur »). C'est exactement la même "
-                      "exigence que pour Wireshark/Npcap sur Windows.")
-            else:
-                msg = ("Droits insuffisants pour capturer des paquets : relance "
-                      "ColaNet avec sudo (ou en root). C'est exactement la même "
-                      "exigence que pour Wireshark sur Linux/Unix.")
-            self.capture_q.put(("erreur", msg))
+            # Pas d'admin : aucun message, aucune demande de permission.
+            # On bascule en « connexions en direct » (netstat), qui ne
+            # demande aucun droit et montre l'activité de cette machine.
+            self._capture_connexions_worker()
             return
         except Exception as e:
             self.capture_q.put(("erreur", f"Impossible d'ouvrir la capture : {e}"))
@@ -12359,6 +12668,24 @@ class App(ctk.CTk):
             self.capture_sock = None
             self.capture_q.put(("arretee", None))
 
+    def _capture_connexions_worker(self):
+        self.capture_q.put(("demarre", None))
+        self.capture_q.put(("info_capture",
+                            "Mode sans administrateur : connexions en direct "
+                            "(la capture complète des paquets demande l'admin, "
+                            "comme Wireshark)."))
+        vues = set()
+        try:
+            while not self.capture_stop.is_set():
+                for cx in _connexions_actives():
+                    cle = (cx["proto"], cx["src"], cx["dst"], cx["info"])
+                    if cle not in vues:
+                        vues.add(cle)
+                        self.capture_q.put(("connexion", cx))
+                self.capture_stop.wait(2.0)
+        finally:
+            self.capture_q.put(("arretee", None))
+
     def _capture_arreter(self):
         if not self.capture_actif and self.capture_sock is None:
             return
@@ -12373,6 +12700,10 @@ class App(ctk.CTk):
                     self.capture_actif = True
                 elif genre == "paquet":
                     self._capture_ajoute_paquet(*data)
+                elif genre == "connexion":
+                    self._capture_ajoute_connexion(data)
+                elif genre == "info_capture":
+                    self.cap_compteur_var.set(data)
                 elif genre == "erreur":
                     messagebox.showerror("Capture de paquets", data)
                     self.capture_actif = False
@@ -12407,6 +12738,26 @@ class App(ctk.CTk):
         if self.capture_tronques:
             texte += f" ({self.capture_tronques} non affiché(s), limite atteinte)"
         self.cap_compteur_var.set(texte)
+
+    def _capture_ajoute_connexion(self, cx):
+        if len(self.capture_paquets) >= 4000:
+            return
+        self.capture_no += 1
+        iid = f"p{self.capture_no}"
+        heure = time.strftime("%H:%M:%S")
+        self.capture_paquets[iid] = {
+            "no": self.capture_no, "temps": heure, "src": cx["src"],
+            "dst": cx["dst"], "proto": cx["proto"], "longueur": "—",
+            "info": cx["info"], "brut": b"",
+            "detail": [f"Connexion {cx['proto']}", f"Source : {cx['src']}",
+                       f"Destination : {cx['dst']}", cx["info"],
+                       "", "Mode sans administrateur : les connexions de "
+                       "cette machine, sans capture du contenu des paquets."]}
+        tag = cx["proto"] if cx["proto"] in ("TCP", "UDP") else ""
+        self.cap_tree.insert("", "end", iid=iid, values=(
+            self.capture_no, heure, cx["src"], cx["dst"], cx["proto"],
+            "—", cx["info"]), tags=(tag,))
+        self.cap_tree.see(iid)
 
     def _capture_filtrer(self):
         foin = self.cap_filtre_var.get().strip().lower()
