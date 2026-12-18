@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><style name="Theme.ColaNet" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">#0a0a0c</item><item name="android:statusBarColor">#0a0a0c</item></style></resources>
