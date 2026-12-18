@@ -1,6 +1,15 @@
 package fr.coladee1.colanet
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.content.Intent
+import android.os.Build
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
@@ -110,6 +119,10 @@ class MainActivity : Activity() {
     private var ipPublique = "résolution…"
     private var debitTexte = ""
     private var cibleTexte = ""
+    private var btAppareils: List<Triple<String, String, Int>> = emptyList()
+    private var btStatut = "Touche Scanner pour chercher les appareils Bluetooth."
+    private var surveillance = false
+    private var latences: Map<String, Long> = emptyMap()
 
     fun accent() = accents[accentIndex]
     private fun prefs() = getSharedPreferences("colanet", MODE_PRIVATE)
@@ -162,7 +175,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 29f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.0.2", 15f, "#8f9ac7"))
+        entete.addView(texte("v1.0.3", 15f, "#8f9ac7"))
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 15f, "#c9c9d1").apply {
             background = verre("#101014", 999f); setPadding(30, 18, 30, 18)
@@ -191,7 +204,7 @@ class MainActivity : Activity() {
     private fun afficher() {
         contenu.removeAllViews(); nav.removeAllViews()
         val pages = listOf("dashboard" to "🏠 Accueil", "appareils" to "📱 Appareils",
-            "carte" to "🫧 Carte", "securite" to "🛡 Sécurité", "plus" to "🎨 Plus")
+            "carte" to "🫧 Carte", "securite" to "🛡 Sécu", "bluetooth" to "ᛒ BT", "plus" to "🎨 Plus")
         pages.forEach { (cle, libelle) ->
             nav.addView(Button(this).apply {
                 text = libelle; textSize = 12f; isAllCaps = false
@@ -207,7 +220,8 @@ class MainActivity : Activity() {
         }
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
-            "carte" -> pageCarte(); "securite" -> pageSecurite(); else -> pagePlus()
+            "carte" -> pageCarte(); "securite" -> pageSecurite()
+            "bluetooth" -> pageBluetooth(); else -> pagePlus()
         }
     }
 
@@ -230,6 +244,16 @@ class MainActivity : Activity() {
             setPadding(0, 20, 0, 0)
         })
         contenu.addView(c1)
+        val cSurv = carte("🔔 SURVEILLANCE")
+        cSurv.addView(texte(if (surveillance) "Active : je rescane toutes les 2 minutes et je te préviens si un nouvel appareil apparaît."
+            else "Inactive. Active-la pour être prévenu quand un nouvel appareil se connecte.",
+            16f, "#c9c9d1").apply { setPadding(0, 16, 0, 20) })
+        cSurv.addView(bouton(if (surveillance) "Arrêter la surveillance" else "Activer la surveillance") {
+            surveillance = !surveillance
+            if (surveillance) boucleSurveillance()
+            afficher()
+        }, LinearLayout.LayoutParams(-1, 145))
+        contenu.addView(cSurv)
         val c2 = carte("🛡 SCORE DE SÉCURITÉ")
         if (scoreActuel < 0) {
             c2.addView(texte("Lance une analyse pour voir ton score.", 17f, "#c9c9d1").apply {
@@ -263,6 +287,10 @@ class MainActivity : Activity() {
             c.addView(bouton("Lancer l'analyse") { scanner() }, LinearLayout.LayoutParams(-1, 145))
             contenu.addView(c); return
         }
+        val cPing = carte("🏓 LATENCE")
+        cPing.addView(bouton("Mesurer la latence de tous") { mesurerLatences() },
+            LinearLayout.LayoutParams(-1, 145).apply { topMargin = 20 })
+        contenu.addView(cPing)
         appareils.forEach { app ->
             val c = carte(if (app.ip in connus) "✅ CONNU" else "⚠ INCONNU")
             c.addView(texte(app.nom.ifEmpty { app.ip }, 21f, "#ffffff", true).apply {
@@ -278,6 +306,17 @@ class MainActivity : Activity() {
             })
             c.addView(texte(app.ports.joinToString("\n") { "• $it ${PORTS[it]}" },
                 15f, "#c9c9d1").apply { setPadding(0, 10, 0, 0) })
+            latences[app.ip]?.let { ms ->
+                c.addView(texte("🏓 Latence : $ms ms", 15f, "#2ee66b").apply {
+                    setPadding(0, 12, 0, 0)
+                })
+            }
+            val nomPerso = prefs().getString("nom_" + app.ip, "") ?: ""
+            if (nomPerso.isNotEmpty()) c.addView(texte("🏷 $nomPerso", 16f, accent(), true).apply {
+                setPadding(0, 12, 0, 0)
+            })
+            c.addView(bouton("🏷 Renommer") { renommer(app) },
+                LinearLayout.LayoutParams(-1, 125).apply { topMargin = 20 })
             contenu.addView(c)
         }
     }
@@ -329,6 +368,204 @@ class MainActivity : Activity() {
             "• Vérifie tout appareil inconnu sur ton Wi-Fi",
             16f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c2)
+        val c3 = carte("⚠ VULNÉRABILITÉS PAR APPAREIL")
+        val risques = appareils.filter { it.risque > 0 }
+        if (risques.isEmpty()) c3.addView(texte("Aucun port risqué détecté 🎉", 16f, "#2ee66b").apply {
+            setPadding(0, 16, 0, 0)
+        })
+        risques.forEach { app ->
+            c3.addView(texte("${app.nom.ifEmpty { app.ip }} (${app.ip}) — ${app.niveau}",
+                16f, "#ffffff", true).apply { setPadding(0, 20, 0, 0) })
+            app.ports.filter { (PENALITES[it] ?: 0) > 0 }.forEach { port ->
+                c3.addView(texte("• Port $port ${PORTS[port]} : " + when (port) {
+                    23 -> "Telnet en clair, ferme-le"
+                    21 -> "FTP en clair, préfère SFTP"
+                    445 -> "SMB, vérifie les partages"
+                    3306 -> "MySQL exposé au réseau local"
+                    3389 -> "Bureau distant, mot de passe fort"
+                    5900 -> "VNC, mot de passe fort"
+                    else -> "à vérifier"
+                }, 15f, "#c9c9d1").apply { setPadding(0, 8, 0, 0) })
+            }
+        }
+        contenu.addView(c3)
+        val c4 = carte("📄 RAPPORT")
+        c4.addView(bouton("Partager le rapport d'audit") { partagerRapport() },
+            LinearLayout.LayoutParams(-1, 145).apply { topMargin = 20 })
+        contenu.addView(c4)
+    }
+
+    private fun pageBluetooth() {
+        val c = carte("ᛒ BLUETOOTH")
+        c.addView(texte(btStatut, 16f, "#c9c9d1").apply { setPadding(0, 16, 0, 20) })
+        c.addView(bouton("Scanner le Bluetooth") { scannerBluetooth() },
+            LinearLayout.LayoutParams(-1, 145))
+        contenu.addView(c)
+        btAppareils.forEach { (nom, adresse, rssi) ->
+            val note = noteBluetooth(nom, adresse)
+            val cc = carte(if (note >= 80) "✅ SÉCURITÉ $note/100" else "⚠ SÉCURITÉ $note/100")
+            cc.addView(texte(nom, 20f, "#ffffff", true).apply { setPadding(0, 12, 0, 0) })
+            cc.addView(texte("$adresse" + if (rssi != 0) " · signal $rssi dBm" else " · appairé",
+                15f, "#c9c9d1"))
+            cc.addView(texte(secuBluetooth(nom), 15f, "#c9c9d1").apply { setPadding(0, 12, 0, 0) })
+            contenu.addView(cc)
+        }
+    }
+
+    private fun secuBluetooth(nom: String): String {
+        val n = nom.lowercase()
+        return when {
+            listOf("keyboard", "clavier", "mouse", "souris", "badkb").any { it in n } ->
+                "⚠ Saisie (clavier/souris) : vérifie que c'est bien le tien"
+            listOf("watch", "band", "montre", "bracelet").any { it in n } -> "✅ Montre / bracelet"
+            listOf("buds", "headphone", "speaker", "audio", "sound", "airpods").any { it in n } -> "✅ Audio"
+            listOf("phone", "iphone", "galaxy", "pixel").any { it in n } -> "✅ Téléphone"
+            else -> "ℹ Appareil Bluetooth détecté"
+        }
+    }
+
+    private fun noteBluetooth(nom: String, adresse: String): Int {
+        var note = 100
+        val n = nom.lowercase()
+        if (listOf("keyboard", "clavier", "mouse", "souris", "badkb").any { it in n }) note -= 30
+        if (nom.length < 4) note -= 15
+        if (btAppareils.count { it.first == nom } > 1) note -= 25
+        return note.coerceIn(0, 100)
+    }
+
+    private fun scannerBluetooth() {
+        if (Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_SCAN,
+                android.Manifest.permission.BLUETOOTH_CONNECT), 42)
+            btStatut = "Autorise le Bluetooth puis retouche Scanner."
+            afficher(); return
+        }
+        if (Build.VERSION.SDK_INT < 31 &&
+            checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 43)
+            btStatut = "Autorise la localisation (exigée par Android pour le Bluetooth) puis retouche Scanner."
+            afficher(); return
+        }
+        try {
+            val manager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+            val adaptateur: BluetoothAdapter? = manager.adapter
+            if (adaptateur == null || !adaptateur.isEnabled) {
+                btStatut = "Bluetooth éteint ou absent sur ce téléphone."; afficher(); return
+            }
+            val trouves = linkedMapOf<String, Triple<String, String, Int>>()
+            try {
+                adaptateur.bondedDevices?.forEach { d ->
+                    trouves[d.address] = Triple(d.name ?: "Sans nom", d.address, 0)
+                }
+            } catch (e: SecurityException) { }
+            btStatut = "Scan Bluetooth en cours (8 secondes)…"
+            btAppareils = trouves.values.toList(); afficher()
+            val scanner = adaptateur.bluetoothLeScanner
+            if (scanner == null) {
+                btStatut = "${btAppareils.size} appareil(s) appairé(s)."; afficher(); return
+            }
+            val rappel = object : ScanCallback() {
+                override fun onScanResult(type: Int, resultat: ScanResult) {
+                    try {
+                        val d = resultat.device
+                        val nom = d.name ?: resultat.scanRecord?.deviceName ?: "Sans nom"
+                        trouves[d.address] = Triple(nom, d.address, resultat.rssi)
+                    } catch (e: SecurityException) { }
+                }
+            }
+            scanner.startScan(rappel)
+            thread {
+                Thread.sleep(8000)
+                try { scanner.stopScan(rappel) } catch (e: Exception) { }
+                runOnUiThread {
+                    btAppareils = trouves.values.toList()
+                    btStatut = "${btAppareils.size} appareil(s) Bluetooth trouvé(s)."
+                    if (page == "bluetooth") afficher()
+                }
+            }
+        } catch (e: Exception) {
+            btStatut = "Bluetooth indisponible : ${e.message}"; afficher()
+        }
+    }
+
+    private fun renommer(app: Appareil) {
+        val champ = EditText(this).apply {
+            setText(prefs().getString("nom_" + app.ip, "") ?: "")
+            hint = "Nom personnalisé"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Renommer ${app.ip}")
+            .setView(champ)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                prefs().edit().putString("nom_" + app.ip, champ.text.toString().trim()).apply()
+                afficher()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun mesurerLatences() {
+        statut.text = "Mesure de latence…"
+        thread {
+            val resultats = mutableMapOf<String, Long>()
+            appareils.forEach { app ->
+                val port = app.ports.firstOrNull() ?: 80
+                val debut = System.nanoTime()
+                try {
+                    Socket().use { it.connect(InetSocketAddress(app.ip, port), 1500) }
+                    resultats[app.ip] = (System.nanoTime() - debut) / 1_000_000
+                } catch (e: Exception) { }
+            }
+            runOnUiThread {
+                latences = resultats; statut.text = "Latences mesurées 🏓"; afficher()
+            }
+        }
+    }
+
+    private fun partagerRapport() {
+        val date = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(Date())
+        val texteRapport = buildString {
+            append("🥤 Rapport ColaNet — $date\n")
+            append("Score de sécurité : $scoreActuel/100\n")
+            append("Appareils : ${appareils.size}\n\n")
+            appareils.forEach { app ->
+                append("${app.nom.ifEmpty { app.ip }} (${app.ip}) — ${app.niveau}\n")
+                append("Ports : " + app.ports.joinToString(", ") { "$it ${PORTS[it]}" } + "\n\n")
+            }
+            if (raisonsScore.isNotEmpty()) append("Points d'attention :\n" + raisonsScore.joinToString("\n"))
+        }
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Rapport ColaNet")
+            putExtra(Intent.EXTRA_TEXT, texteRapport)
+        }, "Partager le rapport"))
+    }
+
+    private fun boucleSurveillance() {
+        thread {
+            while (surveillance) {
+                Thread.sleep(120000)
+                if (surveillance) scanner()
+            }
+        }
+    }
+
+    private fun notifier(titre: String, message: String) {
+        try {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(NotificationChannel(
+                    "colanet", "ColaNet", NotificationManager.IMPORTANCE_DEFAULT))
+            }
+            val notif = android.app.Notification.Builder(this,
+                if (Build.VERSION.SDK_INT >= 26) "colanet" else "")
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentTitle(titre).setContentText(message)
+                .setAutoCancel(true).build()
+            manager.notify(1, notif)
+        } catch (e: Exception) { }
     }
 
     private fun pagePlus() {
@@ -373,9 +610,14 @@ class MainActivity : Activity() {
         c3.addView(bouton("Réveiller l'appareil") { wol(champMac.text.toString()) },
             LinearLayout.LayoutParams(-1, 145))
         contenu.addView(c3)
+        val cHist = carte("🕘 HISTORIQUE DE PRÉSENCE")
+        val historique = prefs().getString("historique", "") ?: ""
+        cHist.addView(texte(if (historique.isEmpty()) "Aucun historique pour l'instant. Lance une analyse."
+            else historique, 15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
+        contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.0.2 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.0.3 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -507,8 +749,18 @@ class MainActivity : Activity() {
                     else -> "${resultat.size} appareil(s) trouvé(s) · " +
                         SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
                 }
+                if (nouveaux.isNotEmpty() && !premierScan)
+                    notifier("ColaNet 🔔", "Nouvel appareil : " + nouveaux.joinToString(", "))
                 connus = connus + resultat.map { it.ip }
-                prefs().edit().putStringSet("connus", connus).apply()
+                val heure = SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date())
+                val anciennes = (prefs().getString("historique", "") ?: "")
+                    .lines().filter { it.isNotBlank() }.take(30)
+                val nouvellesLignes = resultat.map {
+                    "$heure · ${it.nom.ifEmpty { it.ip }} (${it.ip})"
+                }
+                prefs().edit().putStringSet("connus", connus)
+                    .putString("historique", (nouvellesLignes + anciennes).joinToString("\n"))
+                    .apply()
                 afficher()
             }
         }
