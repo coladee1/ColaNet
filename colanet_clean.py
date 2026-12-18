@@ -12,6 +12,13 @@ Cette version :
   • Affichage « de près » : fenêtre centrée et maximisée au démarrage, contenu
     pleine fenêtre (sans cadre flottant), textes et zones cliquables agrandis,
     fenêtres secondaires centrées sur la fenêtre principale.
+  • 0.19.0 : palier — rapport PDF refait aux couleurs du
+    thème, capture sans administrateur, IP publique robuste.
+  • 0.18.10 : IP publique — résolution robuste (plus de
+    services, nouvel essai automatique, clic sur le bandeau
+    pour relancer).
+  • 0.18.9 : correctif — l'export PDF plantait quand le
+    score de sécurité valait 0 (anneau de score).
   • 0.18.8 : rapport PDF entièrement représenté — page de
     garde magazine, sommaire, donut des risques, fiches
     appareils en cartes.
@@ -88,7 +95,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.18.8-beta"
+VERSION = "0.19.0-beta"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -3069,9 +3076,13 @@ NAME_VENDOR_HINTS = [
 
 SERVICES_IP = (
     "https://api.ipify.org",
-    "https://ifconfig.me/ip",
     "https://icanhazip.com",
+    "https://checkip.amazonaws.com",
+    "https://ifconfig.me/ip",
+    "https://ipinfo.io/ip",
+    "https://ident.me",
     "https://api64.ipify.org",
+    "http://api.ipify.org",
 )
 
 PORT_MAP_PATH = os.path.join(os.path.expanduser("~"), ".colanet_mapping.json")
@@ -3083,7 +3094,7 @@ SIGNATURES_BOX = (
 )
 
 
-def ip_publique(timeout=5):
+def ip_publique(timeout=3):
     for url in SERVICES_IP:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "ColaNet/6.0"})
@@ -6471,10 +6482,12 @@ def _pdf_page_garde(c, largeur, hauteur, instantane):
     c.circle(cx, cy, r, fill=0, stroke=1)
     coul = RISK_COLORS["FAIBLE"] if score >= 80 else \
         RISK_COLORS["MOYEN"] if score >= 50 else RISK_COLORS["CRITIQUE"]
-    c.setStrokeColor(coul)
-    p = c.beginPath()
-    p.arc(cx - r, cy - r, cx + r, cy + r, startAng=90, extent=-360 * score / 100)
-    c.drawPath(p, fill=0, stroke=1)
+    if score > 0:
+        c.setStrokeColor(coul)
+        p = c.beginPath()
+        p.arc(cx - r, cy - r, cx + r, cy + r, startAng=90,
+              extent=-360 * score / 100)
+        c.drawPath(p, fill=0, stroke=1)
     c.setFillColor(PDF_TEXTE)
     c.setFont(f"{PDF_FONT}-Bold", 30)
     c.drawCentredString(cx, cy - 4 * MM_PDF, str(score))
@@ -6833,10 +6846,12 @@ def _pdf_page_recommandations(c, largeur, hauteur, instantane, numero_page,
     c.circle(cx, cy, r, fill=0, stroke=1)
     coul = RISK_COLORS["FAIBLE"] if score >= 80 else \
         RISK_COLORS["MOYEN"] if score >= 50 else RISK_COLORS["CRITIQUE"]
-    c.setStrokeColor(coul)
-    p = c.beginPath()
-    p.arc(cx - r, cy - r, cx + r, cy + r, startAng=90, extent=-360 * score / 100)
-    c.drawPath(p, fill=0, stroke=1)
+    if score > 0:
+        c.setStrokeColor(coul)
+        p = c.beginPath()
+        p.arc(cx - r, cy - r, cx + r, cy + r, startAng=90,
+              extent=-360 * score / 100)
+        c.drawPath(p, fill=0, stroke=1)
     c.setFillColor(PDF_TEXTE)
     c.setFont(f"{PDF_FONT}-Bold", 20)
     c.drawCentredString(cx, cy - 3 * MM_PDF, str(score))
@@ -7590,8 +7605,13 @@ class App(ctk.CTk):
         self.bandeau_pub.pack(fill="x", padx=14, pady=(10, 0))
         self.bandeau_pub.pack_propagate(False)
         self.pub_txt = tk.StringVar(value="IP publique : résolution…")
-        ctk.CTkLabel(self.bandeau_pub, textvariable=self.pub_txt, text_color=MUTED,
-                     font=(MONO, 10)).pack(side="left", padx=24)
+        self.pub_label = ctk.CTkLabel(self.bandeau_pub, textvariable=self.pub_txt,
+                                      text_color=MUTED, font=(MONO, 10),
+                                      cursor="hand2")
+        self.pub_label.pack(side="left", padx=24)
+        self.pub_label.bind("<Button-1>", lambda e: (
+            self.pub_txt.set("IP publique : résolution…"),
+            threading.Thread(target=self._resout_ip_pub, daemon=True).start()))
         self.btn_facade = ctk.CTkButton(
             self.bandeau_pub, text="Contrôler la façade  ↗", command=self._facade_scan,
             state="disabled", width=196, height=32, corner_radius=20,
@@ -14026,10 +14046,15 @@ class App(ctk.CTk):
 
     # ── IP publique / façade ──────────────────────────────────────────────────
     def _resout_ip_pub(self):
-        try:
-            ip, src = ip_publique()
-        except Exception:
-            ip, src = "", ""
+        ip, src = "", ""
+        for _ in range(3):
+            try:
+                ip, src = ip_publique()
+            except Exception:
+                ip, src = "", ""
+            if ip:
+                break
+            time.sleep(2)
         self.after(0, self._affiche_ip_pub, ip, src)
 
     def _affiche_ip_pub(self, ip, src):
@@ -14042,7 +14067,10 @@ class App(ctk.CTk):
         else:
             loc = ip_locale() or "inconnue"
             self.pub_txt.set(f"IP publique : indéterminée · adresse locale {loc} · "
-                             "aucun service joignable")
+                             "nouvel essai dans 30 s (clique le bandeau pour "
+                             "réessayer tout de suite)")
+            self.after(30000, lambda: threading.Thread(
+                target=self._resout_ip_pub, daemon=True).start())
 
     def _facade_scan(self):
         ip = self.ip_pub
