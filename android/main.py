@@ -375,4 +375,16 @@ class ColaNetAndroid(App):
 
 
 if __name__ == "__main__":
-    ColaNetAndroid().run()
+    try:
+        ColaNetAndroid().run()
+    except Exception:
+        import traceback
+        erreur = traceback.format_exc()
+        try:
+            with open(os.path.join(os.path.expanduser("~"),
+                                   "colanet_crash.txt"), "w",
+                      encoding="utf-8") as f:
+                f.write(erreur)
+        except OSError:
+            pass
+        raise
