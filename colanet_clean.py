@@ -12,6 +12,29 @@ Cette version :
   • Affichage « de près » : fenêtre centrée et maximisée au démarrage, contenu
     pleine fenêtre (sans cadre flottant), textes et zones cliquables agrandis,
     fenêtres secondaires centrées sur la fenêtre principale.
+  • 1.0.0 : première version stable 🎉 Liquid Glass, 14 thèmes,
+    Bureau VNC, Bluetooth, Sécurité, PDF aux couleurs du
+    thème, capture sans administrateur, surveillance.
+  • 0.20.3 : IP publique — 2 méthodes de secours (demande à
+    ta box via UPnP, demande DNS) et diagnostic au clic sur
+    le bandeau.
+  • 0.20.2 : Bluetooth — bouton « Tester la sécurité » :
+    adresse aléatoire, saisie, réseau, doublons, noms
+    génériques, avec note par appareil.
+  • 0.20.1 : Bluetooth — colonne Sécurité (type d'appareil et
+    niveau d'attention) et noms accentués corrigés.
+  • 0.20.0 : palier sécurité et confort — mots de passe par
+    défaut, ports du poste, UPnP, BitLocker, comptes admin,
+    notifications Windows, renommage des appareils, analyse
+    programmée, raccourcis clavier et badges.
+  • 0.19.3 : nouvel onglet Sécurité — vérifications de ton
+    poste (pare-feu, antivirus, bureau à distance, SMBv1,
+    compte invité, partages, DNS…) avec note et conseils.
+  • 0.19.2 : correctif — le scan Bluetooth plantait sur les
+    noms d'appareils avec caractères spéciaux (encodage
+    Windows).
+  • 0.19.1 : nouvel onglet Bluetooth — appareils Bluetooth
+    détectés par le système, état et adresse.
   • 0.19.0 : palier — rapport PDF refait aux couleurs du
     thème, capture sans administrateur, IP publique robuste.
   • 0.18.10 : IP publique — résolution robuste (plus de
@@ -95,7 +118,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "0.19.0-beta"
+VERSION = "1.0.0"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -145,6 +168,7 @@ except ImportError as _ctk_error:
     ) from _ctk_error
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field, asdict
 from tkinter import ttk, filedialog, messagebox, simpledialog, colorchooser
@@ -3094,7 +3118,356 @@ SIGNATURES_BOX = (
 )
 
 
-def ip_publique(timeout=3):
+def scan_bluetooth():
+    """Appareils Bluetooth connus/détectés par le système, sans dépendance.
+    Windows : Get-PnpDevice (classe Bluetooth). Linux : bluetoothctl.
+    macOS : system_profiler. Retourne (appareils, erreur, sortie_brute),
+    chaque appareil = {nom, adresse, etat, type}."""
+    appareils, brut = [], ""
+    try:
+        if sys.platform.startswith("win"):
+            cmd = ["powershell", "-NoProfile", "-Command",
+                   "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+                   "Get-PnpDevice -Class Bluetooth | "
+                   "Select-Object FriendlyName,Status,InstanceId | "
+                   "ConvertTo-Json -Compress"]
+            r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=30,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            brut = r.stdout or r.stderr
+            donnees = json.loads(brut) if brut.strip().startswith(("[", "{")) else []
+            if isinstance(donnees, dict):
+                donnees = [donnees]
+            for d in donnees:
+                nom = (d.get("FriendlyName") or "").strip()
+                inst = d.get("InstanceId") or ""
+                m = re.search(r"([0-9A-Fa-f]{12})(?!.*[0-9A-Fa-f]{12})", inst)
+                adresse = ":".join(m.group(1)[i:i + 2].upper()
+                                   for i in range(0, 12, 2)) if m else ""
+                if nom:
+                    appareils.append({"nom": nom, "adresse": adresse,
+                                      "etat": d.get("Status") or "",
+                                      "type": "Bluetooth"})
+        elif sys.platform == "darwin":
+            r = subprocess.run(["system_profiler", "SPBluetoothDataType"],
+                               capture_output=True, text=True, errors="replace", timeout=30)
+            brut = r.stdout
+            nom = None
+            for ligne in brut.splitlines():
+                t = ligne.strip()
+                if t.endswith(":") and "Bluetooth" not in t and len(t) > 2:
+                    nom = t[:-1]
+                m = re.search(r"Address:\s*([0-9A-Fa-f:]{17})", t)
+                if m and nom:
+                    appareils.append({"nom": nom, "adresse": m.group(1).upper(),
+                                      "etat": "", "type": "Bluetooth"})
+                    nom = None
+        else:
+            subprocess.run(["bluetoothctl", "--timeout", "6", "scan", "on"],
+                           capture_output=True, text=True, errors="replace", timeout=15)
+            r = subprocess.run(["bluetoothctl", "devices"],
+                               capture_output=True, text=True, errors="replace", timeout=15)
+            brut = r.stdout
+            for ligne in brut.splitlines():
+                m = re.match(r"Device\s+([0-9A-Fa-f:]{17})\s+(.*)", ligne.strip())
+                if m:
+                    appareils.append({"nom": m.group(2).strip(),
+                                      "adresse": m.group(1).upper(),
+                                      "etat": "", "type": "Bluetooth"})
+    except FileNotFoundError:
+        return [], "Outil Bluetooth du système introuvable sur ce poste.", brut
+    except Exception as e:
+        return [], f"{type(e).__name__}: {e}", brut
+    # Déduplication par adresse ou nom
+    vus, uniques = set(), []
+    for a in appareils:
+        cle = a["adresse"] or a["nom"].lower()
+        if cle not in vus:
+            vus.add(cle)
+            uniques.append(a)
+    return uniques, "", brut
+
+
+def _ps(commande, timeout=25):
+    """PowerShell silencieux, sortie texte ou '' en cas d'échec."""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", commande],
+                           capture_output=True, text=True, errors="replace",
+                           timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return (r.stdout or "").strip()
+    except Exception:
+        return ""
+
+
+def verifications_securite():
+    """Contrôles de sécurité du poste local. Chaque résultat :
+    {nom, etat: ok|attention|danger|info, detail, conseil}."""
+    res = []
+    def ajoute(nom, etat, detail, conseil=""):
+        res.append({"nom": nom, "etat": etat, "detail": detail, "conseil": conseil})
+    if sys.platform.startswith("win"):
+        profils = _ps("(Get-NetFirewallProfile | ForEach-Object "
+                      "{ $_.Name + '=' + $_.Enabled }) -join ';'")
+        if profils:
+            desactives = [x.split("=")[0] for x in profils.split(";")
+                          if x.endswith("False")]
+            if desactives:
+                ajoute("Pare-feu Windows", "danger",
+                       "Désactivé pour : " + ", ".join(desactives),
+                       "Réactive-le dans Sécurité Windows > Pare-feu.")
+            else:
+                ajoute("Pare-feu Windows", "ok", "Activé sur tous les profils")
+        av = _ps("(Get-CimInstance -Namespace root/SecurityCenter2 "
+                 "-ClassName AntivirusProduct | ForEach-Object "
+                 "{ $_.displayName }) -join ', '")
+        if av:
+            ajoute("Antivirus", "ok", av)
+        else:
+            ajoute("Antivirus", "attention", "Aucun antivirus détecté",
+                   "Vérifie que Windows Defender est actif.")
+        rdp = _ps("(Get-ItemProperty 'HKLM:\\System\\CurrentControlSet\\"
+                  "Control\\Terminal Server').fDenyTSConnections")
+        if rdp == "0":
+            ajoute("Bureau à distance (RDP)", "attention", "Activé",
+                   "Désactive-le si tu ne t'en sers pas : c'est une porte "
+                   "d'entrée classique.")
+        elif rdp == "1":
+            ajoute("Bureau à distance (RDP)", "ok", "Désactivé")
+        smb1 = _ps("(Get-SmbServerConfiguration).EnableSMB1Protocol")
+        if smb1.lower() == "true":
+            ajoute("SMBv1 (vieux partage)", "danger", "Activé",
+                   "Protocole obsolète et dangereux (WannaCry) : désactive-le "
+                   "dans les fonctionnalités Windows.")
+        elif smb1.lower() == "false":
+            ajoute("SMBv1 (vieux partage)", "ok", "Désactivé")
+        invite = _ps("(Get-LocalUser -Name 'Invité' -ErrorAction SilentlyContinue)."
+                     "Enabled")
+        if not invite:
+            invite = _ps("(Get-LocalUser -Name 'Guest' -ErrorAction "
+                         "SilentlyContinue).Enabled")
+        if invite.lower() == "true":
+            ajoute("Compte Invité", "attention", "Activé",
+                   "Désactive le compte Invité s'il ne sert pas.")
+        elif invite.lower() == "false":
+            ajoute("Compte Invité", "ok", "Désactivé")
+        partages = _ps("(Get-SmbShare | Where-Object { $_.Name -notmatch "
+                       "'[$]$' } | ForEach-Object { $_.Name }) -join ', '")
+        if partages:
+            ajoute("Dossiers partagés", "attention", partages,
+                   "Vérifie que ces partages sont voulus et protégés par mot "
+                   "de passe.")
+        else:
+            ajoute("Dossiers partagés", "ok", "Aucun partage réseau")
+        uac = _ps("(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\"
+                  "CurrentVersion\\Policies\\System').EnableLUA")
+        if uac == "0":
+            ajoute("Contrôle de compte (UAC)", "danger", "Désactivé",
+                   "Réactive l'UAC : il bloque les installations silencieuses.")
+        elif uac == "1":
+            ajoute("Contrôle de compte (UAC)", "ok", "Activé")
+        bitlocker = _ps("(Get-BitLockerVolume -MountPoint $env:SystemDrive "
+                        "-ErrorAction SilentlyContinue).ProtectionStatus")
+        if bitlocker:
+            if bitlocker.lower() in ("on", "1"):
+                ajoute("Chiffrement du disque (BitLocker)", "ok", "Activé")
+            else:
+                ajoute("Chiffrement du disque (BitLocker)", "attention",
+                       "Non activé",
+                       "Si ton PC est volé, BitLocker protège tes fichiers.")
+        secureboot = _ps("try { Confirm-SecureBootUEFI } catch { '' }")
+        if secureboot.lower() == "true":
+            ajoute("Démarrage sécurisé", "ok", "Activé")
+        elif secureboot.lower() == "false":
+            ajoute("Démarrage sécurisé", "attention", "Désactivé",
+                   "Active Secure Boot dans le BIOS/UEFI si possible.")
+        admins = _ps("(Get-LocalGroupMember -Group 'Administrateurs' "
+                     "-ErrorAction SilentlyContinue | ForEach-Object "
+                     "{ $_.Name }) -join ', '")
+        if not admins:
+            admins = _ps("(Get-LocalGroupMember -Group 'Administrators' "
+                         "-ErrorAction SilentlyContinue | ForEach-Object "
+                         "{ $_.Name }) -join ', '")
+        if admins:
+            nb = len([a for a in admins.split(",") if a.strip()])
+            ajoute("Comptes administrateurs",
+                   "attention" if nb > 2 else "info", admins,
+                   "Chaque compte admin a les pleins pouvoirs : garde "
+                   "seulement ceux qui servent." if nb > 2 else "")
+        maj = _ps("(Get-HotFix | Sort-Object InstalledOn -Descending | "
+                  "Select-Object -First 1).InstalledOn.ToString('dd/MM/yyyy')")
+        if maj:
+            ajoute("Dernière mise à jour Windows", "info", maj,
+                   "Garde Windows à jour : c'est la protection n°1.")
+    else:
+        ajoute("Système", "info", sys.platform,
+               "Les vérifications détaillées sont pour Windows pour l'instant.")
+    # Ports en écoute sur ce poste
+    try:
+        ecoute = sorted({c["src"].rsplit(":", 1)[-1]
+                         for c in _connexions_actives()
+                         if "LISTEN" in (c["info"] or "").upper()})
+        if ecoute:
+            ajoute("Ports ouverts sur ton PC", "info",
+                   ", ".join(ecoute[:20]),
+                   "Compare avec l'onglet Façade : seuls ceux visibles depuis "
+                   "Internet comptent vraiment.")
+    except Exception:
+        pass
+    # UPnP sur le réseau local (découverte SSDP, lecture seule)
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(2.5)
+        requete = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
+                   "MAN: \"ssdp:discover\"\r\nMX: 2\r\n"
+                   "ST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n")
+        sock.sendto(requete.encode(), ("239.255.255.250", 1900))
+        reponses = 0
+        try:
+            while True:
+                sock.recvfrom(2048)
+                reponses += 1
+        except socket.timeout:
+            pass
+        sock.close()
+        if reponses:
+            ajoute("UPnP de la box", "attention",
+                   f"{reponses} passerelle(s) répondent en UPnP",
+                   "L'UPnP laisse les logiciels ouvrir des ports tout seuls : "
+                   "désactive-le dans ta box si tu n'en as pas besoin.")
+        else:
+            ajoute("UPnP de la box", "ok", "Aucune passerelle UPnP détectée")
+    except Exception:
+        pass
+    # DNS utilisés (tous systèmes)
+    try:
+        dns = []
+        for info in socket.getaddrinfo(socket.gethostname(), None):
+            pass
+        ajoute("IP publique", "info", "voir le bandeau en haut de ColaNet")
+    except Exception:
+        pass
+    return res
+
+
+def notifier_windows(titre, message):
+    """Notification système Windows (toast), sans dépendance."""
+    if not sys.platform.startswith("win"):
+        return
+    script = (
+        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI."
+        "Notifications, ContentType = WindowsRuntime] | Out-Null; "
+        "$xml = [Windows.UI.Notifications.ToastNotificationManager]::"
+        "GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::"
+        "ToastText02); "
+        "$textes = $xml.GetElementsByTagName('text'); "
+        f"$textes[0].AppendChild($xml.CreateTextNode('{titre}')) | Out-Null; "
+        f"$textes[1].AppendChild($xml.CreateTextNode('{message}')) | Out-Null; "
+        "[Windows.UI.Notifications.ToastNotificationManager]::"
+        "CreateToastNotifier('ColaNet').Show("
+        "[Windows.UI.Notifications.ToastNotification]::new($xml))")
+    try:
+        subprocess.Popen(["powershell", "-NoProfile", "-Command", script],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        pass
+
+
+MOTS_DE_PASSE_DEFAUT = (("admin", "admin"), ("admin", "password"),
+                        ("admin", ""), ("root", "root"), ("user", "user"),
+                        ("admin", "1234"))
+
+
+def tester_mots_de_passe_defaut(cibles):
+    """Teste quelques identifiants d'usine sur TES équipements du réseau
+    local (interfaces web). cibles = [(ip, port)]. Lecture seule : une
+    connexion réussie signale juste qu'il faut changer le mot de passe."""
+    trouves = []
+    for ip, port in cibles:
+        try:
+            if not ipaddress.ip_address(ip).is_private:
+                continue
+        except ValueError:
+            continue
+        for identifiant, mdp in MOTS_DE_PASSE_DEFAUT:
+            try:
+                gestionnaire = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+                gestionnaire.add_password(None, f"http://{ip}:{port}/",
+                                          identifiant, mdp)
+                ouvreur = urllib.request.build_opener(
+                    urllib.request.HTTPBasicAuthHandler(gestionnaire))
+                with ouvreur.open(f"http://{ip}:{port}/", timeout=3) as r:
+                    if r.status == 200:
+                        trouves.append((ip, port, identifiant))
+                        break
+            except Exception:
+                continue
+    return trouves
+
+
+def _ip_via_upnp(timeout=3):
+    """Demande l'IP publique directement à ta box (UPnP), sans Internet."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(timeout)
+    requete = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
+               "MAN: \"ssdp:discover\"\r\nMX: 2\r\n"
+               "ST: urn:schemas-upnp-org:service:WANIPConnection:1\r\n\r\n")
+    sock.sendto(requete.encode(), ("239.255.255.250", 1900))
+    reponse, _ = sock.recvfrom(4096)
+    sock.close()
+    m = re.search(r"LOCATION:\s*(\S+)", reponse.decode("utf-8", "replace"),
+                  re.IGNORECASE)
+    if not m:
+        return ""
+    with urllib.request.urlopen(m.group(1), timeout=timeout) as r:
+        description = r.read(65536).decode("utf-8", "replace")
+    base = re.search(r"<URLBase>([^<]+)</URLBase>", description)
+    controle = re.search(
+        r"WANIPConnection.*?<controlURL>([^<]+)</controlURL>",
+        description, re.DOTALL)
+    if not controle:
+        return ""
+    url_controle = urllib.parse.urljoin(
+        base.group(1) if base else m.group(1), controle.group(1))
+    corps = ('<?xml version="1.0"?>'
+             '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
+             's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
+             '<s:Body><u:GetExternalIPAddress '
+             'xmlns:u="urn:schemas-upnp-org:service:WANIPConnection:1">'
+             '</u:GetExternalIPAddress></s:Body></s:Envelope>')
+    req = urllib.request.Request(
+        url_controle, data=corps.encode(), headers={
+            "Content-Type": 'text/xml; charset="utf-8"',
+            "SOAPAction": '"urn:schemas-upnp-org:service:WANIPConnection:1'
+                          '#GetExternalIPAddress"'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        reponse_xml = r.read(8192).decode("utf-8", "replace")
+    m = re.search(r"<NewExternalIPAddress>([^<]+)</NewExternalIPAddress>",
+                  reponse_xml)
+    return str(ipaddress.ip_address(m.group(1).strip())) if m else ""
+
+
+def _ip_via_dns(timeout=3):
+    """Demande DNS spéciale (myip.opendns.com) : le résolveur répond avec
+    ton IP publique, sans passer par le web."""
+    requete = bytearray()
+    requete += b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+    for partie in "myip.opendns.com".split("."):
+        requete.append(len(partie))
+        requete += partie.encode()
+    requete += b"\x00\x00\x01\x00\x01"
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(timeout)
+    sock.sendto(bytes(requete), ("208.67.222.222", 53))
+    reponse, _ = sock.recvfrom(512)
+    sock.close()
+    # Dernière réponse A = 4 derniers octets utiles
+    if len(reponse) >= 4:
+        return str(ipaddress.ip_address(reponse[-4:]))
+    return ""
+
+
+def ip_publique(timeout=3, diagnostic=None):
     for url in SERVICES_IP:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "ColaNet/6.0"})
@@ -3103,9 +3476,24 @@ def ip_publique(timeout=3):
             try:
                 return str(ipaddress.ip_address(brut)), url.split("/")[2]
             except ValueError:
+                if diagnostic is not None:
+                    diagnostic.append(f"{url} : réponse illisible")
                 continue
-        except Exception:
+        except Exception as e:
+            if diagnostic is not None:
+                diagnostic.append(f"{url} : {type(e).__name__}")
             continue
+    for nom, methode in (("ta box (UPnP)", _ip_via_upnp),
+                         ("DNS OpenDNS", _ip_via_dns)):
+        try:
+            ip = methode(timeout)
+            if ip:
+                return ip, nom
+            if diagnostic is not None:
+                diagnostic.append(f"{nom} : pas de réponse")
+        except Exception as e:
+            if diagnostic is not None:
+                diagnostic.append(f"{nom} : {type(e).__name__}")
     return "", ""
 
 
@@ -7173,6 +7561,14 @@ class App(ctk.CTk):
         threading.Thread(target=self._resout_ip_pub, daemon=True).start()
         self._neon_boucle()
         self.after(400, self._plan_animation)
+        for i, cle in enumerate(("analyse", "appareils", "vulns", "securite",
+                                 "plan", "wifi", "terminal", "vnc", "capture"),
+                                start=1):
+            self.bind_all(f"<Control-Key-{i}>",
+                          lambda e, k=cle: self._nav(k))
+        self.bind_all("<Control-r>", lambda e: self.start()
+                      if hasattr(self, "_lancer_analyse") else None)
+        self.after(5000, self._analyse_programmee_boucle)
 
     # ── logo ──────────────────────────────────────────────────────────────────
     def _charge_logo(self):
@@ -7658,16 +8054,17 @@ class App(ctk.CTk):
             "analyse": "▦", "appareils": "▣", "vulns": "△", "fiche": "▤",
             "facade": "◎", "plan": "⌘", "monde": "◉", "wifi": "◔",
             "terminal": "▱", "vnc": "▭", "reseau": "⌂", "json": "{}", "csv": "▥",
-            "capture": "◈", "reglages": "⚙", "historique": "◷",
+            "capture": "◈", "bluetooth": "ᛒ", "securite": "🛡", "reglages": "⚙", "historique": "◷",
         }
         groupes = (
             ("WORKSPACE", (("analyse", "Dashboard"), ("appareils", "Appareils"),
-             ("vulns", "Vulnérabilités"), ("fiche", "Fiche appareil"),
+             ("vulns", "Vulnérabilités"), ("securite", "Sécurité"),
+             ("fiche", "Fiche appareil"),
              ("facade", "Façade"), ("plan", "Carte réseau"),
              ("monde", "Carte du monde"), ("wifi", "Wi-Fi à proximité"),
              ("historique", "Historique"))),
             ("TOOLS", (("terminal", "Terminal"), ("vnc", "Bureau VNC"),
-             ("capture", "Capture"))),
+             ("capture", "Capture"), ("bluetooth", "Bluetooth"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORT", (("json", "Exporter JSON"), ("csv", "Exporter CSV"))),
             ("PREFERENCES", (("reglages", "Apparence"),)),
@@ -7676,8 +8073,10 @@ class App(ctk.CTk):
             ctk.CTkLabel(rail_content, text=groupe, text_color="#a79fd0",
                          font=(FONT, 10, "bold")).pack(anchor="w", padx=17, pady=(13, 5))
             for cle, libelle in items:
-                if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "reglages",
+                if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
+                           "plan",
+                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth",
+                           "reglages",
                            "historique"):
                     commande = lambda k=cle: self._nav(k)
                 elif cle == "reseau":
@@ -7699,8 +8098,10 @@ class App(ctk.CTk):
                 b.bind("<Leave>", lambda e, btn=b, key=cle: self._nav_hover(btn, key, False), add="+")
                 b.bind("<ButtonPress-1>", lambda e, btn=b: self._bouton_presse(btn, 42, True), add="+")
                 b.bind("<ButtonRelease-1>", lambda e, btn=b: self._bouton_presse(btn, 42, False), add="+")
-                if cle in ("analyse", "appareils", "vulns", "fiche", "facade", "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "reglages",
+                if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
+                           "plan",
+                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth",
+                           "reglages",
                            "historique"):
                     self.nav_btns[cle] = b
 
@@ -7745,6 +8146,8 @@ class App(ctk.CTk):
         self.page_terminal = _page_scrollable()
         self.page_vnc = _page_scrollable()
         self.page_capture = _page_scrollable()
+        self.page_bluetooth = _page_scrollable()
+        self.page_securite = _page_scrollable()
         self.page_reglages = _page_scrollable()
         self.page_historique = _page_scrollable()
 
@@ -7775,6 +8178,8 @@ class App(ctk.CTk):
         self._build_terminal()
         self._build_vnc()
         self._build_capture()
+        self._build_bluetooth()
+        self._build_securite()
         self._build_reglages()
         self._build_historique()
         self._nav("analyse")
@@ -8163,6 +8568,8 @@ class App(ctk.CTk):
                    command=self._vnc_depuis_appareil).pack(side="left")
         ttk.Button(barre_confiance2, text="⏰  Réveiller", style="Petit.TButton",
                    command=self._wol_appareil).pack(side="left", padx=(8, 0))
+        ttk.Button(barre_confiance2, text="🏷  Renommer", style="Petit.TButton",
+                   command=self._renommer_appareil).pack(side="left", padx=(8, 0))
         cols = ("ip", "label", "mac", "ouverts", "fermes", "filtres", "confiance")
         self.host_tree = ttk.Treeview(gauche, columns=cols, show="headings",
                                       selectmode="browse", style="Compact.Treeview")
@@ -8920,6 +9327,338 @@ class App(ctk.CTk):
             indice = sortie_brute.split("[ColaNet]", 1)[1].strip()
             msg += "\n\n⚠ " + indice
         self.wifi_msg.set(msg)
+
+    # ── Bluetooth ────────────────────────────────────────────────────────────
+    def _build_bluetooth(self):
+        haut = tk.Frame(self.page_bluetooth, bg=BG)
+        haut.pack(fill="x", pady=(0, 8))
+        tk.Label(haut, text="Appareils Bluetooth détectés par ton système — casques, "
+                 "téléphones, manettes, montres… Aucune connexion n'est établie, "
+                 "c'est juste ce que ton poste voit autour de lui.",
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=760,
+                 justify="left").pack(side="left")
+        self.btn_bt = ttk.Button(haut, text="ᛒ  Scanner le Bluetooth",
+                                 style="Accent.TButton",
+                                 command=self._scan_bt_async)
+        self.btn_bt.pack(side="right")
+        self.btn_bt_test = ttk.Button(haut, text="🛡 Tester la sécurité",
+                                      style="Ghost.TButton",
+                                      command=self._bt_tester_securite)
+        self.btn_bt_test.pack(side="right", padx=(0, 8))
+        enveloppe = tk.Frame(self.page_bluetooth, bg=PANEL,
+                             highlightbackground=BORDER, highlightthickness=1)
+        enveloppe.pack(fill="both", expand=True)
+        cols = ("nom", "adresse", "constructeur", "securite", "etat")
+        self.bt_tree = ttk.Treeview(enveloppe, columns=cols, show="headings",
+                                    selectmode="browse")
+        entetes = {"nom": ("APPAREIL", 280), "adresse": ("ADRESSE", 170),
+                   "constructeur": ("CONSTRUCTEUR", 180),
+                   "securite": ("SÉCURITÉ", 260), "etat": ("ÉTAT", 90)}
+        for c in cols:
+            self.bt_tree.heading(c, text=entetes[c][0])
+            self.bt_tree.column(c, width=entetes[c][1], minwidth=80, anchor="w",
+                                stretch=(c == "nom"))
+        self.bt_tree.tag_configure("ok", foreground=RISK_COLORS["FAIBLE"])
+        self.bt_tree.tag_configure("attention", foreground=RISK_COLORS["MOYEN"])
+        sb = ttk.Scrollbar(enveloppe, orient="vertical", command=self.bt_tree.yview)
+        sbh = ttk.Scrollbar(enveloppe, orient="horizontal", command=self.bt_tree.xview)
+        self.bt_tree.configure(yscrollcommand=sb.set, xscrollcommand=sbh.set)
+        self.bt_tree.grid(row=0, column=0, sticky="nsew")
+        sb.grid(row=0, column=1, sticky="ns")
+        sbh.grid(row=1, column=0, sticky="ew")
+        enveloppe.rowconfigure(0, weight=1)
+        enveloppe.columnconfigure(0, weight=1)
+        bas = tk.Frame(self.page_bluetooth, bg=BG)
+        bas.pack(fill="x", pady=(8, 0))
+        self.bt_msg = tk.StringVar(
+            value="Aucun scan effectué pour l'instant. Pense à activer le "
+                  "Bluetooth de ton poste.")
+        tk.Label(bas, textvariable=self.bt_msg, bg=BG, fg=MUTED, font=(FONT, 10),
+                 wraplength=900, justify="left", anchor="w").pack(fill="x")
+
+    def _bt_securite(self, nom):
+        """Type d'appareil et niveau d'attention d'après son nom/service."""
+        n = nom.lower()
+        if any(k in n for k in ("keyboard", "clavier", "hid", "mouse", "souris")):
+            return "⚠ Saisie — vérifie que c'est le tien", "attention"
+        if any(k in n for k in ("nap", "réseau personnel", "reseau personnel",
+                                "pan", "network")):
+            return "⚠ Réseau Bluetooth", "attention"
+        if any(k in n for k in ("avrcp", "a2dp", "audio", "casque", "headset",
+                                "speaker", "enceinte", "sound")):
+            return "✅ Audio", "ok"
+        if any(k in n for k in ("énumérateur", "enumerator", "num,rateur",
+                                "mediatek", "intel", "qualcomm", "rfcomm",
+                                "protocole", "protocol", "adaptateur",
+                                "adapter", "radio")):
+            return "ℹ Composant de ton PC", ""
+        if any(k in n for k in ("profil", "profile", "service", "attribut",
+                                "attribute", "gatt", "le ")) or n.endswith(" le"):
+            return "ℹ Service Bluetooth", ""
+        if any(k in n for k in ("watch", "montre", "band")):
+            return "✅ Montre / bracelet", "ok"
+        if any(k in n for k in ("phone", "téléphone", "galaxy", "iphone",
+                                "pixel", "xiaomi", "redmi")):
+            return "✅ Téléphone", "ok"
+        return "ℹ Appareil appairé/détecté", ""
+
+    def _bt_tester_securite(self):
+        lignes = [self.bt_tree.item(i, "values")
+                  for i in self.bt_tree.get_children()]
+        if not lignes:
+            self.bt_msg.set("Lance d'abord un scan Bluetooth, puis le test "
+                            "de sécurité.")
+            return
+        noms = [l[0].lower() for l in lignes]
+        resultats = []
+        for nom, adresse, _vend, _secu, etat in lignes:
+            constats, note = [], 100
+            secu, niveau = self._bt_securite(nom)
+            if niveau == "attention":
+                constats.append(secu)
+                note -= 30
+            # Adresse aléatoire/privée : bit local du 1er octet
+            try:
+                premier = int(adresse.split(":")[0], 16)
+                if premier & 0x02:
+                    constats.append("adresse aléatoire (vie privée, normal "
+                                    "pour un téléphone/montre)")
+                if premier & 0x01:
+                    constats.append("⚠ adresse de groupe/multicast inhabituelle")
+                    note -= 20
+            except (ValueError, IndexError):
+                if adresse not in ("—", ""):
+                    constats.append("adresse illisible")
+                    note -= 10
+            if noms.count(nom.lower()) > 1:
+                constats.append("⚠ nom en double — possible imitation")
+                note -= 25
+            if nom.lower() in ("bluetooth device", "unknown", "inconnu") or \
+                    len(nom.strip()) <= 3:
+                constats.append("⚠ nom générique, appareil non identifié")
+                note -= 15
+            if etat.lower() not in ("ok", "connected", "connecté", "détecté"):
+                constats.append(f"état inhabituel : {etat}")
+                note -= 10
+            resultats.append((nom, max(0, note), constats))
+        # Mise à jour de la colonne Sécurité avec la note
+        for item, (nom, note, constats) in zip(
+                self.bt_tree.get_children(), resultats):
+            valeurs = list(self.bt_tree.item(item, "values"))
+            valeurs[3] = f"{note}/100" + ((" · " + " ; ".join(constats))
+                                         if constats else " · ✅ rien à signaler")
+            tag = "attention" if note < 80 else "ok"
+            self.bt_tree.item(item, values=valeurs, tags=(tag,))
+        moyenne = sum(n for _nom, n, _c in resultats) // len(resultats)
+        alertes = sum(1 for _nom, n, _c in resultats if n < 80)
+        self.bt_msg.set(
+            f"🛡 Test terminé : note moyenne {moyenne}/100 sur "
+            f"{len(resultats)} appareil(s), {alertes} à vérifier. "
+            "Un clavier/souris inconnu ou un nom en double mérite un coup "
+            "d'œil dans les paramètres Bluetooth de Windows.")
+
+    def _scan_bt_async(self):
+        self.btn_bt.configure(state="disabled")
+        self.bt_tree.delete(*self.bt_tree.get_children())
+        self.bt_msg.set("Scan Bluetooth en cours…")
+        threading.Thread(target=self._bt_worker, daemon=True).start()
+
+    def _bt_worker(self):
+        try:
+            appareils, erreur, _brut = scan_bluetooth()
+        except Exception as e:
+            appareils, erreur = [], f"{type(e).__name__}: {e}"
+        self.after(0, self._affiche_bt, appareils, erreur)
+
+    def _affiche_bt(self, appareils, erreur):
+        self.btn_bt.configure(state="normal")
+        if erreur and not appareils:
+            self.bt_msg.set("Échec du scan Bluetooth : " + erreur)
+            return
+        if not appareils:
+            self.bt_msg.set("Aucun appareil Bluetooth détecté. Vérifie que le "
+                            "Bluetooth de ton poste est activé et qu'un appareil "
+                            "est à proximité (ou déjà appairé).")
+            return
+        for a in sorted(appareils, key=lambda x: x["nom"].lower()):
+            vendeur = mac_to_vendor(a["adresse"]) if a["adresse"] else ""
+            etat = a["etat"] or "détecté"
+            secu, niveau = self._bt_securite(a["nom"])
+            tag = niveau if niveau in ("ok", "attention") else (
+                "ok" if etat.lower() in ("ok", "connected", "connecté") else "")
+            self.bt_tree.insert("", "end", values=(
+                a["nom"], a["adresse"] or "—", vendeur or "—", secu, etat),
+                tags=(tag,) if tag else ())
+        self.bt_msg.set(f"{len(appareils)} appareil(s) Bluetooth détecté(s) "
+                        "par ton système.")
+
+    # ── Sécurité du poste ────────────────────────────────────────────────────
+    def _build_securite(self):
+        haut = tk.Frame(self.page_securite, bg=BG)
+        haut.pack(fill="x", pady=(0, 8))
+        tk.Label(haut, text="Vérifications de sécurité de TON poste : pare-feu, "
+                 "antivirus, bureau à distance, vieux protocoles, partages… "
+                 "Lecture seule, ColaNet ne modifie rien.",
+                 bg=BG, fg=MUTED, font=(FONT, 10), wraplength=760,
+                 justify="left").pack(side="left")
+        self.btn_secu = ttk.Button(haut, text="🛡  Lancer les vérifications",
+                                   style="Accent.TButton",
+                                   command=self._scan_secu_async)
+        self.btn_secu.pack(side="right")
+        self.btn_mdp = ttk.Button(haut, text="🔑 Mots de passe par défaut",
+                                  style="Ghost.TButton",
+                                  command=self._scan_mdp_async)
+        self.btn_mdp.pack(side="right", padx=(0, 8))
+        enveloppe = tk.Frame(self.page_securite, bg=PANEL,
+                             highlightbackground=BORDER, highlightthickness=1)
+        enveloppe.pack(fill="both", expand=True)
+        cols = ("etat", "controle", "detail", "conseil")
+        self.secu_tree = ttk.Treeview(enveloppe, columns=cols, show="headings",
+                                      selectmode="browse")
+        entetes = {"etat": ("ÉTAT", 110), "controle": ("CONTRÔLE", 240),
+                   "detail": ("RÉSULTAT", 300), "conseil": ("CONSEIL", 420)}
+        for c in cols:
+            self.secu_tree.heading(c, text=entetes[c][0])
+            self.secu_tree.column(c, width=entetes[c][1], minwidth=80, anchor="w",
+                                  stretch=(c == "conseil"))
+        self.secu_tree.tag_configure("ok", foreground=RISK_COLORS["FAIBLE"])
+        self.secu_tree.tag_configure("attention", foreground=RISK_COLORS["MOYEN"])
+        self.secu_tree.tag_configure("danger", foreground=RISK_COLORS["CRITIQUE"],
+                                     font=(FONT, 10, "bold"))
+        sb = ttk.Scrollbar(enveloppe, orient="vertical", command=self.secu_tree.yview)
+        sbh = ttk.Scrollbar(enveloppe, orient="horizontal", command=self.secu_tree.xview)
+        self.secu_tree.configure(yscrollcommand=sb.set, xscrollcommand=sbh.set)
+        self.secu_tree.grid(row=0, column=0, sticky="nsew")
+        sb.grid(row=0, column=1, sticky="ns")
+        sbh.grid(row=1, column=0, sticky="ew")
+        enveloppe.rowconfigure(0, weight=1)
+        enveloppe.columnconfigure(0, weight=1)
+        bas = tk.Frame(self.page_securite, bg=BG)
+        bas.pack(fill="x", pady=(8, 0))
+        self.secu_msg = tk.StringVar(value="Aucune vérification lancée pour l'instant.")
+        tk.Label(bas, textvariable=self.secu_msg, bg=BG, fg=MUTED, font=(FONT, 10),
+                 wraplength=900, justify="left", anchor="w").pack(fill="x")
+
+    def _scan_secu_async(self):
+        self.btn_secu.configure(state="disabled")
+        self.secu_tree.delete(*self.secu_tree.get_children())
+        self.secu_msg.set("Vérifications en cours…")
+        threading.Thread(target=self._secu_worker, daemon=True).start()
+
+    def _secu_worker(self):
+        try:
+            resultats = verifications_securite()
+        except Exception as e:
+            resultats = [{"nom": "Erreur", "etat": "danger",
+                          "detail": f"{type(e).__name__}: {e}", "conseil": ""}]
+        self.after(0, self._affiche_secu, resultats)
+
+    def _affiche_secu(self, resultats):
+        self.btn_secu.configure(state="normal")
+        icones = {"ok": "✅ OK", "attention": "⚠ Attention",
+                  "danger": "⛔ Danger", "info": "ℹ Info"}
+        note = 100
+        for r in resultats:
+            if r["etat"] == "danger":
+                note -= 25
+            elif r["etat"] == "attention":
+                note -= 10
+            self.secu_tree.insert("", "end", values=(
+                icones.get(r["etat"], r["etat"]), r["nom"], r["detail"],
+                r["conseil"]), tags=(r["etat"],) if r["etat"] != "info" else ())
+        note = max(0, note)
+        dangers = sum(1 for r in resultats if r["etat"] == "danger")
+        attentions = sum(1 for r in resultats if r["etat"] == "attention")
+        self.secu_msg.set(
+            f"Note de sécurité du poste : {note}/100 · {dangers} danger(s), "
+            f"{attentions} point(s) d'attention sur {len(resultats)} contrôles.")
+
+    def _scan_mdp_async(self):
+        cibles = sorted({(r.ip, r.port) for r in getattr(self, "results", [])
+                         if r.port in (80, 8080, 8000, 8888)})
+        if not cibles:
+            self.secu_msg.set("Lance d'abord une analyse du réseau : je testerai "
+                              "les interfaces web trouvées (tes équipements "
+                              "uniquement).")
+            return
+        if not messagebox.askyesno(
+                "Mots de passe par défaut",
+                f"Tester quelques identifiants d'usine (admin/admin…) sur "
+                f"{len(cibles)} interface(s) web de TON réseau local ?\n\n"
+                "À ne faire que sur tes propres équipements."):
+            return
+        self.btn_mdp.configure(state="disabled")
+        self.secu_msg.set("Test des mots de passe par défaut en cours…")
+        threading.Thread(target=self._mdp_worker, args=(cibles,),
+                         daemon=True).start()
+
+    def _mdp_worker(self, cibles):
+        trouves = tester_mots_de_passe_defaut(cibles)
+        self.after(0, self._affiche_mdp, trouves, len(cibles))
+
+    def _affiche_mdp(self, trouves, nb_cibles):
+        self.btn_mdp.configure(state="normal")
+        for ip, port, identifiant in trouves:
+            self.secu_tree.insert("", "end", values=(
+                "⛔ Danger", f"Mot de passe par défaut {ip}:{port}",
+                f"Connexion réussie avec l'identifiant « {identifiant} »",
+                "Change ce mot de passe tout de suite dans l'interface de "
+                "l'appareil."), tags=("danger",))
+        if trouves:
+            self.secu_msg.set(f"⚠ {len(trouves)} appareil(s) avec mot de passe "
+                              "d'usine : change-les !")
+        else:
+            self.secu_msg.set(f"✅ Aucun mot de passe par défaut trouvé sur "
+                              f"{nb_cibles} interface(s) testée(s).")
+
+    # ── Renommage des appareils ──────────────────────────────────────────────
+    def _nom_perso(self, ip, mac=""):
+        noms = charger_prefs().get("noms_perso") or {}
+        return noms.get(mac) or noms.get(ip) or ""
+
+    def _renommer_appareil(self):
+        sel = self.host_tree.selection() if hasattr(self, "host_tree") else ()
+        if not sel:
+            messagebox.showinfo("Renommer", "Sélectionne d'abord un appareil.")
+            return
+        ip = sel[0]
+        info = self.hosts_info.get(ip)
+        mac = getattr(info, "mac", "") or ""
+        actuel = self._nom_perso(ip, mac)
+        nom = simpledialog.askstring(
+            "Renommer l'appareil",
+            f"Ton nom pour {ip} (vide = nom d'origine) :",
+            initialvalue=actuel, parent=self)
+        if nom is None:
+            return
+        prefs = charger_prefs()
+        noms = prefs.get("noms_perso") or {}
+        cle = mac or ip
+        if nom.strip():
+            noms[cle] = nom.strip()
+        else:
+            noms.pop(cle, None)
+        prefs["noms_perso"] = noms
+        sauver_prefs(prefs)
+        self.status.set(f"🏷 {ip} renommé « {nom.strip()} »" if nom.strip()
+                        else f"🏷 Nom d'origine restauré pour {ip}")
+        self._maj_ligne_hote(ip)
+
+    # ── Analyse programmée + badges ──────────────────────────────────────────
+    def _analyse_programmee_boucle(self):
+        prefs = charger_prefs()
+        heure = prefs.get("analyse_heure") or ""
+        if heure and time.strftime("%H:%M") == heure:
+            jour = time.strftime("%Y-%m-%d")
+            if prefs.get("analyse_dernier_jour") != jour:
+                prefs["analyse_dernier_jour"] = jour
+                sauver_prefs(prefs)
+                self.status.set("📅 Analyse programmée lancée")
+                try:
+                    self.start()
+                except Exception:
+                    pass
+        self.after(60000, self._analyse_programmee_boucle)
 
     # ── Terminal intégré (multi-onglets) ─────────────────────────────────────
     # Chaque onglet possède son état complet (sortie, session/PTY, dossier
@@ -12895,15 +13634,24 @@ class App(ctk.CTk):
             value=_PREFS_POLICE.get("splash") is not False)
         ttk.Checkbutton(perso, text="Écran de démarrage",
                         variable=self.reglage_splash_var).pack(side="left", padx=(12, 0))
+        prog = tk.Frame(inner, bg=PANEL)
+        prog.grid(row=7, column=0, sticky="w", pady=(0, 12))
+        tk.Label(prog, text="📅 Analyse automatique chaque jour à (HH:MM, "
+                 "vide = désactivée) :", bg=PANEL, fg=FG,
+                 font=(FONT, 10)).pack(side="left")
+        self.reglage_heure_var = tk.StringVar(
+            value=_PREFS_POLICE.get("analyse_heure") or "")
+        ttk.Entry(prog, textvariable=self.reglage_heure_var, width=7,
+                  font=(MONO, 11)).pack(side="left", padx=(8, 0))
         tk.Label(inner, text="APERÇU", bg=PANEL, fg=MUTED,
-                 font=(FONT, 9, "bold")).grid(row=7, column=0, sticky="w", pady=(4, 4))
+                 font=(FONT, 9, "bold")).grid(row=8, column=0, sticky="w", pady=(4, 4))
         self.reglage_apercu1 = tk.Label(inner, text="ColaNet — inventaire réseau",
                                         bg=PANEL2, fg=FG, anchor="w")
-        self.reglage_apercu1.grid(row=8, column=0, sticky="ew", pady=(0, 6), ipady=6,
+        self.reglage_apercu1.grid(row=9, column=0, sticky="ew", pady=(0, 6), ipady=6,
                                   ipadx=8)
         self.reglage_apercu2 = tk.Label(inner, text="192.168.1.1   TCP  22  OPEN  ssh",
                                         bg=PANEL2, fg=FG, anchor="w")
-        self.reglage_apercu2.grid(row=9, column=0, sticky="ew", pady=(0, 14), ipady=6,
+        self.reglage_apercu2.grid(row=10, column=0, sticky="ew", pady=(0, 14), ipady=6,
                                   ipadx=8)
         self._reglage_maj_apercu()
         cb1.bind("<<ComboboxSelected>>", lambda _=None: self._reglage_maj_apercu())
@@ -12962,7 +13710,8 @@ class App(ctk.CTk):
                       "theme": self.reglage_theme_var.get(),
                       "couleur_perso": self.reglage_couleur_var.get().strip(),
                       "neon": bool(self.reglage_neon_var.get()),
-                      "splash": bool(self.reglage_splash_var.get())})
+                      "splash": bool(self.reglage_splash_var.get()),
+                      "analyse_heure": self.reglage_heure_var.get().strip()})
         sauver_prefs(prefs)
         self._redemarrer()
 
@@ -13101,6 +13850,9 @@ class App(ctk.CTk):
             self.lift()
         except tk.TclError:
             pass
+        threading.Thread(target=notifier_windows, args=(
+            "ColaNet — nouvel appareil",
+            " ; ".join(details)[:180]), daemon=True).start()
         self.status.set("🔔 Nouvel appareil détecté : " + ", ".join(details))
 
     def _presence_texte(self):
@@ -13946,6 +14698,8 @@ class App(ctk.CTk):
             "terminal": ("Terminal", "Outils et commandes réseau"),
             "vnc": ("Bureau VNC", "Se connecter aux écrans VNC détectés"),
             "capture": ("Capture", "Observation du trafic réseau"),
+            "bluetooth": ("Bluetooth", "Appareils Bluetooth à proximité"),
+            "securite": ("Sécurité", "Vérifications de sécurité de ton poste"),
             "reglages": ("Apparence", "Personnalisation et préférences de ColaNet"),
             "historique": ("Historique", "Analyses et profils enregistrés"),
         }
@@ -13955,7 +14709,8 @@ class App(ctk.CTk):
             "facade": self.page_facade, "plan": self.page_plan,
             "monde": self.page_monde, "wifi": self.page_wifi,
             "terminal": self.page_terminal, "vnc": self.page_vnc,
-            "capture": self.page_capture,
+            "capture": self.page_capture, "bluetooth": self.page_bluetooth,
+            "securite": self.page_securite,
             "reglages": self.page_reglages, "historique": self.page_historique,
         }
         if cle not in pages:
@@ -14047,14 +14802,16 @@ class App(ctk.CTk):
     # ── IP publique / façade ──────────────────────────────────────────────────
     def _resout_ip_pub(self):
         ip, src = "", ""
+        diagnostic = []
         for _ in range(3):
             try:
-                ip, src = ip_publique()
+                ip, src = ip_publique(diagnostic=diagnostic)
             except Exception:
                 ip, src = "", ""
             if ip:
                 break
             time.sleep(2)
+        self._ip_diagnostic = diagnostic
         self.after(0, self._affiche_ip_pub, ip, src)
 
     def _affiche_ip_pub(self, ip, src):
@@ -14067,8 +14824,10 @@ class App(ctk.CTk):
         else:
             loc = ip_locale() or "inconnue"
             self.pub_txt.set(f"IP publique : indéterminée · adresse locale {loc} · "
-                             "nouvel essai dans 30 s (clique le bandeau pour "
-                             "réessayer tout de suite)")
+                             "clique le bandeau pour le diagnostic")
+            if getattr(self, "_ip_diagnostic", None):
+                self.status.set("IP publique — échecs : "
+                                + " · ".join(self._ip_diagnostic[:4]))
             self.after(30000, lambda: threading.Thread(
                 target=self._resout_ip_pub, daemon=True).start())
 
@@ -14561,8 +15320,21 @@ class App(ctk.CTk):
             if inconnus:
                 raisons.append(f"⚠ {inconnus} appareil(s) inconnu(s) — "
                                "marque-les comme connus si c'est normal")
+            prefs_b = charger_prefs()
+            badges = prefs_b.get("badges") or {}
+            if not badges.get("premier_scan"):
+                badges["premier_scan"] = time.strftime("%d/%m/%Y")
+            if score >= 80:
+                badges.setdefault("reseau_propre", time.strftime("%d/%m/%Y"))
+            if prefs_b.get("badges") != badges:
+                prefs_b["badges"] = badges
+                sauver_prefs(prefs_b)
+            texte_badges = "🏆 " + " · ".join(
+                f"{nom} ({date})" for nom, date in
+                (("Premier scan", badges.get("premier_scan")),
+                 ("Réseau propre", badges.get("reseau_propre"))) if date)
             self.score_raisons.set(
-                f"Score de sécurité : {score}/100"
+                f"Score de sécurité : {score}/100\n{texte_badges}"
                 + ("\n" + "\n".join(raisons) if raisons
                    else "\nRien à signaler, beau réseau."))
 
@@ -14637,7 +15409,8 @@ class App(ctk.CTk):
             confiance_lbl = "✓ connu"
         else:
             confiance_lbl = "—"
-        self.host_tree.item(ip, values=(ip, info.device_label(), info.mac or "—",
+        nom_affiche = self._nom_perso(ip, info.mac or "") or info.device_label()
+        self.host_tree.item(ip, values=(ip, nom_affiche, info.mac or "—",
                                         ouverts, fermes, filtres, confiance_lbl), tags=(tag,))
         self._dirty = True
 
