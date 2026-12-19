@@ -56,7 +56,7 @@ class FondVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         // lueur rouge tres diffuse en haut, aucun cercle visible
         val accent = Color.parseColor(activite.accent())
         for (i in 12 downTo 1) {
-            pinceau.color = Color.argb(3, Color.red(accent), Color.green(accent), Color.blue(accent))
+            pinceau.color = Color.argb(6, Color.red(accent), Color.green(accent), Color.blue(accent))
             canvas.drawOval(-width * 0.35f * i / 12f, -height * 0.22f * i / 12f,
                 width * (1f + 0.35f * i / 12f), height * 0.30f * i / 12f, pinceau)
         }
@@ -466,7 +466,7 @@ class MainActivity : Activity() {
             intArrayOf(Color.parseColor("#2a0d13"), Color.parseColor("#12060a"),
                 Color.parseColor("#0a0507"))).apply {
             cornerRadius = rayon
-            setStroke(dp(1), Color.argb(150, 255, 45, 63))
+            setStroke(dp(1), Color.argb(190, 255, 45, 63))
         }
         val reflet = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.argb(70, 255, 255, 255), Color.TRANSPARENT)).apply {
@@ -617,7 +617,7 @@ class MainActivity : Activity() {
             "plus" to "⚙\nParamètres")
         pages.forEach { (cle, libelle) ->
             nav.addView(Button(this).apply {
-                text = libelle; textSize = 12f; isAllCaps = false
+                text = libelle; textSize = 13f; isAllCaps = false
                 setPadding(0, 0, 0, 0); minWidth = 0; minimumWidth = 0
                 minHeight = 0; minimumHeight = 0; maxLines = 1
                 gravity = Gravity.CENTER
@@ -630,7 +630,7 @@ class MainActivity : Activity() {
                     setColor(Color.TRANSPARENT); cornerRadius = 999f
                 }
                 setOnClickListener { page = cle; afficher() }
-                layoutParams = LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f).apply {
                     leftMargin = 3; rightMargin = 3
                 }
             })
@@ -643,21 +643,20 @@ class MainActivity : Activity() {
             "bluetooth" to ("Bluetooth" to "Appareils sans fil autour de toi"),
             "limiteur" to ("Limiteur" to "Débit en direct, comme NetLimiter"),
             "capture" to ("Capture" to "Domaines et trafic en direct"),
-            "internet" to ("Internet" to "Vitesse, ping, Wi-Fi et qui consomme"),
-            "plus" to ("Plus" to "Thèmes, Wi-Fi et réglages"))
+            "internet" to ("Réseau" to "Internet : vitesse, ping, Wi-Fi, qui consomme"),
+            "historique" to ("Historique" to "Consommation et présence, jour par jour"),
+            "plus" to ("Paramètres" to "Thèmes, Wi-Fi et réglages"))
         val (titrePage, sousTitre) = titres[page] ?: ("ColaNet" to "")
-        if (page != "dashboard") {
-            contenu.addView(texte(titrePage, 30f, "#ffffff", true).apply {
-                setPadding(dp(4), dp(10), dp(4), dp(2))
-            })
-            contenu.addView(texte(sousTitre, 15f, "#a79aa0").apply {
-                setPadding(dp(4), 0, dp(4), dp(16))
-            })
-        }
+        contenu.addView(texte(titrePage, 34f, "#ffffff", true).apply {
+            setPadding(dp(4), dp(12), dp(4), dp(2))
+        })
+        contenu.addView(texte(sousTitre, 15f, "#a79aa0").apply {
+            setPadding(dp(4), 0, dp(4), dp(16))
+        })
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
             "carte" -> pageCarte(); "securite" -> pageSecurite()
-            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet", "historique" -> pageInternet(); else -> pagePlus()
+            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "historique" -> pageHistorique(); else -> pagePlus()
         }
     }
 
@@ -667,7 +666,74 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 20 }
     }
 
+    // Grosses cartes d'accès nommées : on retrouve tout, rien de caché
+    private fun accesFonctions(): LinearLayout {
+        val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        section.addView(texte("Toutes les fonctions", 22f, "#ffffff", true).apply {
+            setPadding(dp(4), dp(4), dp(4), dp(4)) })
+        section.addView(texte("Touche une carte pour ouvrir la fonction.", 14f, "#a79aa0").apply {
+            setPadding(dp(4), 0, dp(4), dp(12)) })
+        val fonctions = listOf(
+            arrayOf("🚦", "Limiteur", "Débit et applications", "limiteur"),
+            arrayOf("🎯", "Capture", "Domaines en direct", "capture"),
+            arrayOf("🛡", "Sécurité", "Points à vérifier", "securite"),
+            arrayOf("🔵", "Bluetooth", "Appareils autour", "bluetooth"),
+            arrayOf("🌐", "Internet", "Vitesse, ping, Wi-Fi", "internet"),
+            arrayOf("📱", "Appareils", "Qui est connecté", "appareils"))
+        fonctions.chunked(2).forEach { paire ->
+            val ligne = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) } }
+            paire.forEachIndexed { i, f ->
+                val c = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; background = verre()
+                    setPadding(dp(18), dp(18), dp(18), dp(18)); elevation = dp(6).toFloat()
+                    isClickable = true; isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(0, dp(150), 1f).apply {
+                        if (i == 0) rightMargin = dp(6) else leftMargin = dp(6) }
+                    setOnClickListener { page = f[3]; afficher() } }
+                val haut = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                haut.addView(texte(f[0], 22f, "#ffffff", true).apply {
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#2a0a10")); cornerRadius = 999f
+                        setStroke(dp(1), Color.parseColor(accent())) }
+                    layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)) })
+                haut.addView(texte("›", 28f, "#ff5a64", true).apply {
+                    gravity = Gravity.END
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+                c.addView(haut)
+                c.addView(texte(f[1], 20f, "#ffffff", true).apply { setPadding(0, dp(12), 0, dp(2)) })
+                c.addView(texte(f[2], 13f, "#a79aa0"))
+                ligne.addView(c) }
+            section.addView(ligne) }
+        return section
+    }
+
+    private fun pageHistorique() {
+        contenu.addView(accesFonctions())
+        majHistoriqueValeurs()
+        val c = carte(""); c.removeAllViews()
+        val totalHist = netHistoriqueValeurs.sum()
+        enteteCarte(c, "📊 Consommation", "7 derniers jours",
+            if (totalHist >= 1024) "%.1f Go".format(totalHist / 1024) else "%.0f Mo".format(totalHist))
+        c.addView(BarresVue(this, this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(210)).apply { topMargin = dp(8) } })
+        c.addView(texte(historiqueDebitTexte(), 15f, "#c9c9d1").apply { setPadding(0, dp(12), 0, 0) })
+        contenu.addView(c)
+        val c2 = carte(""); c2.removeAllViews()
+        enteteCarte(c2, "📱 Appareils", "${appareils.size} vu(s) · ${connus.size} connu(s)")
+        if (appareils.isEmpty()) c2.addView(ligneVerre("❓", "Aucune analyse", "Lance une analyse depuis l'Accueil", "", null))
+        else appareils.take(8).forEach {
+            c2.addView(ligneVerre("📱", it.nom.ifEmpty { it.ip }, it.ip, "",
+                if (it.ip in connus) "● Connu" else "⚠ Inconnu",
+                if (it.ip in connus) "#2ee66b" else "#ff8a1e")) }
+        contenu.addView(c2)
+    }
+
     private fun pageDashboard() {
+        contenu.addView(accesFonctions())
         // Exactement comme l'image : Ping / Panne / Consommation / Inconnus / Site
         val mesures = netPing.filter { it >= 0 }
         val cPing = carte(""); cPing.removeAllViews()
@@ -743,18 +809,11 @@ class MainActivity : Activity() {
 
         // accès aux autres fonctions
         val cAcces = carte(""); cAcces.removeAllViews()
-        enteteCarte(cAcces, "ColaNet", "Analyse, Limiteur, Capture, Sécurité")
+        enteteCarte(cAcces, "🔍 Analyser mon réseau", "Chercher les appareils connectés chez toi")
         val champ = champCible(); cAcces.addView(champ)
         cAcces.addView(bouton("Lancer l'analyse") {
             cibleTexte = champ.text.toString().trim(); scanner()
         }, LinearLayout.LayoutParams(-1, dp(56)))
-        val acces = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
-        for ((libelle, cible) in listOf("Limiteur" to "limiteur", "Capture" to "capture",
-                "Sécurité" to "securite", "Bluetooth" to "bluetooth")) {
-            acces.addView(bouton(libelle) { page = cible; afficher() },
-                LinearLayout.LayoutParams(0, dp(52), 1f).apply { rightMargin = dp(6) }) }
-        cAcces.addView(acces)
         if (scoreActuel >= 0) cAcces.addView(texte("Score de sécurité : $scoreActuel/100",
             16f, "#ffffff", true).apply { setPadding(0, dp(12), 0, 0) })
         contenu.addView(cAcces)
@@ -1757,6 +1816,7 @@ class MainActivity : Activity() {
     }
 
     private fun pageInternet() {
+        contenu.addView(accesFonctions())
         // pastille état + date
         val ligneEtat = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
