@@ -1,3 +1,5 @@
+![ColaNet](colanet-banner.png)
+
 # 🥤 ColaNet
 
 **ColaNet** est un outil gratuit d'audit réseau domestique, pensé pour que n'importe qui puisse voir ce qui se passe sur son propre réseau Wi-Fi/local — sans ligne de commande à apprendre, sans jargon de pentester.
