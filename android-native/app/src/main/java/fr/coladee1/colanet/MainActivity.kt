@@ -362,7 +362,7 @@ class MainActivity : Activity() {
         textes.addView(texte("Ton réseau, en un coup d'œil.", 17f, accent(), true)
             .apply { setPadding(0, 4, 0, 8) })
         val bas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bas.addView(texte("PC + mobile · version 1.2.0", 14f, "#c9c9d1")
+        bas.addView(texte("PC + mobile", 14f, "#c9c9d1")
             .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
         bas.addView(texte("● Réseau actif", 13f, "#2ee66b", true).apply {
             background = verre("#101014", 999f); setPadding(22, 10, 22, 10)
@@ -376,7 +376,7 @@ class MainActivity : Activity() {
         contenu.removeAllViews(); nav.removeAllViews()
         val pages = listOf("dashboard" to "Acc.", "appareils" to "App.",
             "carte" to "Carte", "securite" to "Sécu", "bluetooth" to "BT",
-            "limiteur" to "Limit.", "capture" to "Capt.", "plus" to "Plus")
+            "limiteur" to "Limit.", "capture" to "Capt.", "internet" to "Net", "plus" to "Plus")
         pages.forEach { (cle, libelle) ->
             nav.addView(Button(this).apply {
                 text = libelle; textSize = 12f; isAllCaps = false
@@ -405,6 +405,7 @@ class MainActivity : Activity() {
             "bluetooth" to ("Bluetooth" to "Appareils sans fil autour de toi"),
             "limiteur" to ("Limiteur" to "Débit en direct, comme NetLimiter"),
             "capture" to ("Capture" to "Domaines et trafic en direct"),
+            "internet" to ("Internet" to "Vitesse, ping, Wi-Fi et qui consomme"),
             "plus" to ("Plus" to "Thèmes, Wi-Fi et réglages"))
         val (titrePage, sousTitre) = titres[page] ?: ("ColaNet" to "")
         contenu.addView(banniere())
@@ -417,7 +418,7 @@ class MainActivity : Activity() {
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
             "carte" -> pageCarte(); "securite" -> pageSecurite()
-            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); else -> pagePlus()
+            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); else -> pagePlus()
         }
     }
 
@@ -1342,6 +1343,196 @@ class MainActivity : Activity() {
                     .apply()
                 afficher()
             }
+        }
+    }
+
+
+    // ── Internet : tout sauf mode jeu ─────────────────────────────
+    private var netResultat = "Touche un bouton pour mesurer."
+    private var netPing = mutableListOf<Long>()
+    private var coupureSurveille = false
+    private var etaitEnLigne = true
+
+    private fun ligneNet(c: LinearLayout, t: String) {
+        c.addView(texte(t, 16f, "#e8e8ee").apply { setPadding(0, 14, 0, 0) })
+    }
+    private fun majNet(t: String) { netResultat = t; statut.text = t.lines().first(); if (page=="internet") afficher() }
+    private fun pingMs(hote: String): Long {
+        val d = System.nanoTime()
+        return try {
+            val a = InetAddress.getByName(hote)
+            if (a.isReachable(2000)) (System.nanoTime()-d)/1000000 else -1
+        } catch (e: Exception) { -1 }
+    }
+    private fun pageInternet() {
+        val c0 = carte("🌐 RÉSULTAT")
+        ligneNet(c0, netResultat); contenu.addView(c0)
+        // 1 qui consomme
+        val c1 = carte("👀 QUI CONSOMME TON INTERNET")
+        val dom = CaptureVpnService.domaines.entries.sortedByDescending { it.value }.take(5)
+        ligneNet(c1, "Débit du téléphone : ⬇ ${"%.1f".format(debitDesc*8/1e6)} Mb/s · ⬆ ${"%.1f".format(debitMont*8/1e6)} Mb/s\n" +
+            "Appareils vus : ${appareils.size} (lance une analyse dans Appareils)\n" +
+            if (dom.isEmpty()) "Domaines : démarre la Capture pour voir qui consomme."
+            else dom.joinToString("\n") { "• ${it.key} — ${it.value} flux" })
+        c1.addView(bouton("Voir les applications (Limiteur)") { page="limiteur"; afficher() }, LinearLayout.LayoutParams(-1,140))
+        contenu.addView(c1)
+        // 2 test vitesse
+        val c2 = carte("⚡ TEST DE VITESSE COMPLET")
+        ligneNet(c2, "Descendant, montant, ping, gigue et note, mesurés en vrai (Cloudflare).")
+        c2.addView(bouton("Lancer le test complet") { testVitesse() }, LinearLayout.LayoutParams(-1,140))
+        contenu.addView(c2)
+        // 3 ping direct
+        val c3 = carte("📍 PING EN DIRECT")
+        ligneNet(c3, if (netPing.isEmpty()) "Box, Google et serveur de jeu, 10 mesures." else netPing.joinToString(" · ") { if(it<0) "—" else "${it}ms" })
+        c3.addView(bouton("Mesurer le ping") {
+            thread {
+                val box = cibleTexte.substringBefore("/").substringBeforeLast(".") + ".1"
+                val r = mutableListOf<Long>()
+                repeat(10) { r.add(pingMs("8.8.8.8")); Thread.sleep(300) }
+                runOnUiThread { netPing = r
+                    majNet("Ping box ($box) : ${pingMs(box)} ms\nPing Google : ${r.filter{it>=0}.average().toInt()} ms en moyenne\nMesures : " + r.joinToString(" · "){ if(it<0) "—" else "${it}ms" }) }
+            }
+        }, LinearLayout.LayoutParams(-1,140))
+        contenu.addView(c3)
+        // 4 wifi
+        val c4 = carte("📶 QUALITÉ WI-FI")
+        ligneNet(c4, infoWifi() + "\n" + qualiteWifi())
+        c4.addView(bouton("Scanner les Wi-Fi voisins") { scanWifi() }, LinearLayout.LayoutParams(-1,140))
+        contenu.addView(c4)
+        // 5 IP publique
+        val c5 = carte("🌍 IP PUBLIQUE")
+        ligneNet(c5, "IP publique : $ipPublique")
+        c5.addView(bouton("Fournisseur et ville approximative") {
+            thread {
+                val t = try {
+                    val conn = URL("https://ipapi.co/json/").openConnection() as HttpURLConnection
+                    conn.connectTimeout=5000; conn.readTimeout=5000
+                    val j = conn.inputStream.bufferedReader().readText()
+                    fun champ(k:String) = Regex("\"$k\"\\s*:\\s*\"([^\"]*)\"").find(j)?.groupValues?.get(1) ?: "?"
+                    "IP : ${champ("ip")}\nFournisseur : ${champ("org")}\nVille approximative : ${champ("city")}, ${champ("country_name")}"
+                } catch (e: Exception) { "Infos indisponibles pour le moment." }
+                runOnUiThread { majNet(t) }
+            }
+        }, LinearLayout.LayoutParams(-1,140))
+        contenu.addView(c5)
+        // 6 domaines
+        val c6 = carte("🏆 SITES LES PLUS VISITÉS")
+        val doms = CaptureVpnService.domaines.entries.sortedByDescending { it.value }.take(10)
+        ligneNet(c6, if (doms.isEmpty()) "Aucun domaine pour l'instant : démarre la Capture et navigue." else doms.mapIndexed{i,e->"${i+1}. ${e.key} — ${e.value}"}.joinToString("\n"))
+        contenu.addView(c6)
+        // 7 coupure + 8 historique
+        val c7 = carte("🚨 COUPURE INTERNET + HISTORIQUE")
+        ligneNet(c7, "Surveillance coupure : ${if(coupureSurveille) "active" else "arrêtée"} (ColaNet ouvert)\n" + historiqueDebitTexte())
+        c7.addView(bouton(if(coupureSurveille) "Arrêter la surveillance coupure" else "Surveiller les coupures") {
+            coupureSurveille = !coupureSurveille; if (coupureSurveille) boucleCoupure(); afficher()
+        }, LinearLayout.LayoutParams(-1,140))
+        contenu.addView(c7)
+        // 9 inconnus
+        val c9 = carte("❓ APPAREILS INCONNUS")
+        val inc = appareils.filter { it.ip !in connus }
+        ligneNet(c9, if (appareils.isEmpty()) "Lance une analyse dans Appareils." else if (inc.isEmpty()) "✅ Aucun inconnu, tout est connu." else inc.joinToString("\n"){"⚠ ${it.nom.ifEmpty{it.ip}} (${it.ip})"})
+        c9.addView(bouton("Analyser les appareils") { page="appareils"; afficher() }, LinearLayout.LayoutParams(-1,140))
+        contenu.addView(c9)
+        // 11 verifier site
+        val c11 = carte("🔎 VÉRIFIER UN SITE")
+        val champ = EditText(this).apply { hint="ex. google.com"; textSize=16f; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background=verre("#1f1f24",32f); setPadding(30,24,30,24); layoutParams=LinearLayout.LayoutParams(-1,-2).apply{topMargin=16;bottomMargin=16} }
+        c11.addView(champ)
+        c11.addView(bouton("Vérifier") { verifierSite(champ.text.toString()) }, LinearLayout.LayoutParams(-1,140))
+        contenu.addView(c11)
+        // 12 partage
+        val c12 = carte("📡 PARTAGE DE CONNEXION")
+        ligneNet(c12, partageTexte())
+        contenu.addView(c12)
+    }
+    private fun qualiteWifi(): String = try {
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        @Suppress("DEPRECATION") val info = wifi.connectionInfo
+        val freq = info.frequency; val canal = if (freq in 2412..2484) (freq-2412)/5+1 else if (freq>=5000) (freq-5000)/5 else -1
+        "Fréquence : $freq MHz · Canal : ${if(canal>0) canal else "?"}"
+    } catch (e: Exception) { "" }
+    private fun scanWifi() {
+        try {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION") val res = wifi.scanResults ?: emptyList()
+            if (res.isEmpty()) { majNet("Aucun Wi-Fi voisin visible (Android limite les scans, réessaie dans 1 min)."); return }
+            val canaux = res.map { if (it.frequency in 2412..2484) (it.frequency-2412)/5+1 else -1 }.filter{it>0}
+            val meilleur = listOf(1,6,11).minByOrNull { c -> canaux.count { kotlin.math.abs(it-c)<3 } } ?: 1
+            majNet(res.sortedByDescending{it.level}.take(8).joinToString("\n"){ "• ${it.SSID.ifEmpty{"(caché)"}} ${it.level} dBm ${it.frequency} MHz" } +
+                "\nMeilleur canal 2,4 GHz conseillé : $meilleur")
+        } catch (e: Exception) { majNet("Scan Wi-Fi impossible (permission localisation ?).") }
+    }
+    private fun historiqueDebitTexte(): String {
+        val jour = SimpleDateFormat("yyyy-MM-dd", Locale.FRANCE).format(Date())
+        val total = TrafficStats.getTotalRxBytes()+TrafficStats.getTotalTxBytes()
+        val prefs = prefs(); val cle = "debit_$jour"
+        if (!prefs.contains(cle)) prefs.edit().putLong(cle, total).apply()
+        val sb = StringBuilder("Historique (relevés quand ColaNet est ouvert) :\n")
+        for (i in 6 downTo 0) {
+            val cal = Calendar.getInstance(); cal.add(Calendar.DAY_OF_YEAR,-i)
+            val d = SimpleDateFormat("yyyy-MM-dd", Locale.FRANCE).format(cal.time)
+            val v = prefs.getLong("debit_$d", -1)
+            sb.append("$d : ${if(v<0) "—" else "%.0f Mo".format(v/1048576.0)}\n")
+        }
+        return sb.toString().trim()
+    }
+    private fun boucleCoupure() {
+        thread {
+            while (coupureSurveille) {
+                val enLigne = pingMs("8.8.8.8") >= 0
+                if (!enLigne && etaitEnLigne) { notifier("ColaNet 🚨","Internet semble coupé"); runOnUiThread{ statut.text="🚨 Internet semble coupé" } }
+                if (enLigne && !etaitEnLigne) { notifier("ColaNet ✅","Internet est revenu"); runOnUiThread{ statut.text="✅ Internet est revenu" } }
+                etaitEnLigne = enLigne; Thread.sleep(15000)
+            }
+        }
+    }
+    private fun verifierSite(brut: String) {
+        var site = brut.trim().removePrefix("https://").removePrefix("http://").substringBefore("/")
+        if (site.isEmpty()) { statut.text="Écris un site, ex. google.com"; return }
+        statut.text = "Vérification de $site…"
+        thread {
+            val d = System.nanoTime(); var t: String
+            try {
+                val conn = URL("https://$site").openConnection() as javax.net.ssl.HttpsURLConnection
+                conn.connectTimeout=6000; conn.readTimeout=6000; conn.instanceFollowRedirects=true
+                val code = conn.responseCode; val ms=(System.nanoTime()-d)/1000000
+                val cert = try { (conn.serverCertificates.firstOrNull() as? java.security.cert.X509Certificate)?.notAfter?.toString() ?: "?" } catch(e:Exception){"?"}
+                t = "✅ $site est en ligne (code $code)\nTemps de réponse : $ms ms\nCertificat valable jusqu'au : $cert"
+            } catch (e: Exception) { t = "⛔ $site ne répond pas en HTTPS (${e.javaClass.simpleName})." }
+            runOnUiThread { majNet(t) }
+        }
+    }
+    private fun partageTexte(): String {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            @Suppress("DEPRECATION") val reseau = cm.activeNetworkInfo
+            val type = reseau?.typeName ?: "?"
+            val total = (TrafficStats.getTotalRxBytes()+TrafficStats.getTotalTxBytes())/1048576
+            "Connexion actuelle : $type\nDonnées totales depuis démarrage : $total Mo\n" +
+            "Android ne dit pas qui utilise ton partage : surveille ici le total, et les domaines dans Capture."
+        } catch (e: Exception) { "Infos partage indisponibles." }
+    }
+    private fun testVitesse() {
+        statut.text = "Test de vitesse complet…"
+        thread {
+            try {
+                val pings = (1..5).map { pingMs("8.8.8.8") }.filter{it>=0}
+                val ping = if(pings.isEmpty()) -1 else pings.average().toLong()
+                val gigue = if(pings.size>1) pings.zipWithNext{a,b->kotlin.math.abs(b-a)}.average().toLong() else 0
+                fun mesure(url:String, envoi:Boolean): Double {
+                    val d=System.nanoTime(); var total=0L
+                    val conn=URL(url).openConnection() as HttpURLConnection
+                    conn.connectTimeout=10000; conn.readTimeout=30000
+                    if (envoi) { conn.requestMethod="POST"; conn.doOutput=true
+                        val data=ByteArray(2000000){1}; conn.outputStream.use{it.write(data)}; total=data.size.toLong()
+                        try{ conn.inputStream.readBytes() }catch(e:Exception){}
+                    } else BufferedInputStream(conn.inputStream).use{ f-> val buf=ByteArray(262144); while(true){val n=f.read(buf); if(n<0)break; total+=n} }
+                    return total*8/max(0.01,(System.nanoTime()-d)/1e9)/1e6
+                }
+                val desc = mesure("https://speed.cloudflare.com/__down?bytes=10000000", false)
+                val mont = mesure("https://speed.cloudflare.com/__up", true)
+                val note = when { desc>=100 && ping in 0..30 -> "Excellent ⭐⭐⭐"; desc>=30 -> "Très bien ⭐⭐"; desc>=10 -> "Correct ⭐"; else -> "Lent" }
+                runOnUiThread { majNet("⬇ Descendant : ${"%.1f".format(desc)} Mb/s\n⬆ Montant : ${"%.1f".format(mont)} Mb/s\n📍 Ping : $ping ms · Gigue : $gigue ms\nNote : $note") }
+            } catch (e: Exception) { runOnUiThread { majNet("Test impossible (connexion ?).") } }
         }
     }
 
