@@ -232,7 +232,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 29f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.1.1", 15f, "#8f9ac7"))
+        entete.addView(texte("v1.1.2", 15f, "#8f9ac7"))
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 15f, "#c9c9d1").apply {
             background = verre("#101014", 999f); setPadding(30, 18, 30, 18)
@@ -697,6 +697,36 @@ class MainActivity : Activity() {
     }
 
 
+
+    private fun intentPcapdroid(action: String): Intent =
+        Intent(Intent.ACTION_VIEW).apply {
+            setClassName("com.emanuelef.remote_capture",
+                "com.emanuelef.remote_capture.activities.CaptureCtrl")
+            putExtra("action", action)
+        }
+
+    private fun demarrerCapturePcapdroid() {
+        try {
+            val intent = intentPcapdroid("start").apply {
+                putExtra("pcap_dump_mode", "pcap_file")
+                putExtra("pcap_name", "colanet.pcap")
+            }
+            startActivityForResult(intent, 4243)
+            statut.text = "Capture demandée à PCAPdroid (autorise-la si demandé)…"
+        } catch (e: Exception) {
+            statut.text = "PCAPdroid introuvable : installe d'abord son APK."
+        }
+    }
+
+    private fun arreterCapturePcapdroid() {
+        try {
+            startActivityForResult(intentPcapdroid("stop"), 4244)
+            statut.text = "Arrêt de la capture demandé. Importe ensuite Download/PCAPdroid/colanet.pcap ci-dessous."
+        } catch (e: Exception) {
+            statut.text = "PCAPdroid introuvable."
+        }
+    }
+
     private fun pageCapture() {
         val c = carte("🦈 CAPTURE WIRESHARK (PCAPDROID)")
         c.addView(texte("Sur téléphone, la capture du trafic passe par un VPN local " +
@@ -704,7 +734,13 @@ class MainActivity : Activity() {
             "PCAPdroid dedans, mais il travaille avec elle :", 15f, "#c9c9d1").apply {
             setPadding(0, 16, 0, 16)
         })
-        c.addView(bouton("1. Ouvrir PCAPdroid") {
+        c.addView(bouton("▶ Démarrer la capture depuis ColaNet") {
+            demarrerCapturePcapdroid()
+        }, LinearLayout.LayoutParams(-1, 145).apply { bottomMargin = 16 })
+        c.addView(bouton("⏹ Arrêter la capture") {
+            arreterCapturePcapdroid()
+        }, LinearLayout.LayoutParams(-1, 145).apply { bottomMargin = 16 })
+        c.addView(bouton("Ouvrir PCAPdroid") {
             val intent = packageManager.getLaunchIntentForPackage("com.emanuelef.remote_capture")
             if (intent != null) startActivity(intent)
             else {

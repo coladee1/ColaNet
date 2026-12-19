@@ -2,7 +2,7 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 android {
     namespace 'fr.coladee1.colanet'
     compileSdk 34
-    defaultConfig { applicationId "fr.coladee1.colanet"; minSdk 21; targetSdk 34; versionCode 111; versionName "1.1.1" }
+    defaultConfig { applicationId "fr.coladee1.colanet"; minSdk 21; targetSdk 34; versionCode 112; versionName "1.1.2" }
     buildTypes { release { minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
