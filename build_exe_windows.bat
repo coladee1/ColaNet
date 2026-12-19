@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================================
-REM  Construit ColaNet.exe V1.1.0 a partir de colanet_clean.py (Windows).
+REM  Construit ColaNet.exe V1.2.0 a partir de colanet_clean.py (Windows).
 REM  A lancer depuis le dossier qui contient colanet_clean.py.
 REM
 REM  Pourquoi ce script et pas un .exe tout pret :
@@ -17,7 +17,7 @@ REM ============================================================================
 if "%~1"=="__etape_interne__" goto :etape_interne
 
 cd /d "%~dp0"
-echo Construction de ColaNet V1.1.0 en cours, patiente...
+echo Construction de ColaNet V1.2.0 en cours, patiente...
 echo (tout est aussi enregistre dans build_log.txt a cote de ce script)
 echo.
 call "%~f0" __etape_interne__ > "%~dp0build_log.txt" 2>&1
