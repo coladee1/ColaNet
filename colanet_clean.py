@@ -10225,13 +10225,13 @@ class App(ctk.CTk):
         if not self._fenetre_visible():
             self._ambiance_id = self.after(600, self._anime_ambiance)
             return
-        self._ambiance_phase += 0.03 + getattr(self, "_neon_niveau", 0.0) * 0.13
+        self._ambiance_phase += 0.056 + getattr(self, "_neon_niveau", 0.0) * 0.24
         try:
             self._dessine_orbes()
         except tk.TclError:
             self._ambiance_id = None
             return
-        self._ambiance_id = self.after(160, self._anime_ambiance)
+        self._ambiance_id = self.after(300, self._anime_ambiance)
 
     def _dessine_orbes(self):
         """Reflets d'ambiance (violet, cyan, rose) simulant la lumière qui
@@ -10270,7 +10270,7 @@ class App(ctk.CTk):
                      for i, (rx, ry, rr, _c) in enumerate(orbes)]
         for relx, rely, relr, couleur in orbes:
             cx, cy, r = relx * w, rely * h, relr * base
-            anneaux = 16
+            anneaux = 10
             for i in range(anneaux, 0, -1):
                 t = i / anneaux
                 teinte = self._blend_hex(couleur, fond, 1 - (1 - t) ** 2 * 0.92)
@@ -10512,22 +10512,23 @@ class App(ctk.CTk):
         self._build_stats()
         self._build_overview()
         self._build_analyse()
-        self._build_appareils()
-        self._build_vulns()
-        self._build_fiche()
-        self._build_facade()
-        self._build_plan()
-        self._build_monde()
-        self._build_wifi()
-        self._build_terminal()
-        self._build_vnc()
-        self._build_capture()
-        self._build_bluetooth()
-        self._build_limiteur()
-        self._build_securite()
-        self._build_reglages()
-        self._build_historique()
+        # Optimisation : les autres pages se construisent en arriere-plan,
+        # une par une apres l'affichage du Dashboard (demarrage plus rapide,
+        # memoire/CPU etales). Cliquer un onglet force sa construction.
+        self._build_en_attente = {
+            "appareils": self._build_appareils, "vulns": self._build_vulns,
+            "fiche": self._build_fiche, "facade": self._build_facade,
+            "plan": self._build_plan, "monde": self._build_monde,
+            "wifi": self._build_wifi, "terminal": self._build_terminal,
+            "vnc": self._build_vnc, "capture": self._build_capture,
+            "bluetooth": self._build_bluetooth,
+            "limiteur": self._build_limiteur,
+            "securite": self._build_securite,
+            "reglages": self._build_reglages,
+            "historique": self._build_historique,
+        }
         self._nav("analyse")
+        self.after(60, self._build_differe)
 
         self.progress = ttk.Progressbar(self.centre, mode="determinate", maximum=100)
         # Masquée au repos : une longue barre vide en bas faisait bizarre.
@@ -10540,6 +10541,23 @@ class App(ctk.CTk):
         self._animation_entree()
         self._anime_ambiance()
         self._ecran_demarrage()
+
+    def _construire_page(self, cle):
+        construire = getattr(self, "_build_en_attente", {}).pop(cle, None)
+        if construire is not None:
+            construire()
+
+    def _build_differe(self):
+        en_attente = getattr(self, "_build_en_attente", {})
+        if not en_attente:
+            return
+        cle = next(iter(en_attente))
+        try:
+            self._construire_page(cle)
+        except Exception:
+            pass
+        if en_attente:
+            self.after(40, self._build_differe)
 
     def _draw_outer_gradient(self, event=None):
         """Dégradé profond derrière la coquille de verre (+ halos d'ambiance)."""
@@ -10555,7 +10573,7 @@ class App(ctk.CTk):
             top, bottom = (238, 241, 253), (214, 222, 246)
         else:
             top, bottom = (30, 34, 72), (13, 16, 38)
-        bands = 56
+        bands = 24
         for i in range(bands):
             t = i / max(1, bands - 1)
             rgb = tuple(round(top[j] * (1 - t) + bottom[j] * t) for j in range(3))
@@ -13150,7 +13168,7 @@ class App(ctk.CTk):
         except Exception:
             pass
         sur_page = getattr(self, "_page_current", "") == "limiteur"
-        self.after(1000 if sur_page else 4000, self._limiteur_boucle)
+        self.after(1000 if sur_page else 8000, self._limiteur_boucle)
 
     @staticmethod
     def _limiteur_fmt_octets(octets):
@@ -17273,7 +17291,7 @@ class App(ctk.CTk):
                     self._term_commande_terminee(onglet)
         except queue.Empty:
             pass
-        self.after(60 if actif else 300, self._term_poll)
+        self.after(60 if actif else 700, self._term_poll)
 
     def _term_commande_terminee(self, onglet):
         # Programme mort en plein écran (tué, crash) : restauration de
@@ -17681,7 +17699,7 @@ class App(ctk.CTk):
                     self.cap_cb_interface.configure(state="readonly")
         except queue.Empty:
             pass
-        self.after(150 if getattr(self, "capture_actif", False) else 900,
+        self.after(150 if getattr(self, "capture_actif", False) else 1800,
                    self._capture_poll)
 
     def _capture_ajoute_paquet(self, brut, t_ecoule):
@@ -18343,7 +18361,7 @@ class App(ctk.CTk):
                     self._vnc_presse_papiers_envoyer(texte)
         except tk.TclError:
             return
-        self.after(1500, self._vnc_presse_papiers_boucle)
+        self.after(3000, self._vnc_presse_papiers_boucle)
 
     def _vnc_pixel_rgb(self, donnees, i):
         return donnees[i + 2], donnees[i + 1], donnees[i]
@@ -18922,6 +18940,7 @@ class App(ctk.CTk):
         }
         if cle not in pages:
             return
+        self._construire_page(cle)
         if hasattr(self, "page_heading") and cle in titres:
             self.page_heading.configure(text=titres[cle][0])
             self.page_subheading.configure(text=titres[cle][1])
@@ -19344,7 +19363,7 @@ class App(ctk.CTk):
             self._last_refresh = time.time()
             self._maj_stats()
             self._refresh_ports()
-        self.after(80 if (self.scanning or self._dirty) else 500, self._poll)
+        self.after(80 if (self.scanning or self._dirty) else 1000, self._poll)
 
     def _termine(self):
         self.scanning = False
