@@ -177,6 +177,9 @@ class MainActivity : Activity() {
     private var debitMont = 0.0
     private val handlerLimiteur = Handler(Looper.getMainLooper())
     private var boucleLimiteur: Runnable? = null
+    private var captureResultat = ""
+    private var captureFichier = ""
+
 
     fun accent() = accents[accentIndex]
     private fun prefs() = getSharedPreferences("colanet", MODE_PRIVATE)
@@ -229,7 +232,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 29f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.1.0", 15f, "#8f9ac7"))
+        entete.addView(texte("v1.1.1", 15f, "#8f9ac7"))
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 15f, "#c9c9d1").apply {
             background = verre("#101014", 999f); setPadding(30, 18, 30, 18)
@@ -259,10 +262,10 @@ class MainActivity : Activity() {
         contenu.removeAllViews(); nav.removeAllViews()
         val pages = listOf("dashboard" to "🏠\nAccueil", "appareils" to "📱\nAppareils",
             "carte" to "🫧\nCarte", "securite" to "🛡\nSécu", "bluetooth" to "ᛒ\nBT",
-            "limiteur" to "🚦\nLimiteur", "plus" to "🎨\nPlus")
+            "limiteur" to "🚦\nLimiteur", "capture" to "🦈\nCapture", "plus" to "🎨\nPlus")
         pages.forEach { (cle, libelle) ->
             nav.addView(Button(this).apply {
-                text = libelle; textSize = 11f; isAllCaps = false
+                text = libelle; textSize = 10f; isAllCaps = false
                 setPadding(0, 0, 0, 0); minWidth = 0; minimumWidth = 0
                 minHeight = 0; minimumHeight = 0; maxLines = 2
                 gravity = Gravity.CENTER
@@ -279,7 +282,7 @@ class MainActivity : Activity() {
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
             "carte" -> pageCarte(); "securite" -> pageSecurite()
-            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); else -> pagePlus()
+            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); else -> pagePlus()
         }
     }
 
@@ -691,6 +694,140 @@ class MainActivity : Activity() {
         }
         boucleLimiteur = boucle
         handlerLimiteur.postDelayed(boucle, 1000)
+    }
+
+
+    private fun pageCapture() {
+        val c = carte("🦈 CAPTURE WIRESHARK (PCAPDROID)")
+        c.addView(texte("Sur téléphone, la capture du trafic passe par un VPN local " +
+            "(c'est ce que fait PCAPdroid). ColaNet ne peut pas contenir l'APK " +
+            "PCAPdroid dedans, mais il travaille avec elle :", 15f, "#c9c9d1").apply {
+            setPadding(0, 16, 0, 16)
+        })
+        c.addView(bouton("1. Ouvrir PCAPdroid") {
+            val intent = packageManager.getLaunchIntentForPackage("com.emanuelef.remote_capture")
+            if (intent != null) startActivity(intent)
+            else {
+                statut.text = "PCAPdroid n'est pas installée : installe l'APK que tu m'as envoyée."
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://github.com/emanuele-f/PCAPdroid/releases")))
+                } catch (e: Exception) { }
+            }
+        }, LinearLayout.LayoutParams(-1, 145).apply { bottomMargin = 16 })
+        c.addView(texte("2. Dans PCAPdroid : ▶ démarrer la capture, utilise ton téléphone, " +
+            "puis arrête et exporte en fichier .pcap.", 15f, "#c9c9d1").apply {
+            setPadding(0, 0, 0, 16)
+        })
+        c.addView(bouton("3. Importer le .pcap dans ColaNet") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            startActivityForResult(intent, 4242)
+        }, LinearLayout.LayoutParams(-1, 145))
+        contenu.addView(c)
+        if (captureResultat.isNotEmpty()) {
+            val c2 = carte("📋 RÉSULTAT DE LA CAPTURE")
+            if (captureFichier.isNotEmpty()) c2.addView(texte(captureFichier, 14f, "#8f9ac7").apply {
+                setPadding(0, 14, 0, 0)
+            })
+            c2.addView(texte(captureResultat, 15f, "#ffffff").apply { setPadding(0, 14, 0, 0) })
+            c2.addView(bouton("Partager le résumé") {
+                val envoi = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Capture ColaNet")
+                    putExtra(Intent.EXTRA_TEXT, captureResultat)
+                }
+                startActivity(Intent.createChooser(envoi, "Partager"))
+            }, LinearLayout.LayoutParams(-1, 145).apply { topMargin = 18 })
+            contenu.addView(c2)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 4242 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        captureFichier = uri.lastPathSegment ?: "capture.pcap"
+        captureResultat = "Lecture de la capture…"
+        page = "capture"; afficher()
+        thread {
+            val resultat = try {
+                val flux = contentResolver.openInputStream(uri)
+                val octets = flux?.readBytes() ?: ByteArray(0)
+                flux?.close()
+                analyserPcap(octets)
+            } catch (e: Exception) {
+                "Impossible de lire ce fichier : ${e.message}"
+            }
+            runOnUiThread { captureResultat = resultat; afficher() }
+        }
+    }
+
+    private fun analyserPcap(octets: ByteArray): String {
+        if (octets.size < 24) return "Fichier trop petit, ce n'est pas un .pcap."
+        fun u32(offset: Int, inverse: Boolean): Long {
+            var v = 0L
+            for (i in 0..3) {
+                val b = octets[offset + if (inverse) 3 - i else i].toLong() and 0xff
+                v = (v shl 8) or b
+            }
+            return v
+        }
+        val magic = u32(0, false)
+        val inverse = magic == 0xd4c3b2a1L
+        if (magic != 0xa1b2c3d4L && !inverse && magic != 0xa1b23c4dL)
+            return "Format non reconnu (pcapng ? exporte en .pcap classique dans PCAPdroid)."
+        var pos = 24
+        var paquets = 0
+        var totalOctets = 0L
+        val protocoles = mutableMapOf<String, Int>()
+        val flux = mutableMapOf<String, Int>()
+        while (pos + 16 <= octets.size && paquets < 200000) {
+            val longueur = u32(pos + 8, inverse).toInt()
+            pos += 16
+            if (longueur < 0 || pos + longueur > octets.size) break
+            paquets++; totalOctets += longueur
+            // Ethernet (14) puis IPv4
+            if (longueur > 34) {
+                val typeEth = ((octets[pos + 12].toInt() and 0xff) shl 8) or
+                    (octets[pos + 13].toInt() and 0xff)
+                if (typeEth == 0x0800) {
+                    val ip = pos + 14
+                    val ihl = (octets[ip].toInt() and 0x0f) * 4
+                    val proto = octets[ip + 9].toInt() and 0xff
+                    fun adresse(o: Int) = (0..3).joinToString(".") {
+                        (octets[ip + o + it].toInt() and 0xff).toString()
+                    }
+                    val src = adresse(12); val dst = adresse(16)
+                    val nomProto = when (proto) {
+                        6 -> "TCP"; 17 -> "UDP"; 1 -> "ICMP"; else -> "IP/$proto"
+                    }
+                    protocoles[nomProto] = (protocoles[nomProto] ?: 0) + 1
+                    var portDst = ""
+                    if ((proto == 6 || proto == 17) && longueur > 14 + ihl + 4) {
+                        val p = ip + ihl + 2
+                        portDst = ":" + (((octets[p].toInt() and 0xff) shl 8) or
+                            (octets[p + 1].toInt() and 0xff))
+                    }
+                    val cle = "$nomProto $src → $dst$portDst"
+                    flux[cle] = (flux[cle] ?: 0) + 1
+                } else {
+                    protocoles["Autre"] = (protocoles["Autre"] ?: 0) + 1
+                }
+            }
+            pos += longueur
+        }
+        val sb = StringBuilder()
+        sb.append("$paquets paquets · ${totalOctets / 1024} Ko\n\nProtocoles :\n")
+        protocoles.entries.sortedByDescending { it.value }.forEach {
+            sb.append("• ${it.key} : ${it.value}\n")
+        }
+        sb.append("\nPrincipaux flux :\n")
+        flux.entries.sortedByDescending { it.value }.take(30).forEach {
+            sb.append("• ${it.key}  (${it.value} paquets)\n")
+        }
+        return sb.toString()
     }
 
     private fun pagePlus() {
