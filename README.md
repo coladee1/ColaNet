@@ -1,56 +1,143 @@
 ![ColaNet](colanet-banner.png)
 
+<div align="center">
+
 # 🥤 ColaNet
 
-**ColaNet** est un outil gratuit d'audit réseau domestique, pensé pour que n'importe qui puisse voir ce qui se passe sur son propre réseau Wi-Fi/local — sans ligne de commande à apprendre, sans jargon de pentester.
+### Ton réseau, en un coup d'œil.
 
-> **Version 1.2.0 — Limiteur façon NetLimiter, bannière et logo canette réseau, PDF magazine, optimisée.** Conçu et codé avec **Coca** (assistant IA), à la demande et sous la direction de son créateur, **cola**.
+**Inventaire, audit défensif, Limiteur façon NetLimiter, capture et surveillance — sur PC et sur mobile.**
 
-## ✨ À quoi ça sert
+[![Version](https://img.shields.io/badge/version-1.2.0-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0)
+[![PC](https://img.shields.io/badge/PC-Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0)
+[![Mobile](https://img.shields.io/badge/Mobile-Android-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0)
+[![Gratuit](https://img.shields.io/badge/Gratuit-sans%20compte-22c55e?style=for-the-badge)](https://github.com/coladee1/ColaNet)
 
-- 🔍 **Scanner son réseau** : découvre les appareils connectés (IP, MAC, fabricant via OUI), et les ports ouverts/fermés/filtrés sur chacun. Renomme tes appareils avec tes propres noms, marque-les comme « connus » pour ne plus être alerté à leur sujet.
-- ⚠️ **Comprendre les risques** : associe les services détectés à des informations CVE connues (identifiant, gravité, description) — à titre **informatif uniquement**, aucune instruction d'exploitation. Score de sécurité du réseau avec les raisons détaillées, et liens directs vers la fiche NVD officielle de chaque CVE détectée.
-- 🔔 **Surveillance en direct** : alerte (bannière + notification Windows) quand un nouvel appareil apparaît sur le réseau, historique de présence de chaque appareil, analyse automatique programmée chaque jour.
-- 🫧 **Visualiser** : une carte du réseau local en bulles de verre, en direct (qui est où, couleur selon le risque, clic = fiche de l'appareil, export SVG), et une vraie carte du monde (géolocalisation de l'IP publique).
-- 🌐 **Vérifier sa façade publique** : ce qui est visible depuis Internet sur sa propre connexion, comparé aux ports ouverts sur le poste.
-- 🛡️ **Sécurité du poste** : pare-feu, antivirus, Bureau à distance (RDP), SMBv1, compte Invité, dossiers partagés, UAC, mises à jour Windows, BitLocker, démarrage sécurisé, comptes administrateurs, UPnP de la box — avec une note sur 100 et des conseils. Test des mots de passe par défaut sur ses propres équipements (avec confirmation avant).
-- ᛒ **Bluetooth** : scan des appareils autour du poste (casques, téléphones, manettes, montres…), classification de sécurité de chaque appareil et test de sécurité noté sur 100. Aucune connexion établie.
-- 🖥️ **Bureau VNC intégré** : client VNC complet en pur Python — connexion chiffrée VeNCrypt (identifiant + mot de passe de session, comme sur un Raspberry Pi RealVNC), plein écran, presse-papiers synchronisé, favoris avec capture d'écran, image compressée (ZRLE/Hextile) pour rester fluide.
-- 📶 **Scanner le Wi-Fi alentour** : réseaux visibles, MAC/BSSID, sécurité, canal — avec prise en charge native de Windows, Linux et macOS. Détection d'un éventuel « jumeau » suspect (même SSID annoncé avec des sécurités différentes).
-- ⌨️ **Terminal intégré** : un vrai shell directement dans l'application, avec un vrai pseudo-terminal (ssh, sudo et les mots de passe interactifs fonctionnent). Sur Windows, trois shells au choix dans une liste déroulante : cmd.exe, PowerShell, ou Linux (WSL) si installé ; sur Linux/macOS, le shell par défaut du système. Les couleurs ANSI de la sortie (celles de `ls --color`, `grep --color`, de l'invite colorée d'un shell distant via ssh, etc.) sont affichées telles quelles au lieu d'être filtrées. `telnet` est un client intégré nativement à ColaNet (`telnet <hôte> [port]`), sans aucune installation requise — fonctionne aussi tel quel dans l'exécutable autonome. `nmap`, lui, reste le VRAI binaire officiel de nmap.org (jamais une réimplémentation maison) : sur Windows, s'il n'est pas déjà installé sur le poste, ColaNet.exe embarque l'installeur officiel (récupéré automatiquement par `build_exe_windows.bat` au moment de construire l'exécutable) et l'installe silencieusement tout seul au premier `nmap ...` tapé dans le terminal — une fenêtre d'autorisation Windows (UAC) s'ouvre pour ça, normal pour tout ce qui installe un driver (Npcap, inclus). Une fois installé, toutes les options de la vraie commande `nmap` (`-sV`, `-sC`, `-p`, etc.) fonctionnent exactement comme avec un nmap installé « à la main ».
-- 🦈 **Capture** façon Wireshark : en administrateur, capture complète des paquets (liste en direct, détail par couche Ethernet/ARP/IPv4/TCP/UDP/ICMP, dump hexadécimal) ; **sans administrateur, aucune demande de permission** — l'onglet bascule tout seul en mode « connexions en direct » (TCP/UDP, source, destination, état, programme).
-- 📄 **Rapport PDF** complet et soigné, **aux couleurs du thème actif** : page de garde avec score de sécurité en anneau, sommaire, résumé, carte réseau en bulles, fiches des appareils, ports et services, vulnérabilités, recommandations priorisées.
-- 🎨 **Interface « Liquid Glass »** façon Apple : grande fenêtre « de près », panneaux de verre, halos animés, transitions fluides à ressort, **14 thèmes** (dont la série Noir Blanc en 8 couleurs et un thème personnalisé), mode néon (halos = trafic), écran de démarrage animé, raccourcis clavier (Ctrl+1…9, Ctrl+R), badges dans le Dashboard. Économe en ressources : les animations se mettent en pause quand la fenêtre est réduite.
-- 🌍 **IP publique robuste** : plusieurs méthodes de résolution (services web, demande directe à la box en UPnP, demande DNS spéciale), nouvel essai automatique, diagnostic affiché si tout échoue.
-- 🚦 **Limiteur (NetLimiter)** : débit en direct avec graphique rempli aux couleurs du thème, grandes cartes descendant/montant/total, liste des applications connectées avec adresses expliquées (Discord, Cloudflare, local, ton PC…), panneau Aperçu détaillé (chemin, produit, version, société, signature), **limiter le débit** d'une application (règles QoS Windows), **bloquer** une application (pare-feu), recherche, curseur et boutons rapides de limite, quota, horaires, profils Jeu/Travail, alerte gros envoi, historique par jour, top applications, et **export PDF magazine** des résultats. Limiter/Bloquer demandent de lancer ColaNet en administrateur.
-- 🧰 **Outils réseau** : test de débit, Wake-on-LAN, historique et suivi dans le temps (chaque scan comparé au précédent : nouveaux/disparus appareils, nouveaux/fermés ports).
-- 🔄 **Mise à jour automatique** : vérifie au démarrage (et à la demande, dans Réglages) si une version plus récente est publiée sur GitHub, et propose de l'installer en un clic (puis de redémarrer).
+[⬇️ Télécharger la V1.2.0](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0) · [🖥️ Version PC](#-version-pc) · [📱 Version mobile](#-version-mobile) · [🔒 Sécurité](#-sécurité-et-bon-usage)
 
-## 🧭 Philosophie
+</div>
 
-ColaNet est un outil **défensif**, pas offensif :
-- Aucune instruction d'exploitation n'est générée, nulle part. Pas d'interception du trafic des autres appareils.
-- Aucune donnée n'est envoyée à l'extérieur : tout reste en local, les exports (CSV/JSON/PDF) ne partent que si l'utilisateur les partage lui-même. Seule exception : la vérification de mise à jour, qui télécharge le fichier source depuis GitHub (aucune donnée personnelle n'est envoyée, juste une lecture), et le test de débit, uniquement au clic.
-- À utiliser uniquement sur ses propres équipements, ou avec une autorisation écrite pour tout autre réseau.
+---
 
-## 🚀 Utilisation
+## ✨ C'est quoi ColaNet ?
 
-Télécharge `ColaNet.exe` depuis la [dernière release](https://github.com/coladee1/ColaNet/releases/latest), ou lance la version Python :
+ColaNet est un outil **gratuit d'audit réseau domestique**, pensé pour voir ce qui se passe sur **ton propre réseau** sans ligne de commande et sans jargon. Qui est connecté ? Qui consomme ton Internet ? Quels ports sont ouverts ? Ton poste est-il bien protégé ?
 
-```
+Conçu par **cola**, codé avec **Coca**.
+
+| 🖥️ Sur PC | 📱 Sur mobile |
+|---|---|
+| Audit complet, Limiteur NetLimiter, VNC, capture, PDF magazine | Accueil, Stats, Appareils, Réglages, Internet, Limiteur, capture intégrée |
+| Windows / Linux, exe ou Python | Android natif, APK directe |
+
+---
+
+## 🖥️ Version PC
+
+### 🚦 Limiteur façon NetLimiter
+- Onglets **Tableau de bord / Applications / Règles / Statistiques / Historique / Paramètres**
+- 4 cartes en direct : **Téléchargement, Envoi, Total, Applications** (Mb/s) + mini-courbes
+- **Graphique du trafic** en zones remplies, périodes 1 min → 7 jours
+- Tableau des applications : débit, limite, consommation, état **ACTIF / LIMITÉ / BLOQUÉ**
+- Panneau de réglage : curseurs téléchargement/envoi, boutons rapides, priorité, période, quota
+- Profils **Jeu / Travail / Tout bloquer sauf…**, alerte gros envoi, historique par jour, tout enlever en 1 clic
+- Limite QoS Windows et blocage pare-feu (administrateur), règles retirables proprement
+
+### 🔍 Audit et inventaire
+- Découverte des appareils : IP, MAC, fabricant, ports ouverts, renommage, appareils connus
+- Risques et CVE **à titre informatif**, score de sécurité détaillé, liens NVD
+- Surveillance : alerte nouvel appareil, historique de présence, analyse programmée
+- 🫧 Carte du réseau en bulles en direct + carte du monde de l'IP publique
+- Façade publique : ce qui est visible depuis Internet sur ta connexion
+
+### 🛡️ Sécurité, Bluetooth, Wi-Fi
+- Sécurité du poste notée sur 100 : pare-feu, antivirus, RDP, SMBv1, UAC, BitLocker, démarrage sécurisé, comptes admin, UPnP…
+- Bluetooth : appareils autour, classification et note de sécurité, aucune connexion établie
+- Wi-Fi alentour : réseaux, canaux, sécurité, détection de « jumeau » suspect
+
+### 🖥️ Bureau VNC, capture, terminal
+- Client VNC intégré chiffré **VeNCrypt** (Raspberry Pi RealVNC), plein écran, presse-papiers, favoris
+- Capture sans demander l'administrateur : repli automatique en connexions en direct
+- Terminal intégré, Wake-on-LAN, test de débit
+
+### 🎨 Interface et rapports
+- **Liquid Glass** façon Apple, affichage de près, animations fluides
+- **14 thèmes** dont la série Noir Blanc en 8 couleurs, logo canette réseau, bannière fondue
+- **PDF magazine** aux couleurs du thème, pour l'audit comme pour le Limiteur
+- **Optimisée** : démarrage et consommation réduits, pages construites en arrière-plan
+- Export CSV / JSON / PDF
+
+---
+
+## 📱 Version mobile
+
+Application **Android native**, interface **noir pur** copiée sur les maquettes choisies, **logo canette en haut à gauche**, navigation **Accueil / Stats / Appareils / Réglages**.
+
+### 🏠 Accueil
+- **Ping en temps réel** : valeur énorme, courbe lisse, Min / Moy. / Max, Wi-Fi 5 GHz / 2,4 GHz
+- Grille **Fonctions** : Limiteur, Capture, Sécurité, Bluetooth, Internet, Appareils, avec badges d'état
+- Carte « Aucune menace détectée » + analyse en 1 touche
+
+### 📊 Stats
+- **Jauge de débit actuel**, téléchargement / envoi et moyennes
+- **Ping 24 h** en courbe, **consommation 7 jours** en barres Lun → Dim avec total
+- Temps en ligne, appareils actifs et pic
+
+### 🫧 Appareils
+- **Carte du réseau** : les appareils reliés ensemble en bulles, toucher une bulle = fiche
+- Liste connue / inconnue, renommage, analyse du réseau
+
+### ⚙️ Réglages et thèmes
+- **Thèmes Noir Blanc en 8 couleurs** : rouge, bleu, vert, violet, orange, rose, jaune, cyan — **toute l'app change de couleur**, immédiatement
+- Wi-Fi, Wake-on-LAN, historique de présence, à propos
+
+### 🌐 Page Internet
+Qui consomme ton Internet · test de vitesse complet (descendant, montant, ping, gigue, note) · ping en direct · qualité Wi-Fi et meilleur canal · IP publique et fournisseur · domaines les plus visités · alerte coupure Internet · historique de débit · appareils inconnus · vérifier un site · partage de connexion surveillé.
+
+### 🚦 Limiteur mobile et 🎯 Capture intégrée
+- Débit en direct, graphique, données par application
+- **Capture intégrée sans PCAPdroid** : VPN local, domaines et connexions en direct, export `.pcap`
+
+> Limites honnêtes du téléphone : Android interdit de limiter/bloquer une autre application, pas de VNC ni de terminal système sur mobile.
+
+---
+
+## ⬇️ Installation
+
+### 🖥️ PC — Windows
+1. Télécharge **`ColaNet.exe`** depuis la [release V1.2.0](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0).
+2. Lance-le. Pour limiter/bloquer dans le Limiteur, lance-le en **administrateur**.
+
+### 🐍 PC — depuis le code
+```bash
 pip install customtkinter
 python colanet_clean.py
 ```
 
-Un script de construction d'exécutable Windows (`build_exe_windows.bat`, avec `colanet.ico` pour le logo) est fourni séparément pour celles et ceux qui veulent construire leur propre `.exe` autonome.
+### 📱 Mobile — Android
+1. Télécharge **`ColaNetMobile.apk`** depuis la [release V1.2.0](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0).
+2. Si une ancienne version est installée, désinstalle-la d'abord, puis installe la nouvelle.
+3. Autorise l'accès à l'usage pour voir les données par application dans le Limiteur.
 
+### 🔄 Mise à jour automatique (PC)
+ColaNet vérifie la dernière release GitHub et télécharge le nouveau `colanet_clean.py` tout seul. Rien à faire.
 
-## 📱 Version mobile Android
+---
 
-ColaNet existe aussi sur téléphone Android ! Télécharge **ColaNetMobile.apk** depuis la [dernière release](https://github.com/coladee1/ColaNet/releases/latest), ouvre-la sur ton téléphone et autorise l'installation.
+## 🔒 Sécurité et bon usage
 
-Nouvelle interface **Style 1 Liquid Glass premium** avec bannière logo. Au programme : analyse du réseau, **Limiteur mobile** (débit en direct, graphique, données par application), carte en bulles de verre, score de sécurité, Bluetooth avec note de sécurité, surveillance avec notification nouvel appareil, historique de présence, rapport partageable, thèmes Noir Blanc, IP publique, Wi-Fi et Wake-on-LAN.
+ColaNet est un outil **défensif** : analyse uniquement **tes propres équipements** ou ceux pour lesquels tu as une **autorisation écrite**. Aucune interception du trafic des autres, aucune exploitation : les CVE sont informatives, les mots de passe par défaut ne sont testés que sur IP privées avec confirmation, et les identifiants VNC ne sont jamais enregistrés.
 
-## 📌 Statut
+## 📄 Licence
 
-Version actuelle : **1.2.0** sur PC et Android. Chaque fonctionnalité, correction de bug et ligne de code a été écrite avec Coca, en échangeant directement avec cola.
+Projet personnel de **cola**, partagé gratuitement. Utilise-le sur ton réseau, partage-le, et dis-nous ce qui cloche.
+
+---
+
+<div align="center">
+
+🥤 **ColaNet — Ton réseau, en un coup d'œil.**
+
+Merci de tester, et bon audit !
+
+</div>
