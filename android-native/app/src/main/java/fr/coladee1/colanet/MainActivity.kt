@@ -34,6 +34,11 @@ import java.util.*
 import java.util.concurrent.*
 import kotlin.concurrent.thread
 import kotlin.math.*
+import android.view.MotionEvent
+import android.graphics.pdf.PdfDocument
+import androidx.core.content.FileProvider
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 
 data class Appareil(val ip: String, val nom: String, val ports: List<Int>) {
     val risque: Int get() = ports.maxOfOrNull { MainActivity.PENALITES[it] ?: 0 } ?: 0
@@ -62,6 +67,17 @@ class FondVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 
 class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var positionsTouch: List<Pair<Float, Float>> = emptyList()
+    init { val h = Handler(Looper.getMainLooper()); val r = object : Runnable {
+        override fun run() { invalidate(); h.postDelayed(this, 900) } }; h.postDelayed(r, 900) }
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.action == MotionEvent.ACTION_DOWN) {
+            val i = positionsTouch.indexOfFirst { (x, y) -> hypot(e.x - x, e.y - y) < 80f }
+            val autres = activite.appareils.filter { !it.ip.endsWith(".1") }
+            if (i in autres.indices) activite.detailAppareil(autres[i])
+        }
+        return true
+    }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val fond = GradientDrawable().apply {
@@ -80,11 +96,13 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         val passerelle = appareils.firstOrNull { it.ip.endsWith(".1") } ?: appareils[0]
         val autres = appareils.filter { it !== passerelle }
         val rx = max(120f, width / 2f - 110f); val ry = max(120f, height / 2f - 110f)
+        val pulse = 1f + 0.12f * sin(System.currentTimeMillis() / 450.0).toFloat()
         val positions = autres.mapIndexed { i, _ ->
             val angle = 2 * PI * i / max(1, autres.size) - PI / 2
             val anneau = if (i % 2 == 0) 0.58 else 0.95
             (cx + rx * anneau * cos(angle)).toFloat() to (cy + ry * anneau * sin(angle)).toFloat()
         }
+        positionsTouch = positions
         val accent = Color.parseColor(activite.accent())
         pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 3f
         pinceau.color = Color.argb(90, Color.red(accent), Color.green(accent), Color.blue(accent))
@@ -98,7 +116,7 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
                 app.risque >= 8 -> "#ff8a1e"; app.risque >= 3 -> "#ffd21e"
                 else -> "#2ee66b"
             })
-            canvas.drawCircle(x, y, 44f, pinceau)
+            canvas.drawCircle(x, y, 44f * pulse, pinceau)
             pinceau.color = Color.argb(140, 255, 255, 255)
             canvas.drawOval(x - 28f, y - 34f, x + 2f, y - 12f, pinceau)
             pinceau.color = Color.WHITE; pinceau.textSize = 30f; pinceau.textAlign = Paint.Align.CENTER
@@ -203,6 +221,49 @@ class LogoVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     }
 }
 
+
+class JaugeVue(ctx: Context, val activite: MainActivity) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val cx = width / 2f; val cy = height * 0.58f; val r = min(width, height) * 0.40f
+        val rect = RectF(cx - r, cy - r, cx + r, cy + r)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 34f; p.strokeCap = Paint.Cap.ROUND
+        p.color = Color.parseColor("#26262e"); canvas.drawArc(rect, 150f, 240f, false, p)
+        val mbps = activite.debitMbps()
+        val frac = (mbps / 200.0).coerceIn(0.0, 1.0).toFloat()
+        p.color = Color.parseColor(activite.accent())
+        canvas.drawArc(rect, 150f, 240f * frac, false, p)
+        p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER
+        p.color = Color.WHITE; p.textSize = 92f; p.typeface = Typeface.DEFAULT_BOLD
+        canvas.drawText(String.format("%.1f", mbps).replace(".", ","), cx, cy + 10f, p)
+        p.textSize = 36f; p.color = Color.parseColor("#c9c9d1")
+        canvas.drawText("Mb/s descendant", cx, cy + 66f, p)
+    }
+}
+
+class BarresVue(ctx: Context, val valeurs: List<Pair<String, Long>>) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (valeurs.isEmpty()) return
+        val maxi = max(1L, valeurs.maxOf { it.second }).toFloat()
+        val larg = width / valeurs.size.toFloat()
+        valeurs.forEachIndexed { i, (jour, v) ->
+            val h = (height - 90f) * v / maxi
+            val x = i * larg + larg * 0.22f
+            val fond = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(Color.parseColor("#7a0f1d"), Color.parseColor("#ff2d3f"))).apply { cornerRadius = 22f }
+            fond.setBounds(x.toInt(), (height - 60f - h).toInt(), (x + larg * 0.56f).toInt(), height - 60)
+            fond.draw(canvas)
+            p.color = Color.parseColor("#c9c9d1"); p.textSize = 27f; p.textAlign = Paint.Align.CENTER
+            canvas.drawText(jour, x + larg * 0.28f, height - 18f, p)
+            p.color = Color.WHITE; p.textSize = 25f
+            canvas.drawText("${v / 1048576} Mo", x + larg * 0.28f, height - 74f - h, p)
+        }
+    }
+}
+
 class MainActivity : Activity() {
     companion object {
         val PORTS = linkedMapOf(
@@ -248,6 +309,14 @@ class MainActivity : Activity() {
 
 
     fun accent() = accents[accentIndex]
+    fun debitMbps() = debitDesc * 8 / 1000000
+    fun detailAppareil(app: Appareil) {
+        AlertDialog.Builder(this).setTitle(app.nom.ifEmpty { app.ip })
+            .setMessage("IP : ${app.ip}\nRisque : ${app.niveau}\nPorts : " +
+                app.ports.joinToString(", ") { "$it ${PORTS[it]}" })
+            .setPositiveButton("OK", null).show()
+    }
+    private var derniereAlerteEnvoi = 0L
     private fun prefs() = getSharedPreferences("colanet", MODE_PRIVATE)
 
     private fun verre(couleur: String = "#16161a", rayon: Float = 64f): GradientDrawable =
@@ -295,6 +364,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         accentIndex = prefs().getInt("theme", 0).coerceIn(0, accents.size - 1)
+        if (prefs().getBoolean("nuit_auto", false)) {
+            val heure = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            if (heure >= 22 || heure < 7) accentIndex = 0
+        }
         connus = prefs().getStringSet("connus", emptySet()) ?: emptySet()
         cibleTexte = reseauLocal()
         val racine = LinearLayout(this).apply {
@@ -362,7 +435,7 @@ class MainActivity : Activity() {
         textes.addView(texte("Ton réseau, en un coup d'œil.", 17f, accent(), true)
             .apply { setPadding(0, 4, 0, 8) })
         val bas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bas.addView(texte("PC + mobile · version 1.2.0", 14f, "#c9c9d1")
+        bas.addView(texte("PC + mobile", 14f, "#c9c9d1")
             .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
         bas.addView(texte("● Réseau actif", 13f, "#2ee66b", true).apply {
             background = verre("#101014", 999f); setPadding(22, 10, 22, 10)
@@ -865,6 +938,11 @@ class MainActivity : Activity() {
                     val dt = max(0.1, (maintenant - t0) / 1000.0)
                     debitDesc = max(0.0, (rx - rx0) / dt)
                     debitMont = max(0.0, (tx - tx0) / dt)
+                    if (debitMont > 5_000_000 && System.currentTimeMillis() - derniereAlerteEnvoi > 60000) {
+                        derniereAlerteEnvoi = System.currentTimeMillis()
+                        notifier("ColaNet ⚠", "Gros envoi en cours : " +
+                            String.format("%.1f", debitMont * 8 / 1000000) + " Mb/s montant")
+                    }
                     historiqueDebit.add(debitDesc to debitMont)
                     while (historiqueDebit.size > 60) historiqueDebit.removeAt(0)
                 }
@@ -1194,9 +1272,151 @@ class MainActivity : Activity() {
         cHist.addView(texte(if (historique.isEmpty()) "Aucun historique pour l'instant. Lance une analyse."
             else historique, 15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(cHist)
+
+        // ── 12 idées mobile ──────────────────────────────────────────────
+        val cWidget = carte("🧩 WIDGET ÉCRAN D'ACCUEIL")
+        cWidget.addView(texte("Ajoute le widget ColaNet sur ton écran d'accueil : débit et appareils en ligne, sans ouvrir l'app. Appui long sur l'écran d'accueil → Widgets → ColaNet.", 15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
+        contenu.addView(cWidget)
+
+        val cNuit = carte("🌙 MODE NUIT AUTOMATIQUE · 🔔 NOTIFICATIONS")
+        val nuit = prefs().getBoolean("nuit_auto", false)
+        cNuit.addView(texte("Mode nuit auto : ${if (nuit) "activé (rouge de 22h à 7h)" else "désactivé"}\nNotifications : nouvel appareil + gros envoi (> 5 Mo/s).", 15f, "#c9c9d1").apply { setPadding(0, 16, 0, 20) })
+        cNuit.addView(bouton(if (nuit) "Désactiver le mode nuit auto" else "Activer le mode nuit auto") {
+            prefs().edit().putBoolean("nuit_auto", !nuit).apply(); afficher()
+        }, LinearLayout.LayoutParams(-1, 145))
+        contenu.addView(cNuit)
+
+        val cDebit = carte("⚡ TEST DE DÉBIT · JAUGE NÉON")
+        cDebit.addView(JaugeVue(this, this).apply { layoutParams = LinearLayout.LayoutParams(-1, 560) })
+        val histoDebit = prefs().getString("histo_debit", "") ?: ""
+        cDebit.addView(texte(if (debitTexte.isEmpty()) "Touche Lancer pour mesurer." else debitTexte, 16f, "#ffffff", true).apply { setPadding(0, 8, 0, 8) })
+        if (histoDebit.isNotEmpty()) cDebit.addView(texte("Historique :\n$histoDebit", 14f, "#c9c9d1").apply { setPadding(0, 0, 0, 16) })
+        cDebit.addView(bouton("Lancer le test de débit") { debit() }, LinearLayout.LayoutParams(-1, 145))
+        contenu.addView(cDebit)
+
+        val cQr = carte("📷 QR CODE WI-FI")
+        val champSsid = EditText(this).apply {
+            hint = "Nom du Wi-Fi (SSID)"; setText(infoWifi().substringAfter("Réseau : ").substringBefore("\n"))
+            textSize = 16f; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            background = verre("#1f1f24", 32f); setPadding(30, 24, 30, 24)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 20; bottomMargin = 16 }
+        }
+        val champMdp = EditText(this).apply {
+            hint = "Mot de passe Wi-Fi"; textSize = 16f; setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY); background = verre("#1f1f24", 32f); setPadding(30, 24, 30, 24)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 16 }
+        }
+        val imgQr = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(560, 560).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 16 }
+            setBackgroundColor(Color.WHITE); setPadding(24, 24, 24, 24)
+        }
+        cQr.addView(champSsid); cQr.addView(champMdp); cQr.addView(imgQr)
+        cQr.addView(bouton("Générer le QR à partager") {
+            val contenuQr = "WIFI:T:WPA;S:${champSsid.text};P:${champMdp.text};;"
+            try {
+                val matrice = QRCodeWriter().encode(contenuQr, BarcodeFormat.QR_CODE, 512, 512)
+                val bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+                for (x in 0 until 512) for (y in 0 until 512)
+                    bmp.setPixel(x, y, if (matrice[x, y]) Color.BLACK else Color.WHITE)
+                imgQr.setImageBitmap(bmp); statut.text = "QR Wi-Fi prêt : fais-le scanner 📷"
+            } catch (e: Exception) { statut.text = "QR impossible : ${e.message}" }
+        }, LinearLayout.LayoutParams(-1, 145))
+        cQr.addView(bouton("Scanner un QR Wi-Fi") {
+            try {
+                startActivity(Intent("com.google.zxing.client.android.SCAN").apply {
+                    putExtra("SCAN_MODE", "QR_CODE_MODE")
+                })
+            } catch (e: Exception) {
+                statut.text = "Aucune app de scan QR trouvée : installe un lecteur QR, ou utilise l'appareil photo."
+            }
+        }, LinearLayout.LayoutParams(-1, 145).apply { topMargin = 14 })
+        contenu.addView(cQr)
+
+        val cProfils = carte("🏠 PROFILS")
+        val profil = prefs().getString("profil", "Maison") ?: "Maison"
+        cProfils.addView(texte("Profil actif : $profil", 17f, "#ffffff", true).apply { setPadding(0, 16, 0, 20) })
+        val ligneProfils = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("🏠 Maison", "💼 Travail", "✈ Voyage").forEach { nom ->
+            ligneProfils.addView(Button(this).apply {
+                text = nom; textSize = 14f; isAllCaps = false; setTextColor(Color.WHITE)
+                background = verre(if (nom.contains(profil)) "#3a0a12" else "#101014", 999f)
+                setOnClickListener {
+                    val court = nom.substringAfter(" ")
+                    prefs().edit().putString("profil", court).apply()
+                    surveillance = court != "Voyage"
+                    statut.text = "Profil $court activé" +
+                        if (court == "Voyage") " · surveillance coupée" else " · surveillance active"
+                    afficher()
+                }
+                layoutParams = LinearLayout.LayoutParams(0, 135, 1f).apply { leftMargin = 5; rightMargin = 5 }
+            })
+        }
+        cProfils.addView(ligneProfils)
+        contenu.addView(cProfils)
+
+        val cPanique = carte("🚨 BOUTON PANIQUE")
+        cPanique.addView(texte("Coupe la capture, vide l'historique et les connus, en une touche.", 15f, "#c9c9d1").apply { setPadding(0, 16, 0, 20) })
+        cPanique.addView(bouton("🚨 Tout couper et vider") {
+            try { stopService(Intent(this, CaptureVpnService::class.java)) } catch (e: Exception) { }
+            surveillance = false; connus = emptySet(); appareils = emptyList()
+            prefs().edit().remove("historique").remove("connus").remove("histo_debit").apply()
+            statut.text = "Panique : capture coupée, historique vidé 🚨"; afficher()
+        }, LinearLayout.LayoutParams(-1, 145))
+        contenu.addView(cPanique)
+
+        val cJours = carte("📊 HISTORIQUE PAR JOUR")
+        enregistrerJour()
+        cJours.addView(BarresVue(this, historiqueJours()).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 460)
+        })
+        cJours.addView(texte("Données du téléphone depuis le démarrage, relevées chaque jour dans ColaNet.", 13f, "#8e8e99").apply { setPadding(0, 10, 0, 0) })
+        contenu.addView(cJours)
+
+        val cPdf = carte("📄 RAPPORT PDF MOBILE")
+        cPdf.addView(texte("Le rapport ColaNet en PDF, partageable comme sur PC.", 15f, "#c9c9d1").apply { setPadding(0, 16, 0, 20) })
+        cPdf.addView(bouton("📄 Créer et partager le PDF") { exporterPdfMobile() },
+            LinearLayout.LayoutParams(-1, 145))
+        contenu.addView(cPdf)
+
+        val cPc = carte("🖥 COMMANDE DU PC")
+        val champIpPc = EditText(this).apply {
+            hint = "IP du PC, ex. 192.168.1.42"; setText(prefs().getString("ip_pc", ""))
+            textSize = 16f; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            background = verre("#1f1f24", 32f); setPadding(30, 24, 30, 24)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 20; bottomMargin = 16 }
+        }
+        val resultatPc = texte("ColaNet PC n'expose pas encore de serveur : je teste si ton PC répond sur le réseau, sans inventer ses chiffres.", 14f, "#c9c9d1")
+        cPc.addView(champIpPc); cPc.addView(resultatPc)
+        cPc.addView(bouton("Voir le Limiteur du PC") {
+            val ip = champIpPc.text.toString().trim()
+            prefs().edit().putString("ip_pc", ip).apply()
+            resultatPc.text = "Recherche du PC $ip…"
+            thread {
+                var reponse = ""
+                try {
+                    val conn = URL("http://$ip:8765/limiteur").openConnection() as HttpURLConnection
+                    conn.connectTimeout = 2500; conn.readTimeout = 2500
+                    reponse = conn.inputStream.bufferedReader().readText().take(600)
+                } catch (e: Exception) { }
+                val joignable = try {
+                    Socket().use { it.connect(InetSocketAddress(ip, 3389), 1200) }; true
+                } catch (e: Exception) { try {
+                    Socket().use { it.connect(InetSocketAddress(ip, 5900), 1200) }; true
+                } catch (e2: Exception) { false } }
+                runOnUiThread {
+                    resultatPc.text = when {
+                        reponse.isNotEmpty() -> "Limiteur du PC :\n$reponse"
+                        joignable -> "PC joignable ($ip) ✅ mais ColaNet PC ne sert pas encore son Limiteur sur le réseau (port 8765 fermé). Ouvre le Limiteur sur le PC pour l'instant."
+                        else -> "PC injoignable à $ip : vérifie qu'il est allumé et sur le même Wi-Fi."
+                    }
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, 145).apply { topMargin = 16 })
+        contenu.addView(cPc)
+
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.0.4 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.2.0 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -1345,6 +1565,65 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun enregistrerJour() {
+        val jour = SimpleDateFormat("EEE", Locale.FRANCE).format(Date())
+        val total = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes()
+        val cle = "jour_" + SimpleDateFormat("yyyyMMdd", Locale.FRANCE).format(Date())
+        prefs().edit().putLong(cle, total).putString(cle + "_nom", jour).apply()
+    }
+
+    private fun historiqueJours(): List<Pair<String, Long>> {
+        val cal = Calendar.getInstance(); val liste = mutableListOf<Pair<String, Long>>()
+        for (i in 6 downTo 0) {
+            val c = cal.clone() as Calendar; c.add(Calendar.DAY_OF_YEAR, -i)
+            val cle = "jour_" + SimpleDateFormat("yyyyMMdd", Locale.FRANCE).format(c.time)
+            val nom = SimpleDateFormat("EEE", Locale.FRANCE).format(c.time)
+            liste.add(nom to prefs().getLong(cle, 0L))
+        }
+        return liste
+    }
+
+    private fun exporterPdfMobile() {
+        try {
+            val doc = PdfDocument()
+            val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+            val page = doc.startPage(pageInfo); val canvas = page.canvas
+            val fond = Paint().apply { color = Color.parseColor("#0a0a0c") }
+            canvas.drawRect(0f, 0f, 595f, 842f, fond)
+            val accentP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(accent()) }
+            canvas.drawRect(0f, 0f, 595f, 110f, accentP)
+            val blanc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE; textSize = 34f; typeface = Typeface.DEFAULT_BOLD }
+            canvas.drawText("ColaNet — Rapport mobile", 42f, 68f, blanc)
+            val texteP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 19f }
+            val gris = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#c9c9d1"); textSize = 16f }
+            var y = 165f
+            val date = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(Date())
+            canvas.drawText("Date : $date", 42f, y, gris); y += 42f
+            canvas.drawText("Score de sécurité : $scoreActuel/100", 42f, y, texteP); y += 36f
+            canvas.drawText("Appareils : ${appareils.size} · Profil : ${prefs().getString("profil", "Maison")}", 42f, y, texteP); y += 36f
+            canvas.drawText("Débit : " + String.format("%.1f", debitMbps()) + " Mb/s descendant", 42f, y, texteP); y += 54f
+            canvas.drawText("Applications / appareils", 42f, y, blanc.apply { textSize = 24f }); y += 40f
+            appareils.take(18).forEach { app ->
+                canvas.drawText("• ${app.nom.ifEmpty { app.ip }} (${app.ip}) — ${app.niveau}", 42f, y, texteP); y += 30f
+                canvas.drawText("   Ports : " + app.ports.joinToString(", "), 42f, y, gris); y += 36f
+            }
+            if (appareils.isEmpty()) { canvas.drawText("Lance une analyse pour remplir ce rapport.", 42f, y, gris); y += 36f }
+            canvas.drawText("Généré par ColaNet mobile — audit défensif, données locales.", 42f, 800f, gris)
+            doc.finishPage(page)
+            val fichier = java.io.File(getExternalFilesDir(null), "ColaNet_Rapport.pdf")
+            java.io.FileOutputStream(fichier).use { doc.writeTo(it) }
+            doc.close()
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", fichier)
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"; putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }, "Partager le rapport PDF"))
+            statut.text = "PDF créé : ${fichier.name} 📄"
+        } catch (e: Exception) { statut.text = "PDF impossible : ${e.message}" }
+    }
+
     private fun debit() {
         statut.text = "Test de débit en cours…"
         thread {
@@ -1364,7 +1643,15 @@ class MainActivity : Activity() {
                 val duree = max(0.01, (System.nanoTime() - debut) / 1e9)
                 texte = "⚡ Descendant : ${"%.1f".format(total * 8 / duree / 1e6)} Mbit/s"
             } catch (e: Exception) { texte = "Test de débit impossible (connexion ?)." }
-            runOnUiThread { debitTexte = texte; statut.text = texte; afficher() }
+            runOnUiThread {
+                debitTexte = texte; statut.text = texte
+                val heure = SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE).format(Date())
+                val anciennes = (prefs().getString("histo_debit", "") ?: "").lines()
+                    .filter { it.isNotBlank() }.take(7)
+                prefs().edit().putString("histo_debit",
+                    (listOf("$heure · $texte") + anciennes).joinToString("\n")).apply()
+                afficher()
+            }
         }
     }
 }
