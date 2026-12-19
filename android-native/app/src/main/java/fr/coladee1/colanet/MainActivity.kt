@@ -50,15 +50,15 @@ class FondVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val degrade = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#101014"), Color.parseColor("#070709"),
-                Color.parseColor("#030304")))
+            intArrayOf(Color.parseColor("#0a0205"), Color.parseColor("#050505"),
+                Color.parseColor("#050505")))
         degrade.setBounds(0, 0, width, height); degrade.draw(canvas)
         // lueur rouge tres diffuse en haut, aucun cercle visible
         val accent = Color.parseColor(activite.accent())
         for (i in 12 downTo 1) {
-            pinceau.color = Color.argb(6, Color.red(accent), Color.green(accent), Color.blue(accent))
+            pinceau.color = Color.argb(11, Color.red(accent), Color.green(accent), Color.blue(accent))
             canvas.drawOval(-width * 0.35f * i / 12f, -height * 0.22f * i / 12f,
-                width * (1f + 0.35f * i / 12f), height * 0.30f * i / 12f, pinceau)
+                width * (1f + 0.35f * i / 12f), height * 0.24f * i / 12f, pinceau)
         }
     }
 }
@@ -68,8 +68,8 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val fond = GradientDrawable().apply {
-            setColor(Color.parseColor("#101014")); cornerRadius = 48f
-            setStroke(2, Color.parseColor("#33ffffff"))
+            setColor(Color.parseColor("#0d0d10")); cornerRadius = 48f
+            setStroke(2, Color.argb(160, 255, 45, 63))
         }
         fond.setBounds(0, 0, width, height); fond.draw(canvas)
         val appareils = activite.appareils
@@ -125,8 +125,8 @@ class GraphiqueVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val fond = GradientDrawable().apply {
-            setColor(Color.parseColor("#101014")); cornerRadius = 44f
-            setStroke(2, Color.parseColor("#33ffffff"))
+            setColor(Color.parseColor("#0d0d10")); cornerRadius = 44f
+            setStroke(2, Color.argb(160, 255, 45, 63))
         }
         fond.setBounds(0, 0, width, height); fond.draw(canvas)
         val histo = activite.historiqueDebit
@@ -176,14 +176,14 @@ class LogoVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         super.onDraw(canvas)
         val accent = Color.parseColor(activite.accent())
         val fond = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#3a0a12"), Color.parseColor("#14060a"))).apply {
+            intArrayOf(Color.parseColor("#12060a"), Color.parseColor("#050505"))).apply {
             cornerRadius = 44f; setStroke(3, accent)
         }
         fond.setBounds(4, 4, width - 4, height - 4); fond.draw(canvas)
         val cx = width / 2f; val haut = height * 0.10f; val bas = height * 0.90f
         val demi = width * 0.30f
         val canette = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(accent, Color.parseColor("#7a0f1d"), accent)).apply {
+            intArrayOf(accent, Color.parseColor("#d40f28"), accent)).apply {
             cornerRadius = 34f; setStroke(3, Color.argb(180, 255, 255, 255))
         }
         canette.setBounds((cx - demi).toInt(), haut.toInt(), (cx + demi).toInt(), bas.toInt())
@@ -255,7 +255,7 @@ class JaugeVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         canvas.drawText(if (valeur > 0) "%.0f".format(valeur) else "—", cx - 30f, cy + 60f, pinceau)
         pinceau.textSize = 44f; pinceau.typeface = Typeface.DEFAULT
         canvas.drawText("Mb/s", cx + rayon * 0.52f, cy + 60f, pinceau)
-        pinceau.color = Color.parseColor("#8e8e99"); pinceau.textSize = 32f
+        pinceau.color = Color.parseColor("#a8a8b3"); pinceau.textSize = 32f
         canvas.drawText("0", cx - rayon * 0.78f, cy + rayon * 0.82f, pinceau)
         canvas.drawText("500", cx + rayon * 0.78f, cy + rayon * 0.82f, pinceau)
     }
@@ -308,7 +308,7 @@ class CanauxVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             canvas.drawLine(20f, y, width - 20f, y, pinceau)
         }
         if (canaux.isEmpty()) {
-            pinceau.style = Paint.Style.FILL; pinceau.color = Color.parseColor("#8e8e99")
+            pinceau.style = Paint.Style.FILL; pinceau.color = Color.parseColor("#a8a8b3")
             pinceau.textSize = 36f; pinceau.textAlign = Paint.Align.CENTER
             canvas.drawText("Touche Scanner pour voir les canaux", width / 2f, height / 2f, pinceau)
             return
@@ -345,7 +345,7 @@ class PingVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             canvas.drawLine(24f, y, width - 24f, y, pinceau)
         }
         if (mesures.size < 2) {
-            pinceau.style = Paint.Style.FILL; pinceau.color = Color.parseColor("#8e8e99")
+            pinceau.style = Paint.Style.FILL; pinceau.color = Color.parseColor("#a8a8b3")
             pinceau.textSize = 36f; pinceau.textAlign = Paint.Align.CENTER
             canvas.drawText("Touche Mesurer le ping", width / 2f, height / 2f, pinceau)
             return
@@ -367,7 +367,7 @@ class PingVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         pinceau.style = Paint.Style.FILL; pinceau.color = Color.argb(90, 255, 255, 255)
         canvas.drawCircle(width - 36f, dernierY, 24f, pinceau)
         pinceau.color = Color.WHITE; canvas.drawCircle(width - 36f, dernierY, 12f, pinceau)
-        pinceau.color = Color.parseColor("#8e8e99"); pinceau.textSize = 30f
+        pinceau.color = Color.parseColor("#a8a8b3"); pinceau.textSize = 30f
         pinceau.textAlign = Paint.Align.LEFT; canvas.drawText("-60s", 24f, height - 10f, pinceau)
         pinceau.textAlign = Paint.Align.RIGHT; canvas.drawText("Maintenant", width - 24f, height - 10f, pinceau)
     }
@@ -380,7 +380,7 @@ class BarresVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         val valeurs = activite.netHistoriqueValeurs
         val base = height - 64f; val haut = 64f
         if (valeurs.isEmpty() || valeurs.all { it <= 0 }) {
-            pinceau.color = Color.parseColor("#8e8e99"); pinceau.textSize = 36f
+            pinceau.color = Color.parseColor("#a8a8b3"); pinceau.textSize = 36f
             pinceau.textAlign = Paint.Align.CENTER
             canvas.drawText("Historique en cours de relevé", width / 2f, height / 2f, pinceau)
             return
@@ -403,7 +403,7 @@ class BarresVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             pinceau.color = Color.parseColor("#e8e8ee"); pinceau.textSize = 30f
             pinceau.textAlign = Paint.Align.CENTER; pinceau.typeface = Typeface.DEFAULT_BOLD
             canvas.drawText(if (v >= 1024) "%.0f Go".format(v / 1024) else "%.0f Mo".format(v), x + larg / 2f, base - h - 14f, pinceau)
-            pinceau.typeface = Typeface.DEFAULT; pinceau.color = Color.parseColor("#8e8e99")
+            pinceau.typeface = Typeface.DEFAULT; pinceau.color = Color.parseColor("#a8a8b3")
             val cal = Calendar.getInstance(); cal.add(Calendar.DAY_OF_YEAR, i - (n - 1))
             val jour = jours[(cal.get(Calendar.DAY_OF_WEEK) + 5) % 7]
             canvas.drawText(jour, x + larg / 2f, height - 14f, pinceau)
@@ -463,19 +463,19 @@ class MainActivity : Activity() {
 
     private fun verre(couleur: String = "#16161a", rayon: Float = 84f): LayerDrawable {
         val base = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#2a0d13"), Color.parseColor("#12060a"),
-                Color.parseColor("#0a0507"))).apply {
+            intArrayOf(Color.parseColor("#0d0d10"), Color.parseColor("#12060a"),
+                Color.parseColor("#050505"))).apply {
             cornerRadius = rayon
-            setStroke(dp(1), Color.argb(190, 255, 45, 63))
+            setStroke(dp(1), Color.parseColor("#ff2d3f"))
         }
         val reflet = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.argb(70, 255, 255, 255), Color.TRANSPARENT)).apply {
+            intArrayOf(Color.argb(14, 255, 255, 255), Color.TRANSPARENT)).apply {
             cornerRadius = rayon
         }
         val bord = GradientDrawable().apply {
             setColor(Color.TRANSPARENT); cornerRadius = rayon
             val a = Color.parseColor(accent())
-            setStroke(dp(1), Color.argb(120, Color.red(a), Color.green(a), Color.blue(a)))
+            setStroke(dp(1), Color.argb(90, Color.red(a), Color.green(a), Color.blue(a)))
         }
         return LayerDrawable(arrayOf(base, reflet, bord)).apply {
             setLayerInset(1, dp(2), dp(2), dp(2), dp(46))
@@ -484,8 +484,8 @@ class MainActivity : Activity() {
 
     private fun fondDegrade(): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#17171c"), Color.parseColor("#0a0a0c"),
-                Color.parseColor("#050506")))
+            intArrayOf(Color.parseColor("#0a0205"), Color.parseColor("#050505"),
+                Color.parseColor("#050505")))
 
     private fun texte(t: String, taille: Float = 16f, couleur: String = "#ffffff",
                       gras: Boolean = false): TextView = TextView(this).apply {
@@ -499,10 +499,10 @@ class MainActivity : Activity() {
         val principal = listOf("Lancer", "Appliquer", "Démarrer", "Commencer", "▶").any { t.contains(it) }
         setTextColor(Color.WHITE)
         background = if (principal) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.parseColor(accent()), Color.parseColor("#8f1020"))).apply {
+            intArrayOf(Color.parseColor("#ff2d3f"), Color.parseColor("#d40f28"))).apply {
             cornerRadius = 999f; setStroke(dp(1), Color.argb(120, 255, 255, 255))
         } else verre("#1c1c22", 999f)
-        elevation = dp(4).toFloat()
+        elevation = 0f
         setPadding(dp(18), dp(14), dp(18), dp(14))
         setOnClickListener { action() }
     }
@@ -511,10 +511,10 @@ class MainActivity : Activity() {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = verre()
             setPadding(dp(20), dp(18), dp(20), dp(20))
-            elevation = 8f
+            elevation = 0f
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
         }
-        c.addView(texte(titre, 13f, "#a7a7b3", true).apply { letterSpacing = 0.14f; setPadding(0,0,0,dp(10)) })
+        c.addView(texte(titre, 13f, "#c9c9d1", true).apply { letterSpacing = 0.14f; setPadding(0,0,0,dp(10)) })
         return c
     }
 
@@ -539,7 +539,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         titresEntete.addView(texte("ColaNet", 30f, "#ffffff", true))
-        titresEntete.addView(texte("Ton réseau, en un coup d'œil.", 14f, "#b9a7ab"))
+        titresEntete.addView(texte("Ton réseau, en un coup d'œil.", 14f, "#c9c9d1"))
         entete.addView(titresEntete)
         for ((icone, cible) in listOf("🔔" to "internet", "⚙" to "plus")) {
             entete.addView(Button(this).apply {
@@ -550,13 +550,13 @@ class MainActivity : Activity() {
             })
         }
         racine.addView(entete)
-        bandeauIp = texte("🌍 IP publique : $ipPublique", 12f, "#8e8e99").apply {
+        bandeauIp = texte("🌍 IP publique : $ipPublique", 12f, "#a8a8b3").apply {
             background = verre("#101014", 999f); setPadding(dp(16), dp(10), dp(16), dp(10))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
             setOnClickListener { resoudreIpPublique() }
         }
         racine.addView(bandeauIp)
-        statut = texte("Prêt. Ton réseau local uniquement.", 14f, "#8e8e99").apply {
+        statut = texte("Prêt. Ton réseau local uniquement.", 14f, "#a8a8b3").apply {
             setPadding(dp(4), dp(12), dp(4), 0)
         }
         racine.addView(statut)
@@ -569,7 +569,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; setPadding(dp(6), dp(6), dp(6), dp(6))
             gravity = Gravity.CENTER_VERTICAL
             background = verre("#101014", 999f)
-            elevation = 18f
+            elevation = 0f
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(16); topMargin = dp(8)
             }
@@ -624,7 +624,7 @@ class MainActivity : Activity() {
                 setTextColor(if (cle == page) Color.WHITE else Color.parseColor("#c9c9d1"))
                 background = if (cle == page) GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(Color.parseColor(accent()), Color.parseColor("#7a0f1d"))).apply {
+                    intArrayOf(Color.parseColor("#ff2d3f"), Color.parseColor("#d40f28"))).apply {
                     cornerRadius = 999f; setStroke(2, Color.parseColor("#66ffffff"))
                 } else GradientDrawable().apply {
                     setColor(Color.TRANSPARENT); cornerRadius = 999f
@@ -1183,7 +1183,7 @@ class MainActivity : Activity() {
                         ligne.addView(texte("● Actif\n$valeur", 15f, "#2ee66b", true).apply { background = verre("#0d1a12", 36f); setPadding(22, 12, 22, 12) })
                         cApps.addView(ligne)
                         cApps.addView(texte("↓ ${rx / 1048576} Mo · ↑ ${tx / 1048576} Mo",
-                            14f, "#8e8e99").apply { setPadding(0, 0, 0, 8) })
+                            14f, "#a8a8b3").apply { setPadding(0, 0, 0, 8) })
                     }
                 }
             } catch (e: Exception) {
@@ -1373,7 +1373,7 @@ class MainActivity : Activity() {
             CaptureVpnService.entrees.values.sorted().take(60).forEach { entree ->
                 val lignes = entree.split("\n")
                 contenuFlux.addView(texte(lignes[0], 16f, "#f2f2f5", true).apply { setPadding(0, 10, 0, 2) })
-                if (lignes.size > 1) contenuFlux.addView(texte(lignes[1], 13f, "#8e8e99").apply { setPadding(0, 0, 0, 6) })
+                if (lignes.size > 1) contenuFlux.addView(texte(lignes[1], 13f, "#a8a8b3").apply { setPadding(0, 0, 0, 6) })
             }
         }
         c.addView(carteFlux, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 18 })
@@ -1737,7 +1737,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         textes.addView(texte(titre, 21f, "#ffffff", true))
-        if (sous.isNotEmpty()) textes.addView(texte(sous, 14f, "#8e8e99").apply { setPadding(0, 4, 0, 0) })
+        if (sous.isNotEmpty()) textes.addView(texte(sous, 14f, "#a8a8b3").apply { setPadding(0, 4, 0, 0) })
         ligne.addView(textes)
         if (badge != null) ligne.addView(badgeNet(badge))
         c.addView(ligne)
@@ -1764,7 +1764,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         milieu.addView(texte(titre, 18f, "#ffffff", true))
-        if (sous.isNotEmpty()) milieu.addView(texte(sous, 14f, "#8e8e99").apply { setPadding(0, 4, 0, 0) })
+        if (sous.isNotEmpty()) milieu.addView(texte(sous, 14f, "#a8a8b3").apply { setPadding(0, 4, 0, 0) })
         if (fraction >= 0f) {
             val barreFond = FrameLayout(this).apply {
                 background = GradientDrawable().apply {
@@ -1811,7 +1811,7 @@ class MainActivity : Activity() {
         c.addView(texte("$fleche  $titre", 16f, "#c9c9d1", true))
         c.addView(texte(if (valeur > 0) "%.0f Mb/s".format(valeur) else "— Mb/s",
             36f, couleur, true).apply { setPadding(0, 14, 0, 4) })
-        c.addView(texte("en direct", 13f, "#8e8e99"))
+        c.addView(texte("en direct", 13f, "#a8a8b3"))
         return c
     }
 
@@ -1890,13 +1890,13 @@ class MainActivity : Activity() {
                 background = verre("#141418", 44f); setPadding(16, 26, 16, 26)
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 8; rightMargin = 8 }
             }
-            chip.addView(texte(titre, 14f, "#8e8e99", true))
+            chip.addView(texte(titre, 14f, "#a8a8b3", true))
             chip.addView(texte(valeur, 22f, "#ffffff", true).apply { setPadding(0, 8, 0, 0) })
             chips.addView(chip)
         }
         c2.addView(chips)
         c2.addView(bouton("▶  Lancer un test") { testVitesse() }, LinearLayout.LayoutParams(-1, 160))
-        c2.addView(texte("Test complet · ~12 secondes", 14f, "#8e8e99").apply {
+        c2.addView(texte("Test complet · ~12 secondes", 14f, "#a8a8b3").apply {
             gravity = Gravity.CENTER; setPadding(0, 16, 0, 0)
         })
         contenu.addView(c2)
@@ -1940,7 +1940,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(28, 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        colWifi.addView(texte("QUALITÉ WI-FI", 14f, "#8e8e99", true).apply { letterSpacing = 0.14f })
+        colWifi.addView(texte("QUALITÉ WI-FI", 14f, "#a8a8b3", true).apply { letterSpacing = 0.14f })
         colWifi.addView(texte("$netWifiForce/100", 52f, "#ffffff", true).apply { setPadding(0, 10, 0, 12) })
         colWifi.addView(badgeNet(when {
             netWifiForce >= 75 -> "✦ Excellente"; netWifiForce >= 50 -> "Bonne"
@@ -2020,7 +2020,7 @@ class MainActivity : Activity() {
         c8.addView(BarresVue(this, this).apply {
             layoutParams = LinearLayout.LayoutParams(-1, 560).apply { topMargin = 18 }
         })
-        c8.addView(texte("Relevés quand ColaNet est ouvert.", 13f, "#8e8e99").apply { setPadding(0, 12, 0, 0) })
+        c8.addView(texte("Relevés quand ColaNet est ouvert.", 13f, "#a8a8b3").apply { setPadding(0, 12, 0, 0) })
         contenu.addView(c8)
 
         // 9 inconnus
