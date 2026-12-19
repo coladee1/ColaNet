@@ -15,6 +15,7 @@ import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.net.wifi.WifiManager
 import android.net.TrafficStats
+import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
@@ -232,7 +233,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 29f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.1.2", 15f, "#8f9ac7"))
+        entete.addView(texte("v1.1.3", 15f, "#8f9ac7"))
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 15f, "#c9c9d1").apply {
             background = verre("#101014", 999f); setPadding(30, 18, 30, 18)
@@ -727,18 +728,84 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun demarrerCaptureColanet() {
+        startService(Intent(this, CaptureVpnService::class.java))
+        statut.text = "Capture ColaNet démarrée : utilise ton téléphone, puis reviens arrêter."
+        afficher()
+    }
+
+    private fun resumeCaptureColanet(): String {
+        val sb = StringBuilder()
+        sb.append("${CaptureVpnService.paquets} paquets · ${CaptureVpnService.octets / 1024} Ko\n\nPrincipaux flux :\n")
+        CaptureVpnService.flux.entries.sortedByDescending { it.value }.take(40).forEach {
+            sb.append("• ${it.key}  (${it.value} paquets)\n")
+        }
+        if (CaptureVpnService.flux.isEmpty())
+            sb.append("Aucun flux pour l'instant : démarre la capture et bouge sur Internet.")
+        return sb.toString()
+    }
+
+    private fun exporterPcapColanet() {
+        try {
+            val dossier = getExternalFilesDir(null)
+            val fichier = java.io.File(dossier, "colanet-capture.pcap")
+            val sortie = java.io.FileOutputStream(fichier)
+            fun ecrire32(v: Long) {
+                for (i in 0..3) sortie.write(((v shr (8 * i)) and 0xff).toInt())
+            }
+            fun ecrire16(v: Int) {
+                sortie.write(v and 0xff); sortie.write((v shr 8) and 0xff)
+            }
+            ecrire32(0xa1b2c3d4); ecrire16(2); ecrire16(4)
+            ecrire32(0); ecrire32(0); ecrire32(65535); ecrire32(101)
+            synchronized(CaptureVpnService.paquetsPcap) {
+                CaptureVpnService.paquetsPcap.forEach { (quand, paquet) ->
+                    ecrire32(quand / 1000); ecrire32((quand % 1000) * 1000)
+                    ecrire32(paquet.size.toLong()); ecrire32(paquet.size.toLong())
+                    sortie.write(paquet)
+                }
+            }
+            sortie.close()
+            statut.text = "PCAP exporté : ${fichier.absolutePath} (ouvre-le dans Wireshark)"
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this, "$packageName.fileprovider", fichier)
+            val envoi = Intent(Intent.ACTION_SEND).apply {
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(envoi, "Partager la capture .pcap"))
+        } catch (e: Exception) {
+            statut.text = "Export PCAP impossible : ${e.message}"
+        }
+    }
+
     private fun pageCapture() {
         val c = carte("🦈 CAPTURE WIRESHARK (PCAPDROID)")
-        c.addView(texte("Sur téléphone, la capture du trafic passe par un VPN local " +
-            "(c'est ce que fait PCAPdroid). ColaNet ne peut pas contenir l'APK " +
-            "PCAPdroid dedans, mais il travaille avec elle :", 15f, "#c9c9d1").apply {
+        c.addView(texte("Capture intégrée à ColaNet, sans PCAPdroid : un VPN local " +
+            "(aucun serveur distant) voit le trafic du téléphone et le relaie pour " +
+            "que Internet continue de marcher. Ton trafic uniquement.", 15f, "#c9c9d1").apply {
             setPadding(0, 16, 0, 16)
         })
-        c.addView(bouton("▶ Démarrer la capture depuis ColaNet") {
-            demarrerCapturePcapdroid()
+        if (CaptureVpnService.actif) {
+            c.addView(texte("● Capture en cours : ${CaptureVpnService.paquets} paquets · " +
+                "${CaptureVpnService.octets / 1024} Ko", 17f, "#2ee66b", true).apply {
+                setPadding(0, 0, 0, 16)
+            })
+        }
+        c.addView(bouton("▶ Démarrer la capture ColaNet") {
+            val prepare = VpnService.prepare(this)
+            if (prepare != null) startActivityForResult(prepare, 4245)
+            else demarrerCaptureColanet()
         }, LinearLayout.LayoutParams(-1, 145).apply { bottomMargin = 16 })
-        c.addView(bouton("⏹ Arrêter la capture") {
-            arreterCapturePcapdroid()
+        c.addView(bouton("⏹ Arrêter et voir les flux") {
+            startService(Intent(this, CaptureVpnService::class.java).setAction("ARRETER"))
+            captureResultat = resumeCaptureColanet()
+            afficher()
+        }, LinearLayout.LayoutParams(-1, 145).apply { bottomMargin = 16 })
+        c.addView(bouton("📄 Exporter en .pcap (Wireshark)") {
+            exporterPcapColanet()
         }, LinearLayout.LayoutParams(-1, 145).apply { bottomMargin = 16 })
         c.addView(bouton("Ouvrir PCAPdroid") {
             val intent = packageManager.getLaunchIntentForPackage("com.emanuelef.remote_capture")
@@ -782,6 +849,11 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 4245) {
+            if (resultCode == RESULT_OK) demarrerCaptureColanet()
+            else statut.text = "Capture refusée : Android demande ton autorisation VPN."
+            return
+        }
         if (requestCode != 4242 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         captureFichier = uri.lastPathSegment ?: "capture.pcap"
