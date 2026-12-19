@@ -14,6 +14,9 @@ import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.net.wifi.WifiManager
+import android.net.TrafficStats
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -90,6 +93,50 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     }
 }
 
+
+class GraphiqueVue(ctx: Context, val activite: MainActivity) : View(ctx) {
+    private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val fond = GradientDrawable().apply {
+            setColor(Color.parseColor("#101014")); cornerRadius = 44f
+            setStroke(2, Color.parseColor("#33ffffff"))
+        }
+        fond.setBounds(0, 0, width, height); fond.draw(canvas)
+        val histo = activite.historiqueDebit
+        if (histo.size < 2) {
+            pinceau.color = Color.parseColor("#8f9ac7"); pinceau.textSize = 38f
+            pinceau.textAlign = Paint.Align.CENTER
+            canvas.drawText("Mesure du débit…", width / 2f, height / 2f, pinceau)
+            return
+        }
+        val maxi = max(10240.0, histo.maxOf { max(it.first, it.second) } * 1.15)
+        pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 2f
+        pinceau.color = Color.parseColor("#33333d")
+        for (i in 0..4) {
+            val y = height - 30f - (height - 70f) * i / 4f
+            canvas.drawLine(90f, y, width - 30f, y, pinceau)
+            pinceau.style = Paint.Style.FILL
+            pinceau.color = Color.parseColor("#8f9ac7"); pinceau.textSize = 26f
+            pinceau.textAlign = Paint.Align.RIGHT
+            canvas.drawText("${(maxi * i / 4 / 1024).toInt()}", 82f, y + 8f, pinceau)
+            pinceau.style = Paint.Style.STROKE; pinceau.color = Color.parseColor("#33333d")
+        }
+        for ((index, couleur) in listOf(0 to activite.accent(), 1 to "#2ee66b")) {
+            val chemin = Path()
+            histo.forEachIndexed { i, valeurs ->
+                val v = if (index == 0) valeurs.first else valeurs.second
+                val x = 90f + (width - 120f) * i / max(1, histo.size - 1)
+                val y = height - 30f - (height - 70f) * (v / maxi).toFloat()
+                if (i == 0) chemin.moveTo(x, y) else chemin.lineTo(x, y)
+            }
+            pinceau.color = Color.parseColor(couleur); pinceau.strokeWidth = 5f
+            pinceau.strokeCap = Paint.Cap.ROUND; pinceau.strokeJoin = Paint.Join.ROUND
+            canvas.drawPath(chemin, pinceau)
+        }
+    }
+}
+
 class MainActivity : Activity() {
     companion object {
         val PORTS = linkedMapOf(
@@ -123,6 +170,13 @@ class MainActivity : Activity() {
     private var btStatut = "Touche Scanner pour chercher les appareils Bluetooth."
     private var surveillance = false
     private var latences: Map<String, Long> = emptyMap()
+
+    val historiqueDebit = mutableListOf<Pair<Double, Double>>()
+    private var dernierCompteur: Triple<Long, Long, Long>? = null
+    private var debitDesc = 0.0
+    private var debitMont = 0.0
+    private val handlerLimiteur = Handler(Looper.getMainLooper())
+    private var boucleLimiteur: Runnable? = null
 
     fun accent() = accents[accentIndex]
     private fun prefs() = getSharedPreferences("colanet", MODE_PRIVATE)
@@ -175,7 +229,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 29f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.0.4", 15f, "#8f9ac7"))
+        entete.addView(texte("v1.1.0", 15f, "#8f9ac7"))
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 15f, "#c9c9d1").apply {
             background = verre("#101014", 999f); setPadding(30, 18, 30, 18)
@@ -204,7 +258,8 @@ class MainActivity : Activity() {
     private fun afficher() {
         contenu.removeAllViews(); nav.removeAllViews()
         val pages = listOf("dashboard" to "🏠\nAccueil", "appareils" to "📱\nAppareils",
-            "carte" to "🫧\nCarte", "securite" to "🛡\nSécu", "bluetooth" to "ᛒ\nBT", "plus" to "🎨\nPlus")
+            "carte" to "🫧\nCarte", "securite" to "🛡\nSécu", "bluetooth" to "ᛒ\nBT",
+            "limiteur" to "🚦\nLimiteur", "plus" to "🎨\nPlus")
         pages.forEach { (cle, libelle) ->
             nav.addView(Button(this).apply {
                 text = libelle; textSize = 11f; isAllCaps = false
@@ -224,7 +279,7 @@ class MainActivity : Activity() {
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
             "carte" -> pageCarte(); "securite" -> pageSecurite()
-            "bluetooth" -> pageBluetooth(); else -> pagePlus()
+            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); else -> pagePlus()
         }
     }
 
@@ -569,6 +624,73 @@ class MainActivity : Activity() {
                 .setAutoCancel(true).build()
             manager.notify(1, notif)
         } catch (e: Exception) { }
+    }
+
+
+    private fun pageLimiteur() {
+        val c = carte("🚦 LIMITEUR (NETLIMITER)")
+        c.addView(texte("⬇ ${(debitDesc / 1024).toInt()} Ko/s    ⬆ ${(debitMont / 1024).toInt()} Ko/s",
+            30f, accent(), true).apply { setPadding(0, 18, 0, 6) })
+        val totalRx = TrafficStats.getTotalRxBytes()
+        val totalTx = TrafficStats.getTotalTxBytes()
+        c.addView(texte("Total depuis le démarrage du téléphone : " +
+            "⬇ ${totalRx / 1048576} Mo · ⬆ ${totalTx / 1048576} Mo",
+            15f, "#c9c9d1").apply { setPadding(0, 0, 0, 16) })
+        c.addView(GraphiqueVue(this, this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 520)
+        })
+        contenu.addView(c)
+        val cApps = carte("📱 APPLICATIONS (DONNÉES UTILISÉES)")
+        try {
+            val pm = packageManager
+            val apps = pm.getInstalledApplications(0).mapNotNull { info ->
+                val rx = TrafficStats.getUidRxBytes(info.uid)
+                val tx = TrafficStats.getUidTxBytes(info.uid)
+                if (rx <= 0 && tx <= 0) null
+                else Triple(pm.getApplicationLabel(info).toString(), rx, tx)
+            }.sortedByDescending { it.second + it.third }.take(25)
+            if (apps.isEmpty()) {
+                cApps.addView(texte("Android ne donne pas le détail par application " +
+                    "sans autorisation spéciale. Le débit total ci-dessus reste en direct.",
+                    15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
+            } else {
+                apps.forEach { (nom, rx, tx) ->
+                    cApps.addView(texte("$nom\n⬇ ${rx / 1048576} Mo · ⬆ ${tx / 1048576} Mo",
+                        16f, "#ffffff").apply { setPadding(0, 14, 0, 0) })
+                }
+            }
+        } catch (e: Exception) {
+            cApps.addView(texte("Détail par application indisponible sur ce téléphone.",
+                15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
+        }
+        cApps.addView(texte("Sur téléphone, Android interdit de limiter ou bloquer " +
+            "une autre application : le Limiteur mobile montre le débit et les données, " +
+            "la limitation se fait sur PC.", 14f, "#8f9ac7").apply {
+            setPadding(0, 20, 0, 0)
+        })
+        contenu.addView(cApps)
+        // boucle de mesure 1 s tant que la page est affichée
+        boucleLimiteur?.let { handlerLimiteur.removeCallbacks(it) }
+        val boucle = object : Runnable {
+            override fun run() {
+                if (page != "limiteur") return
+                val rx = TrafficStats.getTotalRxBytes()
+                val tx = TrafficStats.getTotalTxBytes()
+                val maintenant = System.currentTimeMillis()
+                dernierCompteur?.let { (rx0, tx0, t0) ->
+                    val dt = max(0.1, (maintenant - t0) / 1000.0)
+                    debitDesc = max(0.0, (rx - rx0) / dt)
+                    debitMont = max(0.0, (tx - tx0) / dt)
+                    historiqueDebit.add(debitDesc to debitMont)
+                    while (historiqueDebit.size > 60) historiqueDebit.removeAt(0)
+                }
+                dernierCompteur = Triple(rx, tx, maintenant)
+                afficher()
+                handlerLimiteur.postDelayed(this, 1000)
+            }
+        }
+        boucleLimiteur = boucle
+        handlerLimiteur.postDelayed(boucle, 1000)
     }
 
     private fun pagePlus() {
