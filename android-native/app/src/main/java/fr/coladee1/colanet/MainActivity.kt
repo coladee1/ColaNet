@@ -736,8 +736,13 @@ class MainActivity : Activity() {
                     var rx = 0L; var tx = 0L
                     for (type in listOf(ConnectivityManager.TYPE_WIFI, ConnectivityManager.TYPE_MOBILE)) {
                         try {
-                            val bucket = stats.querySummaryForUid(type, null, debut, fin, info.uid)
-                            rx += bucket.rxBytes; tx += bucket.txBytes
+                            val details = stats.queryDetailsForUid(type, null, debut, fin, info.uid)
+                            val bucket = android.app.usage.NetworkStats.Bucket()
+                            while (details.hasNextBucket()) {
+                                details.getNextBucket(bucket)
+                                rx += bucket.rxBytes; tx += bucket.txBytes
+                            }
+                            details.close()
                         } catch (e: Exception) { }
                     }
                     if (rx <= 0 && tx <= 0) null
