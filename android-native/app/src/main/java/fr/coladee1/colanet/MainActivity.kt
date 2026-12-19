@@ -153,10 +153,53 @@ class GraphiqueVue(ctx: Context, val activite: MainActivity) : View(ctx) {
                 val y = height - 30f - (height - 70f) * (v / maxi).toFloat()
                 if (i == 0) chemin.moveTo(x, y) else chemin.lineTo(x, y)
             }
-            pinceau.color = Color.parseColor(couleur); pinceau.strokeWidth = 5f
+            val zone = Path(chemin)
+            zone.lineTo(width - 30f, height - 30f); zone.lineTo(90f, height - 30f); zone.close()
+            val c = Color.parseColor(couleur)
+            pinceau.style = Paint.Style.FILL
+            pinceau.color = Color.argb(95, Color.red(c), Color.green(c), Color.blue(c))
+            canvas.drawPath(zone, pinceau)
+            pinceau.style = Paint.Style.STROKE
+            pinceau.color = c; pinceau.strokeWidth = 5f
             pinceau.strokeCap = Paint.Cap.ROUND; pinceau.strokeJoin = Paint.Join.ROUND
             canvas.drawPath(chemin, pinceau)
         }
+    }
+}
+
+class LogoVue(ctx: Context, val activite: MainActivity) : View(ctx) {
+    private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val accent = Color.parseColor(activite.accent())
+        val fond = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#3a0a12"), Color.parseColor("#14060a"))).apply {
+            cornerRadius = 44f; setStroke(3, accent)
+        }
+        fond.setBounds(4, 4, width - 4, height - 4); fond.draw(canvas)
+        val cx = width / 2f; val haut = height * 0.10f; val bas = height * 0.90f
+        val demi = width * 0.30f
+        val canette = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(accent, Color.parseColor("#7a0f1d"), accent)).apply {
+            cornerRadius = 34f; setStroke(3, Color.argb(180, 255, 255, 255))
+        }
+        canette.setBounds((cx - demi).toInt(), haut.toInt(), (cx + demi).toInt(), bas.toInt())
+        canette.draw(canvas)
+        val noeuds = listOf(
+            cx to haut + 18f, cx - demi * 0.55f to haut + (bas - haut) * 0.30f,
+            cx + demi * 0.55f to haut + (bas - haut) * 0.34f,
+            cx to haut + (bas - haut) * 0.52f,
+            cx - demi * 0.5f to haut + (bas - haut) * 0.72f,
+            cx + demi * 0.5f to haut + (bas - haut) * 0.78f,
+            cx to bas - 20f)
+        pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 3.5f
+        pinceau.color = Color.argb(210, 255, 255, 255)
+        val liens = listOf(0 to 1, 0 to 2, 1 to 3, 2 to 3, 1 to 4, 3 to 5, 4 to 6, 5 to 6, 3 to 6)
+        liens.forEach { (a, b) -> canvas.drawLine(noeuds[a].first, noeuds[a].second, noeuds[b].first, noeuds[b].second, pinceau) }
+        pinceau.style = Paint.Style.FILL; pinceau.color = Color.WHITE
+        noeuds.forEach { (x, y) -> canvas.drawCircle(x, y, 9f, pinceau) }
+        pinceau.color = Color.argb(120, 255, 255, 255)
+        canvas.drawOval(cx - demi * 0.75f, haut + 24f, cx - demi * 0.15f, haut + (bas - haut) * 0.45f, pinceau)
     }
 }
 
@@ -207,12 +250,12 @@ class MainActivity : Activity() {
     fun accent() = accents[accentIndex]
     private fun prefs() = getSharedPreferences("colanet", MODE_PRIVATE)
 
-    private fun verre(couleur: String = "#16161a", rayon: Float = 52f): GradientDrawable =
+    private fun verre(couleur: String = "#16161a", rayon: Float = 64f): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TL_BR,
             intArrayOf(Color.parseColor("#232329"), Color.parseColor(couleur),
                 Color.parseColor("#0d0d10"))).apply {
             cornerRadius = rayon
-            setStroke(2, Color.parseColor("#40ffffff"))
+            setStroke(2, Color.argb(150, Color.red(Color.parseColor(accent())), Color.green(Color.parseColor(accent())), Color.blue(Color.parseColor(accent()))))
         }
 
     private fun fondDegrade(): GradientDrawable =
@@ -265,7 +308,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 32f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("1.1.0", 14f, "#ffffff", true).apply {
+        entete.addView(texte("1.2.0", 14f, "#ffffff", true).apply {
             background = verre("#1f1f24", 999f); setPadding(26, 12, 26, 12)
         })
         racine.addView(entete)
@@ -287,7 +330,8 @@ class MainActivity : Activity() {
         nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(10, 12, 10, 12)
             gravity = Gravity.CENTER_VERTICAL
-            background = verre("#101014", 64f)
+            background = verre("#101014", 999f)
+            elevation = 18f
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = 26; topMargin = 10
             }
@@ -299,6 +343,33 @@ class MainActivity : Activity() {
         setContentView(cadre)
         resoudreIpPublique()
         afficher()
+    }
+
+    private fun banniere(): LinearLayout {
+        val b = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = verre("#1a0a0e", 64f); setPadding(30, 26, 34, 26); elevation = 14f
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 26 }
+        }
+        b.addView(LogoVue(this, this).apply {
+            layoutParams = LinearLayout.LayoutParams(170, 230)
+        })
+        val textes = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(34, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        textes.addView(texte("ColaNet", 40f, "#ffffff", true))
+        textes.addView(texte("Ton réseau, en un coup d'œil.", 17f, accent(), true)
+            .apply { setPadding(0, 4, 0, 8) })
+        val bas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bas.addView(texte("PC + mobile · version 1.2.0", 14f, "#c9c9d1")
+            .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+        bas.addView(texte("● Réseau actif", 13f, "#2ee66b", true).apply {
+            background = verre("#101014", 999f); setPadding(22, 10, 22, 10)
+        })
+        textes.addView(bas)
+        b.addView(textes)
+        return b
     }
 
     private fun afficher() {
@@ -336,6 +407,7 @@ class MainActivity : Activity() {
             "capture" to ("Capture" to "Domaines et trafic en direct"),
             "plus" to ("Plus" to "Thèmes, Wi-Fi et réglages"))
         val (titrePage, sousTitre) = titres[page] ?: ("ColaNet" to "")
+        contenu.addView(banniere())
         contenu.addView(texte(titrePage, 40f, "#ffffff", true).apply {
             setPadding(6, 10, 6, 2)
         })
@@ -694,13 +766,13 @@ class MainActivity : Activity() {
 
 
     private fun pageLimiteur() {
-        val c = carte("TRAFIC EN DIRECT")
+        val c = carte("DÉBIT ACTUEL · ● Temps réel")
         val ligneDebit = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(0, 18, 0, 6)
         }
-        ligneDebit.addView(texte("↓ ${(debitDesc / 1024).toInt()} Ko/s", 27f, accent(), true)
+        ligneDebit.addView(texte("↓ Téléchargement\n${String.format("%.1f", debitDesc * 8 / 1000000).replace(".", ",")} Mb/s", 27f, accent(), true)
             .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
-        ligneDebit.addView(texte("↑ ${(debitMont / 1024).toInt()} Ko/s", 27f, "#2ee66b", true))
+        ligneDebit.addView(texte("↑ Envoi\n${String.format("%.1f", debitMont * 8 / 1000000).replace(".", ",")} Mb/s", 27f, "#2ee66b", true))
         c.addView(ligneDebit)
         val totalRx = TrafficStats.getTotalRxBytes()
         val totalTx = TrafficStats.getTotalTxBytes()
@@ -711,7 +783,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, 520)
         })
         contenu.addView(c)
-        val cApps = carte("APPLICATIONS")
+        val cApps = carte("APPLICATIONS · Tout voir")
         val accesUsage = try {
             val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
             ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
@@ -754,7 +826,9 @@ class MainActivity : Activity() {
                 } else {
                     apps.forEach { (nom, rx, tx) ->
                         val ligne = LinearLayout(this).apply {
-                            orientation = LinearLayout.HORIZONTAL; setPadding(0, 16, 0, 4)
+                            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                            background = verre("#141418", 44f); setPadding(28, 20, 28, 20)
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 14 }
                         }
                         ligne.addView(texte(nom, 18f, "#ffffff", true)
                             .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
@@ -762,7 +836,7 @@ class MainActivity : Activity() {
                         val valeur = if (total >= 1073741824)
                             String.format("%.1f Go", total / 1073741824.0).replace(".", ",")
                         else "${total / 1048576} Mo"
-                        ligne.addView(texte(valeur, 16f, "#c9c9d1"))
+                        ligne.addView(texte("● Actif\n$valeur", 15f, "#2ee66b", true).apply { background = verre("#0d1a12", 36f); setPadding(22, 12, 22, 12) })
                         cApps.addView(ligne)
                         cApps.addView(texte("↓ ${rx / 1048576} Mo · ↑ ${tx / 1048576} Mo",
                             14f, "#8e8e99").apply { setPadding(0, 0, 0, 8) })
