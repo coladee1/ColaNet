@@ -25,11 +25,13 @@ class CaptureVpnService : VpnService() {
     companion object {
         @Volatile var actif = false
         val flux = ConcurrentHashMap<String, Int>()
+        val domaines = ConcurrentHashMap<String, Int>()
+        val entrees = ConcurrentHashMap<String, String>()
         @Volatile var paquets = 0
         @Volatile var octets = 0L
         val paquetsPcap = mutableListOf<Pair<Long, ByteArray>>()
         fun reinitialiser() {
-            flux.clear(); paquets = 0; octets = 0
+            flux.clear(); domaines.clear(); entrees.clear(); paquets = 0; octets = 0
             synchronized(paquetsPcap) { paquetsPcap.clear() }
         }
     }
@@ -101,14 +103,84 @@ class CaptureVpnService : VpnService() {
         octetsIp.joinToString(".") { (it.toInt() and 0xff).toString() }
 
     private fun journaliser(proto: String, src: ByteArray, srcPort: Int,
-                            dst: ByteArray, dstPort: Int, paquet: ByteArray) {
+                            dst: ByteArray, dstPort: Int, paquet: ByteArray,
+                            domaine: String? = null) {
         paquets++; octets += paquet.size
         val cle = "$proto ${ipTexte(src)}:$srcPort → ${ipTexte(dst)}:$dstPort"
         flux[cle] = (flux[cle] ?: 0) + 1
+        if (!domaine.isNullOrBlank()) {
+            domaines[domaine] = (domaines[domaine] ?: 0) + 1
+            entrees["$proto|${ipTexte(dst)}:$dstPort"] =
+                "$domaine\n$proto · ${ipTexte(dst)}:$dstPort · ${servicePort(dstPort)}"
+        } else if (!entrees.containsKey("$proto|${ipTexte(dst)}:$dstPort")) {
+            entrees["$proto|${ipTexte(dst)}:$dstPort"] =
+                "${ipTexte(dst)}\n$proto · port $dstPort · ${servicePort(dstPort)}"
+        }
         synchronized(paquetsPcap) {
             if (paquetsPcap.size < 20000)
                 paquetsPcap.add(System.currentTimeMillis() to paquet.copyOf())
         }
+    }
+
+
+    private fun servicePort(port: Int): String = when (port) {
+        53 -> "DNS"; 80 -> "HTTP"; 443 -> "HTTPS"; 853 -> "DNS chiffré"
+        5228, 5229, 5230 -> "Notifications Google"; 3478 -> "Appel vocal/vidéo"
+        19302 -> "Appel vocal/vidéo"; 993 -> "Mail IMAP"; 587 -> "Mail SMTP"
+        25 -> "Mail SMTP"; 123 -> "Heure NTP"; 5353 -> "mDNS local"
+        1900 -> "UPnP local"; 67, 68 -> "DHCP"; else -> "port $port"
+    }
+
+    private fun domaineDns(donnees: ByteArray): String? {
+        if (donnees.size < 13) return null
+        val qd = u16(donnees, 4); if (qd == 0) return null
+        var i = 12; val parties = mutableListOf<String>()
+        while (i < donnees.size) {
+            val n = donnees[i].toInt() and 0xff; i++
+            if (n == 0) break
+            if (n > 63 || i + n > donnees.size) return null
+            parties.add(String(donnees, i, n, Charsets.UTF_8)); i += n
+        }
+        return if (parties.size >= 2) parties.joinToString(".") else null
+    }
+
+    private fun domaineTls(donnees: ByteArray): String? {
+        try {
+            if (donnees.size < 50 || donnees[0].toInt() != 22) return null
+            var i = 5
+            if (donnees[i].toInt() != 1) return null
+            i += 4 + 2 + 32
+            val session = donnees[i].toInt() and 0xff; i += 1 + session
+            val suites = u16(donnees, i); i += 2 + suites
+            val compression = donnees[i].toInt() and 0xff; i += 1 + compression
+            val extensionsTotal = u16(donnees, i); i += 2
+            val fin = minOf(donnees.size, i + extensionsTotal)
+            while (i + 4 <= fin) {
+                val type = u16(donnees, i); val longueur = u16(donnees, i + 2); i += 4
+                if (type == 0 && i + 5 <= fin) {
+                    var j = i + 2
+                    val typeNom = donnees[j].toInt() and 0xff; j++
+                    val longueurNom = u16(donnees, j); j += 2
+                    if (typeNom == 0 && j + longueurNom <= donnees.size)
+                        return String(donnees, j, longueurNom, Charsets.UTF_8)
+                }
+                i += longueur
+            }
+        } catch (e: Exception) { }
+        return null
+    }
+
+    private fun domaineHttp(donnees: ByteArray): String? {
+        try {
+            val texte = String(donnees, Charsets.UTF_8)
+            if (!texte.startsWith("GET ") && !texte.startsWith("POST ") &&
+                !texte.startsWith("PUT ") && !texte.startsWith("HEAD ")) return null
+            for (ligne in texte.split("\r\n")) {
+                if (ligne.startsWith("Host:", true))
+                    return ligne.substring(5).trim().substringBefore(":")
+            }
+        } catch (e: Exception) { }
+        return null
     }
 
     private fun traiter(paquet: ByteArray) {
@@ -135,7 +207,7 @@ class CaptureVpnService : VpnService() {
         val srcPort = u16(paquet, ihl); val dstPort = u16(paquet, ihl + 2)
         val longueur = u16(paquet, ihl + 4)
         val donnees = paquet.copyOfRange(ihl + 8, minOf(paquet.size, ihl + longueur))
-        journaliser("UDP", src, srcPort, dst, dstPort, paquet)
+        journaliser("UDP", src, srcPort, dst, dstPort, paquet, if (dstPort == 53) domaineDns(donnees) else null)
         val socket = udpSockets.getOrPut(srcPort) {
             DatagramSocket().also { s ->
                 protect(s)
@@ -169,7 +241,7 @@ class CaptureVpnService : VpnService() {
         val drapeaux = paquet[ihl + 13].toInt() and 0xff
         val donnees = if (paquet.size > ihl + decalage)
             paquet.copyOfRange(ihl + decalage, paquet.size) else ByteArray(0)
-        journaliser("TCP", src, srcPort, dst, dstPort, paquet)
+        journaliser("TCP", src, srcPort, dst, dstPort, paquet, domaineTls(donnees) ?: domaineHttp(donnees))
         val cle = "${ipTexte(src)}:$srcPort-${ipTexte(dst)}:$dstPort"
         val syn = drapeaux and 0x02 != 0
         val fin = drapeaux and 0x01 != 0

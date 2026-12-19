@@ -233,7 +233,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 29f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.1.3", 15f, "#8f9ac7"))
+        entete.addView(texte("v1.1.4", 15f, "#8f9ac7"))
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 15f, "#c9c9d1").apply {
             background = verre("#101014", 999f); setPadding(30, 18, 30, 18)
@@ -737,7 +737,11 @@ class MainActivity : Activity() {
 
     private fun resumeCaptureColanet(): String {
         val sb = StringBuilder()
-        sb.append("${CaptureVpnService.paquets} paquets · ${CaptureVpnService.octets / 1024} Ko\n\nPrincipaux flux :\n")
+        sb.append("${CaptureVpnService.paquets} paquets · ${CaptureVpnService.octets / 1024} Ko\n\nDomaines vus :\n")
+        CaptureVpnService.domaines.entries.sortedByDescending { it.value }.take(40).forEach {
+            sb.append("🌐 ${it.key} (${it.value})\n")
+        }
+        sb.append("\nPrincipaux flux :\n")
         CaptureVpnService.flux.entries.sortedByDescending { it.value }.take(40).forEach {
             sb.append("• ${it.key}  (${it.value} paquets)\n")
         }
@@ -829,6 +833,31 @@ class MainActivity : Activity() {
             startActivityForResult(intent, 4242)
         }, LinearLayout.LayoutParams(-1, 145))
         contenu.addView(c)
+        val carteFlux = carte("🌐 EN DIRECT — DOMAINES ET CONNEXIONS")
+        val contenuFlux = carteFlux.getChildAt(1) as LinearLayout
+        if (CaptureVpnService.domaines.isNotEmpty()) {
+            contenuFlux.addView(texte("Domaines vus :", 16f, accent, true).apply { setPadding(0, 8, 0, 8) })
+            CaptureVpnService.domaines.entries.sortedByDescending { it.value }.take(30).forEach {
+                contenuFlux.addView(texte("🌐 ${it.key}  (${it.value})", 15f, "#f2f2f5").apply { setPadding(0, 6, 0, 6) })
+            }
+        }
+        if (CaptureVpnService.entrees.isEmpty()) {
+            contenuFlux.addView(texte("Démarre la capture puis ouvre une application ou un site : " +
+                "les domaines et connexions apparaîtront ici en direct, comme PCAPdroid.", 15f, "#c9c9d1").apply { setPadding(0, 8, 0, 8) })
+        } else {
+            contenuFlux.addView(texte("Connexions :", 16f, accent, true).apply { setPadding(0, 14, 0, 8) })
+            CaptureVpnService.entrees.values.sorted().take(60).forEach { entree ->
+                val lignes = entree.split("\n")
+                contenuFlux.addView(texte(lignes[0], 16f, "#f2f2f5", true).apply { setPadding(0, 10, 0, 2) })
+                if (lignes.size > 1) contenuFlux.addView(texte(lignes[1], 13f, "#8e8e99").apply { setPadding(0, 0, 0, 6) })
+            }
+        }
+        c.addView(carteFlux, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 18 })
+        if (CaptureVpnService.actif) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (page == "capture") afficher()
+            }, 2000)
+        }
         if (captureResultat.isNotEmpty()) {
             val c2 = carte("📋 RÉSULTAT DE LA CAPTURE")
             if (captureFichier.isNotEmpty()) c2.addView(texte(captureFichier, 14f, "#8f9ac7").apply {
