@@ -16,6 +16,11 @@ import android.graphics.drawable.GradientDrawable
 import android.net.wifi.WifiManager
 import android.net.TrafficStats
 import android.net.VpnService
+import android.app.AppOpsManager
+import android.app.usage.NetworkStatsManager
+import android.net.ConnectivityManager
+import android.provider.Settings
+import android.os.Process
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
@@ -35,6 +40,23 @@ data class Appareil(val ip: String, val nom: String, val ports: List<Int>) {
     val niveau: String get() = when {
         risque >= 15 -> "CRITIQUE"; risque >= 8 -> "ÉLEVÉ"
         risque >= 3 -> "MOYEN"; else -> "FAIBLE"
+    }
+}
+
+
+class FondVue(ctx: Context, val activite: MainActivity) : View(ctx) {
+    private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val degrade = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#17171c"), Color.parseColor("#0a0a0c"),
+                Color.parseColor("#050506")))
+        degrade.setBounds(0, 0, width, height); degrade.draw(canvas)
+        val accent = Color.parseColor(activite.accent())
+        pinceau.color = Color.argb(52, Color.red(accent), Color.green(accent), Color.blue(accent))
+        canvas.drawCircle(width * 0.12f, height * 0.10f, width * 0.42f, pinceau)
+        pinceau.color = Color.argb(34, Color.red(accent), Color.green(accent), Color.blue(accent))
+        canvas.drawCircle(width * 1.02f, height * 0.92f, width * 0.40f, pinceau)
     }
 }
 
@@ -234,7 +256,7 @@ class MainActivity : Activity() {
         cibleTexte = reseauLocal()
         val racine = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = fondDegrade()
+            setBackgroundColor(Color.TRANSPARENT)
             setPadding(32, 28, 32, 0)
         }
         val entete = LinearLayout(this).apply {
@@ -243,7 +265,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 32f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.1.0 · NOUVELLE INTERFACE", 13f, "#ffffff", true).apply {
+        entete.addView(texte("1.1.0", 14f, "#ffffff", true).apply {
             background = verre("#1f1f24", 999f); setPadding(26, 12, 26, 12)
         })
         racine.addView(entete)
@@ -271,21 +293,24 @@ class MainActivity : Activity() {
             }
         }
         racine.addView(nav)
-        setContentView(racine)
+        val cadre = FrameLayout(this)
+        cadre.addView(FondVue(this, this), FrameLayout.LayoutParams(-1, -1))
+        cadre.addView(racine, FrameLayout.LayoutParams(-1, -1))
+        setContentView(cadre)
         resoudreIpPublique()
         afficher()
     }
 
     private fun afficher() {
         contenu.removeAllViews(); nav.removeAllViews()
-        val pages = listOf("dashboard" to "🏠\nAccueil", "appareils" to "📱\nAppareils",
-            "carte" to "🫧\nCarte", "securite" to "🛡\nSécu", "bluetooth" to "ᛒ\nBT",
-            "limiteur" to "🚦\nLimiteur", "capture" to "🦈\nCapture", "plus" to "🎨\nPlus")
+        val pages = listOf("dashboard" to "Acc.", "appareils" to "App.",
+            "carte" to "Carte", "securite" to "Sécu", "bluetooth" to "BT",
+            "limiteur" to "Limit.", "capture" to "Capt.", "plus" to "Plus")
         pages.forEach { (cle, libelle) ->
             nav.addView(Button(this).apply {
-                text = libelle; textSize = 10f; isAllCaps = false
+                text = libelle; textSize = 12f; isAllCaps = false
                 setPadding(0, 0, 0, 0); minWidth = 0; minimumWidth = 0
-                minHeight = 0; minimumHeight = 0; maxLines = 2
+                minHeight = 0; minimumHeight = 0; maxLines = 1
                 gravity = Gravity.CENTER
                 setTextColor(if (cle == page) Color.WHITE else Color.parseColor("#c9c9d1"))
                 background = if (cle == page) GradientDrawable(
@@ -311,7 +336,7 @@ class MainActivity : Activity() {
             "capture" to ("Capture" to "Domaines et trafic en direct"),
             "plus" to ("Plus" to "Thèmes, Wi-Fi et réglages"))
         val (titrePage, sousTitre) = titres[page] ?: ("ColaNet" to "")
-        contenu.addView(texte("▌ $titrePage", 40f, "#ffffff", true).apply {
+        contenu.addView(texte(titrePage, 40f, "#ffffff", true).apply {
             setPadding(6, 10, 6, 2)
         })
         contenu.addView(texte(sousTitre, 16f, "#8e8e99").apply {
@@ -669,9 +694,14 @@ class MainActivity : Activity() {
 
 
     private fun pageLimiteur() {
-        val c = carte("🚦 LIMITEUR (NETLIMITER)")
-        c.addView(texte("⬇ ${(debitDesc / 1024).toInt()} Ko/s    ⬆ ${(debitMont / 1024).toInt()} Ko/s",
-            30f, accent(), true).apply { setPadding(0, 18, 0, 6) })
+        val c = carte("TRAFIC EN DIRECT")
+        val ligneDebit = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, 18, 0, 6)
+        }
+        ligneDebit.addView(texte("↓ ${(debitDesc / 1024).toInt()} Ko/s", 27f, accent(), true)
+            .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+        ligneDebit.addView(texte("↑ ${(debitMont / 1024).toInt()} Ko/s", 27f, "#2ee66b", true))
+        c.addView(ligneDebit)
         val totalRx = TrafficStats.getTotalRxBytes()
         val totalTx = TrafficStats.getTotalTxBytes()
         c.addView(texte("Total depuis le démarrage du téléphone : " +
@@ -681,28 +711,62 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, 520)
         })
         contenu.addView(c)
-        val cApps = carte("📱 APPLICATIONS (DONNÉES UTILISÉES)")
-        try {
-            val pm = packageManager
-            val apps = pm.getInstalledApplications(0).mapNotNull { info ->
-                val rx = TrafficStats.getUidRxBytes(info.uid)
-                val tx = TrafficStats.getUidTxBytes(info.uid)
-                if (rx <= 0 && tx <= 0) null
-                else Triple(pm.getApplicationLabel(info).toString(), rx, tx)
-            }.sortedByDescending { it.second + it.third }.take(25)
-            if (apps.isEmpty()) {
-                cApps.addView(texte("Android ne donne pas le détail par application " +
-                    "sans autorisation spéciale. Le débit total ci-dessus reste en direct.",
-                    15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
-            } else {
-                apps.forEach { (nom, rx, tx) ->
-                    cApps.addView(texte("$nom\n⬇ ${rx / 1048576} Mo · ⬆ ${tx / 1048576} Mo",
-                        16f, "#ffffff").apply { setPadding(0, 14, 0, 0) })
+        val cApps = carte("APPLICATIONS")
+        val accesUsage = try {
+            val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
+        } catch (e: Exception) { false }
+        if (!accesUsage) {
+            cApps.addView(texte("Pour voir les données de chaque application " +
+                "(Chrome, Discord…), Android demande une autorisation spéciale. " +
+                "Touche le bouton, choisis ColaNet et autorise l'accès à l'usage.",
+                16f, "#c9c9d1").apply { setPadding(0, 16, 0, 20) })
+            cApps.addView(bouton("Autoriser l'accès à l'usage") {
+                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                catch (e: Exception) { statut.text = "Ouvre Réglages > Accès à l'usage > ColaNet" }
+            }, LinearLayout.LayoutParams(-1, 145))
+        } else {
+            try {
+                val stats = getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
+                val debut = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
+                val fin = System.currentTimeMillis()
+                val pm = packageManager
+                val apps = pm.getInstalledApplications(0).mapNotNull { info ->
+                    var rx = 0L; var tx = 0L
+                    for (type in listOf(ConnectivityManager.TYPE_WIFI, ConnectivityManager.TYPE_MOBILE)) {
+                        try {
+                            val bucket = stats.querySummaryForUid(type, null, debut, fin, info.uid)
+                            rx += bucket.rxBytes; tx += bucket.txBytes
+                        } catch (e: Exception) { }
+                    }
+                    if (rx <= 0 && tx <= 0) null
+                    else Triple(pm.getApplicationLabel(info).toString(), rx, tx)
+                }.sortedByDescending { it.second + it.third }.take(25)
+                if (apps.isEmpty()) {
+                    cApps.addView(texte("Aucune donnée d'application sur les 30 derniers jours.",
+                        16f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
+                } else {
+                    apps.forEach { (nom, rx, tx) ->
+                        val ligne = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL; setPadding(0, 16, 0, 4)
+                        }
+                        ligne.addView(texte(nom, 18f, "#ffffff", true)
+                            .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+                        val total = rx + tx
+                        val valeur = if (total >= 1073741824)
+                            String.format("%.1f Go", total / 1073741824.0).replace(".", ",")
+                        else "${total / 1048576} Mo"
+                        ligne.addView(texte(valeur, 16f, "#c9c9d1"))
+                        cApps.addView(ligne)
+                        cApps.addView(texte("↓ ${rx / 1048576} Mo · ↑ ${tx / 1048576} Mo",
+                            14f, "#8e8e99").apply { setPadding(0, 0, 0, 8) })
+                    }
                 }
+            } catch (e: Exception) {
+                cApps.addView(texte("Détail par application indisponible : ${e.message}",
+                    16f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
             }
-        } catch (e: Exception) {
-            cApps.addView(texte("Détail par application indisponible sur ce téléphone.",
-                15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         }
         cApps.addView(texte("Sur téléphone, Android interdit de limiter ou bloquer " +
             "une autre application : le Limiteur mobile montre le débit et les données, " +
