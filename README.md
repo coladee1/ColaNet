@@ -41,6 +41,13 @@ python colanet_clean.py
 
 Un script de construction d'exécutable Windows (`build_exe_windows.bat`, avec `colanet.ico` pour le logo) est fourni séparément pour celles et ceux qui veulent construire leur propre `.exe` autonome.
 
+
+## 📱 Version mobile Android
+
+ColaNet existe aussi sur téléphone Android ! Télécharge **ColaNetMobile.apk** depuis la [dernière release](https://github.com/coladee1/ColaNet/releases/latest), ouvre-la sur ton téléphone et autorise l'installation.
+
+Au programme : analyse du réseau, carte en bulles de verre, score de sécurité, Bluetooth avec note de sécurité, surveillance avec notification nouvel appareil, historique de présence, rapport partageable, thèmes Noir Blanc, IP publique, Wi-Fi et Wake-on-LAN.
+
 ## 📌 Statut
 
-Version actuelle : **1.0.0** (première version stable). Chaque fonctionnalité, correction de bug et ligne de code a été écrite avec Coca, en échangeant directement avec cola.
+Version actuelle : **1.0.0** sur PC (première version stable), avec sa version mobile Android. Chaque fonctionnalité, correction de bug et ligne de code a été écrite avec Coca, en échangeant directement avec cola.
