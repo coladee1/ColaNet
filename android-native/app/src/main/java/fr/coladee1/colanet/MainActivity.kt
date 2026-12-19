@@ -26,6 +26,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.*
 import java.io.BufferedInputStream
@@ -35,6 +36,22 @@ import java.util.*
 import java.util.concurrent.*
 import kotlin.concurrent.thread
 import kotlin.math.*
+
+// Couleurs du theme : tout derive de l'accent choisi (rouge, bleu, vert...)
+fun melangerCouleur(a: Int, b: Int, partB: Float): Int {
+    val t = partB.coerceIn(0f, 1f)
+    fun canal(x: Int, y: Int) = (x + (y - x) * t).toInt().coerceIn(0, 255)
+    return Color.rgb(canal(Color.red(a), Color.red(b)),
+        canal(Color.green(a), Color.green(b)), canal(Color.blue(a), Color.blue(b)))
+}
+fun assombrirCouleur(c: Int, part: Float) = melangerCouleur(c, Color.BLACK, part)
+fun eclaircirCouleur(c: Int, part: Float) = melangerCouleur(c, Color.WHITE, part)
+fun avecAlpha(c: Int, alpha: Int) = Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))
+// Texte lisible sur l'accent : noir sur jaune/cyan/vert clair, blanc sinon
+fun texteSurCouleur(c: Int): Int {
+    val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
+    return if (lum > 0.55) Color.BLACK else Color.WHITE
+}
 
 data class Appareil(val ip: String, val nom: String, val ports: List<Int>) {
     val risque: Int get() = ports.maxOfOrNull { MainActivity.PENALITES[it] ?: 0 } ?: 0
@@ -49,12 +66,12 @@ class FondVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val accent = Color.parseColor(activite.accent())
         val degrade = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#0a0205"), Color.parseColor("#050505"),
+            intArrayOf(melangerCouleur(accent, Color.BLACK, 0.90f), Color.parseColor("#050505"),
                 Color.parseColor("#050505")))
         degrade.setBounds(0, 0, width, height); degrade.draw(canvas)
-        // lueur rouge tres diffuse en haut, aucun cercle visible
-        val accent = Color.parseColor(activite.accent())
+        // lueur de la couleur du theme, tres diffuse en haut, aucun cercle visible
         for (i in 12 downTo 1) {
             pinceau.color = Color.argb(11, Color.red(accent), Color.green(accent), Color.blue(accent))
             canvas.drawOval(-width * 0.35f * i / 12f, -height * 0.22f * i / 12f,
@@ -65,18 +82,39 @@ class FondVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 
 class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var bulles: List<Triple<Appareil, Float, Float>> = emptyList()
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_UP) {
+            val proche = bulles.minByOrNull { (_, x, y) ->
+                (event.x - x) * (event.x - x) + (event.y - y) * (event.y - y) }
+            if (proche != null) {
+                val dx = event.x - proche.second; val dy = event.y - proche.third
+                if (dx * dx + dy * dy <= 110f * 110f) {
+                    activite.ficheAppareil(proche.first); performClick(); return true
+                }
+            }
+        }
+        return true
+    }
+    override fun performClick(): Boolean { super.performClick(); return true }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val fond = GradientDrawable().apply {
             setColor(Color.parseColor("#0d0d10")); cornerRadius = 48f
-            setStroke(2, Color.argb(160, 255, 45, 63))
+            setStroke(2, avecAlpha(Color.parseColor(activite.accent()), 170))
         }
         fond.setBounds(0, 0, width, height); fond.draw(canvas)
         val appareils = activite.appareils
         if (appareils.isEmpty()) {
-            pinceau.color = Color.parseColor("#8f9ac7"); pinceau.textSize = 42f
+            bulles = emptyList()
+            pinceau.color = eclaircirCouleur(Color.parseColor(activite.accent()), 0.30f)
+            pinceau.textSize = 44f; pinceau.typeface = Typeface.DEFAULT_BOLD
             pinceau.textAlign = Paint.Align.CENTER
-            canvas.drawText("Lance une analyse pour voir ta carte", width / 2f, height / 2f, pinceau)
+            canvas.drawText("🫧 Aucun appareil pour l'instant", width / 2f, height / 2f - 30f, pinceau)
+            pinceau.color = Color.parseColor("#c9c9d1"); pinceau.textSize = 36f
+            pinceau.typeface = Typeface.DEFAULT
+            canvas.drawText("Lance une analyse, les bulles reliées apparaîtront ici",
+                width / 2f, height / 2f + 36f, pinceau)
             return
         }
         val cx = width / 2f; val cy = height / 2f
@@ -89,8 +127,10 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             (cx + rx * anneau * cos(angle)).toFloat() to (cy + ry * anneau * sin(angle)).toFloat()
         }
         val accent = Color.parseColor(activite.accent())
-        pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 3f
-        pinceau.color = Color.argb(90, Color.red(accent), Color.green(accent), Color.blue(accent))
+        bulles = autres.mapIndexed { i, app -> Triple(app, positions[i].first, positions[i].second) } +
+            Triple(passerelle, cx, cy)
+        pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 4f
+        pinceau.color = avecAlpha(accent, 130)
         positions.forEach { (x, y) -> canvas.drawLine(cx, cy, x, y, pinceau) }
         pinceau.style = Paint.Style.FILL
         autres.forEachIndexed { i, app ->
@@ -99,7 +139,7 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             pinceau.color = Color.parseColor(when {
                 inconnu -> "#ff8a1e"; app.risque >= 15 -> "#ff2d3f"
                 app.risque >= 8 -> "#ff8a1e"; app.risque >= 3 -> "#ffd21e"
-                else -> "#2ee66b"
+                else -> activite.accent()
             })
             canvas.drawCircle(x, y, 44f, pinceau)
             pinceau.color = Color.argb(140, 255, 255, 255)
@@ -113,7 +153,7 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         pinceau.color = Color.argb(140, 255, 255, 255)
         canvas.drawOval(cx - 40f, cy - 50f, cx + 4f, cy - 18f, pinceau)
         pinceau.color = Color.WHITE; pinceau.textSize = 32f; pinceau.textAlign = Paint.Align.CENTER
-        canvas.drawText("Passerelle", cx, cy + 108f, pinceau)
+        canvas.drawText("Box / Passerelle", cx, cy + 108f, pinceau)
         pinceau.color = Color.parseColor("#c9c9d1"); pinceau.textSize = 27f
         canvas.drawText(passerelle.ip, cx, cy + 142f, pinceau)
     }
@@ -126,7 +166,7 @@ class GraphiqueVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         super.onDraw(canvas)
         val fond = GradientDrawable().apply {
             setColor(Color.parseColor("#0d0d10")); cornerRadius = 44f
-            setStroke(2, Color.argb(160, 255, 45, 63))
+            setStroke(2, avecAlpha(Color.parseColor(activite.accent()), 170))
         }
         fond.setBounds(0, 0, width, height); fond.draw(canvas)
         val histo = activite.historiqueDebit
@@ -148,7 +188,7 @@ class GraphiqueVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             canvas.drawText("${(maxi * i / 4 / 1024).toInt()}", 82f, y + 8f, pinceau)
             pinceau.style = Paint.Style.STROKE; pinceau.color = Color.parseColor("#33333d")
         }
-        for ((index, couleur) in listOf(0 to activite.accent(), 1 to "#2ee66b")) {
+        for ((index, couleur) in listOf(0 to activite.accent(), 1 to "#f2f2f5")) {
             val chemin = Path()
             histo.forEachIndexed { i, valeurs ->
                 val v = if (index == 0) valeurs.first else valeurs.second
@@ -176,14 +216,14 @@ class LogoVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         super.onDraw(canvas)
         val accent = Color.parseColor(activite.accent())
         val fond = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#12060a"), Color.parseColor("#050505"))).apply {
+            intArrayOf(melangerCouleur(accent, Color.BLACK, 0.88f), Color.parseColor("#050505"))).apply {
             cornerRadius = 44f; setStroke(3, accent)
         }
         fond.setBounds(4, 4, width - 4, height - 4); fond.draw(canvas)
         val cx = width / 2f; val haut = height * 0.10f; val bas = height * 0.90f
         val demi = width * 0.30f
         val canette = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(accent, Color.parseColor("#d40f28"), accent)).apply {
+            intArrayOf(eclaircirCouleur(accent, 0.18f), assombrirCouleur(accent, 0.28f), accent)).apply {
             cornerRadius = 34f; setStroke(3, Color.argb(180, 255, 255, 255))
         }
         canette.setBounds((cx - demi).toInt(), haut.toInt(), (cx + demi).toInt(), bas.toInt())
@@ -196,10 +236,10 @@ class LogoVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             cx + demi * 0.5f to haut + (bas - haut) * 0.78f,
             cx to bas - 20f)
         pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 3.5f
-        pinceau.color = Color.argb(210, 255, 255, 255)
+        pinceau.color = avecAlpha(texteSurCouleur(accent), 215)
         val liens = listOf(0 to 1, 0 to 2, 1 to 3, 2 to 3, 1 to 4, 3 to 5, 4 to 6, 5 to 6, 3 to 6)
         liens.forEach { (a, b) -> canvas.drawLine(noeuds[a].first, noeuds[a].second, noeuds[b].first, noeuds[b].second, pinceau) }
-        pinceau.style = Paint.Style.FILL; pinceau.color = Color.WHITE
+        pinceau.style = Paint.Style.FILL; pinceau.color = texteSurCouleur(accent)
         noeuds.forEach { (x, y) -> canvas.drawCircle(x, y, 9f, pinceau) }
         pinceau.color = Color.argb(120, 255, 255, 255)
         canvas.drawOval(cx - demi * 0.75f, haut + 24f, cx - demi * 0.15f, haut + (bas - haut) * 0.45f, pinceau)
@@ -213,19 +253,20 @@ class JaugeVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         val cx = width / 2f; val cy = height * 0.56f
         val rayon = min(width, height) * 0.42f
         val rect = RectF(cx - rayon, cy - rayon, cx + rayon, cy + rayon)
-        // halo
+        // halo couleur du theme
+        val accent = Color.parseColor(activite.accent())
         pinceau.style = Paint.Style.STROKE; pinceau.strokeCap = Paint.Cap.ROUND
-        pinceau.color = Color.argb(45, 255, 45, 63); pinceau.strokeWidth = 54f
+        pinceau.color = avecAlpha(accent, 50); pinceau.strokeWidth = 54f
         canvas.drawArc(rect, 135f, 270f, false, pinceau)
         // piste
         pinceau.color = Color.parseColor("#26262e"); pinceau.strokeWidth = 34f
         canvas.drawArc(rect, 135f, 270f, false, pinceau)
-        // arc néon dégradé rouge -> orange -> vert selon valeur
+        // arc néon dégradé dans la couleur du thème
         val valeur = activite.netDescMb
         val frac = (valeur / 500.0).coerceIn(0.0, 1.0).toFloat()
         val degrade = SweepGradient(cx, cy,
-            intArrayOf(Color.parseColor("#ff2d3f"), Color.parseColor("#ff8a1e"),
-                Color.parseColor("#ffd21e"), Color.parseColor("#2ee66b")),
+            intArrayOf(assombrirCouleur(accent, 0.35f), accent,
+                eclaircirCouleur(accent, 0.35f), Color.WHITE),
             floatArrayOf(0f, 0.35f, 0.65f, 1f))
         val matrice = Matrix(); matrice.preRotate(135f, cx, cy); degrade.setLocalMatrix(matrice)
         pinceau.shader = degrade; pinceau.strokeWidth = 34f
@@ -266,11 +307,12 @@ class WifiArcsVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f; val cy = height * 0.78f
-        // anneau halo
+        val accent = Color.parseColor(activite.accent())
+        // anneau halo couleur du theme
         pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 3f
-        pinceau.color = Color.argb(70, 255, 45, 63)
+        pinceau.color = avecAlpha(accent, 80)
         canvas.drawCircle(cx, height * 0.52f, min(width, height) * 0.48f, pinceau)
-        pinceau.color = Color.argb(35, 255, 45, 63)
+        pinceau.color = avecAlpha(accent, 40)
         canvas.drawCircle(cx, height * 0.52f, min(width, height) * 0.40f, pinceau)
         val force = activite.netWifiForce.coerceIn(0, 100) / 100f
         pinceau.strokeCap = Paint.Cap.ROUND
@@ -278,19 +320,19 @@ class WifiArcsVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             val rayon = (0.22f + i * 0.20f) * width
             val actif = force > i / 3f
             pinceau.strokeWidth = width * 0.075f
-            pinceau.color = if (actif) Color.argb(70, 255, 45, 63) else Color.parseColor("#26262e")
+            pinceau.color = if (actif) avecAlpha(accent, 80) else Color.parseColor("#26262e")
             val r = RectF(cx - rayon, cy - rayon, cx + rayon, cy + rayon)
             canvas.drawArc(r, 205f, 130f, false, pinceau)
             if (actif) {
                 val degrade = LinearGradient(cx - rayon, cy, cx + rayon, cy,
-                    Color.parseColor("#ff2d3f"), Color.parseColor("#ffffff"), Shader.TileMode.CLAMP)
+                    accent, Color.WHITE, Shader.TileMode.CLAMP)
                 pinceau.shader = degrade; pinceau.strokeWidth = width * 0.062f
                 canvas.drawArc(r, 205f, 130f, false, pinceau)
                 pinceau.shader = null
             }
         }
         pinceau.style = Paint.Style.FILL
-        pinceau.color = Color.argb(100, 255, 90, 100); canvas.drawCircle(cx, cy, width * 0.085f, pinceau)
+        pinceau.color = avecAlpha(eclaircirCouleur(accent, 0.25f), 110); canvas.drawCircle(cx, cy, width * 0.085f, pinceau)
         pinceau.color = Color.WHITE; canvas.drawCircle(cx, cy, width * 0.052f, pinceau)
     }
 }
@@ -318,9 +360,11 @@ class CanauxVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         canaux.forEachIndexed { i, (canal, charge) ->
             val x = 30f + pas * i + (pas - larg) / 2f
             val h = (base - haut) * (0.18f + 0.82f * charge / maxi)
-            val couleur = when { charge <= maxi / 3 -> "#2ee66b"; charge <= maxi * 2 / 3 -> "#ff8a1e"; else -> "#ff2d3f" }
+            val accent = Color.parseColor(activite.accent())
+            val couleur = when { charge <= maxi / 3 -> assombrirCouleur(accent, 0.55f)
+                charge <= maxi * 2 / 3 -> assombrirCouleur(accent, 0.22f); else -> accent }
             val barre = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor(couleur), Color.argb(90, Color.red(Color.parseColor(couleur)), Color.green(Color.parseColor(couleur)), Color.blue(Color.parseColor(couleur))))).apply {
+                intArrayOf(couleur, avecAlpha(couleur, 90))).apply {
                 cornerRadii = floatArrayOf(26f, 26f, 26f, 26f, 0f, 0f, 0f, 0f)
             }
             barre.setBounds(x.toInt(), (base - h).toInt(), (x + larg).toInt(), base.toInt())
@@ -358,9 +402,10 @@ class PingVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             if (i == 0) chemin.moveTo(x, y) else chemin.lineTo(x, y)
         }
         val zone = Path(chemin); zone.lineTo(width - 36f, base); zone.lineTo(36f, base); zone.close()
-        pinceau.style = Paint.Style.FILL; pinceau.color = Color.argb(80, 255, 45, 63)
+        val accent = Color.parseColor(activite.accent())
+        pinceau.style = Paint.Style.FILL; pinceau.color = avecAlpha(accent, 85)
         canvas.drawPath(zone, pinceau)
-        pinceau.style = Paint.Style.STROKE; pinceau.color = Color.parseColor("#ff2d3f")
+        pinceau.style = Paint.Style.STROKE; pinceau.color = accent
         pinceau.strokeWidth = 6f; pinceau.strokeCap = Paint.Cap.ROUND; pinceau.strokeJoin = Paint.Join.ROUND
         canvas.drawPath(chemin, pinceau)
         val dernierY = base - (base - haut) * (mesures.last() / maxi).toFloat()
@@ -392,9 +437,10 @@ class BarresVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             val x = 30f + pas * i + (pas - larg) / 2f
             val h = (base - haut) * (0.10f + 0.90f * (v / maxi).toFloat())
             val dernier = i == n - 1
+            val accent = Color.parseColor(activite.accent())
             val barre = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(if (dernier) Color.parseColor("#ff5a64") else Color.parseColor("#ff2d3f"),
-                    Color.parseColor("#4a0a12"))).apply {
+                intArrayOf(if (dernier) eclaircirCouleur(accent, 0.30f) else accent,
+                    assombrirCouleur(accent, 0.78f))).apply {
                 cornerRadii = floatArrayOf(24f, 24f, 24f, 24f, 8f, 8f, 8f, 8f)
                 if (dernier) setStroke(3, Color.parseColor("#ffffff"))
             }
@@ -457,16 +503,27 @@ class MainActivity : Activity() {
 
 
     fun accent() = accents[accentIndex]
+    fun accentInt() = Color.parseColor(accent())
+    fun accentSombre() = assombrirCouleur(accentInt(), 0.30f)
+    fun accentClair() = eclaircirCouleur(accentInt(), 0.30f)
+    fun texteSurAccent() = texteSurCouleur(accentInt())
+    private fun hex(c: Int) = "#%06x".format(c and 0xffffff)
+    fun accentClairHex() = hex(accentClair())
+    // Elements permanents a recolorer immediatement quand le theme change
+    private var fondVue: FondVue? = null
+    private var logoEntete: LogoVue? = null
+    private val boutonsEntete = mutableListOf<Button>()
     private fun prefs() = getSharedPreferences("colanet", MODE_PRIVATE)
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun verre(couleur: String = "#16161a", rayon: Float = 84f): LayerDrawable {
         val base = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#0d0d10"), Color.parseColor("#12060a"),
+            intArrayOf(Color.parseColor("#0d0d10"),
+                melangerCouleur(accentInt(), Color.BLACK, 0.92f),
                 Color.parseColor("#050505"))).apply {
             cornerRadius = rayon
-            setStroke(dp(1), Color.parseColor("#ff2d3f"))
+            setStroke(dp(1), accentInt())
         }
         val reflet = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.argb(14, 255, 255, 255), Color.TRANSPARENT)).apply {
@@ -475,7 +532,7 @@ class MainActivity : Activity() {
         val bord = GradientDrawable().apply {
             setColor(Color.TRANSPARENT); cornerRadius = rayon
             val a = Color.parseColor(accent())
-            setStroke(dp(1), Color.argb(90, Color.red(a), Color.green(a), Color.blue(a)))
+            setStroke(dp(1), avecAlpha(a, 90))
         }
         return LayerDrawable(arrayOf(base, reflet, bord)).apply {
             setLayerInset(1, dp(2), dp(2), dp(2), dp(46))
@@ -484,7 +541,7 @@ class MainActivity : Activity() {
 
     private fun fondDegrade(): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#0a0205"), Color.parseColor("#050505"),
+            intArrayOf(melangerCouleur(accentInt(), Color.BLACK, 0.90f), Color.parseColor("#050505"),
                 Color.parseColor("#050505")))
 
     private fun texte(t: String, taille: Float = 16f, couleur: String = "#ffffff",
@@ -497,9 +554,9 @@ class MainActivity : Activity() {
         text = t; textSize = 17f; isAllCaps = false
         typeface = Typeface.DEFAULT_BOLD
         val principal = listOf("Lancer", "Appliquer", "Démarrer", "Commencer", "▶").any { t.contains(it) }
-        setTextColor(Color.WHITE)
+        setTextColor(if (principal) texteSurAccent() else Color.WHITE)
         background = if (principal) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.parseColor("#ff2d3f"), Color.parseColor("#d40f28"))).apply {
+            intArrayOf(accentInt(), accentSombre())).apply {
             cornerRadius = 999f; setStroke(dp(1), Color.argb(120, 255, 255, 255))
         } else verre("#1c1c22", 999f)
         elevation = 0f
@@ -531,9 +588,10 @@ class MainActivity : Activity() {
         val entete = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        entete.addView(LogoVue(this, this).apply {
+        logoEntete = LogoVue(this, this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(52), dp(64))
-        })
+        }
+        entete.addView(logoEntete)
         val titresEntete = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -542,12 +600,13 @@ class MainActivity : Activity() {
         titresEntete.addView(texte("Ton réseau, en un coup d'œil.", 14f, "#c9c9d1"))
         entete.addView(titresEntete)
         for ((icone, cible) in listOf("🔔" to "internet", "⚙" to "plus")) {
-            entete.addView(Button(this).apply {
+            val bEntete = Button(this).apply {
                 text = icone; textSize = 18f; setTextColor(Color.WHITE); isAllCaps = false
-                background = verre("#1a0a0e", 999f); minWidth = 0; minimumWidth = 0
+                background = verre("#101014", 999f); minWidth = 0; minimumWidth = 0
                 setOnClickListener { page = cible; afficher() }
                 layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(10) }
-            })
+            }
+            boutonsEntete.add(bEntete); entete.addView(bEntete)
         }
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 12f, "#a8a8b3").apply {
@@ -576,7 +635,8 @@ class MainActivity : Activity() {
         }
         racine.addView(nav)
         val cadre = FrameLayout(this)
-        cadre.addView(FondVue(this, this), FrameLayout.LayoutParams(-1, -1))
+        fondVue = FondVue(this, this)
+        cadre.addView(fondVue, FrameLayout.LayoutParams(-1, -1))
         cadre.addView(racine, FrameLayout.LayoutParams(-1, -1))
         setContentView(cadre)
         resoudreIpPublique()
@@ -586,7 +646,7 @@ class MainActivity : Activity() {
     private fun banniere(): LinearLayout {
         val b = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = verre("#1a0a0e", 84f); setPadding(dp(18), dp(18), dp(20), dp(18)); elevation = dp(8).toFloat()
+            background = verre("#101014", 84f); setPadding(dp(18), dp(18), dp(20), dp(18)); elevation = dp(8).toFloat()
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
         }
         b.addView(LogoVue(this, this).apply {
@@ -597,7 +657,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         textes.addView(texte("ColaNet", 38f, "#ffffff", true))
-        textes.addView(texte("Ton réseau, en un coup d'œil.", 17f, "#ff5a64", true)
+        textes.addView(texte("Ton réseau, en un coup d'œil.", 17f, accentClairHex(), true)
             .apply { setPadding(0, 4, 0, 8) })
         val bas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bas.addView(texte("PC + mobile", 14f, "#c9c9d1")
@@ -621,10 +681,10 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, 0); minWidth = 0; minimumWidth = 0
                 minHeight = 0; minimumHeight = 0; maxLines = 1
                 gravity = Gravity.CENTER
-                setTextColor(if (cle == page) Color.WHITE else Color.parseColor("#c9c9d1"))
+                setTextColor(if (cle == page) texteSurAccent() else Color.parseColor("#c9c9d1"))
                 background = if (cle == page) GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(Color.parseColor("#ff2d3f"), Color.parseColor("#d40f28"))).apply {
+                    intArrayOf(accentInt(), accentSombre())).apply {
                     cornerRadius = 999f; setStroke(2, Color.parseColor("#66ffffff"))
                 } else GradientDrawable().apply {
                     setColor(Color.TRANSPARENT); cornerRadius = 999f
@@ -638,7 +698,7 @@ class MainActivity : Activity() {
         val titres = mapOf(
             "dashboard" to ("Accueil" to "Ton réseau en un coup d'œil"),
             "appareils" to ("Appareils" to "Qui est connecté chez toi"),
-            "carte" to ("Carte" to "Ton réseau en bulles de verre"),
+            "carte" to ("Carte du réseau" to "Les appareils reliés ensemble, en bulles"),
             "securite" to ("Sécurité" to "Les points à vérifier"),
             "bluetooth" to ("Bluetooth" to "Appareils sans fil autour de toi"),
             "limiteur" to ("Limiteur" to "Débit en direct, comme NetLimiter"),
@@ -650,7 +710,7 @@ class MainActivity : Activity() {
         contenu.addView(texte(titrePage, 34f, "#ffffff", true).apply {
             setPadding(dp(4), dp(12), dp(4), dp(2))
         })
-        contenu.addView(texte(sousTitre, 15f, "#a79aa0").apply {
+        contenu.addView(texte(sousTitre, 15f, "#a8a8b3").apply {
             setPadding(dp(4), 0, dp(4), dp(16))
         })
         when (page) {
@@ -671,8 +731,9 @@ class MainActivity : Activity() {
         val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         section.addView(texte("Toutes les fonctions", 22f, "#ffffff", true).apply {
             setPadding(dp(4), dp(4), dp(4), dp(4)) })
-        section.addView(texte("Touche une carte pour ouvrir la fonction.", 14f, "#a79aa0").apply {
+        section.addView(texte("Touche une carte pour ouvrir la fonction.", 14f, "#a8a8b3").apply {
             setPadding(dp(4), 0, dp(4), dp(12)) })
+        section.addView(carteReseauAcces())
         val fonctions = listOf(
             arrayOf("🚦", "Limiteur", "Débit et applications", "limiteur"),
             arrayOf("🎯", "Capture", "Domaines en direct", "capture"),
@@ -697,15 +758,15 @@ class MainActivity : Activity() {
                 haut.addView(texte(f[0], 22f, "#ffffff", true).apply {
                     gravity = Gravity.CENTER
                     background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#2a0a10")); cornerRadius = 999f
+                        setColor(melangerCouleur(accentInt(), Color.BLACK, 0.80f)); cornerRadius = 999f
                         setStroke(dp(1), Color.parseColor(accent())) }
                     layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)) })
-                haut.addView(texte("›", 28f, "#ff5a64", true).apply {
+                haut.addView(texte("›", 28f, accentClairHex(), true).apply {
                     gravity = Gravity.END
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
                 c.addView(haut)
                 c.addView(texte(f[1], 20f, "#ffffff", true).apply { setPadding(0, dp(12), 0, dp(2)) })
-                c.addView(texte(f[2], 13f, "#a79aa0"))
+                c.addView(texte(f[2], 13f, "#a8a8b3"))
                 ligne.addView(c) }
             section.addView(ligne) }
         return section
@@ -820,6 +881,7 @@ class MainActivity : Activity() {
     }
 
     private fun pageAppareils() {
+        contenu.addView(carteReseauAcces())
         if (appareils.isEmpty()) {
             val c = carte("📱 APPAREILS")
             c.addView(texte("Aucun appareil pour l'instant.\nLance une analyse depuis l'accueil.",
@@ -861,14 +923,72 @@ class MainActivity : Activity() {
         }
     }
 
+    fun ficheAppareil(app: Appareil) {
+        val nomPerso = prefs().getString("nom_" + app.ip, "") ?: ""
+        val ports = if (app.ports.isEmpty()) "Aucun port ouvert détecté"
+            else app.ports.joinToString("\n") { "• $it ${PORTS[it] ?: ""}" }
+        val lat = latences[app.ip]?.let { "\nLatence : $it ms" } ?: ""
+        AlertDialog.Builder(this)
+            .setTitle("📱 " + app.nom.ifEmpty { app.ip })
+            .setMessage("IP : ${app.ip}" +
+                (if (nomPerso.isNotEmpty()) "\nNom perso : $nomPerso" else "") +
+                "\nÉtat : ${if (app.ip in connus) "✅ Connu" else "⚠ Inconnu"}" +
+                "\nRisque : ${app.niveau}$lat\n\nPorts :\n$ports")
+            .setPositiveButton("🏷 Renommer") { _, _ -> renommer(app) }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    // Grosse carte evidente vers la carte des appareils relies ensemble
+    private fun carteReseauAcces(): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = verre(); setPadding(dp(20), dp(18), dp(20), dp(18))
+            isClickable = true; isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
+            setOnClickListener { page = "carte"; afficher() }
+        }
+        c.addView(texte("🫧", 30f, "#ffffff", true).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(melangerCouleur(accentInt(), Color.BLACK, 0.80f)); cornerRadius = 999f
+                setStroke(dp(1), accentInt()) }
+            layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)) })
+        val textes = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        textes.addView(texte("Carte du réseau", 23f, "#ffffff", true))
+        textes.addView(texte("Les appareils reliés ensemble, en bulles — touche une bulle pour sa fiche",
+            14f, "#a8a8b3").apply { setPadding(0, dp(4), 0, 0) })
+        c.addView(textes)
+        c.addView(texte("›", 34f, accentClairHex(), true))
+        return c
+    }
+
     private fun pageCarte() {
-        val c = carte("🫧 CARTE RÉSEAU EN DIRECT")
+        val c = carte(""); c.removeAllViews()
+        enteteCarte(c, "🫧 Carte du réseau",
+            "Les appareils reliés ensemble autour de ta box — touche une bulle pour sa fiche",
+            if (appareils.isEmpty()) null else "${appareils.size} appareil(s)")
         c.addView(CarteVue(this, this).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, 1150).apply { topMargin = 20 }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(520)).apply { topMargin = dp(14) }
         })
-        c.addView(texte("🟠 inconnu · 🔴 critique · 🟡 moyen · 🟢 faible",
-            14f, "#c9c9d1").apply { setPadding(0, 18, 0, 0) })
+        c.addView(texte("● couleur du thème : connu · 🟠 inconnu · 🔴 critique · 🟡 moyen",
+            14f, "#c9c9d1").apply { setPadding(0, dp(14), 0, 0) })
+        if (appareils.isEmpty()) c.addView(bouton("Lancer l'analyse") { scanner() },
+            LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(14) })
         contenu.addView(c)
+        if (appareils.isNotEmpty()) {
+            val c2 = carte(""); c2.removeAllViews()
+            enteteCarte(c2, "📱 Appareils sur la carte", "Touche un appareil pour sa fiche")
+            appareils.forEach { app ->
+                c2.addView(ligneVerre("📱", app.nom.ifEmpty { app.ip }, app.ip, "",
+                    if (app.ip in connus) "● Connu" else "⚠ Inconnu",
+                    if (app.ip in connus) accent() else "#ff8a1e").apply {
+                    isClickable = true; setOnClickListener { ficheAppareil(app) } })
+            }
+            contenu.addView(c2)
+        }
     }
 
     private fun pageSecurite() {
@@ -1116,7 +1236,7 @@ class MainActivity : Activity() {
         }
         ligneDebit.addView(texte("↓ Téléchargement\n${String.format("%.1f", debitDesc * 8 / 1000000).replace(".", ",")} Mb/s", 27f, accent(), true)
             .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
-        ligneDebit.addView(texte("↑ Envoi\n${String.format("%.1f", debitMont * 8 / 1000000).replace(".", ",")} Mb/s", 27f, "#2ee66b", true))
+        ligneDebit.addView(texte("↑ Envoi\n${String.format("%.1f", debitMont * 8 / 1000000).replace(".", ",")} Mb/s", 27f, "#f2f2f5", true))
         c.addView(ligneDebit)
         val totalRx = TrafficStats.getTotalRxBytes()
         val totalTx = TrafficStats.getTotalTxBytes()
@@ -1506,14 +1626,27 @@ class MainActivity : Activity() {
                 c.addView(ligne)
             }
             ligne!!.addView(Button(this).apply {
-                text = "●"; textSize = 26f; setTextColor(Color.parseColor(accents[i]))
-                background = verre(if (i == accentIndex) "#2c2c33" else "#101014", 999f)
+                text = "●\n$nom"; textSize = 15f; isAllCaps = false
+                typeface = Typeface.DEFAULT_BOLD
+                val couleurTheme = Color.parseColor(accents[i])
+                setTextColor(if (i == accentIndex) texteSurCouleur(couleurTheme) else couleurTheme)
+                background = if (i == accentIndex) GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(couleurTheme, assombrirCouleur(couleurTheme, 0.30f))).apply {
+                    cornerRadius = 999f; setStroke(2, Color.parseColor("#66ffffff"))
+                } else verre("#101014", 999f)
                 contentDescription = nom
                 setOnClickListener {
                     accentIndex = i; prefs().edit().putInt("theme", i).apply()
-                    statut.text = "Thème ${nomsThemes[i]} Noir Blanc 🎨"; afficher()
+                    // Application immediate partout : fond, logo, entete, bandeau, nav, page
+                    fondVue?.invalidate(); logoEntete?.invalidate()
+                    boutonsEntete.forEach { it.background = verre("#101014", 999f) }
+                    bandeauIp.background = verre("#101014", 999f)
+                    nav.background = verre("#101014", 999f)
+                    statut.text = "Thème ${nomsThemes[i]} Noir Blanc 🎨 appliqué partout"
+                    afficher()
                 }
-                layoutParams = LinearLayout.LayoutParams(0, 130, 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f).apply {
                     leftMargin = 6; rightMargin = 6
                 }
             })
@@ -1718,15 +1851,16 @@ class MainActivity : Activity() {
     }
 
     // ── Helpers premium Internet ──────────────────────────────────
-    private fun badgeNet(t: String, couleur: String = "#ff2d3f"): TextView =
-        texte(t, 13f, couleur, true).apply {
+    private fun badgeNet(t: String, couleur: String? = null): TextView {
+        val c = couleur ?: accent()
+        return texte(t, 13f, c, true).apply {
             background = GradientDrawable().apply {
-                setColor(Color.argb(46, Color.red(Color.parseColor(couleur)),
-                    Color.green(Color.parseColor(couleur)), Color.blue(Color.parseColor(couleur))))
-                cornerRadius = 999f; setStroke(2, Color.parseColor(couleur))
+                setColor(avecAlpha(Color.parseColor(c), 46))
+                cornerRadius = 999f; setStroke(2, Color.parseColor(c))
             }
             setPadding(24, 12, 24, 12); gravity = Gravity.CENTER
         }
+    }
 
     private fun enteteCarte(c: LinearLayout, titre: String, sous: String, badge: String? = null) {
         val ligne = LinearLayout(this).apply {
@@ -1754,7 +1888,7 @@ class MainActivity : Activity() {
         l.addView(texte(icone, 22f, "#ffffff", true).apply {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#2a0a10")); cornerRadius = 999f
+                setColor(melangerCouleur(accentInt(), Color.BLACK, 0.80f)); cornerRadius = 999f
                 setStroke(2, Color.parseColor(accent()))
             }
             layoutParams = LinearLayout.LayoutParams(104, 104)
@@ -1774,7 +1908,7 @@ class MainActivity : Activity() {
             }
             barreFond.addView(View(this).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(Color.parseColor("#ff2d3f"), Color.parseColor("#ff5a64"))).apply {
+                    intArrayOf(accentInt(), accentClair())).apply {
                     cornerRadius = 999f
                 }
                 layoutParams = FrameLayout.LayoutParams(
@@ -1823,7 +1957,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 22 }
         }
         ligneEtat.addView(badgeNet(if (etaitEnLigne) "● Internet · Connecté" else "● Internet · Coupé",
-            if (etaitEnLigne) "#2ee66b" else "#ff2d3f"))
+            if (etaitEnLigne) "#2ee66b" else accent()))
         ligneEtat.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
         ligneEtat.addView(badgeNet("Aujourd'hui ›", "#c9c9d1"))
         contenu.addView(ligneEtat)
@@ -1848,7 +1982,7 @@ class MainActivity : Activity() {
             c1.addView(ligneVerre("🌐", "Domaines", "Démarre la Capture pour voir qui consomme", "", null))
         } else dom.forEachIndexed { i, e ->
             c1.addView(ligneVerre("${i + 1}", e.key, "${e.value} flux", "",
-                if (i == 0) "👑 Top" else null, "#ff2d3f", e.value.toFloat() / maxiDom))
+                if (i == 0) "👑 Top" else null, accent(), e.value.toFloat() / maxiDom))
         }
         c1.addView(bouton("Voir les applications (Limiteur)") { page = "limiteur"; afficher() },
             LinearLayout.LayoutParams(-1, 140).apply { topMargin = 24 })
@@ -1856,8 +1990,8 @@ class MainActivity : Activity() {
 
         // débit direct duo
         contenu.addView(duoCartes(
-            carteDebit("Téléchargement", debitDesc * 8 / 1e6, "#ff2d3f", "⬇"),
-            carteDebit("Envoi", debitMont * 8 / 1e6, "#2ee66b", "⬆")))
+            carteDebit("Téléchargement", debitDesc * 8 / 1e6, accent(), "⬇"),
+            carteDebit("Envoi", debitMont * 8 / 1e6, "#f2f2f5", "⬆")))
 
         // graphique trafic
         val cGraph = carte("")
@@ -1986,7 +2120,7 @@ class MainActivity : Activity() {
         cLocal.addView(texte("🏠 Local", 16f, "#c9c9d1", true))
         cLocal.addView(texte(cibleTexte, 24f, "#ffffff", true).apply { setPadding(0, 14, 0, 10) })
         cLocal.addView(badgeNet(if (etaitEnLigne) "● En ligne" else "● Hors ligne",
-            if (etaitEnLigne) "#2ee66b" else "#ff2d3f"))
+            if (etaitEnLigne) "#2ee66b" else accent()))
         contenu.addView(duoCartes(cIp, cLocal))
 
         // 6 domaines
@@ -1997,7 +2131,7 @@ class MainActivity : Activity() {
         if (doms.isEmpty()) c6.addView(ligneVerre("🌐", "Aucun domaine", "Démarre la Capture et navigue", "", null))
         else doms.forEachIndexed { i, e ->
             c6.addView(ligneVerre("${i + 1}", e.key, "${e.value} flux", "",
-                if (i == 0) "👑 1" else "${i + 1}", "#ff2d3f", e.value.toFloat() / maxiDoms))
+                if (i == 0) "👑 1" else "${i + 1}", accent(), e.value.toFloat() / maxiDoms))
         }
         contenu.addView(c6)
 
