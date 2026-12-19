@@ -13,7 +13,6 @@ import android.os.Build
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.net.wifi.WifiManager
 import android.net.TrafficStats
 import android.net.VpnService
@@ -63,20 +62,9 @@ data class Appareil(val ip: String, val nom: String, val ports: List<Int>) {
 
 
 class FondVue(ctx: Context, val activite: MainActivity) : View(ctx) {
-    private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val accent = Color.parseColor(activite.accent())
-        val degrade = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(melangerCouleur(accent, Color.BLACK, 0.90f), Color.parseColor("#050505"),
-                Color.parseColor("#050505")))
-        degrade.setBounds(0, 0, width, height); degrade.draw(canvas)
-        // lueur de la couleur du theme, tres diffuse en haut, aucun cercle visible
-        for (i in 12 downTo 1) {
-            pinceau.color = Color.argb(11, Color.red(accent), Color.green(accent), Color.blue(accent))
-            canvas.drawOval(-width * 0.35f * i / 12f, -height * 0.22f * i / 12f,
-                width * (1f + 0.35f * i / 12f), height * 0.24f * i / 12f, pinceau)
-        }
+        canvas.drawColor(Color.BLACK)
     }
 }
 
@@ -100,7 +88,7 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val fond = GradientDrawable().apply {
-            setColor(Color.parseColor("#0d0d10")); cornerRadius = 48f
+            setColor(Color.parseColor("#0a0a0c")); cornerRadius = 48f
             setStroke(2, avecAlpha(Color.parseColor(activite.accent()), 170))
         }
         fond.setBounds(0, 0, width, height); fond.draw(canvas)
@@ -165,7 +153,7 @@ class GraphiqueVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val fond = GradientDrawable().apply {
-            setColor(Color.parseColor("#0d0d10")); cornerRadius = 44f
+            setColor(Color.parseColor("#0a0a0c")); cornerRadius = 44f
             setStroke(2, avecAlpha(Color.parseColor(activite.accent()), 170))
         }
         fond.setBounds(0, 0, width, height); fond.draw(canvas)
@@ -215,16 +203,14 @@ class LogoVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val accent = Color.parseColor(activite.accent())
-        val fond = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(melangerCouleur(accent, Color.BLACK, 0.88f), Color.parseColor("#050505"))).apply {
-            cornerRadius = 44f; setStroke(3, accent)
+        val fond = GradientDrawable().apply {
+            setColor(Color.BLACK); cornerRadius = 44f; setStroke(3, accent)
         }
         fond.setBounds(4, 4, width - 4, height - 4); fond.draw(canvas)
         val cx = width / 2f; val haut = height * 0.10f; val bas = height * 0.90f
         val demi = width * 0.30f
-        val canette = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(eclaircirCouleur(accent, 0.18f), assombrirCouleur(accent, 0.28f), accent)).apply {
-            cornerRadius = 34f; setStroke(3, Color.argb(180, 255, 255, 255))
+        val canette = GradientDrawable().apply {
+            setColor(accent); cornerRadius = 34f; setStroke(3, Color.argb(180, 255, 255, 255))
         }
         canette.setBounds((cx - demi).toInt(), haut.toInt(), (cx + demi).toInt(), bas.toInt())
         canette.draw(canvas)
@@ -363,8 +349,7 @@ class CanauxVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             val accent = Color.parseColor(activite.accent())
             val couleur = when { charge <= maxi / 3 -> assombrirCouleur(accent, 0.55f)
                 charge <= maxi * 2 / 3 -> assombrirCouleur(accent, 0.22f); else -> accent }
-            val barre = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(couleur, avecAlpha(couleur, 90))).apply {
+            val barre = GradientDrawable().apply { setColor(couleur)
                 cornerRadii = floatArrayOf(26f, 26f, 26f, 26f, 0f, 0f, 0f, 0f)
             }
             barre.setBounds(x.toInt(), (base - h).toInt(), (x + larg).toInt(), base.toInt())
@@ -438,9 +423,7 @@ class BarresVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             val h = (base - haut) * (0.10f + 0.90f * (v / maxi).toFloat())
             val dernier = i == n - 1
             val accent = Color.parseColor(activite.accent())
-            val barre = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(if (dernier) eclaircirCouleur(accent, 0.30f) else accent,
-                    assombrirCouleur(accent, 0.78f))).apply {
+            val barre = GradientDrawable().apply { setColor(accent)
                 cornerRadii = floatArrayOf(24f, 24f, 24f, 24f, 8f, 8f, 8f, 8f)
                 if (dernier) setStroke(3, Color.parseColor("#ffffff"))
             }
@@ -517,32 +500,15 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    private fun verre(couleur: String = "#16161a", rayon: Float = 84f): LayerDrawable {
-        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#0d0d10"),
-                melangerCouleur(accentInt(), Color.BLACK, 0.92f),
-                Color.parseColor("#050505"))).apply {
+    private fun verre(couleur: String = "#0a0a0c", rayon: Float = 84f): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(Color.parseColor(couleur))
             cornerRadius = rayon
             setStroke(dp(1), accentInt())
         }
-        val reflet = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.argb(14, 255, 255, 255), Color.TRANSPARENT)).apply {
-            cornerRadius = rayon
-        }
-        val bord = GradientDrawable().apply {
-            setColor(Color.TRANSPARENT); cornerRadius = rayon
-            val a = Color.parseColor(accent())
-            setStroke(dp(1), avecAlpha(a, 90))
-        }
-        return LayerDrawable(arrayOf(base, reflet, bord)).apply {
-            setLayerInset(1, dp(2), dp(2), dp(2), dp(46))
-        }
-    }
 
     private fun fondDegrade(): GradientDrawable =
-        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(melangerCouleur(accentInt(), Color.BLACK, 0.90f), Color.parseColor("#050505"),
-                Color.parseColor("#050505")))
+        GradientDrawable().apply { setColor(Color.BLACK) }
 
     private fun texte(t: String, taille: Float = 16f, couleur: String = "#ffffff",
                       gras: Boolean = false): TextView = TextView(this).apply {
@@ -555,10 +521,9 @@ class MainActivity : Activity() {
         typeface = Typeface.DEFAULT_BOLD
         val principal = listOf("Lancer", "Appliquer", "Démarrer", "Commencer", "▶").any { t.contains(it) }
         setTextColor(if (principal) texteSurAccent() else Color.WHITE)
-        background = if (principal) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(accentInt(), accentSombre())).apply {
-            cornerRadius = 999f; setStroke(dp(1), Color.argb(120, 255, 255, 255))
-        } else verre("#1c1c22", 999f)
+        background = if (principal) GradientDrawable().apply {
+            setColor(accentInt()); cornerRadius = 999f
+        } else verre("#111114", 999f)
         elevation = 0f
         setPadding(dp(18), dp(14), dp(18), dp(14))
         setOnClickListener { action() }
@@ -602,7 +567,7 @@ class MainActivity : Activity() {
         for ((icone, cible) in listOf("🔔" to "internet", "⚙" to "plus")) {
             val bEntete = Button(this).apply {
                 text = icone; textSize = 18f; setTextColor(Color.WHITE); isAllCaps = false
-                background = verre("#101014", 999f); minWidth = 0; minimumWidth = 0
+                background = verre("#111114", 999f); minWidth = 0; minimumWidth = 0
                 setOnClickListener { page = cible; afficher() }
                 layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(10) }
             }
@@ -610,7 +575,7 @@ class MainActivity : Activity() {
         }
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 12f, "#a8a8b3").apply {
-            background = verre("#101014", 999f); setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = verre("#111114", 999f); setPadding(dp(16), dp(10), dp(16), dp(10))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
             setOnClickListener { resoudreIpPublique() }
         }
@@ -627,7 +592,7 @@ class MainActivity : Activity() {
         nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(dp(6), dp(6), dp(6), dp(6))
             gravity = Gravity.CENTER_VERTICAL
-            background = verre("#101014", 999f)
+            background = verre("#111114", 999f)
             elevation = 0f
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(16); topMargin = dp(8)
@@ -646,7 +611,7 @@ class MainActivity : Activity() {
     private fun banniere(): LinearLayout {
         val b = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = verre("#101014", 84f); setPadding(dp(18), dp(18), dp(20), dp(18)); elevation = dp(8).toFloat()
+            background = verre("#111114", 84f); setPadding(dp(18), dp(18), dp(20), dp(18)); elevation = 0f
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
         }
         b.addView(LogoVue(this, this).apply {
@@ -663,7 +628,7 @@ class MainActivity : Activity() {
         bas.addView(texte("PC + mobile", 14f, "#c9c9d1")
             .apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
         bas.addView(texte("● Réseau actif", 13f, "#2ee66b", true).apply {
-            background = verre("#101014", 999f); setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = verre("#111114", 999f); setPadding(dp(12), dp(6), dp(12), dp(6))
         })
         textes.addView(bas)
         b.addView(textes)
@@ -682,10 +647,8 @@ class MainActivity : Activity() {
                 minHeight = 0; minimumHeight = 0; maxLines = 1
                 gravity = Gravity.CENTER
                 setTextColor(if (cle == page) texteSurAccent() else Color.parseColor("#c9c9d1"))
-                background = if (cle == page) GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(accentInt(), accentSombre())).apply {
-                    cornerRadius = 999f; setStroke(2, Color.parseColor("#66ffffff"))
+                background = if (cle == page) GradientDrawable().apply {
+                    setColor(accentInt()); cornerRadius = 999f
                 } else GradientDrawable().apply {
                     setColor(Color.TRANSPARENT); cornerRadius = 999f
                 }
@@ -748,7 +711,7 @@ class MainActivity : Activity() {
             paire.forEachIndexed { i, f ->
                 val c = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; background = verre()
-                    setPadding(dp(18), dp(18), dp(18), dp(18)); elevation = dp(6).toFloat()
+                    setPadding(dp(18), dp(18), dp(18), dp(18)); elevation = 0f
                     isClickable = true; isFocusable = true
                     layoutParams = LinearLayout.LayoutParams(0, dp(150), 1f).apply {
                         if (i == 0) rightMargin = dp(6) else leftMargin = dp(6) }
@@ -758,7 +721,7 @@ class MainActivity : Activity() {
                 haut.addView(texte(f[0], 22f, "#ffffff", true).apply {
                     gravity = Gravity.CENTER
                     background = GradientDrawable().apply {
-                        setColor(melangerCouleur(accentInt(), Color.BLACK, 0.80f)); cornerRadius = 999f
+                        setColor(Color.parseColor("#111114")); cornerRadius = 999f
                         setStroke(dp(1), Color.parseColor(accent())) }
                     layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)) })
                 haut.addView(texte("›", 28f, accentClairHex(), true).apply {
@@ -951,7 +914,7 @@ class MainActivity : Activity() {
         c.addView(texte("🫧", 30f, "#ffffff", true).apply {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(melangerCouleur(accentInt(), Color.BLACK, 0.80f)); cornerRadius = 999f
+                setColor(Color.parseColor("#111114")); cornerRadius = 999f
                 setStroke(dp(1), accentInt()) }
             layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)) })
         val textes = LinearLayout(this).apply {
@@ -1291,7 +1254,7 @@ class MainActivity : Activity() {
                     apps.forEach { (nom, rx, tx) ->
                         val ligne = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                            background = verre("#141418", 44f); setPadding(28, 20, 28, 20)
+                            background = verre("#0a0a0c", 44f); setPadding(28, 20, 28, 20)
                             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 14 }
                         }
                         ligne.addView(texte(nom, 18f, "#ffffff", true)
@@ -1630,19 +1593,17 @@ class MainActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 val couleurTheme = Color.parseColor(accents[i])
                 setTextColor(if (i == accentIndex) texteSurCouleur(couleurTheme) else couleurTheme)
-                background = if (i == accentIndex) GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(couleurTheme, assombrirCouleur(couleurTheme, 0.30f))).apply {
-                    cornerRadius = 999f; setStroke(2, Color.parseColor("#66ffffff"))
-                } else verre("#101014", 999f)
+                background = if (i == accentIndex) GradientDrawable().apply {
+                    setColor(couleurTheme); cornerRadius = 999f
+                } else verre("#111114", 999f)
                 contentDescription = nom
                 setOnClickListener {
                     accentIndex = i; prefs().edit().putInt("theme", i).apply()
                     // Application immediate partout : fond, logo, entete, bandeau, nav, page
                     fondVue?.invalidate(); logoEntete?.invalidate()
-                    boutonsEntete.forEach { it.background = verre("#101014", 999f) }
-                    bandeauIp.background = verre("#101014", 999f)
-                    nav.background = verre("#101014", 999f)
+                    boutonsEntete.forEach { it.background = verre("#111114", 999f) }
+                    bandeauIp.background = verre("#111114", 999f)
+                    nav.background = verre("#111114", 999f)
                     statut.text = "Thème ${nomsThemes[i]} Noir Blanc 🎨 appliqué partout"
                     afficher()
                 }
@@ -1882,13 +1843,13 @@ class MainActivity : Activity() {
                            fraction: Float = -1f): LinearLayout {
         val l = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = verre("#141418", 44f); setPadding(28, 24, 28, 24); elevation = 6f
+            background = verre("#0a0a0c", 44f); setPadding(28, 24, 28, 24); elevation = 0f
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16 }
         }
         l.addView(texte(icone, 22f, "#ffffff", true).apply {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(melangerCouleur(accentInt(), Color.BLACK, 0.80f)); cornerRadius = 999f
+                setColor(Color.parseColor("#111114")); cornerRadius = 999f
                 setStroke(2, Color.parseColor(accent()))
             }
             layoutParams = LinearLayout.LayoutParams(104, 104)
@@ -1907,9 +1868,8 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(-1, 16).apply { topMargin = 16 }
             }
             barreFond.addView(View(this).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(accentInt(), accentClair())).apply {
-                    cornerRadius = 999f
+                background = GradientDrawable().apply {
+                    setColor(accentInt()); cornerRadius = 999f
                 }
                 layoutParams = FrameLayout.LayoutParams(
                     max(24, (fraction.coerceIn(0f, 1f) * 560).toInt()), -1)
@@ -2021,7 +1981,7 @@ class MainActivity : Activity() {
                 "⬆ Envoi" to if (netMontMb > 0) "%.0f Mb/s".format(netMontMb) else "—")) {
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = verre("#141418", 44f); setPadding(16, 26, 16, 26)
+                background = verre("#0a0a0c", 44f); setPadding(16, 26, 16, 26)
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 8; rightMargin = 8 }
             }
             chip.addView(texte(titre, 14f, "#a8a8b3", true))
