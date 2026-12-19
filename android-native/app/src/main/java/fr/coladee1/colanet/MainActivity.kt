@@ -203,6 +203,212 @@ class LogoVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     }
 }
 
+class JaugeVue(ctx: Context, val activite: MainActivity) : View(ctx) {
+    private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val cx = width / 2f; val cy = height * 0.56f
+        val rayon = min(width, height) * 0.42f
+        val rect = RectF(cx - rayon, cy - rayon, cx + rayon, cy + rayon)
+        // halo
+        pinceau.style = Paint.Style.STROKE; pinceau.strokeCap = Paint.Cap.ROUND
+        pinceau.color = Color.argb(45, 255, 45, 63); pinceau.strokeWidth = 54f
+        canvas.drawArc(rect, 135f, 270f, false, pinceau)
+        // piste
+        pinceau.color = Color.parseColor("#26262e"); pinceau.strokeWidth = 34f
+        canvas.drawArc(rect, 135f, 270f, false, pinceau)
+        // arc néon dégradé rouge -> orange -> vert selon valeur
+        val valeur = activite.netDescMb
+        val frac = (valeur / 500.0).coerceIn(0.0, 1.0).toFloat()
+        val degrade = SweepGradient(cx, cy,
+            intArrayOf(Color.parseColor("#ff2d3f"), Color.parseColor("#ff8a1e"),
+                Color.parseColor("#ffd21e"), Color.parseColor("#2ee66b")),
+            floatArrayOf(0f, 0.35f, 0.65f, 1f))
+        val matrice = Matrix(); matrice.preRotate(135f, cx, cy); degrade.setLocalMatrix(matrice)
+        pinceau.shader = degrade; pinceau.strokeWidth = 34f
+        if (frac > 0.01f) canvas.drawArc(rect, 135f, 270f * frac, false, pinceau)
+        pinceau.shader = null
+        // graduations
+        pinceau.color = Color.parseColor("#555560"); pinceau.strokeWidth = 3f
+        for (i in 0..27) {
+            val a = Math.toRadians((135 + i * 10).toDouble())
+            val r1 = rayon + 34f; val r2 = rayon + if (i % 3 == 0) 56f else 46f
+            canvas.drawLine(cx + r1 * cos(a).toFloat(), cy + r1 * sin(a).toFloat(),
+                cx + r2 * cos(a).toFloat(), cy + r2 * sin(a).toFloat(), pinceau)
+        }
+        // point lumineux
+        if (frac > 0.01f) {
+            val a = Math.toRadians((135 + 270 * frac).toDouble())
+            val x = cx + rayon * cos(a).toFloat(); val y = cy + rayon * sin(a).toFloat()
+            pinceau.style = Paint.Style.FILL; pinceau.color = Color.argb(90, 255, 255, 255)
+            canvas.drawCircle(x, y, 30f, pinceau)
+            pinceau.color = Color.WHITE; canvas.drawCircle(x, y, 15f, pinceau)
+        }
+        pinceau.style = Paint.Style.FILL; pinceau.textAlign = Paint.Align.CENTER
+        pinceau.color = Color.parseColor("#9a9aa5"); pinceau.textSize = 34f
+        canvas.drawText("DÉBIT DESCENDANT", cx, cy - rayon * 0.42f, pinceau)
+        pinceau.color = Color.WHITE; pinceau.typeface = Typeface.DEFAULT_BOLD
+        pinceau.textSize = if (valeur >= 100) 150f else 170f
+        canvas.drawText(if (valeur > 0) "%.0f".format(valeur) else "—", cx - 30f, cy + 60f, pinceau)
+        pinceau.textSize = 44f; pinceau.typeface = Typeface.DEFAULT
+        canvas.drawText("Mb/s", cx + rayon * 0.52f, cy + 60f, pinceau)
+        pinceau.color = Color.parseColor("#8e8e99"); pinceau.textSize = 32f
+        canvas.drawText("0", cx - rayon * 0.78f, cy + rayon * 0.82f, pinceau)
+        canvas.drawText("500", cx + rayon * 0.78f, cy + rayon * 0.82f, pinceau)
+    }
+}
+
+class WifiArcsVue(ctx: Context, val activite: MainActivity) : View(ctx) {
+    private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val cx = width / 2f; val cy = height * 0.78f
+        // anneau halo
+        pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 3f
+        pinceau.color = Color.argb(70, 255, 45, 63)
+        canvas.drawCircle(cx, height * 0.52f, min(width, height) * 0.48f, pinceau)
+        pinceau.color = Color.argb(35, 255, 45, 63)
+        canvas.drawCircle(cx, height * 0.52f, min(width, height) * 0.40f, pinceau)
+        val force = activite.netWifiForce.coerceIn(0, 100) / 100f
+        pinceau.strokeCap = Paint.Cap.ROUND
+        for (i in 0..2) {
+            val rayon = (0.22f + i * 0.20f) * width
+            val actif = force > i / 3f
+            pinceau.strokeWidth = width * 0.075f
+            pinceau.color = if (actif) Color.argb(70, 255, 45, 63) else Color.parseColor("#26262e")
+            val r = RectF(cx - rayon, cy - rayon, cx + rayon, cy + rayon)
+            canvas.drawArc(r, 205f, 130f, false, pinceau)
+            if (actif) {
+                val degrade = LinearGradient(cx - rayon, cy, cx + rayon, cy,
+                    Color.parseColor("#ff2d3f"), Color.parseColor("#ffffff"), Shader.TileMode.CLAMP)
+                pinceau.shader = degrade; pinceau.strokeWidth = width * 0.062f
+                canvas.drawArc(r, 205f, 130f, false, pinceau)
+                pinceau.shader = null
+            }
+        }
+        pinceau.style = Paint.Style.FILL
+        pinceau.color = Color.argb(100, 255, 90, 100); canvas.drawCircle(cx, cy, width * 0.085f, pinceau)
+        pinceau.color = Color.WHITE; canvas.drawCircle(cx, cy, width * 0.052f, pinceau)
+    }
+}
+
+class CanauxVue(ctx: Context, val activite: MainActivity) : View(ctx) {
+    private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val canaux = activite.netCanaux
+        val base = height - 64f; val haut = 70f
+        pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 2f
+        pinceau.color = Color.parseColor("#2c2c34")
+        for (i in 0..3) {
+            val y = haut + (base - haut) * i / 3f
+            canvas.drawLine(20f, y, width - 20f, y, pinceau)
+        }
+        if (canaux.isEmpty()) {
+            pinceau.style = Paint.Style.FILL; pinceau.color = Color.parseColor("#8e8e99")
+            pinceau.textSize = 36f; pinceau.textAlign = Paint.Align.CENTER
+            canvas.drawText("Touche Scanner pour voir les canaux", width / 2f, height / 2f, pinceau)
+            return
+        }
+        val n = canaux.size; val pas = (width - 60f) / n; val larg = pas * 0.58f
+        val maxi = max(1, canaux.maxOf { it.second })
+        canaux.forEachIndexed { i, (canal, charge) ->
+            val x = 30f + pas * i + (pas - larg) / 2f
+            val h = (base - haut) * (0.18f + 0.82f * charge / maxi)
+            val couleur = when { charge <= maxi / 3 -> "#2ee66b"; charge <= maxi * 2 / 3 -> "#ff8a1e"; else -> "#ff2d3f" }
+            val barre = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor(couleur), Color.argb(90, Color.red(Color.parseColor(couleur)), Color.green(Color.parseColor(couleur)), Color.blue(Color.parseColor(couleur))))).apply {
+                cornerRadii = floatArrayOf(26f, 26f, 26f, 26f, 0f, 0f, 0f, 0f)
+            }
+            barre.setBounds(x.toInt(), (base - h).toInt(), (x + larg).toInt(), base.toInt())
+            barre.draw(canvas)
+            pinceau.style = Paint.Style.FILL; pinceau.color = Color.parseColor("#c9c9d1")
+            pinceau.textSize = 32f; pinceau.textAlign = Paint.Align.CENTER
+            canvas.drawText("$canal", x + larg / 2f, height - 16f, pinceau)
+        }
+    }
+}
+
+class PingVue(ctx: Context, val activite: MainActivity) : View(ctx) {
+    private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val mesures = activite.netPing.filter { it >= 0 }
+        val base = height - 56f; val haut = 36f
+        pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 2f
+        pinceau.color = Color.parseColor("#2c2c34")
+        for (i in 0..3) {
+            val y = haut + (base - haut) * i / 3f
+            canvas.drawLine(24f, y, width - 24f, y, pinceau)
+        }
+        if (mesures.size < 2) {
+            pinceau.style = Paint.Style.FILL; pinceau.color = Color.parseColor("#8e8e99")
+            pinceau.textSize = 36f; pinceau.textAlign = Paint.Align.CENTER
+            canvas.drawText("Touche Mesurer le ping", width / 2f, height / 2f, pinceau)
+            return
+        }
+        val maxi = max(20.0, mesures.max().toDouble() * 1.25)
+        val chemin = Path()
+        mesures.forEachIndexed { i, v ->
+            val x = 36f + (width - 72f) * i / max(1, mesures.size - 1)
+            val y = base - (base - haut) * (v / maxi).toFloat()
+            if (i == 0) chemin.moveTo(x, y) else chemin.lineTo(x, y)
+        }
+        val zone = Path(chemin); zone.lineTo(width - 36f, base); zone.lineTo(36f, base); zone.close()
+        pinceau.style = Paint.Style.FILL; pinceau.color = Color.argb(80, 255, 45, 63)
+        canvas.drawPath(zone, pinceau)
+        pinceau.style = Paint.Style.STROKE; pinceau.color = Color.parseColor("#ff2d3f")
+        pinceau.strokeWidth = 6f; pinceau.strokeCap = Paint.Cap.ROUND; pinceau.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(chemin, pinceau)
+        val dernierY = base - (base - haut) * (mesures.last() / maxi).toFloat()
+        pinceau.style = Paint.Style.FILL; pinceau.color = Color.argb(90, 255, 255, 255)
+        canvas.drawCircle(width - 36f, dernierY, 24f, pinceau)
+        pinceau.color = Color.WHITE; canvas.drawCircle(width - 36f, dernierY, 12f, pinceau)
+        pinceau.color = Color.parseColor("#8e8e99"); pinceau.textSize = 30f
+        pinceau.textAlign = Paint.Align.LEFT; canvas.drawText("-60s", 24f, height - 10f, pinceau)
+        pinceau.textAlign = Paint.Align.RIGHT; canvas.drawText("Maintenant", width - 24f, height - 10f, pinceau)
+    }
+}
+
+class BarresVue(ctx: Context, val activite: MainActivity) : View(ctx) {
+    private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val valeurs = activite.netHistoriqueValeurs
+        val base = height - 64f; val haut = 64f
+        if (valeurs.isEmpty() || valeurs.all { it <= 0 }) {
+            pinceau.color = Color.parseColor("#8e8e99"); pinceau.textSize = 36f
+            pinceau.textAlign = Paint.Align.CENTER
+            canvas.drawText("Historique en cours de relevé", width / 2f, height / 2f, pinceau)
+            return
+        }
+        val maxi = max(1.0, valeurs.max())
+        val n = valeurs.size; val pas = (width - 60f) / n; val larg = pas * 0.60f
+        val jours = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
+        valeurs.forEachIndexed { i, v ->
+            val x = 30f + pas * i + (pas - larg) / 2f
+            val h = (base - haut) * (0.10f + 0.90f * (v / maxi).toFloat())
+            val dernier = i == n - 1
+            val barre = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(if (dernier) Color.parseColor("#ff5a64") else Color.parseColor("#ff2d3f"),
+                    Color.parseColor("#4a0a12"))).apply {
+                cornerRadii = floatArrayOf(24f, 24f, 24f, 24f, 8f, 8f, 8f, 8f)
+                if (dernier) setStroke(3, Color.parseColor("#ffffff"))
+            }
+            barre.setBounds(x.toInt(), (base - h).toInt(), (x + larg).toInt(), base.toInt())
+            barre.draw(canvas)
+            pinceau.color = Color.parseColor("#e8e8ee"); pinceau.textSize = 30f
+            pinceau.textAlign = Paint.Align.CENTER; pinceau.typeface = Typeface.DEFAULT_BOLD
+            canvas.drawText(if (v >= 1024) "%.0f Go".format(v / 1024) else "%.0f Mo".format(v), x + larg / 2f, base - h - 14f, pinceau)
+            pinceau.typeface = Typeface.DEFAULT; pinceau.color = Color.parseColor("#8e8e99")
+            val cal = Calendar.getInstance(); cal.add(Calendar.DAY_OF_YEAR, i - (n - 1))
+            val jour = jours[(cal.get(Calendar.DAY_OF_WEEK) + 5) % 7]
+            canvas.drawText(jour, x + larg / 2f, height - 14f, pinceau)
+        }
+    }
+}
+
+
 class MainActivity : Activity() {
     companion object {
         val PORTS = linkedMapOf(
@@ -1349,7 +1555,16 @@ class MainActivity : Activity() {
 
     // ── Internet : tout sauf mode jeu ─────────────────────────────
     private var netResultat = "Touche un bouton pour mesurer."
-    private var netPing = mutableListOf<Long>()
+    var netPing = mutableListOf<Long>()
+    var netDescMb = 0.0
+    var netMontMb = 0.0
+    var netPingMs = -1L
+    var netGigueMs = 0L
+    var netNote = ""
+    var netWifiForce = 0
+    var netCanaux: List<Pair<Int, Int>> = emptyList()
+    var netVoisins: List<String> = emptyList()
+    var netHistoriqueValeurs: List<Double> = emptyList()
     private var coupureSurveille = false
     private var etaitEnLigne = true
 
@@ -1364,85 +1579,385 @@ class MainActivity : Activity() {
             if (a.isReachable(2000)) (System.nanoTime()-d)/1000000 else -1
         } catch (e: Exception) { -1 }
     }
+
+    // ── Helpers premium Internet ──────────────────────────────────
+    private fun badgeNet(t: String, couleur: String = "#ff2d3f"): TextView =
+        texte(t, 13f, couleur, true).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.argb(46, Color.red(Color.parseColor(couleur)),
+                    Color.green(Color.parseColor(couleur)), Color.blue(Color.parseColor(couleur))))
+                cornerRadius = 999f; setStroke(2, Color.parseColor(couleur))
+            }
+            setPadding(24, 12, 24, 12); gravity = Gravity.CENTER
+        }
+
+    private fun enteteCarte(c: LinearLayout, titre: String, sous: String, badge: String? = null) {
+        val ligne = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        val textes = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        textes.addView(texte(titre, 21f, "#ffffff", true))
+        if (sous.isNotEmpty()) textes.addView(texte(sous, 14f, "#8e8e99").apply { setPadding(0, 4, 0, 0) })
+        ligne.addView(textes)
+        if (badge != null) ligne.addView(badgeNet(badge))
+        c.addView(ligne)
+    }
+
+    private fun ligneVerre(icone: String, titre: String, sous: String,
+                           valeur: String, badge: String?, couleurBadge: String = "#ff8a1e",
+                           fraction: Float = -1f): LinearLayout {
+        val l = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = verre("#141418", 44f); setPadding(28, 24, 28, 24); elevation = 6f
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16 }
+        }
+        l.addView(texte(icone, 22f, "#ffffff", true).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2a0a10")); cornerRadius = 999f
+                setStroke(2, Color.parseColor(accent()))
+            }
+            layoutParams = LinearLayout.LayoutParams(104, 104)
+        })
+        val milieu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(28, 0, 16, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        milieu.addView(texte(titre, 18f, "#ffffff", true))
+        if (sous.isNotEmpty()) milieu.addView(texte(sous, 14f, "#8e8e99").apply { setPadding(0, 4, 0, 0) })
+        if (fraction >= 0f) {
+            val barreFond = FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#26262e")); cornerRadius = 999f
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, 16).apply { topMargin = 16 }
+            }
+            barreFond.addView(View(this).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#ff2d3f"), Color.parseColor("#ff5a64"))).apply {
+                    cornerRadius = 999f
+                }
+                layoutParams = FrameLayout.LayoutParams(
+                    max(24, (fraction.coerceIn(0f, 1f) * 560).toInt()), -1)
+            })
+            milieu.addView(barreFond)
+        }
+        l.addView(milieu)
+        val droite = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.END
+        }
+        if (valeur.isNotEmpty()) droite.addView(texte(valeur, 17f, "#ffffff", true))
+        if (badge != null) droite.addView(badgeNet(badge, couleurBadge).apply {
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = 10 }
+        })
+        l.addView(droite)
+        return l
+    }
+
+    private fun duoCartes(gauche: LinearLayout, droite: LinearLayout): LinearLayout {
+        val ligne = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 28 }
+        }
+        gauche.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 14; bottomMargin = 0 }
+        droite.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 14; bottomMargin = 0 }
+        ligne.addView(gauche); ligne.addView(droite)
+        return ligne
+    }
+
+    private fun carteDebit(titre: String, valeur: Double, couleur: String, fleche: String): LinearLayout {
+        val c = carte("")
+        c.removeAllViews()
+        c.addView(texte("$fleche  $titre", 16f, "#c9c9d1", true))
+        c.addView(texte(if (valeur > 0) "%.0f Mb/s".format(valeur) else "— Mb/s",
+            36f, couleur, true).apply { setPadding(0, 14, 0, 4) })
+        c.addView(texte("en direct", 13f, "#8e8e99"))
+        return c
+    }
+
     private fun pageInternet() {
-        val c0 = carte("🌐 RÉSULTAT")
-        ligneNet(c0, netResultat); contenu.addView(c0)
+        // pastille état + date
+        val ligneEtat = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 22 }
+        }
+        ligneEtat.addView(badgeNet(if (etaitEnLigne) "● Internet · Connecté" else "● Internet · Coupé",
+            if (etaitEnLigne) "#2ee66b" else "#ff2d3f"))
+        ligneEtat.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        ligneEtat.addView(badgeNet("Aujourd'hui ›", "#c9c9d1"))
+        contenu.addView(ligneEtat)
+
         // 1 qui consomme
-        val c1 = carte("👀 QUI CONSOMME TON INTERNET")
+        val c1 = carte("")
+        c1.removeAllViews()
+        enteteCarte(c1, "👀 Qui consomme Internet",
+            "${appareils.size} appareil(s) vu(s) · top domaines de la capture", "Tout voir ›")
+        if (appareils.isEmpty()) {
+            c1.addView(ligneVerre("📡", "Aucun appareil vu", "Lance une analyse dans Appareils", "", null))
+        } else {
+            appareils.take(5).forEach { app ->
+                c1.addView(ligneVerre("📱", app.nom.ifEmpty { app.ip }, app.ip,
+                    "", if (app.ip in connus) "● Connu" else "⚠ Inconnu",
+                    if (app.ip in connus) "#2ee66b" else "#ff8a1e"))
+            }
+        }
         val dom = CaptureVpnService.domaines.entries.sortedByDescending { it.value }.take(5)
-        ligneNet(c1, "Débit du téléphone : ⬇ ${"%.1f".format(debitDesc*8/1e6)} Mb/s · ⬆ ${"%.1f".format(debitMont*8/1e6)} Mb/s\n" +
-            "Appareils vus : ${appareils.size} (lance une analyse dans Appareils)\n" +
-            if (dom.isEmpty()) "Domaines : démarre la Capture pour voir qui consomme."
-            else dom.joinToString("\n") { "• ${it.key} — ${it.value} flux" })
-        c1.addView(bouton("Voir les applications (Limiteur)") { page="limiteur"; afficher() }, LinearLayout.LayoutParams(-1,140))
+        val maxiDom = max(1, dom.maxOfOrNull { it.value } ?: 1)
+        if (dom.isEmpty()) {
+            c1.addView(ligneVerre("🌐", "Domaines", "Démarre la Capture pour voir qui consomme", "", null))
+        } else dom.forEachIndexed { i, e ->
+            c1.addView(ligneVerre("${i + 1}", e.key, "${e.value} flux", "",
+                if (i == 0) "👑 Top" else null, "#ff2d3f", e.value.toFloat() / maxiDom))
+        }
+        c1.addView(bouton("Voir les applications (Limiteur)") { page = "limiteur"; afficher() },
+            LinearLayout.LayoutParams(-1, 140).apply { topMargin = 24 })
         contenu.addView(c1)
-        // 2 test vitesse
-        val c2 = carte("⚡ TEST DE VITESSE COMPLET")
-        ligneNet(c2, "Descendant, montant, ping, gigue et note, mesurés en vrai (Cloudflare).")
-        c2.addView(bouton("Lancer le test complet") { testVitesse() }, LinearLayout.LayoutParams(-1,140))
+
+        // débit direct duo
+        contenu.addView(duoCartes(
+            carteDebit("Téléchargement", debitDesc * 8 / 1e6, "#ff2d3f", "⬇"),
+            carteDebit("Envoi", debitMont * 8 / 1e6, "#2ee66b", "⬆")))
+
+        // graphique trafic
+        val cGraph = carte("")
+        cGraph.removeAllViews()
+        enteteCarte(cGraph, "Débit en temps réel", "Dernières 60 secondes", "● En direct")
+        cGraph.addView(GraphiqueVue(this, this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 520).apply { topMargin = 20 }
+        })
+        cGraph.addView(texte("● Téléchargement    ● Envoi", 14f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
+        contenu.addView(cGraph)
+
+        // 2 test vitesse jauge néon
+        val c2 = carte("")
+        c2.removeAllViews()
+        enteteCarte(c2, "⚡ Test de vitesse", "Descendant, montant, ping, gigue et note (Cloudflare)",
+            if (netNote.isNotEmpty()) netNote else null)
+        c2.addView(JaugeVue(this, this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 820).apply { topMargin = 10 }
+        })
+        val chips = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 22 }
+        }
+        for ((titre, valeur) in listOf(
+                "📍 Ping" to if (netPingMs >= 0) "$netPingMs ms" else "—",
+                "〰 Gigue" to "$netGigueMs ms",
+                "⬆ Envoi" to if (netMontMb > 0) "%.0f Mb/s".format(netMontMb) else "—")) {
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = verre("#141418", 44f); setPadding(16, 26, 16, 26)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 8; rightMargin = 8 }
+            }
+            chip.addView(texte(titre, 14f, "#8e8e99", true))
+            chip.addView(texte(valeur, 22f, "#ffffff", true).apply { setPadding(0, 8, 0, 0) })
+            chips.addView(chip)
+        }
+        c2.addView(chips)
+        c2.addView(bouton("▶  Lancer un test") { testVitesse() }, LinearLayout.LayoutParams(-1, 160))
+        c2.addView(texte("Test complet · ~12 secondes", 14f, "#8e8e99").apply {
+            gravity = Gravity.CENTER; setPadding(0, 16, 0, 0)
+        })
         contenu.addView(c2)
-        // 3 ping direct
-        val c3 = carte("📍 PING EN DIRECT")
-        ligneNet(c3, if (netPing.isEmpty()) "Box, Google et serveur de jeu, 10 mesures." else netPing.joinToString(" · ") { if(it<0) "—" else "${it}ms" })
+
+        // 3 ping en direct
+        val c3 = carte("")
+        c3.removeAllViews()
+        val mesures = netPing.filter { it >= 0 }
+        enteteCarte(c3, "● Ping en direct",
+            if (mesures.isEmpty()) "Box, Google, 10 mesures"
+            else "Min ${mesures.min()} ms · Moy ${mesures.average().toInt()} ms · Max ${mesures.max()} ms",
+            "EN DIRECT")
+        if (mesures.isNotEmpty()) c3.addView(texte("${mesures.last()} ms", 44f, "#ffffff", true)
+            .apply { setPadding(0, 18, 0, 0) })
+        c3.addView(PingVue(this, this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 460).apply { topMargin = 16 }
+        })
         c3.addView(bouton("Mesurer le ping") {
             thread {
                 val box = cibleTexte.substringBefore("/").substringBeforeLast(".") + ".1"
                 val r = mutableListOf<Long>()
                 repeat(10) { r.add(pingMs("8.8.8.8")); Thread.sleep(300) }
+                val pingBox = pingMs(box)
                 runOnUiThread { netPing = r
-                    majNet("Ping box ($box) : ${pingMs(box)} ms\nPing Google : ${r.filter{it>=0}.average().toInt()} ms en moyenne\nMesures : " + r.joinToString(" · "){ if(it<0) "—" else "${it}ms" }) }
+                    majNet("Ping box ($box) : $pingBox ms\nPing Google : ${r.filter{it>=0}.average().toInt()} ms en moyenne") }
             }
-        }, LinearLayout.LayoutParams(-1,140))
+        }, LinearLayout.LayoutParams(-1, 140).apply { topMargin = 20 })
         contenu.addView(c3)
-        // 4 wifi
-        val c4 = carte("📶 QUALITÉ WI-FI")
-        ligneNet(c4, infoWifi() + "\n" + qualiteWifi())
-        c4.addView(bouton("Scanner les Wi-Fi voisins") { scanWifi() }, LinearLayout.LayoutParams(-1,140))
+
+        // 4 qualité Wi-Fi premium
+        majWifiForce()
+        val c4 = carte("")
+        c4.removeAllViews()
+        val ligneWifi = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        ligneWifi.addView(WifiArcsVue(this, this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 520, 1f)
+        })
+        val colWifi = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(28, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        colWifi.addView(texte("QUALITÉ WI-FI", 14f, "#8e8e99", true).apply { letterSpacing = 0.14f })
+        colWifi.addView(texte("$netWifiForce/100", 52f, "#ffffff", true).apply { setPadding(0, 10, 0, 12) })
+        colWifi.addView(badgeNet(when {
+            netWifiForce >= 75 -> "✦ Excellente"; netWifiForce >= 50 -> "Bonne"
+            netWifiForce > 0 -> "Faible"; else -> "Non connecté" },
+            if (netWifiForce >= 50) "#2ee66b" else "#ff8a1e"))
+        colWifi.addView(texte(infoWifi() + "\n" + qualiteWifi(), 15f, "#c9c9d1")
+            .apply { setPadding(0, 20, 0, 0) })
+        ligneWifi.addView(colWifi)
+        c4.addView(ligneWifi)
         contenu.addView(c4)
-        // 5 IP publique
-        val c5 = carte("🌍 IP PUBLIQUE")
-        ligneNet(c5, "IP publique : $ipPublique")
-        c5.addView(bouton("Fournisseur et ville approximative") {
+
+        val cCanaux = carte("")
+        cCanaux.removeAllViews()
+        enteteCarte(cCanaux, "Canaux Wi-Fi", "Encombrement par canal (2,4 & 5 GHz)", "Scanner")
+        cCanaux.addView(CanauxVue(this, this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 520).apply { topMargin = 18 }
+        })
+        cCanaux.addView(texte("● Faible    ● Élevé", 14f, "#c9c9d1").apply { setPadding(0, 14, 0, 0) })
+        if (netVoisins.isNotEmpty()) netVoisins.take(6).forEach {
+            cCanaux.addView(ligneVerre("📶", it.substringBefore(" ·"), it.substringAfter(" ·", ""), "", null))
+        }
+        cCanaux.addView(bouton("Scanner les Wi-Fi voisins") { scanWifi() },
+            LinearLayout.LayoutParams(-1, 140).apply { topMargin = 22 })
+        contenu.addView(cCanaux)
+
+        // 5 IP publique + local duo
+        val cIp = carte(""); cIp.removeAllViews()
+        cIp.addView(texte("🌍 IP Publique", 16f, "#c9c9d1", true))
+        cIp.addView(texte(ipPublique, 24f, "#ffffff", true).apply { setPadding(0, 14, 0, 10) })
+        cIp.addView(bouton("Fournisseur / ville") {
             thread {
                 val t = try {
                     val conn = URL("https://ipapi.co/json/").openConnection() as HttpURLConnection
-                    conn.connectTimeout=5000; conn.readTimeout=5000
+                    conn.connectTimeout = 5000; conn.readTimeout = 5000
                     val j = conn.inputStream.bufferedReader().readText()
-                    fun champ(k:String) = Regex("\"$k\"\\s*:\\s*\"([^\"]*)\"").find(j)?.groupValues?.get(1) ?: "?"
+                    fun champ(k: String) = Regex("\"$k\"\\s*:\\s*\"([^\"]*)\"").find(j)?.groupValues?.get(1) ?: "?"
                     "IP : ${champ("ip")}\nFournisseur : ${champ("org")}\nVille approximative : ${champ("city")}, ${champ("country_name")}"
                 } catch (e: Exception) { "Infos indisponibles pour le moment." }
                 runOnUiThread { majNet(t) }
             }
-        }, LinearLayout.LayoutParams(-1,140))
-        contenu.addView(c5)
+        }, LinearLayout.LayoutParams(-1, 130))
+        val cLocal = carte(""); cLocal.removeAllViews()
+        cLocal.addView(texte("🏠 Local", 16f, "#c9c9d1", true))
+        cLocal.addView(texte(cibleTexte, 24f, "#ffffff", true).apply { setPadding(0, 14, 0, 10) })
+        cLocal.addView(badgeNet(if (etaitEnLigne) "● En ligne" else "● Hors ligne",
+            if (etaitEnLigne) "#2ee66b" else "#ff2d3f"))
+        contenu.addView(duoCartes(cIp, cLocal))
+
         // 6 domaines
-        val c6 = carte("🏆 SITES LES PLUS VISITÉS")
+        val c6 = carte(""); c6.removeAllViews()
+        enteteCarte(c6, "🏆 Sites les plus visités", "Domaines vus par la Capture", "Aujourd'hui ›")
         val doms = CaptureVpnService.domaines.entries.sortedByDescending { it.value }.take(10)
-        ligneNet(c6, if (doms.isEmpty()) "Aucun domaine pour l'instant : démarre la Capture et navigue." else doms.mapIndexed{i,e->"${i+1}. ${e.key} — ${e.value}"}.joinToString("\n"))
+        val maxiDoms = max(1, doms.maxOfOrNull { it.value } ?: 1)
+        if (doms.isEmpty()) c6.addView(ligneVerre("🌐", "Aucun domaine", "Démarre la Capture et navigue", "", null))
+        else doms.forEachIndexed { i, e ->
+            c6.addView(ligneVerre("${i + 1}", e.key, "${e.value} flux", "",
+                if (i == 0) "👑 1" else "${i + 1}", "#ff2d3f", e.value.toFloat() / maxiDoms))
+        }
         contenu.addView(c6)
-        // 7 coupure + 8 historique
-        val c7 = carte("🚨 COUPURE INTERNET + HISTORIQUE")
-        ligneNet(c7, "Surveillance coupure : ${if(coupureSurveille) "active" else "arrêtée"} (ColaNet ouvert)\n" + historiqueDebitTexte())
-        c7.addView(bouton(if(coupureSurveille) "Arrêter la surveillance coupure" else "Surveiller les coupures") {
+
+        // 7 coupure
+        val c7 = carte(""); c7.removeAllViews()
+        enteteCarte(c7, if (etaitEnLigne) "✅ Aucune panne" else "⚠ Panne détectée",
+            "Surveillance coupure : ${if (coupureSurveille) "active" else "arrêtée"} (ColaNet ouvert)",
+            if (coupureSurveille) "EN DIRECT" else null)
+        c7.addView(bouton(if (coupureSurveille) "Arrêter la surveillance coupure" else "Surveiller les coupures") {
             coupureSurveille = !coupureSurveille; if (coupureSurveille) boucleCoupure(); afficher()
-        }, LinearLayout.LayoutParams(-1,140))
+        }, LinearLayout.LayoutParams(-1, 140).apply { topMargin = 22 })
         contenu.addView(c7)
+
+        // 8 historique barres
+        majHistoriqueValeurs()
+        val c8 = carte(""); c8.removeAllViews()
+        val totalHist = netHistoriqueValeurs.sum()
+        enteteCarte(c8, "📊 Consommation", "7 derniers jours",
+            if (totalHist >= 1024) "%.1f Go".format(totalHist / 1024) else "%.0f Mo".format(totalHist))
+        c8.addView(BarresVue(this, this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 560).apply { topMargin = 18 }
+        })
+        c8.addView(texte("Relevés quand ColaNet est ouvert.", 13f, "#8e8e99").apply { setPadding(0, 12, 0, 0) })
+        contenu.addView(c8)
+
         // 9 inconnus
-        val c9 = carte("❓ APPAREILS INCONNUS")
+        val c9 = carte(""); c9.removeAllViews()
         val inc = appareils.filter { it.ip !in connus }
-        ligneNet(c9, if (appareils.isEmpty()) "Lance une analyse dans Appareils." else if (inc.isEmpty()) "✅ Aucun inconnu, tout est connu." else inc.joinToString("\n"){"⚠ ${it.nom.ifEmpty{it.ip}} (${it.ip})"})
-        c9.addView(bouton("Analyser les appareils") { page="appareils"; afficher() }, LinearLayout.LayoutParams(-1,140))
+        enteteCarte(c9, "Appareils inconnus", "${inc.size} à vérifier", "Tout voir ›")
+        if (appareils.isEmpty()) c9.addView(ligneVerre("❓", "Aucune analyse", "Lance une analyse dans Appareils", "", null))
+        else if (inc.isEmpty()) c9.addView(ligneVerre("✅", "Tout est connu", "Aucun appareil inconnu", "", "● OK", "#2ee66b"))
+        else inc.forEach {
+            c9.addView(ligneVerre("📱", it.nom.ifEmpty { it.ip }, it.ip, "", "⚠ Inconnu", "#ff8a1e"))
+        }
+        c9.addView(bouton("Analyser les appareils") { page = "appareils"; afficher() },
+            LinearLayout.LayoutParams(-1, 140).apply { topMargin = 22 })
         contenu.addView(c9)
-        // 11 verifier site
-        val c11 = carte("🔎 VÉRIFIER UN SITE")
-        val champ = EditText(this).apply { hint="ex. google.com"; textSize=16f; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background=verre("#1f1f24",32f); setPadding(30,24,30,24); layoutParams=LinearLayout.LayoutParams(-1,-2).apply{topMargin=16;bottomMargin=16} }
-        c11.addView(champ)
-        c11.addView(bouton("Vérifier") { verifierSite(champ.text.toString()) }, LinearLayout.LayoutParams(-1,140))
+
+        // 11 vérifier site
+        val c11 = carte(""); c11.removeAllViews()
+        enteteCarte(c11, "🌐 Vérifier un site", "Tester l'accessibilité en un instant")
+        val ligneSite = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 20 }
+        }
+        val champ = EditText(this).apply {
+            hint = "exemple.com"; textSize = 16f; setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY); background = verre("#1f1f24", 999f)
+            setPadding(34, 28, 34, 28)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 16 }
+        }
+        ligneSite.addView(champ)
+        ligneSite.addView(bouton("Tester ➤") { verifierSite(champ.text.toString()) },
+            LinearLayout.LayoutParams(280, 140))
+        c11.addView(ligneSite)
+        val suggestions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 18 }
+        }
+        for (site in listOf("google.fr", "youtube.com", "orange.fr")) {
+            suggestions.addView(badgeNet(site, "#c9c9d1").apply {
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = 14 }
+                setOnClickListener { champ.setText(site); verifierSite(site) }
+            })
+        }
+        c11.addView(suggestions)
         contenu.addView(c11)
+
         // 12 partage
-        val c12 = carte("📡 PARTAGE DE CONNEXION")
+        val c12 = carte(""); c12.removeAllViews()
+        enteteCarte(c12, "📡 Partage de connexion", "Surveillance du total de données")
         ligneNet(c12, partageTexte())
         contenu.addView(c12)
+
+        // résultat détaillé
+        val c0 = carte(""); c0.removeAllViews()
+        enteteCarte(c0, "🌐 Résultat", "Dernier test ou scan")
+        ligneNet(c0, netResultat)
+        contenu.addView(c0)
+    }
+    private fun majWifiForce() {
+        netWifiForce = try {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION") val info = wifi.connectionInfo
+            if (info.networkId == -1) 0 else WifiManager.calculateSignalLevel(info.rssi, 101)
+        } catch (e: Exception) { 0 }
+    }
+    private fun majHistoriqueValeurs() {
+        val prefs = prefs()
+        val jour = SimpleDateFormat("yyyy-MM-dd", Locale.FRANCE).format(Date())
+        val total = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes()
+        if (!prefs.contains("debit_$jour")) prefs.edit().putLong("debit_$jour", total).apply()
+        netHistoriqueValeurs = (6 downTo 0).map { i ->
+            val cal = Calendar.getInstance(); cal.add(Calendar.DAY_OF_YEAR, -i)
+            val d = SimpleDateFormat("yyyy-MM-dd", Locale.FRANCE).format(cal.time)
+            val v = prefs.getLong("debit_$d", -1)
+            if (v < 0) 0.0 else v / 1048576.0
+        }
     }
     private fun qualiteWifi(): String = try {
         val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -1455,7 +1970,9 @@ class MainActivity : Activity() {
             val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             @Suppress("DEPRECATION") val res = wifi.scanResults ?: emptyList()
             if (res.isEmpty()) { majNet("Aucun Wi-Fi voisin visible (Android limite les scans, réessaie dans 1 min)."); return }
-            val canaux = res.map { if (it.frequency in 2412..2484) (it.frequency-2412)/5+1 else -1 }.filter{it>0}
+            val canaux = res.map { if (it.frequency in 2412..2484) (it.frequency-2412)/5+1 else if (it.frequency>=5000) (it.frequency-5000)/5 else -1 }.filter{it>0}
+            netCanaux = canaux.groupingBy { it }.eachCount().entries.sortedBy { it.key }.map { it.key to it.value }
+            netVoisins = res.sortedByDescending{it.level}.take(8).map { "${it.SSID.ifEmpty{"(caché)"}} · ${it.level} dBm · ${it.frequency} MHz" }
             val meilleur = listOf(1,6,11).minByOrNull { c -> canaux.count { kotlin.math.abs(it-c)<3 } } ?: 1
             majNet(res.sortedByDescending{it.level}.take(8).joinToString("\n"){ "• ${it.SSID.ifEmpty{"(caché)"}} ${it.level} dBm ${it.frequency} MHz" } +
                 "\nMeilleur canal 2,4 GHz conseillé : $meilleur")
@@ -1531,7 +2048,8 @@ class MainActivity : Activity() {
                 val desc = mesure("https://speed.cloudflare.com/__down?bytes=10000000", false)
                 val mont = mesure("https://speed.cloudflare.com/__up", true)
                 val note = when { desc>=100 && ping in 0..30 -> "Excellent ⭐⭐⭐"; desc>=30 -> "Très bien ⭐⭐"; desc>=10 -> "Correct ⭐"; else -> "Lent" }
-                runOnUiThread { majNet("⬇ Descendant : ${"%.1f".format(desc)} Mb/s\n⬆ Montant : ${"%.1f".format(mont)} Mb/s\n📍 Ping : $ping ms · Gigue : $gigue ms\nNote : $note") }
+                runOnUiThread { netDescMb = desc; netMontMb = mont; netPingMs = ping; netGigueMs = gigue; netNote = note
+                    majNet("⬇ Descendant : ${"%.1f".format(desc)} Mb/s\n⬆ Montant : ${"%.1f".format(mont)} Mb/s\n📍 Ping : $ping ms · Gigue : $gigue ms\nNote : $note") }
             } catch (e: Exception) { runOnUiThread { majNet("Test impossible (connexion ?).") } }
         }
     }
