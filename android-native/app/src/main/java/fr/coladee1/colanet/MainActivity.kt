@@ -1063,7 +1063,7 @@ class MainActivity : Activity() {
                     background = GradientDrawable().apply { setColor(Color.parseColor("#050b18"))
                         cornerRadius = 999f; setStroke(dp(1), accentInt()) }
                     layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)) })
-                val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+                val t = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), 0, 0, 0) }
                 t.addView(texte(nom, 14f, "#ffffff"))
                 t.addView(texte(if (valeur > 0) "%.0f Mb/s".format(valeur) else "— Mb/s", 20f, "#ffffff", true))
@@ -1144,7 +1144,7 @@ class MainActivity : Activity() {
                     background = GradientDrawable().apply { setColor(Color.parseColor("#050b18"))
                         cornerRadius = 999f; setStroke(dp(1), accentInt()) }
                     layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)) })
-                val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+                val t = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), 0, 0, 0) }
                 t.addView(texte(titre, 14f, "#ffffff"))
                 t.addView(texte(valeur, 22f, "#ffffff", true))
