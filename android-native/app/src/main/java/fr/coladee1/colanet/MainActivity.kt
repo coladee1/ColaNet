@@ -185,11 +185,18 @@ class MainActivity : Activity() {
     fun accent() = accents[accentIndex]
     private fun prefs() = getSharedPreferences("colanet", MODE_PRIVATE)
 
-    private fun verre(couleur: String = "#16161a", rayon: Float = 44f): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(Color.parseColor(couleur)); cornerRadius = rayon
-            setStroke(2, Color.parseColor("#2effffff"))
+    private fun verre(couleur: String = "#16161a", rayon: Float = 52f): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#232329"), Color.parseColor(couleur),
+                Color.parseColor("#0d0d10"))).apply {
+            cornerRadius = rayon
+            setStroke(2, Color.parseColor("#40ffffff"))
         }
+
+    private fun fondDegrade(): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#17171c"), Color.parseColor("#0a0a0c"),
+                Color.parseColor("#050506")))
 
     private fun texte(t: String, taille: Float = 16f, couleur: String = "#ffffff",
                       gras: Boolean = false): TextView = TextView(this).apply {
@@ -200,20 +207,23 @@ class MainActivity : Activity() {
     private fun bouton(t: String, action: () -> Unit): Button = Button(this).apply {
         text = t; textSize = 16f; setTextColor(Color.WHITE); isAllCaps = false
         typeface = Typeface.DEFAULT_BOLD
-        background = GradientDrawable().apply {
-            setColor(Color.parseColor(accent())); cornerRadius = 999f
-            setStroke(2, Color.parseColor("#55ffffff"))
+        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.parseColor(accent()), Color.parseColor("#7a0f1d"))).apply {
+            cornerRadius = 999f
+            setStroke(2, Color.parseColor("#66ffffff"))
         }
+        elevation = 10f
         setOnClickListener { action() }
     }
 
     private fun carte(titre: String): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = verre()
-            setPadding(36, 30, 36, 30)
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 24 }
+            setPadding(42, 36, 42, 38)
+            elevation = 8f
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 28 }
         }
-        c.addView(texte(titre, 15f, accent(), true))
+        c.addView(texte(titre, 15f, accent(), true).apply { letterSpacing = 0.12f })
         return c
     }
 
@@ -224,16 +234,18 @@ class MainActivity : Activity() {
         cibleTexte = reseauLocal()
         val racine = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0a0a0c"))
+            background = fondDegrade()
             setPadding(32, 28, 32, 0)
         }
         val entete = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        entete.addView(texte("🥤 ColaNet", 29f, "#ffffff", true).apply {
+        entete.addView(texte("🥤 ColaNet", 32f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.1.0", 15f, "#8f9ac7"))
+        entete.addView(texte("v1.1.0", 14f, "#ffffff", true).apply {
+            background = verre("#1f1f24", 999f); setPadding(26, 12, 26, 12)
+        })
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 15f, "#c9c9d1").apply {
             background = verre("#101014", 999f); setPadding(30, 18, 30, 18)
@@ -251,7 +263,12 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 12 }
         })
         nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(0, 14, 0, 30); gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.HORIZONTAL; setPadding(10, 12, 10, 12)
+            gravity = Gravity.CENTER_VERTICAL
+            background = verre("#101014", 64f)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = 26; topMargin = 10
+            }
         }
         racine.addView(nav)
         setContentView(racine)
@@ -271,15 +288,35 @@ class MainActivity : Activity() {
                 minHeight = 0; minimumHeight = 0; maxLines = 2
                 gravity = Gravity.CENTER
                 setTextColor(if (cle == page) Color.WHITE else Color.parseColor("#c9c9d1"))
-                background = if (cle == page) GradientDrawable().apply {
-                    setColor(Color.parseColor(accent())); cornerRadius = 999f
-                } else verre("#101014", 999f)
+                background = if (cle == page) GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor(accent()), Color.parseColor("#7a0f1d"))).apply {
+                    cornerRadius = 999f; setStroke(2, Color.parseColor("#66ffffff"))
+                } else GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT); cornerRadius = 999f
+                }
                 setOnClickListener { page = cle; afficher() }
-                layoutParams = LinearLayout.LayoutParams(0, 150, 1f).apply {
-                    leftMargin = 5; rightMargin = 5
+                layoutParams = LinearLayout.LayoutParams(0, 138, 1f).apply {
+                    leftMargin = 3; rightMargin = 3
                 }
             })
         }
+        val titres = mapOf(
+            "dashboard" to ("Accueil" to "Ton réseau en un coup d'œil"),
+            "appareils" to ("Appareils" to "Qui est connecté chez toi"),
+            "carte" to ("Carte" to "Ton réseau en bulles de verre"),
+            "securite" to ("Sécurité" to "Les points à vérifier"),
+            "bluetooth" to ("Bluetooth" to "Appareils sans fil autour de toi"),
+            "limiteur" to ("Limiteur" to "Débit en direct, comme NetLimiter"),
+            "capture" to ("Capture" to "Domaines et trafic en direct"),
+            "plus" to ("Plus" to "Thèmes, Wi-Fi et réglages"))
+        val (titrePage, sousTitre) = titres[page] ?: ("ColaNet" to "")
+        contenu.addView(texte(titrePage, 34f, "#ffffff", true).apply {
+            setPadding(6, 6, 6, 2)
+        })
+        contenu.addView(texte(sousTitre, 16f, "#8e8e99").apply {
+            setPadding(6, 0, 6, 28)
+        })
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
             "carte" -> pageCarte(); "securite" -> pageSecurite()
