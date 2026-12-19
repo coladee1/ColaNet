@@ -243,7 +243,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 32f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.1.0", 14f, "#ffffff", true).apply {
+        entete.addView(texte("v1.1.0 · NOUVELLE INTERFACE", 13f, "#ffffff", true).apply {
             background = verre("#1f1f24", 999f); setPadding(26, 12, 26, 12)
         })
         racine.addView(entete)
@@ -311,8 +311,8 @@ class MainActivity : Activity() {
             "capture" to ("Capture" to "Domaines et trafic en direct"),
             "plus" to ("Plus" to "Thèmes, Wi-Fi et réglages"))
         val (titrePage, sousTitre) = titres[page] ?: ("ColaNet" to "")
-        contenu.addView(texte(titrePage, 34f, "#ffffff", true).apply {
-            setPadding(6, 6, 6, 2)
+        contenu.addView(texte("▌ $titrePage", 40f, "#ffffff", true).apply {
+            setPadding(6, 10, 6, 2)
         })
         contenu.addView(texte(sousTitre, 16f, "#8e8e99").apply {
             setPadding(6, 0, 6, 28)
