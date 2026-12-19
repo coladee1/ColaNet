@@ -233,7 +233,7 @@ class MainActivity : Activity() {
         entete.addView(texte("🥤 ColaNet", 29f, "#ffffff", true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        entete.addView(texte("v1.1.5", 15f, "#8f9ac7"))
+        entete.addView(texte("v1.1.0", 15f, "#8f9ac7"))
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 15f, "#c9c9d1").apply {
             background = verre("#101014", 999f); setPadding(30, 18, 30, 18)
