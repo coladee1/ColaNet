@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================================
-REM  Construit ColaNet.exe a partir de colanet_clean.py (Windows uniquement).
+REM  Construit ColaNet.exe V1.1.0 a partir de colanet_clean.py (Windows).
 REM  A lancer depuis le dossier qui contient colanet_clean.py.
 REM
 REM  Pourquoi ce script et pas un .exe tout pret :
@@ -17,7 +17,7 @@ REM ============================================================================
 if "%~1"=="__etape_interne__" goto :etape_interne
 
 cd /d "%~dp0"
-echo Construction en cours, patiente...
+echo Construction de ColaNet V1.1.0 en cours, patiente...
 echo (tout est aussi enregistre dans build_log.txt a cote de ce script)
 echo.
 call "%~f0" __etape_interne__ > "%~dp0build_log.txt" 2>&1
@@ -87,6 +87,11 @@ if errorlevel 1 (
     exit /b 1
 )
 python -c "import customtkinter; print('customtkinter OK')"
+python -c "import reportlab; print('reportlab OK - export PDF du Limiteur')"
+if not exist "%~dp0colanet.ico" (
+    echo [ATTENTION] colanet.ico introuvable : l'exe aura l'icone par defaut.
+    echo Mets colanet.ico dans le meme dossier que ce script.
+)
 echo (code retour : %errorlevel%)
 if errorlevel 1 (
     echo [ERREUR] customtkinter ne s'est pas installe correctement.
@@ -128,7 +133,7 @@ if exist "%~dp0nmap_bundle\nmap-setup.exe" (
 echo.
 
 echo [5/5] Construction de ColaNet.exe (peut prendre 1 a 3 minutes)...
-python -m PyInstaller --onefile --windowed --name ColaNet --clean --collect-all winpty --collect-all customtkinter %NMAP_DATA% colanet_clean.py
+python -m PyInstaller --onefile --windowed --name ColaNet --clean --icon colanet.ico --add-data "colanet.ico;." --collect-all winpty --collect-all customtkinter --collect-all reportlab %NMAP_DATA% colanet_clean.py
 echo (code retour PyInstaller : %errorlevel%)
 
 if exist "%~dp0dist\ColaNet.exe" (

@@ -2,7 +2,7 @@
 
 **ColaNet** est un outil gratuit d'audit réseau domestique, pensé pour que n'importe qui puisse voir ce qui se passe sur son propre réseau Wi-Fi/local — sans ligne de commande à apprendre, sans jargon de pentester.
 
-> **Version 1.0.0 — première version stable.** Conçu et codé avec **Coca** (assistant IA), à la demande et sous la direction de son créateur, **cola**.
+> **Version 1.1.0 — Limiteur façon NetLimiter.** Conçu et codé avec **Coca** (assistant IA), à la demande et sous la direction de son créateur, **cola**.
 
 ## ✨ À quoi ça sert
 
@@ -20,6 +20,7 @@
 - 📄 **Rapport PDF** complet et soigné, **aux couleurs du thème actif** : page de garde avec score de sécurité en anneau, sommaire, résumé, carte réseau en bulles, fiches des appareils, ports et services, vulnérabilités, recommandations priorisées.
 - 🎨 **Interface « Liquid Glass »** façon Apple : grande fenêtre « de près », panneaux de verre, halos animés, transitions fluides à ressort, **14 thèmes** (dont la série Noir Blanc en 8 couleurs et un thème personnalisé), mode néon (halos = trafic), écran de démarrage animé, raccourcis clavier (Ctrl+1…9, Ctrl+R), badges dans le Dashboard. Économe en ressources : les animations se mettent en pause quand la fenêtre est réduite.
 - 🌍 **IP publique robuste** : plusieurs méthodes de résolution (services web, demande directe à la box en UPnP, demande DNS spéciale), nouvel essai automatique, diagnostic affiché si tout échoue.
+- 🚦 **Limiteur (NetLimiter)** : débit en direct avec graphique rempli aux couleurs du thème, grandes cartes descendant/montant/total, liste des applications connectées avec adresses expliquées (Discord, Cloudflare, local, ton PC…), panneau Aperçu détaillé (chemin, produit, version, société, signature), **limiter le débit** d'une application (règles QoS Windows), **bloquer** une application (pare-feu), recherche, et **export PDF** des résultats. Limiter/Bloquer demandent de lancer ColaNet en administrateur.
 - 🧰 **Outils réseau** : test de débit, Wake-on-LAN, historique et suivi dans le temps (chaque scan comparé au précédent : nouveaux/disparus appareils, nouveaux/fermés ports).
 - 🔄 **Mise à jour automatique** : vérifie au démarrage (et à la demande, dans Réglages) si une version plus récente est publiée sur GitHub, et propose de l'installer en un clic (puis de redémarrer).
 
@@ -46,8 +47,8 @@ Un script de construction d'exécutable Windows (`build_exe_windows.bat`, avec `
 
 ColaNet existe aussi sur téléphone Android ! Télécharge **ColaNetMobile.apk** depuis la [dernière release](https://github.com/coladee1/ColaNet/releases/latest), ouvre-la sur ton téléphone et autorise l'installation.
 
-Au programme : analyse du réseau, carte en bulles de verre, score de sécurité, Bluetooth avec note de sécurité, surveillance avec notification nouvel appareil, historique de présence, rapport partageable, thèmes Noir Blanc, IP publique, Wi-Fi et Wake-on-LAN.
+Au programme : analyse du réseau, **Limiteur mobile** (débit en direct, graphique, données par application), carte en bulles de verre, score de sécurité, Bluetooth avec note de sécurité, surveillance avec notification nouvel appareil, historique de présence, rapport partageable, thèmes Noir Blanc, IP publique, Wi-Fi et Wake-on-LAN.
 
 ## 📌 Statut
 
-Version actuelle : **1.0.0** sur PC (première version stable), avec sa version mobile Android. Chaque fonctionnalité, correction de bug et ligne de code a été écrite avec Coca, en échangeant directement avec cola.
+Version actuelle : **1.1.0** sur PC et Android (Limiteur façon NetLimiter). Chaque fonctionnalité, correction de bug et ligne de code a été écrite avec Coca, en échangeant directement avec cola.

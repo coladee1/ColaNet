@@ -8,6 +8,46 @@ Usage défensif : n'analysez QUE vos propres équipements ou pour lesquels vous
 disposez d'une autorisation écrite.
 
 Cette version :
+  • 1.1.0 : palier Limiteur façon NetLimiter complet
+    (graphique, Aperçu détaillé, export PDF) et version
+    téléphone Android assortie.
+  • 1.0.11 : Limiteur — bouton Exporter en PDF :
+    débit, graphique et liste des applications avec
+    leurs limites, aux couleurs du thème.
+  • 1.0.10 : optimisation — graphique du Limiteur
+    allégé, mesures espacées hors page, noms de serveurs
+    en cache, PowerShell regroupé en un seul appel.
+  • 1.0.9 : Limiteur — correctif du clic sur une
+    application dans l'Aperçu (erreur ValueError).
+  • 1.0.8 : Limiteur — Aperçu détaillé comme NetLimiter :
+    chemin du programme, propriétés (produit, version,
+    société, signature), règles Entrant/Sortant.
+  • 1.0.7 : Limiteur présenté comme NetLimiter : liste
+    des applications à gauche, panneau Aperçu avec les
+    règles à droite, recherche d'application.
+  • 1.0.6 : Limiteur — vrai correctif de la liste vide :
+    l'attente des noms de serveurs ne bloque plus jamais
+    l'affichage des applications.
+  • 1.0.5 : Limiteur — les applications réapparaissent :
+    les noms des serveurs se résolvent en parallèle avec
+    un délai maximum, au lieu de bloquer la liste.
+  • 1.0.4 : Limiteur — les adresses distantes sont
+    expliquées : nom du service (Discord, Cloudflare…),
+    réseau local ou Internet, nom d'hôte résolu.
+  • 1.0.3 : Limiteur — graphique réparé sous Windows
+    (compteurs netstat mal lus) et rendu façon NetLimiter :
+    zones remplies, grille, légende et valeurs en direct.
+  • 1.0.2 : onglet Limiteur présenté comme NetLimiter —
+    grandes cartes de débit, graphique en grille, tableau
+    des applications avec limites visibles.
+  • 1.0.1 : nouvel onglet « Limiteur » façon NetLimiter —
+    débit en direct avec courbe, applications connectées,
+    limite de débit par application et blocage par le
+    pare-feu Windows (admin requis pour limiter/bloquer).
+  • 1.0.1 : IP publique — toutes les méthodes (sites, box UPnP,
+    DNS) partent en même temps et la première réponse gagne :
+    fini l'attente en série quand un site est bloqué. Clic sur
+    le bandeau = diagnostic complet de chaque méthode.
   • Animations de navigation entre pages, de sélection des onglets et de survol des cartes.
   • Affichage « de près » : fenêtre centrée et maximisée au démarrage, contenu
     pleine fenêtre (sans cadre flottant), textes et zones cliquables agrandis,
@@ -118,7 +158,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -3447,6 +3487,35 @@ def _ip_via_upnp(timeout=3):
     return str(ipaddress.ip_address(m.group(1).strip())) if m else ""
 
 
+def _extraire_ip_dns(reponse):
+    """Lit la première réponse A d'une réponse DNS (myip.opendns.com)."""
+    if len(reponse) < 12:
+        return ""
+    qdcount, ancount = struct.unpack(">HH", reponse[4:8])
+    pos = 12
+    def saute_nom(pos):
+        while pos < len(reponse):
+            n = reponse[pos]
+            if n == 0:
+                return pos + 1
+            if n & 0xC0 == 0xC0:      # pointeur de compression
+                return pos + 2
+            pos += n + 1
+        return pos
+    for _ in range(qdcount):
+        pos = saute_nom(pos) + 4      # QTYPE + QCLASS
+    for _ in range(ancount):
+        pos = saute_nom(pos)
+        if pos + 10 > len(reponse):
+            return ""
+        rtype, _rclass, _ttl, rdlen = struct.unpack(">HHIH", reponse[pos:pos+10])
+        pos += 10
+        if rtype == 1 and rdlen == 4 and pos + 4 <= len(reponse):
+            return str(ipaddress.ip_address(reponse[pos:pos+4]))
+        pos += rdlen
+    return ""
+
+
 def _ip_via_dns(timeout=3):
     """Demande DNS spéciale (myip.opendns.com) : le résolveur répond avec
     ton IP publique, sans passer par le web."""
@@ -3457,44 +3526,68 @@ def _ip_via_dns(timeout=3):
         requete += partie.encode()
     requete += b"\x00\x00\x01\x00\x01"
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.settimeout(timeout)
-    sock.sendto(bytes(requete), ("208.67.222.222", 53))
-    reponse, _ = sock.recvfrom(512)
-    sock.close()
-    # Dernière réponse A = 4 derniers octets utiles
-    if len(reponse) >= 4:
-        return str(ipaddress.ip_address(reponse[-4:]))
-    return ""
+    try:
+        sock.settimeout(timeout)
+        sock.sendto(bytes(requete), ("208.67.222.222", 53))
+        reponse, _ = sock.recvfrom(512)
+    finally:
+        sock.close()
+    return _extraire_ip_dns(reponse)
 
 
-def ip_publique(timeout=3, diagnostic=None):
-    for url in SERVICES_IP:
+def _ip_via_site(url, timeout):
+    req = urllib.request.Request(url, headers={"User-Agent": "ColaNet/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        brut = r.read(120).decode("utf-8", "replace").strip()
+    return str(ipaddress.ip_address(brut))
+
+
+def ip_publique(timeout=4, diagnostic=None):
+    """Toutes les méthodes partent EN MÊME TEMPS (sites de résolution,
+    box via UPnP, DNS OpenDNS) et la première réponse valide gagne.
+
+    Avant la 1.0.1, les méthodes se suivaient : si les sites web étaient
+    bloqués chez l'utilisateur, chacun attendait son délai complet avant
+    de passer au suivant, et les secours UPnP/DNS n'arrivaient qu'après
+    des dizaines de secondes — le bandeau restait sur « résolution… ».
+    """
+    methodes = [(url.split("/")[2], (lambda u=url: _ip_via_site(u, timeout)))
+                for url in SERVICES_IP]
+    methodes += [("ta box (UPnP)", lambda: _ip_via_upnp(timeout)),
+                 ("DNS OpenDNS", lambda: _ip_via_dns(timeout))]
+    resultats = queue.Queue()
+
+    def essaie(nom, methode):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "ColaNet/6.0"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                brut = r.read(120).decode("utf-8", "replace").strip()
-            try:
-                return str(ipaddress.ip_address(brut)), url.split("/")[2]
-            except ValueError:
-                if diagnostic is not None:
-                    diagnostic.append(f"{url} : réponse illisible")
-                continue
-        except Exception as e:
-            if diagnostic is not None:
-                diagnostic.append(f"{url} : {type(e).__name__}")
-            continue
-    for nom, methode in (("ta box (UPnP)", _ip_via_upnp),
-                         ("DNS OpenDNS", _ip_via_dns)):
-        try:
-            ip = methode(timeout)
-            if ip:
-                return ip, nom
-            if diagnostic is not None:
+            ip = methode()
+            if not ip and diagnostic is not None:
                 diagnostic.append(f"{nom} : pas de réponse")
+            resultats.put((ip or "", nom))
         except Exception as e:
             if diagnostic is not None:
                 diagnostic.append(f"{nom} : {type(e).__name__}")
-    return "", ""
+            resultats.put(("", nom))
+
+    for nom, methode in methodes:
+        threading.Thread(target=essaie, args=(nom, methode),
+                         daemon=True).start()
+    # Première IPv4 reçue gagne ; une IPv6 n'est gardée qu'en secours
+    # si aucune IPv4 n'arrive avant la fin du délai global.
+    secours_v6 = None
+    echeance = time.monotonic() + timeout + 1
+    restantes = len(methodes)
+    while restantes and time.monotonic() < echeance:
+        try:
+            ip, nom = resultats.get(timeout=max(0.05, echeance - time.monotonic()))
+        except queue.Empty:
+            break
+        restantes -= 1
+        if not ip:
+            continue
+        if ipaddress.ip_address(ip).version == 4:
+            return ip, nom
+        secours_v6 = secours_v6 or (ip, nom)
+    return secours_v6 if secours_v6 else ("", "")
 
 
 def ip_locale():
@@ -6429,10 +6522,12 @@ def compteurs_reseau():
                                  timeout=5, errors="replace",
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
             for ligne in txt.splitlines():
-                nombres = re.findall(r"\d[\d\s.,]*\d|\d", ligne)
-                if len(nombres) >= 2 and ("Octets" in ligne or "Bytes" in ligne):
-                    vals = [int(re.sub(r"\D", "", n)) for n in nombres[:2]]
-                    return vals[0], vals[1]
+                if "Octets" in ligne or "Bytes" in ligne:
+                    champs = [c for c in ligne.split()
+                              if re.fullmatch(r"[\d.,]+", c)]
+                    if len(champs) >= 2:
+                        vals = [int(re.sub(r"\D", "", c)) for c in champs[:2]]
+                        return vals[0], vals[1]
         if sys.platform == "darwin":
             txt = subprocess.run(["netstat", "-ib"], capture_output=True, text=True,
                                  timeout=5, errors="replace").stdout
@@ -8005,9 +8100,7 @@ class App(ctk.CTk):
                                       text_color=MUTED, font=(MONO, 10),
                                       cursor="hand2")
         self.pub_label.pack(side="left", padx=24)
-        self.pub_label.bind("<Button-1>", lambda e: (
-            self.pub_txt.set("IP publique : résolution…"),
-            threading.Thread(target=self._resout_ip_pub, daemon=True).start()))
+        self.pub_label.bind("<Button-1>", lambda e: self._clic_bandeau_pub())
         self.btn_facade = ctk.CTkButton(
             self.bandeau_pub, text="Contrôler la façade  ↗", command=self._facade_scan,
             state="disabled", width=196, height=32, corner_radius=20,
@@ -8054,7 +8147,7 @@ class App(ctk.CTk):
             "analyse": "▦", "appareils": "▣", "vulns": "△", "fiche": "▤",
             "facade": "◎", "plan": "⌘", "monde": "◉", "wifi": "◔",
             "terminal": "▱", "vnc": "▭", "reseau": "⌂", "json": "{}", "csv": "▥",
-            "capture": "◈", "bluetooth": "ᛒ", "securite": "🛡", "reglages": "⚙", "historique": "◷",
+            "capture": "◈", "bluetooth": "ᛒ", "limiteur": "🚦", "securite": "🛡", "reglages": "⚙", "historique": "◷",
         }
         groupes = (
             ("WORKSPACE", (("analyse", "Dashboard"), ("appareils", "Appareils"),
@@ -8064,7 +8157,8 @@ class App(ctk.CTk):
              ("monde", "Carte du monde"), ("wifi", "Wi-Fi à proximité"),
              ("historique", "Historique"))),
             ("TOOLS", (("terminal", "Terminal"), ("vnc", "Bureau VNC"),
-             ("capture", "Capture"), ("bluetooth", "Bluetooth"))),
+             ("capture", "Capture"), ("bluetooth", "Bluetooth"),
+             ("limiteur", "Limiteur (NetLimiter)"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORT", (("json", "Exporter JSON"), ("csv", "Exporter CSV"))),
             ("PREFERENCES", (("reglages", "Apparence"),)),
@@ -8075,7 +8169,7 @@ class App(ctk.CTk):
             for cle, libelle in items:
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth",
+                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur",
                            "reglages",
                            "historique"):
                     commande = lambda k=cle: self._nav(k)
@@ -8100,7 +8194,7 @@ class App(ctk.CTk):
                 b.bind("<ButtonRelease-1>", lambda e, btn=b: self._bouton_presse(btn, 42, False), add="+")
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth",
+                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur",
                            "reglages",
                            "historique"):
                     self.nav_btns[cle] = b
@@ -8147,6 +8241,7 @@ class App(ctk.CTk):
         self.page_vnc = _page_scrollable()
         self.page_capture = _page_scrollable()
         self.page_bluetooth = _page_scrollable()
+        self.page_limiteur = _page_scrollable()
         self.page_securite = _page_scrollable()
         self.page_reglages = _page_scrollable()
         self.page_historique = _page_scrollable()
@@ -8179,6 +8274,7 @@ class App(ctk.CTk):
         self._build_vnc()
         self._build_capture()
         self._build_bluetooth()
+        self._build_limiteur()
         self._build_securite()
         self._build_reglages()
         self._build_historique()
@@ -8407,7 +8503,7 @@ class App(ctk.CTk):
         self.score_raisons = tk.StringVar(
             value="Lance une analyse pour obtenir ton score de sécurité détaillé.")
         tk.Label(info, textvariable=self.score_raisons, bg=PANEL, fg=MUTED,
-                 font=(FONT, 9), wraplength=300, justify="left",
+                 font=(FONT, 9), wraplength=270, justify="left",
                  anchor="w").pack(anchor="w", pady=(8, 0), fill="x")
         debit = tk.Frame(info, bg=PANEL)
         debit.pack(anchor="w", pady=(10, 0), fill="x")
@@ -8415,7 +8511,7 @@ class App(ctk.CTk):
                    command=self._test_debit).pack(side="left")
         self.debit_txt = tk.StringVar(value="")
         tk.Label(debit, textvariable=self.debit_txt, bg=PANEL, fg=MUTED,
-                 font=(FONT, 9), wraplength=300, justify="left").pack(
+                 font=(FONT, 9), wraplength=270, justify="left").pack(
                      side="left", padx=(8, 0))
         self._draw_risk_overview()
         self._update_overview_health()
@@ -9493,6 +9589,607 @@ class App(ctk.CTk):
                         "par ton système.")
 
     # ── Sécurité du poste ────────────────────────────────────────────────────
+    # ── Limiteur façon NetLimiter ────────────────────────────────────────
+
+    @staticmethod
+    def _limiteur_qui(ip):
+        """Explique une adresse distante en langage simple."""
+        try:
+            adresse = ipaddress.ip_address(ip)
+        except ValueError:
+            return ip
+        if adresse.is_loopback:
+            return f"{ip} · ton PC"
+        if adresse.is_private:
+            return f"{ip} · local"
+        return ip
+
+    @staticmethod
+    def _limiteur_service(nom_hote):
+        n = (nom_hote or "").lower()
+        for cle, libelle in (
+                ("discord", "Discord"), ("cloudflare", "Cloudflare"),
+                ("google", "Google"), ("youtube", "YouTube"),
+                ("microsoft", "Microsoft"), ("windows", "Microsoft"),
+                ("amazonaws", "Amazon AWS"), ("amazon", "Amazon"),
+                ("facebook", "Meta"), ("instagram", "Meta"),
+                ("steam", "Steam"), ("valve", "Steam"),
+                ("twitch", "Twitch"), ("spotify", "Spotify"),
+                ("netflix", "Netflix"), ("apple", "Apple"),
+                ("github", "GitHub"), ("twingate", "Twingate"),
+                ("akamai", "Akamai"), ("fastly", "Fastly")):
+            if cle in n:
+                return libelle
+        return ""
+
+    def _build_limiteur(self):
+        # Barre d'outils façon NetLimiter
+        barre = tk.Frame(self.page_limiteur, bg=PANEL, highlightthickness=1,
+                         highlightbackground=BORDER)
+        barre.pack(fill="x", padx=4, pady=(4, 10))
+        for texte, commande in (
+                ("↻  Rafraîchir", self._limiteur_rafraichir),
+                ("🚦  Limiter…", self._limiteur_limiter),
+                ("⛔  Bloquer", self._limiteur_bloquer),
+                ("✅  Débloquer", self._limiteur_retirer),
+                ("🧹  Tout retirer", self._limiteur_tout_retirer),
+                ("📄  Exporter en PDF", self._limiteur_exporter_pdf)):
+            ttk.Button(barre, text=texte, style="Petit.TButton",
+                       command=commande).pack(side="left", padx=6, pady=8)
+        self.limiteur_recherche = tk.StringVar()
+        champ = ttk.Entry(barre, textvariable=self.limiteur_recherche,
+                          width=24)
+        champ.pack(side="right", padx=(4, 10), pady=8)
+        tk.Label(barre, bg=PANEL, fg=MUTED, font=(FONT, 9),
+                 text="🔍 Rechercher").pack(side="right")
+        self.limiteur_recherche.trace_add(
+            "write", lambda *_: self._limiteur_filtrer())
+        # Grandes cartes de débit
+        cartes = tk.Frame(self.page_limiteur, bg=BG)
+        cartes.pack(fill="x", padx=4, pady=(0, 10))
+        self.limiteur_cartes = {}
+        for cle, titre, couleur in (
+                ("desc", "⬇  DESCENDANT", ACCENT),
+                ("mont", "⬆  MONTANT", "#2ee66b"),
+                ("total", "Σ  TOTAL SESSION", FG),
+                ("apps", "📱  APPLICATIONS", FG)):
+            carte = tk.Frame(cartes, bg=PANEL, highlightthickness=1,
+                             highlightbackground=BORDER)
+            carte.pack(side="left", fill="both", expand=True, padx=(0, 8))
+            tk.Label(carte, bg=PANEL, fg=MUTED, font=(FONT, 9, "bold"),
+                     text=titre).pack(anchor="w", padx=14, pady=(10, 0))
+            valeur = tk.Label(carte, bg=PANEL, fg=couleur,
+                              font=(FONT, 22, "bold"), text="—")
+            valeur.pack(anchor="w", padx=14, pady=(2, 10))
+            self.limiteur_cartes[cle] = valeur
+        self.limiteur_debit = self.limiteur_cartes["desc"]
+        # Graphique principal
+        cadre_graph = tk.Frame(self.page_limiteur, bg=PANEL,
+                               highlightthickness=1, highlightbackground=BORDER)
+        cadre_graph.pack(fill="x", padx=4, pady=(0, 10))
+        tk.Label(cadre_graph, bg=PANEL, fg=MUTED, font=(FONT, 9, "bold"),
+                 text="📈  TRAFIC EN DIRECT").pack(anchor="w", padx=14, pady=(8, 0))
+        self.limiteur_courbe = tk.Canvas(cadre_graph, bg=PANEL, height=190,
+                                         highlightthickness=0)
+        self.limiteur_courbe.pack(fill="x", padx=6, pady=(2, 8))
+        # Liste à gauche + Aperçu à droite, comme NetLimiter
+        split = tk.Frame(self.page_limiteur, bg=BG)
+        split.pack(fill="both", expand=True, padx=4)
+        enveloppe = tk.Frame(split, bg=PANEL, highlightthickness=1,
+                             highlightbackground=BORDER)
+        enveloppe.pack(side="left", fill="both", expand=True, padx=(0, 8))
+        apercu = tk.Frame(split, bg=PANEL, highlightthickness=1,
+                          highlightbackground=BORDER, width=300)
+        apercu.pack(side="right", fill="y")
+        apercu.pack_propagate(False)
+        tk.Label(apercu, bg=PANEL, fg=MUTED, font=(FONT, 9, "bold"),
+                 text="APERÇU").pack(anchor="w", padx=14, pady=(10, 0))
+        self.limiteur_apercu_nom = tk.Label(
+            apercu, bg=PANEL, fg=ACCENT, font=(FONT, 15, "bold"),
+            text="Clique une application", wraplength=270, justify="left")
+        self.limiteur_apercu_nom.pack(anchor="w", padx=14, pady=(2, 8))
+        self.limiteur_apercu_infos = tk.Label(
+            apercu, bg=PANEL, fg=FG, font=(FONT, 10), justify="left",
+            wraplength=270, text="Ses règles s'afficheront ici.")
+        self.limiteur_apercu_infos.pack(anchor="w", padx=14)
+        self.limiteur_apercu_chemin = tk.Label(
+            apercu, bg=PANEL, fg=MUTED, font=(FONT, 8), justify="left",
+            wraplength=270, text="")
+        self.limiteur_apercu_chemin.pack(anchor="w", padx=14, pady=(6, 0))
+        tk.Label(apercu, bg=PANEL, fg=MUTED, font=(FONT, 9, "bold"),
+                 text="PROPRIÉTÉS DE L'APPLICATION").pack(
+                     anchor="w", padx=14, pady=(12, 4))
+        self.limiteur_apercu_props = tk.Label(
+            apercu, bg=PANEL, fg=FG, font=(FONT, 9), justify="left",
+            wraplength=270, text="—")
+        self.limiteur_apercu_props.pack(anchor="w", padx=14)
+        tk.Label(apercu, bg=PANEL, fg=MUTED, font=(FONT, 9, "bold"),
+                 text="RÈGLES  ·  Entrant / Sortant").pack(anchor="w", padx=14, pady=(14, 4))
+        for texte, commande in (
+                ("🚦  Limiter le débit…", self._limiteur_limiter),
+                ("⛔  Bloquer (pare-feu)", self._limiteur_bloquer),
+                ("✅  Retirer la règle", self._limiteur_retirer)):
+            ttk.Button(apercu, text=texte, style="Petit.TButton",
+                       command=commande).pack(anchor="w", padx=14, pady=3)
+        tk.Label(apercu, bg=PANEL, fg=MUTED, font=(FONT, 9),
+                 wraplength=270, justify="left",
+                 text="Limiter / Bloquer demandent de lancer ColaNet "
+                      "en administrateur.").pack(anchor="w", padx=14,
+                                                  pady=(12, 0))
+        cols = ("app", "pid", "connexions", "distants", "limite", "etat")
+        self.limiteur_table = ttk.Treeview(enveloppe, columns=cols,
+                                           show="headings", height=12)
+        for cle, titre, largeur in (("app", "APPLICATION", 190),
+                                    ("pid", "PID", 70),
+                                    ("connexions", "CONNEXIONS", 110),
+                                    ("distants", "CONNECTÉ À (QUI C'EST)", 300),
+                                    ("limite", "LIMITE", 120),
+                                    ("etat", "ÉTAT", 130)):
+            self.limiteur_table.heading(cle, text=titre)
+            self.limiteur_table.column(cle, width=largeur,
+                                       stretch=(cle == "distants"))
+        self.limiteur_table.pack(fill="both", expand=True)
+        self.limiteur_table.bind("<<TreeviewSelect>>",
+                                 self._limiteur_selection_apercu)
+        self._limiteur_lignes = []
+        self.limiteur_statut = tk.Label(self.page_limiteur, bg=BG, fg=MUTED,
+                                        font=(FONT, 10), justify="left")
+        self.limiteur_statut.pack(anchor="w", padx=4, pady=(8, 4))
+        self._limiteur_historique = []
+        self._limiteur_dernier = None
+        self._limiteur_apps = {}
+        self._limiteur_total_session = [0, 0]
+        self.after(600, self._limiteur_boucle)
+        self.after(900, self._limiteur_rafraichir)
+
+
+    def _limiteur_filtrer(self):
+        terme = self.limiteur_recherche.get().strip().lower()
+        for iid, nom in getattr(self, "_limiteur_lignes", []):
+            visible = not terme or terme in nom.lower()
+            if visible:
+                self.limiteur_table.reattach(iid, "", "end")
+            else:
+                self.limiteur_table.detach(iid)
+
+    def _limiteur_selection_apercu(self, _evenement=None):
+        sel = self.limiteur_table.selection()
+        if not sel:
+            return
+        valeurs = self.limiteur_table.item(sel[0], "values")
+        if len(valeurs) < 6:
+            return
+        nom, pid, connexions, connecte, limite, etat = valeurs
+        self.limiteur_apercu_nom.configure(text=nom)
+        self.limiteur_apercu_infos.configure(text=(
+            f"Connexions : {connexions}\n"
+            f"Connecté à : {connecte or '—'}\n"
+            f"Pare-feu : {'⛔ bloqué' if 'bloqué' in etat else 'non réglé'}\n"
+            f"Limiteur : {limite if limite != '—' else 'non réglé'}\n"
+            f"État : {etat}"))
+        chemin = (self._limiteur_apps.get(sel[0]) or {}).get("chemin", "")
+        self.limiteur_apercu_chemin.configure(text=chemin or "")
+        self.limiteur_apercu_props.configure(text="Lecture des propriétés…")
+        if chemin and sys.platform == "win32":
+            def travail():
+                ps = ("$f = Get-Item -LiteralPath '" +
+                      chemin.replace("'", "''") +
+                      "' -ErrorAction SilentlyContinue; "
+                      "if ($f) { $v = $f.VersionInfo; "
+                      "\"$($v.ProductName)|$($v.FileVersion)|"
+                      "$($v.CompanyName)|$($v.FileDescription)\" }; "
+                      "$sig = Get-AuthenticodeSignature -LiteralPath '" +
+                      chemin.replace("'", "''") +
+                      "' -ErrorAction SilentlyContinue; "
+                      "if ($sig) { \"SIG|$($sig.Status)|"
+                      "$($sig.SignerCertificate.Subject)\" }")
+                sortie = _ps(ps) or ""
+                produit = version = societe = description = ""
+                signature = "inconnue"
+                for ligne in sortie.splitlines():
+                    if ligne.startswith("SIG|"):
+                        morceaux = ligne.split("|", 2)
+                        signature = morceaux[1] if len(morceaux) > 1 else ""
+                        if len(morceaux) > 2 and morceaux[2].strip():
+                            signature += " — " + morceaux[2].strip()[:80]
+                    elif "|" in ligne:
+                        morceaux = ligne.split("|")
+                        produit = morceaux[0].strip()
+                        version = morceaux[1].strip() if len(morceaux) > 1 else ""
+                        societe = morceaux[2].strip() if len(morceaux) > 2 else ""
+                        description = (morceaux[3].strip()
+                                       if len(morceaux) > 3 else "")
+                texte = (f"Nom : {nom}\n"
+                         f"Produit : {produit or '—'}\n"
+                         f"Version : {version or '—'}\n"
+                         f"Société : {societe or '—'}\n"
+                         f"Description : {description or '—'}\n"
+                         f"Signature : {signature}")
+                self.after(0, lambda: self.limiteur_apercu_props.configure(
+                    text=texte))
+            threading.Thread(target=travail, daemon=True).start()
+        else:
+            self.limiteur_apercu_props.configure(
+                text=f"Nom : {nom}\nChemin : {chemin or 'inconnu'}")
+
+
+    def _limiteur_exporter_pdf(self):
+        lignes = []
+        for iid in self.limiteur_table.get_children():
+            valeurs = self.limiteur_table.item(iid, "values")
+            if len(valeurs) >= 6:
+                lignes.append(valeurs)
+        chemin = filedialog.asksaveasfilename(
+            title="Exporter le Limiteur en PDF",
+            defaultextension=".pdf",
+            initialfile="ColaNet_Limiteur.pdf",
+            filetypes=[("PDF", "*.pdf")])
+        if not chemin:
+            return
+        try:
+            from reportlab.lib.pagesizes import A4
+            from reportlab.lib.units import mm
+            from reportlab.pdfgen import canvas as pdfcanvas
+            def couleur(hexa):
+                hexa = hexa.lstrip("#")
+                return tuple(int(hexa[i:i + 2], 16) / 255 for i in (0, 2, 4))
+            c = pdfcanvas.Canvas(chemin, pagesize=A4)
+            largeur, hauteur = A4
+            c.setFillColorRGB(*couleur(BG))
+            c.rect(0, 0, largeur, hauteur, stroke=0, fill=1)
+            c.setFillColorRGB(*couleur(ACCENT))
+            c.rect(0, hauteur - 18 * mm, largeur, 18 * mm, stroke=0, fill=1)
+            c.setFillColorRGB(*couleur(texte_sur_couleur(ACCENT)))
+            c.setFont("Helvetica-Bold", 18)
+            c.drawString(15 * mm, hauteur - 12 * mm,
+                         "ColaNet — Limiteur (NetLimiter)")
+            c.setFont("Helvetica", 10)
+            c.drawRightString(largeur - 15 * mm, hauteur - 12 * mm,
+                              time.strftime("%d/%m/%Y %H:%M"))
+            y = hauteur - 30 * mm
+            c.setFillColorRGB(*couleur(FG))
+            c.setFont("Helvetica-Bold", 13)
+            c.drawString(15 * mm, y, "Débit en direct")
+            y -= 8 * mm
+            c.setFont("Helvetica", 11)
+            for libelle, cle in (("Descendant", "desc"),
+                                 ("Montant", "mont"),
+                                 ("Total session", "total"),
+                                 ("Applications", "apps")):
+                valeur = self.limiteur_cartes[cle].cget("text")
+                c.drawString(15 * mm, y, f"{libelle} : {valeur}")
+                y -= 6 * mm
+            # graphique
+            histo = list(self._limiteur_historique)
+            if len(histo) >= 2:
+                y -= 4 * mm
+                gx, gy, gw, gh = 15 * mm, y - 45 * mm, largeur - 30 * mm, 45 * mm
+                c.setFillColorRGB(*couleur(PANEL))
+                c.roundRect(gx, gy, gw, gh, 4 * mm, stroke=0, fill=1)
+                maxi = max(10240, max(max(d, m) for d, m in histo) * 1.15)
+                for index, teinte in ((0, ACCENT), (1, "#2ee66b")):
+                    c.setStrokeColorRGB(*couleur(teinte))
+                    c.setLineWidth(1.6)
+                    chemin_pdf = c.beginPath()
+                    for i, valeurs in enumerate(histo):
+                        x = gx + gw * i / max(1, len(histo) - 1)
+                        yy = gy + 4 * mm + (gh - 8 * mm) * valeurs[index] / maxi
+                        chemin_pdf.moveTo(x, yy) if i == 0 else \
+                            chemin_pdf.lineTo(x, yy)
+                    c.drawPath(chemin_pdf, stroke=1, fill=0)
+                y = gy - 10 * mm
+            c.setFillColorRGB(*couleur(FG))
+            c.setFont("Helvetica-Bold", 13)
+            c.drawString(15 * mm, y, f"Applications ({len(lignes)})")
+            y -= 8 * mm
+            c.setFont("Helvetica", 9)
+            for nom, pid, connexions, connecte, limite, etat in lignes:
+                if y < 18 * mm:
+                    c.showPage()
+                    c.setFillColorRGB(*couleur(BG))
+                    c.rect(0, 0, largeur, hauteur, stroke=0, fill=1)
+                    c.setFillColorRGB(*couleur(FG))
+                    c.setFont("Helvetica", 9)
+                    y = hauteur - 18 * mm
+                c.setFont("Helvetica-Bold", 9)
+                c.drawString(15 * mm, y, str(nom)[:34])
+                c.setFont("Helvetica", 9)
+                c.drawString(75 * mm, y, f"{connexions} connexion(s)")
+                c.drawString(115 * mm, y, f"Limite : {limite}")
+                c.drawString(155 * mm, y, str(etat))
+                y -= 5 * mm
+                c.setFillColorRGB(*couleur(MUTED))
+                c.drawString(18 * mm, y, str(connecte)[:95])
+                c.setFillColorRGB(*couleur(FG))
+                y -= 7 * mm
+            c.setFillColorRGB(*couleur(MUTED))
+            c.setFont("Helvetica-Oblique", 8)
+            c.drawString(15 * mm, 12 * mm,
+                         "Généré par ColaNet — audit défensif, "
+                         "données conservées localement.")
+            c.showPage()
+            c.save()
+            self.limiteur_statut.configure(
+                text=f"📄 PDF exporté : {chemin}")
+        except Exception as exc:
+            self.limiteur_statut.configure(
+                text=f"Export PDF impossible : {exc}")
+
+    def _limiteur_boucle(self):
+        try:
+            compteurs = compteurs_reseau()
+            maintenant = time.monotonic()
+            if compteurs and self._limiteur_dernier:
+                rx0, tx0, t0 = self._limiteur_dernier
+                dt = max(0.1, maintenant - t0)
+                desc = max(0, compteurs[0] - rx0) / dt
+                mont = max(0, compteurs[1] - tx0) / dt
+                self._limiteur_historique.append((desc, mont))
+                self._limiteur_historique = self._limiteur_historique[-60:]
+                if getattr(self, "_page_current", "") == "limiteur":
+                    self._limiteur_total_session[0] += desc
+                    self._limiteur_total_session[1] += mont
+                    total = sum(self._limiteur_total_session) / 1048576
+                    self.limiteur_cartes["desc"].configure(
+                        text=f"{desc / 1024:.0f} Ko/s")
+                    self.limiteur_cartes["mont"].configure(
+                        text=f"{mont / 1024:.0f} Ko/s")
+                    self.limiteur_cartes["total"].configure(
+                        text=f"{total:.1f} Mo")
+                    self._limiteur_dessiner()
+            if compteurs:
+                self._limiteur_dernier = (compteurs[0], compteurs[1], maintenant)
+        except Exception:
+            pass
+        sur_page = getattr(self, "_page_current", "") == "limiteur"
+        self.after(1000 if sur_page else 4000, self._limiteur_boucle)
+
+    def _limiteur_dessiner(self):
+        c = self.limiteur_courbe
+        c.delete("all")
+        w = max(50, c.winfo_width()); h = 190
+        histo = self._limiteur_historique
+        if len(histo) < 2:
+            c.create_text(w // 2, h // 2, fill=MUTED, font=(FONT, 11),
+                          text="Mesure du débit… bouge un peu sur Internet "
+                               "et la courbe apparaît")
+            return
+        maxi = max(10240, max(max(d, m) for d, m in histo) * 1.15)
+        # grille horizontale + échelle
+        for i in range(5):
+            y = h - 18 - (h - 36) * i / 4
+            c.create_line(52, y, w - 14, y, fill=BORDER, dash=(2, 4))
+            valeur = maxi * i / 4 / 1024
+            c.create_text(46, y, anchor="e", fill=MUTED, font=(FONT, 8),
+                          text=f"{valeur:.0f}")
+        c.create_text(46, 8, anchor="e", fill=MUTED, font=(FONT, 8),
+                      text="Ko/s")
+        # zones remplies puis courbes, descendant puis montant
+        for index, couleur in ((0, ACCENT), (1, "#2ee66b")):
+            points = []
+            for i, valeurs in enumerate(histo):
+                x = 52 + (w - 66) * i / max(1, len(histo) - 1)
+                y = h - 18 - (h - 36) * valeurs[index] / maxi
+                points += [x, y]
+            zone = [52, h - 18] + points + [points[-2], h - 18]
+            c.create_polygon(*zone, fill=couleur, stipple="gray25", outline="")
+            c.create_line(*points, fill=couleur, width=3, smooth=True,
+                          capstyle="round", joinstyle="round")
+            # point lumineux sur la valeur actuelle
+            x, y = points[-2], points[-1]
+            c.create_oval(x - 9, y - 9, x + 9, y + 9, fill=couleur,
+                          stipple="gray50", outline="")
+            c.create_oval(x - 4, y - 4, x + 4, y + 4, fill="#ffffff",
+                          outline=couleur, width=2)
+        desc, mont = histo[-1]
+        c.create_text(58, 14, anchor="w", fill=ACCENT, font=(FONT, 10, "bold"),
+                      text=f"⬇ {desc / 1024:.0f} Ko/s")
+        c.create_text(190, 14, anchor="w", fill="#2ee66b",
+                      font=(FONT, 10, "bold"),
+                      text=f"⬆ {mont / 1024:.0f} Ko/s")
+
+    def _limiteur_rafraichir(self):
+        self.limiteur_statut.configure(text="Lecture des applications connectées…")
+        def travail():
+            apps = {}
+            try:
+                for ligne in _connexions_actives():
+                    m = re.search(r"PID (\d+)", ligne.get("info", ""))
+                    if not m:
+                        continue
+                    pid = m.group(1)
+                    entree = apps.setdefault(pid, {"connexions": 0, "distants": set()})
+                    entree["connexions"] += 1
+                    dst = ligne.get("dst", "").rsplit(":", 1)[0].strip("[]")
+                    if dst and dst not in ("0.0.0.0", "*", "::"):
+                        entree["distants"].add(dst)
+            except Exception:
+                pass
+            noms = {}
+            if sys.platform == "win32" and apps:
+                sortie = _ps("Get-Process | ForEach-Object { "
+                             "\"$($_.Id)|$($_.ProcessName)|$($_.Path)\" }")
+                for ligne in (sortie or "").splitlines():
+                    morceaux = ligne.split("|")
+                    if len(morceaux) >= 2:
+                        noms[morceaux[0].strip()] = (
+                            morceaux[1].strip(),
+                            morceaux[2].strip() if len(morceaux) > 2 else "")
+            limitations = {}
+            if sys.platform == "win32":
+                sortie = _ps("Get-NetQosPolicy -ErrorAction SilentlyContinue | "
+                             "Where-Object { $_.Name -like 'ColaNet-*' } | "
+                             "ForEach-Object { \"$($_.Name)|$($_.ThrottleRateActionBitsPerSecond)\" }")
+                for ligne in (sortie or "").splitlines():
+                    if "|" in ligne:
+                        nom, debit = ligne.split("|", 1)
+                        limitations[nom.strip()] = debit.strip()
+                sortie = _ps("Get-NetFirewallRule -DisplayName 'ColaNet-*' "
+                             "-ErrorAction SilentlyContinue | "
+                             "ForEach-Object { $_.DisplayName }")
+                for ligne in (sortie or "").splitlines():
+                    if ligne.strip():
+                        limitations[ligne.strip()] = "bloqué"
+            # Résolution des noms d'hôte EN PARALLÈLE avec délai maximum :
+            # une adresse lente ne doit jamais bloquer la liste.
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+            def _publique(ip):
+                try:
+                    return not ipaddress.ip_address(ip).is_private
+                except ValueError:
+                    return False
+            ips_publiques = sorted({ip for entree in apps.values()
+                                    for ip in entree["distants"]
+                                    if _publique(ip)})
+            cache = getattr(self, "_limiteur_cache_hotes", None)
+            if cache is None:
+                cache = self._limiteur_cache_hotes = {}
+            hotes = {ip: cache[ip] for ip in ips_publiques if ip in cache}
+            ips_publiques = [ip for ip in ips_publiques if ip not in cache]
+            if ips_publiques:
+                def _resoudre(ip):
+                    try:
+                        return ip, socket.gethostbyaddr(ip)[0]
+                    except Exception:
+                        return ip, ""
+                pool = ThreadPoolExecutor(max_workers=16)
+                futurs = [pool.submit(_resoudre, ip)
+                          for ip in ips_publiques[:80]]
+                try:
+                    for futur in as_completed(futurs, timeout=3):
+                        try:
+                            ip, hote = futur.result()
+                            cache[ip] = hote
+                            if hote:
+                                hotes[ip] = hote
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+                pool.shutdown(wait=False)
+            for entree in apps.values():
+                expliquees = []
+                for ip in sorted(entree["distants"])[:4]:
+                    texte = self._limiteur_qui(ip)
+                    hote = hotes.get(ip, "")
+                    if hote:
+                        texte += f" — {self._limiteur_service(hote) or hote}"
+                    expliquees.append(texte)
+                entree["expliquees"] = expliquees
+            self.after(0, self._limiteur_afficher, apps, noms, limitations)
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _limiteur_afficher(self, apps, noms, limitations):
+        self._limiteur_apps = {}
+        for item in self.limiteur_table.get_children():
+            self.limiteur_table.delete(item)
+        lignes = []
+        for pid, entree in apps.items():
+            nom, chemin = noms.get(pid, (f"PID {pid}", ""))
+            etat = ""
+            for cle, valeur in limitations.items():
+                if nom.lower() in cle.lower():
+                    etat = "⛔ bloqué" if valeur == "bloqué" else \
+                        f"🚦 {int(valeur) // 8000} Ko/s" if valeur.isdigit() else valeur
+            lignes.append((nom, pid, entree, chemin, etat))
+        lignes.sort(key=lambda l: -l[2]["connexions"])
+        for nom, pid, entree, chemin, etat in lignes[:80]:
+            limite = etat.replace("🚦 ", "") if etat.startswith("🚦") else "—"
+            etat_txt = "⛔ bloqué" if etat.startswith("⛔") else \
+                ("🚦 limitée" if limite != "—" else "libre")
+            iid = self.limiteur_table.insert(
+                "", "end", values=(nom, pid, entree["connexions"],
+                                   "  ·  ".join(entree.get("expliquees") or
+                                                sorted(entree["distants"])[:4]),
+                                   limite, etat_txt))
+            self._limiteur_apps[iid] = {"nom": nom, "pid": pid, "chemin": chemin}
+        self.limiteur_cartes["apps"].configure(text=str(len(lignes)))
+        self.limiteur_statut.configure(
+            text=f"{len(lignes)} application(s) avec des connexions. "
+                 "Sélectionne une ligne puis Limiter ou Bloquer.")
+
+    def _limiteur_selection(self):
+        selection = self.limiteur_table.selection()
+        if not selection:
+            self.limiteur_statut.configure(
+                text="Sélectionne d'abord une application dans la liste.")
+            return None
+        return self._limiteur_apps.get(selection[0])
+
+    def _limiteur_ps_admin(self, commande, succes):
+        if sys.platform != "win32":
+            self.limiteur_statut.configure(
+                text="Limiter/bloquer : Windows uniquement pour l'instant.")
+            return
+        def travail():
+            sortie = _ps(commande + "; if ($?) { 'OK' } else { 'ECHEC' }")
+            ok = "OK" in (sortie or "")
+            self.after(0, lambda: (
+                self.limiteur_statut.configure(text=succes if ok else
+                    "Échec : lance ColaNet en administrateur "
+                    "(clic droit sur l'exe → Exécuter en tant qu'administrateur)."),
+                self._limiteur_rafraichir()))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _limiteur_limiter(self):
+        app = self._limiteur_selection()
+        if not app:
+            return
+        from tkinter import simpledialog
+        debit = simpledialog.askinteger(
+            "Limiter " + app["nom"],
+            "Débit maximum en Ko/s (montant, règle QoS Windows) :",
+            initialvalue=100, minvalue=1, maxvalue=1000000, parent=self)
+        if not debit:
+            return
+        nom_regle = "ColaNet-" + re.sub(r"[^A-Za-z0-9_-]", "", app["nom"])
+        cible = (f"-AppPathNameMatchCondition '{app['chemin']}'"
+                 if app["chemin"] else "")
+        self._limiteur_ps_admin(
+            f"Remove-NetQosPolicy -Name '{nom_regle}' -Confirm:$false "
+            f"-ErrorAction SilentlyContinue; "
+            f"New-NetQosPolicy -Name '{nom_regle}' {cible} "
+            f"-ThrottleRateActionBitsPerSecond {debit * 8000}",
+            f"🚦 {app['nom']} limitée à {debit} Ko/s (montant).")
+
+    def _limiteur_bloquer(self):
+        app = self._limiteur_selection()
+        if not app:
+            return
+        if not app["chemin"]:
+            self.limiteur_statut.configure(
+                text="Chemin de l'application introuvable, blocage impossible.")
+            return
+        nom_regle = "ColaNet-" + re.sub(r"[^A-Za-z0-9_-]", "", app["nom"])
+        self._limiteur_ps_admin(
+            f"Remove-NetFirewallRule -DisplayName '{nom_regle}' "
+            f"-ErrorAction SilentlyContinue; "
+            f"New-NetFirewallRule -DisplayName '{nom_regle}' "
+            f"-Direction Outbound -Program '{app['chemin']}' -Action Block",
+            f"⛔ {app['nom']} bloquée par le pare-feu Windows.")
+
+    def _limiteur_retirer(self):
+        app = self._limiteur_selection()
+        if not app:
+            return
+        nom_regle = "ColaNet-" + re.sub(r"[^A-Za-z0-9_-]", "", app["nom"])
+        self._limiteur_ps_admin(
+            f"Remove-NetQosPolicy -Name '{nom_regle}' -Confirm:$false "
+            f"-ErrorAction SilentlyContinue; "
+            f"Remove-NetFirewallRule -DisplayName '{nom_regle}' "
+            f"-ErrorAction SilentlyContinue; $true",
+            f"✅ Limites retirées pour {app['nom']}.")
+
+    def _limiteur_tout_retirer(self):
+        self._limiteur_ps_admin(
+            "Get-NetQosPolicy -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.Name -like 'ColaNet-*' } | "
+            "Remove-NetQosPolicy -Confirm:$false; "
+            "Remove-NetFirewallRule -DisplayName 'ColaNet-*' "
+            "-ErrorAction SilentlyContinue; $true",
+            "🧹 Toutes les limites ColaNet ont été retirées.")
+
+
     def _build_securite(self):
         haut = tk.Frame(self.page_securite, bg=BG)
         haut.pack(fill="x", pady=(0, 8))
@@ -9747,10 +10444,10 @@ class App(ctk.CTk):
         self.vnc_statut = tk.StringVar(
             value="Choisis un port VNC détecté, ou saisis une adresse.")
         tk.Label(gauche, textvariable=self.vnc_statut, bg=PANEL, fg=MUTED,
-                 font=(FONT, 10), wraplength=300, justify="left",
+                 font=(FONT, 10), wraplength=270, justify="left",
                  anchor="w").pack(fill="x", padx=16, pady=(4, 6))
         tk.Label(gauche, bg=PANEL, fg=RISK_COLORS["MOYEN"], font=(FONT, 9),
-                 wraplength=300, justify="left", anchor="w",
+                 wraplength=270, justify="left", anchor="w",
                  text="⚠ Tes propres machines seulement, ou avec "
                       "autorisation. Hors réseau local, passe par un VPN "
                       "ou un tunnel SSH."
@@ -14699,6 +15396,7 @@ class App(ctk.CTk):
             "vnc": ("Bureau VNC", "Se connecter aux écrans VNC détectés"),
             "capture": ("Capture", "Observation du trafic réseau"),
             "bluetooth": ("Bluetooth", "Appareils Bluetooth à proximité"),
+            "limiteur": ("Limiteur", "Débit en direct, limites et blocage par application"),
             "securite": ("Sécurité", "Vérifications de sécurité de ton poste"),
             "reglages": ("Apparence", "Personnalisation et préférences de ColaNet"),
             "historique": ("Historique", "Analyses et profils enregistrés"),
@@ -14710,6 +15408,7 @@ class App(ctk.CTk):
             "monde": self.page_monde, "wifi": self.page_wifi,
             "terminal": self.page_terminal, "vnc": self.page_vnc,
             "capture": self.page_capture, "bluetooth": self.page_bluetooth,
+            "limiteur": self.page_limiteur,
             "securite": self.page_securite,
             "reglages": self.page_reglages, "historique": self.page_historique,
         }
@@ -14801,18 +15500,27 @@ class App(ctk.CTk):
 
     # ── IP publique / façade ──────────────────────────────────────────────────
     def _resout_ip_pub(self):
-        ip, src = "", ""
         diagnostic = []
-        for _ in range(3):
-            try:
-                ip, src = ip_publique(diagnostic=diagnostic)
-            except Exception:
-                ip, src = "", ""
-            if ip:
-                break
-            time.sleep(2)
+        try:
+            ip, src = ip_publique(diagnostic=diagnostic)
+        except Exception:
+            ip, src = "", ""
         self._ip_diagnostic = diagnostic
         self.after(0, self._affiche_ip_pub, ip, src)
+
+    def _clic_bandeau_pub(self):
+        """Clic sur le bandeau IP publique : si la résolution a échoué,
+        montre le diagnostic complet (une ligne par méthode) avant de
+        relancer ; sinon relance simplement la résolution."""
+        if not getattr(self, "ip_pub", "") and getattr(self, "_ip_diagnostic", None):
+            detail = "\n".join("• " + d for d in self._ip_diagnostic)
+            if not messagebox.askyesno(
+                    "IP publique — diagnostic",
+                    "Aucune méthode n'a répondu :\n\n" + detail +
+                    "\n\nRelancer la résolution ?"):
+                return
+        self.pub_txt.set("IP publique : résolution…")
+        threading.Thread(target=self._resout_ip_pub, daemon=True).start()
 
     def _affiche_ip_pub(self, ip, src):
         self.ip_pub, self.ip_pub_src = ip, src
