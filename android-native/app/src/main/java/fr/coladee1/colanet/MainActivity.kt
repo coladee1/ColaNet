@@ -747,7 +747,7 @@ class MainActivity : Activity() {
         val champ = champCible(); cAcces.addView(champ)
         cAcces.addView(bouton("Lancer l'analyse") {
             cibleTexte = champ.text.toString().trim(); scanner()
-        }, LinearLayout.LayoutParams(-1, dp(56))))
+        }, LinearLayout.LayoutParams(-1, dp(56)))
         val acces = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
         for ((libelle, cible) in listOf("Limiteur" to "limiteur", "Capture" to "capture",
