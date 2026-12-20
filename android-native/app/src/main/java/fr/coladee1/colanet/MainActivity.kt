@@ -1,5 +1,6 @@
 package fr.coladee1.colanet
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.NotificationChannel
@@ -26,6 +27,8 @@ import android.os.Looper
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.view.View
 import android.widget.*
 import java.io.BufferedInputStream
@@ -52,6 +55,22 @@ fun texteSurCouleur(c: Int): Int {
     return if (lum > 0.55) Color.BLACK else Color.WHITE
 }
 
+// Animation d'entree des graphiques : une fois, pas a chaque rafraichissement
+object AnimGraphiques { val derniers = mutableMapOf<String, Long>() }
+fun animerProgression(vue: View, maj: (Float) -> Unit): ValueAnimator? {
+    val cle = vue.javaClass.simpleName
+    val maintenant = System.currentTimeMillis()
+    val dernier = AnimGraphiques.derniers[cle] ?: 0L
+    AnimGraphiques.derniers[cle] = maintenant
+    if (maintenant - dernier < 3000) { maj(1f); return null }
+    maj(0f)
+    return ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 700; interpolator = DecelerateInterpolator(1.6f)
+        addUpdateListener { maj(it.animatedValue as Float) }
+        start()
+    }
+}
+
 data class Appareil(val ip: String, val nom: String, val ports: List<Int>) {
     val risque: Int get() = ports.maxOfOrNull { MainActivity.PENALITES[it] ?: 0 } ?: 0
     val niveau: String get() = when {
@@ -70,6 +89,11 @@ class FondVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 
 class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var animP = 0f
+    private var animateur: ValueAnimator? = null
+    override fun onAttachedToWindow() { super.onAttachedToWindow()
+        animateur?.cancel(); animateur = animerProgression(this) { animP = it; invalidate() } }
+    override fun onDetachedFromWindow() { animateur?.cancel(); super.onDetachedFromWindow() }
     private var bulles: List<Triple<Appareil, Float, Float>> = emptyList()
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_UP) {
@@ -129,7 +153,7 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
                 app.risque >= 8 -> "#ff8a1e"; app.risque >= 3 -> "#ffd21e"
                 else -> activite.accent()
             })
-            canvas.drawCircle(x, y, 44f, pinceau)
+            canvas.drawCircle(x, y, 44f * (0.35f + 0.65f * animP), pinceau)
             pinceau.color = Color.argb(140, 255, 255, 255)
             canvas.drawOval(x - 28f, y - 34f, x + 2f, y - 12f, pinceau)
             pinceau.color = Color.WHITE; pinceau.textSize = 30f; pinceau.textAlign = Paint.Align.CENTER
@@ -137,7 +161,7 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             pinceau.color = Color.parseColor("#c9c9d1"); pinceau.textSize = 26f
             canvas.drawText(app.ip, x, y + 116f, pinceau)
         }
-        pinceau.color = accent; canvas.drawCircle(cx, cy, 64f, pinceau)
+        pinceau.color = accent; canvas.drawCircle(cx, cy, 64f * (0.35f + 0.65f * animP), pinceau)
         pinceau.color = Color.argb(140, 255, 255, 255)
         canvas.drawOval(cx - 40f, cy - 50f, cx + 4f, cy - 18f, pinceau)
         pinceau.color = Color.WHITE; pinceau.textSize = 32f; pinceau.textAlign = Paint.Align.CENTER
@@ -150,6 +174,11 @@ class CarteVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 
 class GraphiqueVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var animP = 0f
+    private var animateur: ValueAnimator? = null
+    override fun onAttachedToWindow() { super.onAttachedToWindow()
+        animateur?.cancel(); animateur = animerProgression(this) { animP = it; invalidate() } }
+    override fun onDetachedFromWindow() { animateur?.cancel(); super.onDetachedFromWindow() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val fond = GradientDrawable().apply {
@@ -157,6 +186,7 @@ class GraphiqueVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             setStroke(2, avecAlpha(Color.parseColor(activite.accent()), 170))
         }
         fond.setBounds(0, 0, width, height); fond.draw(canvas)
+        canvas.clipRect(0f, 0f, width * (0.08f + 0.92f * animP), height.toFloat())
         val histo = activite.historiqueDebit
         if (histo.size < 2) {
             pinceau.color = Color.parseColor("#8f9ac7"); pinceau.textSize = 38f
@@ -234,6 +264,11 @@ class LogoVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 
 class JaugeVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var animP = 0f
+    private var animateur: ValueAnimator? = null
+    override fun onAttachedToWindow() { super.onAttachedToWindow()
+        animateur?.cancel(); animateur = animerProgression(this) { animP = it; invalidate() } }
+    override fun onDetachedFromWindow() { animateur?.cancel(); super.onDetachedFromWindow() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f; val cy = height * 0.72f
@@ -249,7 +284,7 @@ class JaugeVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         canvas.drawArc(rect, 180f, 180f, false, pinceau)
         // arc néon dégradé dans la couleur du thème
         val valeur = activite.jaugeValeurMb()
-        val frac = (valeur / 1000.0).coerceIn(0.0, 1.0).toFloat()
+        val frac = (valeur / 1000.0).coerceIn(0.0, 1.0).toFloat() * animP
         val degrade = SweepGradient(cx, cy,
             intArrayOf(assombrirCouleur(accent, 0.35f), accent,
                 eclaircirCouleur(accent, 0.35f), Color.WHITE),
@@ -279,7 +314,7 @@ class JaugeVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         canvas.drawText("", cx, cy - rayon * 0.42f, pinceau)
         pinceau.color = Color.WHITE; pinceau.typeface = Typeface.DEFAULT_BOLD
         pinceau.textSize = if (valeur >= 100) 150f else 170f
-        canvas.drawText(if (valeur > 0) "%.0f".format(valeur) else "—", cx - 30f, cy + 60f, pinceau)
+        canvas.drawText(if (valeur > 0) "%.0f".format(valeur * animP) else "—", cx - 30f, cy + 60f, pinceau)
         pinceau.textSize = 44f; pinceau.typeface = Typeface.DEFAULT
         canvas.drawText("Mb/s", cx + rayon * 0.52f, cy + 60f, pinceau)
         pinceau.color = Color.parseColor("#a8a8b3"); pinceau.textSize = 32f
@@ -289,6 +324,11 @@ class JaugeVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 
 class WifiArcsVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var animP = 0f
+    private var animateur: ValueAnimator? = null
+    override fun onAttachedToWindow() { super.onAttachedToWindow()
+        animateur?.cancel(); animateur = animerProgression(this) { animP = it; invalidate() } }
+    override fun onDetachedFromWindow() { animateur?.cancel(); super.onDetachedFromWindow() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f; val cy = height * 0.78f
@@ -307,12 +347,12 @@ class WifiArcsVue(ctx: Context, val activite: MainActivity) : View(ctx) {
             pinceau.strokeWidth = width * 0.075f
             pinceau.color = if (actif) avecAlpha(accent, 80) else Color.parseColor("#26262e")
             val r = RectF(cx - rayon, cy - rayon, cx + rayon, cy + rayon)
-            canvas.drawArc(r, 205f, 130f, false, pinceau)
+            canvas.drawArc(r, 205f, 130f * animP, false, pinceau)
             if (actif) {
                 val degrade = LinearGradient(cx - rayon, cy, cx + rayon, cy,
                     accent, Color.WHITE, Shader.TileMode.CLAMP)
                 pinceau.shader = degrade; pinceau.strokeWidth = width * 0.062f
-                canvas.drawArc(r, 205f, 130f, false, pinceau)
+                canvas.drawArc(r, 205f, 130f * animP, false, pinceau)
                 pinceau.shader = null
             }
         }
@@ -324,6 +364,11 @@ class WifiArcsVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 
 class CanauxVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var animP = 0f
+    private var animateur: ValueAnimator? = null
+    override fun onAttachedToWindow() { super.onAttachedToWindow()
+        animateur?.cancel(); animateur = animerProgression(this) { animP = it; invalidate() } }
+    override fun onDetachedFromWindow() { animateur?.cancel(); super.onDetachedFromWindow() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val canaux = activite.netCanaux
@@ -344,7 +389,7 @@ class CanauxVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         val maxi = max(1, canaux.maxOf { it.second })
         canaux.forEachIndexed { i, (canal, charge) ->
             val x = 30f + pas * i + (pas - larg) / 2f
-            val h = (base - haut) * (0.18f + 0.82f * charge / maxi)
+            val h = (base - haut) * (0.18f + 0.82f * charge / maxi) * ((animP * 1.35f - i * 0.06f).coerceIn(0f, 1f))
             val accent = Color.parseColor(activite.accent())
             val couleur = when { charge <= maxi / 3 -> assombrirCouleur(accent, 0.55f)
                 charge <= maxi * 2 / 3 -> assombrirCouleur(accent, 0.22f); else -> accent }
@@ -362,8 +407,14 @@ class CanauxVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 
 class PingVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var animP = 0f
+    private var animateur: ValueAnimator? = null
+    override fun onAttachedToWindow() { super.onAttachedToWindow()
+        animateur?.cancel(); animateur = animerProgression(this) { animP = it; invalidate() } }
+    override fun onDetachedFromWindow() { animateur?.cancel(); super.onDetachedFromWindow() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        canvas.clipRect(0f, 0f, width * (0.08f + 0.92f * animP), height.toFloat())
         val mesures = activite.netPing.filter { it >= 0 }
         val base = height - 56f; val haut = 36f
         pinceau.style = Paint.Style.STROKE; pinceau.strokeWidth = 2f
@@ -409,6 +460,11 @@ class PingVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 
 class BarresVue(ctx: Context, val activite: MainActivity) : View(ctx) {
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var animP = 0f
+    private var animateur: ValueAnimator? = null
+    override fun onAttachedToWindow() { super.onAttachedToWindow()
+        animateur?.cancel(); animateur = animerProgression(this) { animP = it; invalidate() } }
+    override fun onDetachedFromWindow() { animateur?.cancel(); super.onDetachedFromWindow() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val valeurs = activite.netHistoriqueValeurs
@@ -424,7 +480,7 @@ class BarresVue(ctx: Context, val activite: MainActivity) : View(ctx) {
         val jours = listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim")
         valeurs.forEachIndexed { i, v ->
             val x = 30f + pas * i + (pas - larg) / 2f
-            val h = (base - haut) * (0.10f + 0.90f * (v / maxi).toFloat())
+            val h = (base - haut) * (0.10f + 0.90f * (v / maxi).toFloat()) * ((animP * 1.4f - i * 0.07f).coerceIn(0f, 1f))
             val dernier = i == n - 1
             val accent = Color.parseColor(activite.accent())
             val barre = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -468,6 +524,11 @@ class MainActivity : Activity() {
     private var page = "dashboard"
     private lateinit var contenu: LinearLayout
     private lateinit var nav: LinearLayout
+    private lateinit var navCadre: FrameLayout
+    private lateinit var navPill: View
+    private var pagePrecedente: String? = null
+    private var navIndexPrecedent = 0
+    private var navPillX = -1f
     private lateinit var statut: TextView
     private lateinit var progressionAnalyse: ProgressBar
     private var scanEnCours = false
@@ -525,6 +586,52 @@ class MainActivity : Activity() {
         if (gras) typeface = Typeface.DEFAULT_BOLD
     }
 
+    // Pression ressort : s'enfonce puis rebondit, sans bloquer le clic
+    private fun pressionRessort(v: View) {
+        v.setOnTouchListener { vue, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> vue.animate().scaleX(0.96f).scaleY(0.96f)
+                    .setDuration(90).setInterpolator(DecelerateInterpolator()).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> vue.animate()
+                    .scaleX(1f).scaleY(1f).setDuration(260)
+                    .setInterpolator(OvershootInterpolator(2.2f)).start()
+            }
+            false
+        }
+    }
+
+    private fun animerEntreePage(sens: Int) {
+        // Cartes en cascade : fondu + glissement + leger ressort
+        for (i in 0 until contenu.childCount) {
+            val enfant = contenu.getChildAt(i)
+            enfant.alpha = 0f
+            enfant.translationX = sens * dp(26).toFloat()
+            enfant.translationY = dp(20).toFloat()
+            enfant.scaleX = 0.985f; enfant.scaleY = 0.985f
+            enfant.animate().alpha(1f).translationX(0f).translationY(0f)
+                .scaleX(1f).scaleY(1f)
+                .setStartDelay(min(i, 8) * 45L).setDuration(430)
+                .setInterpolator(OvershootInterpolator(0.9f)).start()
+            // Lignes de liste dans les cartes, decalees aussi
+            if (enfant is LinearLayout) {
+                for (j in 0 until min(enfant.childCount, 10)) {
+                    val ligne = enfant.getChildAt(j)
+                    if (ligne is LinearLayout && ligne.isClickable) {
+                        ligne.alpha = 0f; ligne.translationY = dp(12).toFloat()
+                        ligne.animate().alpha(1f).translationY(0f)
+                            .setStartDelay(min(i, 8) * 45L + j * 35L).setDuration(360)
+                            .setInterpolator(DecelerateInterpolator(1.5f)).start()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun appliquerPression(v: View) {
+        if (v.isClickable && v !is EditText) pressionRessort(v)
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) appliquerPression(v.getChildAt(i))
+    }
+
     private fun bouton(t: String, action: () -> Unit): Button = Button(this).apply {
         text = t; textSize = 17f; isAllCaps = false
         typeface = Typeface.DEFAULT_BOLD
@@ -539,6 +646,7 @@ class MainActivity : Activity() {
             isEnabled = false; alpha = 0.55f
         }
         setOnClickListener { action() }
+        pressionRessort(this)
     }
 
     private fun carte(titre: String): LinearLayout {
@@ -585,6 +693,7 @@ class MainActivity : Activity() {
                 text = icone; textSize = 18f; setTextColor(Color.WHITE); isAllCaps = false
                 background = verre("#111114", 999f); minWidth = 0; minimumWidth = 0
                 setOnClickListener { page = cible; afficher() }
+                pressionRessort(this)
                 layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply { leftMargin = dp(10) }
             }
             boutonsEntete.add(bEntete); entete.addView(bEntete)
@@ -613,16 +722,23 @@ class MainActivity : Activity() {
             addView(contenu)
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 12 }
         })
-        nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(dp(6), dp(6), dp(6), dp(6))
-            gravity = Gravity.CENTER_VERTICAL
-            background = verre("#111114", 999f)
-            elevation = 0f
+        navCadre = FrameLayout(this).apply {
+            background = verre("#111114", 999f); elevation = 0f
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(16); topMargin = dp(8)
             }
         }
-        racine.addView(nav)
+        navPill = View(this).apply {
+            background = GradientDrawable().apply { setColor(accentInt()); cornerRadius = 999f }
+        }
+        navCadre.addView(navPill, FrameLayout.LayoutParams(dp(80), dp(76)).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL; leftMargin = dp(6) })
+        nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(dp(6), dp(6), dp(6), dp(6))
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        navCadre.addView(nav, FrameLayout.LayoutParams(-1, -2))
+        racine.addView(navCadre)
         val cadre = FrameLayout(this)
         fondVue = FondVue(this, this)
         cadre.addView(fondVue, FrameLayout.LayoutParams(-1, -1))
@@ -660,6 +776,10 @@ class MainActivity : Activity() {
     }
 
     private fun afficher() {
+        val changementPage = page != pagePrecedente
+        val ordreNav = listOf("dashboard", "stats", "appareils", "plus")
+        val indexNav = ordreNav.indexOf(page).let { if (it < 0) navIndexPrecedent else it }
+        val sens = if (indexNav >= navIndexPrecedent) 1 else -1
         contenu.removeAllViews(); nav.removeAllViews()
         val pages = listOf(Triple("dashboard", "🏠", "Accueil"), Triple("stats", "📊", "Stats"),
             Triple("appareils", "📱", "Appareils"), Triple("plus", "⚙️", "Réglages"))
@@ -669,16 +789,28 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 isClickable = true; isFocusable = true
                 setPadding(0, dp(8), 0, dp(8))
-                background = GradientDrawable().apply {
-                    setColor(if (actif) accentInt() else Color.TRANSPARENT); cornerRadius = 999f }
-                addView(texte(icone, 24f, if (actif) "#ffffff" else "#c9c9d1", true).apply {
+                background = null
+                addView(texte(icone, 24f, if (actif) hex(texteSurAccent()) else "#c9c9d1", true).apply {
                     gravity = Gravity.CENTER; maxLines = 1 })
-                addView(texte(libelle, 14f, if (actif) "#ffffff" else "#c9c9d1", true).apply {
+                addView(texte(libelle, 14f, if (actif) hex(texteSurAccent()) else "#c9c9d1", true).apply {
                     gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(2), 0, 0) })
                 setOnClickListener { page = cle; afficher() }
                 layoutParams = LinearLayout.LayoutParams(0, dp(76), 1f).apply {
                     leftMargin = 3; rightMargin = 3 }
             })
+        }
+        // Pilule active qui glisse jusqu'a l'onglet choisi
+        navPill.background = GradientDrawable().apply { setColor(accentInt()); cornerRadius = 999f }
+        nav.post {
+            val largeurItem = (nav.width - dp(12)) / 4f
+            val cibleX = indexNav * largeurItem
+            val lp = navPill.layoutParams as FrameLayout.LayoutParams
+            lp.width = (largeurItem - dp(6)).toInt(); lp.height = dp(76)
+            navPill.layoutParams = lp
+            if (navPillX < 0f) { navPill.translationX = cibleX }
+            else navPill.animate().translationX(cibleX).setDuration(380)
+                .setInterpolator(OvershootInterpolator(1.1f)).start()
+            navPillX = cibleX
         }
         val titres = mapOf(
             "dashboard" to ("Accueil" to "Ton réseau en un coup d'œil"),
@@ -735,6 +867,9 @@ class MainActivity : Activity() {
             "carte" -> pageCarte(); "securite" -> pageSecurite()
             "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "stats" -> pageStats(); "historique" -> pageHistorique(); else -> pagePlus()
         }
+        appliquerPression(contenu)
+        if (changementPage) animerEntreePage(sens)
+        pagePrecedente = page; navIndexPrecedent = indexNav
     }
 
     private fun champCible(): EditText = EditText(this).apply {
@@ -1930,7 +2065,9 @@ class MainActivity : Activity() {
                     fondVue?.invalidate(); logoEntete?.invalidate()
                     boutonsEntete.forEach { it.background = verre("#111114", 999f) }
                     bandeauIp.background = verre("#111114", 999f)
-                    nav.background = verre("#111114", 999f)
+                    navCadre.background = verre("#111114", 999f)
+                    navPill.background = GradientDrawable().apply { setColor(accentInt()); cornerRadius = 999f }
+                    progressionAnalyse.progressTintList = android.content.res.ColorStateList.valueOf(accentInt())
                     statut.text = "Thème ${nomsThemes[i]} Noir Blanc 🎨 appliqué partout"
                     afficher()
                 }
@@ -2050,9 +2187,25 @@ class MainActivity : Activity() {
             if (progres >= 0) {
                 progressionAnalyse.isIndeterminate = false
                 progressionAnalyse.max = 254
-                progressionAnalyse.progress = progres.coerceIn(0, 254)
-                progressionAnalyse.visibility = View.VISIBLE
+                val cible = progres.coerceIn(0, 254)
+                if (progressionAnalyse.visibility != View.VISIBLE) {
+                    progressionAnalyse.progress = cible
+                    progressionAnalyse.alpha = 0f; progressionAnalyse.translationY = dp(6).toFloat()
+                    progressionAnalyse.visibility = View.VISIBLE
+                    progressionAnalyse.animate().alpha(1f).translationY(0f).setDuration(300).start()
+                } else {
+                    ValueAnimator.ofInt(progressionAnalyse.progress, cible).apply {
+                        duration = 350; interpolator = DecelerateInterpolator(1.4f)
+                        addUpdateListener { progressionAnalyse.progress = it.animatedValue as Int }
+                        start()
+                    }
+                }
             }
+        }
+        if (message.startsWith("✅")) {
+            statut.scaleX = 0.97f; statut.scaleY = 0.97f
+            statut.animate().scaleX(1f).scaleY(1f).setDuration(420)
+                .setInterpolator(OvershootInterpolator(2.4f)).start()
         }
         if (toast) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
