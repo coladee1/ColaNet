@@ -6,18 +6,18 @@
 
 ### Ton réseau, en un coup d'œil.
 
-**Qui est connecté ? Qui consomme ton Internet ? Quels ports sont ouverts ? Ton poste est-il protégé ?**
+**Qui est connecté ? Qui consomme ton Internet ? Quels ports sont ouverts ? Ton poste est-il protégé ? Un site web est-il bien sécurisé ?**
 
 ColaNet répond à tout ça, simplement, sans ligne de commande et sans jargon — sur **PC, Android et iPhone**.
 
-[![Version](https://img.shields.io/badge/version-1.2.0-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0)
-[![PC](https://img.shields.io/badge/PC-Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0)
+[![Version](https://img.shields.io/badge/version-1.2.1-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.1)
+[![PC](https://img.shields.io/badge/PC-1.2.1%20Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.1)
 [![Android](https://img.shields.io/badge/Android-APK%201.2.0-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0)
 [![iPhone](https://img.shields.io/badge/iPhone-IPA%200.0.2%20exp%C3%A9rimental-111114?style=for-the-badge&logo=apple)](#-iphone--ipa-002-expérimental)
 [![Gratuit](https://img.shields.io/badge/Gratuit-sans%20compte-22c55e?style=for-the-badge)](https://github.com/coladee1/ColaNet)
 
-[⬇️ **Télécharger la V1.2.0**](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0) ·
-[🖥️ PC](#-pc--120) · [📱 Android](#-android--120) · [🍎 iPhone](#-iphone--ipa-002-expérimental) ·
+[⬇️ **Télécharger la V1.2.1**](https://github.com/coladee1/ColaNet/releases/tag/V1.2.1) ·
+[🖥️ PC](#-pc--121) · [📱 Android](#-android--120) · [🍎 iPhone](#-iphone--ipa-002-expérimental) ·
 [⚖️ Comparer](#-pc-android-iphone--qui-fait-quoi) · [🔒 Sécurité](#-sécurité-et-bon-usage) · [❓ FAQ](#-questions-fréquentes)
 
 </div>
@@ -30,6 +30,7 @@ La plupart des outils réseau sont faits pour les professionnels : compliqués, 
 
 - 👀 **Tout se voit** : appareils, débit, risques et état du poste, en cartes lisibles et en français
 - 🚦 **Un vrai Limiteur** façon NetLimiter : voir, limiter et bloquer les applications sur PC
+- 🌐 **Un scanner de site web** façon terminal : ports, SSL, DNS, en-têtes de sécurité et score expliqué
 - 📱 **Le même esprit partout** : interface noir pur, logo canette, thèmes Noir Blanc en 8 couleurs
 - 🛡️ **Défensif avant tout** : audit de **ton** réseau, aucune interception du trafic des autres
 - 🆓 **Gratuit, sans compte, sans publicité**, et économe en ressources
@@ -42,10 +43,11 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 | | 🖥️ PC | 📱 Android | 🍎 iPhone |
 |---|---|---|---|
-| **Version** | **1.2.0** | **1.2.0** | **0.0.2** 🚧 expérimental |
+| **Version** | **1.2.1** | **1.2.0** | **0.0.2** 🚧 expérimental |
 | **Système** | Windows / Linux | Android | iOS 16+ (iPhone / iPad) |
 | **Installation** | `ColaNet.exe` ou Python | `ColaNetMobile.apk` directe | IPA à signer |
 | **Audit du réseau** | ✅ Complet | ✅ Appareils + carte bulles | ✅ Analyse locale |
+| **Scanner de site web** | ✅ Terminal, score /100, PDF magazine | 👀 Vérifier un site | 👀 Vérifier un site |
 | **Limiteur** | ✅ Limiter / bloquer (admin) | 👀 Débit + données par app | ❌ Interdit par iOS |
 | **Capture** | ✅ Sans admin (repli direct) | ✅ Intégrée, export `.pcap` | ❌ |
 | **Bureau VNC** | ✅ Chiffré VeNCrypt | ❌ | ❌ |
@@ -57,7 +59,24 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 ---
 
-## 🖥️ PC — 1.2.0
+## 🖥️ PC — 1.2.1
+
+### 🌐 Nouveau : Scanner de site web
+- Interface **terminal** aux couleurs du **thème actif** : gros bouton circulaire **LANCER LE SCAN**, grille des ports, journal du terminal, historique des scans
+- Statut clair : **En ligne**, **Partiel** (le DNS ou l'hôte répond, mais pas de site web — normal pour une box ou un équipement) ou **Hors ligne**
+- **12 ports courants** testés en parallèle : FTP, SSH, SMTP, DNS, HTTP, POP3, IMAP, HTTPS, IMAPS, POP3S, HTTP/HTTPS alternatifs
+- **Certificat SSL/TLS** : émetteur, sujet, expiration et jours restants, version TLS, validité
+- **DNS complet** : A, AAAA, MX, TXT et NS, plus redirections, serveur et technologies probables
+- **En-têtes de sécurité** vérifiés : HSTS, CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy
+- **Score sur 100 expliqué** point par point (DNS, hôte, site, SSL, en-têtes, ports), temps de réponse HTTP, TCP ou DNS jamais vide
+- Progression visible, bouton **Arrêter**, message clair **« Scan terminé »**, historique des 20 derniers scans
+- **PDF magazine 4 pages** aux couleurs du thème (couverture, score, ports, SSL, DNS, conseils) + export **JSON**
+- Sites **publics ou à toi / autorisés uniquement**, confirmation pour une adresse locale ou privée
+
+### 🛠️ Corrections de la 1.2.1
+- Statut **Partiel** au lieu de « Hors ligne » quand le DNS ou un port répond sans site web, score recalculé et cohérent
+- Journal du terminal plus coupé, texte du gros bouton rentré dans l'anneau, icônes de statut lisibles partout
+- Optimisation PC incluse : démarrage plus rapide, faible consommation au repos, interface non bloquée pendant les scans
 
 ### 🚦 Limiteur façon NetLimiter
 - Onglets **Tableau de bord / Applications / Règles / Statistiques / Historique / Paramètres**
@@ -88,7 +107,7 @@ Conçu par **cola**, codé avec **Coca** 🥤
 ### 🎨 Interface et rapports
 - **Liquid Glass** façon Apple, affichage de près, animations fluides à ressort
 - **14 thèmes** dont la série Noir Blanc en 8 couleurs, logo canette réseau, bannière fondue
-- **PDF magazine** aux couleurs du thème, pour l'audit comme pour le Limiteur
+- **PDF magazine** aux couleurs du thème, pour l'audit, le Limiteur et le Scanner de site web
 - Export **CSV / JSON / PDF**, démarrage rapide et faible consommation
 
 ---
@@ -156,7 +175,7 @@ L'IPA n'est **pas signée** : iOS refuse de l'installer telle quelle (« intégr
 ## ⬇️ Installation
 
 ### 🖥️ PC — Windows
-1. Télécharge **`ColaNet.exe`** depuis la [release V1.2.0](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0).
+1. Télécharge **`ColaNet.exe`** depuis la [release V1.2.1](https://github.com/coladee1/ColaNet/releases/tag/V1.2.1).
 2. Lance-le. Pour limiter/bloquer dans le Limiteur, lance-le en **administrateur**.
 
 ### 🐍 PC — depuis le code
@@ -179,6 +198,9 @@ ColaNet vérifie la dernière release GitHub et télécharge le nouveau `colanet
 ---
 
 ## ❓ Questions fréquentes
+
+**Le Scanner dit « Partiel », c'est grave ?**
+Non, pas forcément : le DNS ou l'équipement répond, mais aucun site web ne répond en HTTP/HTTPS. C'est normal pour une box, un serveur DNS ou un équipement réseau. Le score est expliqué ligne par ligne dans le rapport.
 
 **Pourquoi la capture PC ne demande pas l'administrateur ?**
 Sans droits, ColaNet bascule en « connexions en direct ». La vraie capture de paquets sous Windows demande l'administrateur ou un pilote.
@@ -214,7 +236,7 @@ Projet personnel de **cola**, partagé gratuitement. Utilise-le sur ton réseau,
 
 🥤 **ColaNet — Ton réseau, en un coup d'œil.**
 
-PC 1.2.0 · Android 1.2.0 · iPhone 0.0.2 expérimental
+PC 1.2.1 · Android 1.2.0 · iPhone 0.0.2 expérimental
 
 Merci de tester, et bon audit !
 
