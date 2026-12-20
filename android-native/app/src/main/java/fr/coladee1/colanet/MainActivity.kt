@@ -500,6 +500,13 @@ class BarresVue(ctx: Context, val activite: MainActivity) : View(ctx) {
 }
 
 
+data class ScannerSiteResultat(
+    val hote: String, val statut: String, val score: Int, val detailScore: List<String>,
+    val temps: String, val codeHttp: Int, val urlFinale: String, val titre: String,
+    val ips: List<String>, val dns: Map<String, List<String>>,
+    val ports: Map<Int, Boolean>, val ssl: String, val entetes: Map<String, Boolean>,
+    val serveur: String)
+
 class MainActivity : Activity() {
     companion object {
         val PORTS = linkedMapOf(
@@ -552,6 +559,13 @@ class MainActivity : Activity() {
     var statsPingLabels = false
     fun jaugeValeurMb(): Double = if (netDescMb > 0) netDescMb else debitDesc * 8 / 1e6
     private var captureResultat = ""
+    // Scanner site web (comme PC)
+    private var scannerCible = "example.com"
+    private var scannerEnCours = false
+    private var scannerProgres = 0
+    private var scannerStatut = ">_ Prêt. Sites publics ou à toi / autorisés uniquement."
+    private var scannerResultat: ScannerSiteResultat? = null
+    private var scannerJournal = mutableListOf<String>()
     private var captureFichier = ""
 
 
@@ -821,6 +835,7 @@ class MainActivity : Activity() {
             "limiteur" to ("Limiteur" to "Débit en direct, comme NetLimiter"),
             "capture" to ("Capture" to "Domaines et trafic en direct"),
             "internet" to ("Internet" to "Vitesse, ping, Wi-Fi, qui consomme"),
+            "scanner" to ("Scanner site web" to "En ligne, DNS, SSL, ports et sécurité d'un site"),
             "stats" to ("Statistiques" to "Suivez les performances de votre réseau."),
             "historique" to ("Historique" to "Consommation et présence, jour par jour"),
             "plus" to ("Réglages" to "Thèmes, Wi-Fi et réglages"))
@@ -865,7 +880,7 @@ class MainActivity : Activity() {
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
             "carte" -> pageCarte(); "securite" -> pageSecurite()
-            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "stats" -> pageStats(); "historique" -> pageHistorique(); else -> pagePlus()
+            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "scanner" -> pageScannerSite(); "stats" -> pageStats(); "historique" -> pageHistorique(); else -> pagePlus()
         }
         appliquerPression(contenu)
         if (changementPage) animerEntreePage(sens)
@@ -892,7 +907,8 @@ class MainActivity : Activity() {
             arrayOf("🛡", "Sécurité", "Points à vérifier", "securite"),
             arrayOf("🔵", "Bluetooth", "Appareils autour", "bluetooth"),
             arrayOf("🌐", "Internet", "Vitesse, ping, Wi-Fi", "internet"),
-            arrayOf("📱", "Appareils", "Qui est connecté", "appareils"))
+            arrayOf("📱", "Appareils", "Qui est connecté", "appareils"),
+            arrayOf("🌐", "Scanner site", "Ports, SSL, DNS, score", "scanner"))
         fonctions.chunked(2).forEach { paire ->
             val ligne = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1015,7 +1031,10 @@ class MainActivity : Activity() {
             arrayOf("📱", "Appareils",
                 if (appareils.isEmpty()) "Qui est sur le réseau"
                 else "${appareils.size} appareils sur le réseau",
-                "Gérer", "1", "appareils"))
+                "Gérer", "1", "appareils"),
+            arrayOf("🌐", "Scanner site", "Ports, SSL, DNS et score d'un site",
+                scannerResultat?.let { "${it.score}/100" } ?: "Scanner",
+                if (scannerResultat != null) "1" else "0", "scanner"))
         fonctions.chunked(2).forEach { paire ->
             val rang = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) } }
@@ -2677,6 +2696,10 @@ class MainActivity : Activity() {
             })
         }
         c11.addView(suggestions)
+        c11.addView(bouton("🌐 Scanner complet (ports, SSL, DNS, score)") {
+            if (champ.text.toString().isNotBlank()) scannerCible = champ.text.toString().trim()
+            page = "scanner"; afficher()
+        }, LinearLayout.LayoutParams(-1, 140).apply { topMargin = dp(14) })
         contenu.addView(c11)
 
         // 12 partage
@@ -2770,6 +2793,465 @@ class MainActivity : Activity() {
             runOnUiThread { majNet(t) }
         }
     }
+
+    // ── Scanner site web (comme PC, terminal aux couleurs du thème) ──
+    private var scannerBarre: ProgressBar? = null
+    private var scannerStatutVue: TextView? = null
+    private var scannerJournalVue: TextView? = null
+
+    private fun texteMono(t: String, taille: Float = 14f, couleur: String = "#ffffff",
+                          gras: Boolean = false): TextView = texte(t, taille, couleur, gras).apply {
+        typeface = if (gras) Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) else Typeface.MONOSPACE
+    }
+
+    private fun carteTerminal(titre: String): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#050505")); cornerRadius = 56f
+                setStroke(dp(1), accentInt()) }
+            setPadding(dp(18), dp(16), dp(18), dp(18)); elevation = 0f
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) }
+        }
+        if (titre.isNotEmpty()) c.addView(texteMono(titre, 13f, accentClairHex(), true).apply {
+            letterSpacing = 0.12f; setPadding(0, 0, 0, dp(10)) })
+        return c
+    }
+
+    private fun pageScannerSite() {
+        contenu.addView(accesFonctions())
+        val r = scannerResultat
+        // Panneau cible terminal
+        val c = carteTerminal("")
+        c.addView(texteMono(">_ SCANNER  SITE  WEB", 24f, accentClairHex(), true))
+        c.addView(texteMono("Analyse complète : ports, SSL, DNS — en temps réel.\nSites publics ou à toi / autorisés uniquement.",
+            13f, "#c9c9d1").apply { setPadding(0, dp(6), 0, dp(14)) })
+        c.addView(texteMono("◎  CIBLE À ANALYSER", 13f, "#ffffff", true).apply { setPadding(0, 0, 0, dp(8)) })
+        val champ = EditText(this).apply {
+            setText(scannerCible); hint = "example.com"; textSize = 17f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0a0a0c")); cornerRadius = 36f
+                setStroke(dp(1), accentInt()) }
+            setPadding(dp(18), dp(16), dp(18), dp(16)); setSingleLine(true)
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        c.addView(champ)
+        c.addView(texteMono("☑ Ports   ☑ SSL   ☑ DNS   ☑ En-têtes sécurité", 13f, accentClairHex())
+            .apply { setPadding(0, dp(12), 0, dp(4)) })
+        scannerStatutVue = texteMono(scannerStatut, 14f,
+            if (scannerStatut.contains("terminé")) "#2ee66b" else accentClairHex(), true)
+            .apply { setPadding(0, dp(8), 0, dp(10)) }
+        c.addView(scannerStatutVue)
+        scannerBarre = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = scannerProgres
+            visibility = if (scannerEnCours || scannerProgres > 0) View.VISIBLE else View.GONE
+            progressTintList = android.content.res.ColorStateList.valueOf(accentInt())
+            layoutParams = LinearLayout.LayoutParams(-1, dp(12)).apply { bottomMargin = dp(14) }
+        }
+        c.addView(scannerBarre)
+        val btn = bouton(if (scannerEnCours) "⏳ SCAN EN COURS…" else "▶  LANCER LE SCAN") {
+            scannerCible = champ.text.toString()
+            lancerScanSite(scannerCible)
+        }
+        btn.isEnabled = !scannerEnCours; if (scannerEnCours) btn.alpha = 0.55f
+        c.addView(btn, LinearLayout.LayoutParams(-1, dp(72)))
+        contenu.addView(c)
+
+        if (r != null) {
+            val couleurStatut = when {
+                r.statut.startsWith("En ligne") -> "#2ee66b"
+                r.statut.startsWith("Partiel") -> "#ff8a1e"
+                else -> "#ff2d3f" }
+            // Résumé + score animé
+            val cs = carteTerminal("◎  RÉSULTAT — ${r.hote.uppercase()}")
+            val ligneScore = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val scoreVue = texteMono("0", 56f, accentClairHex(), true)
+            ligneScore.addView(scoreVue)
+            ligneScore.addView(texteMono(" / 100", 20f, "#c9c9d1", true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            ligneScore.addView(texteMono("● ${r.statut}", 15f, couleurStatut, true))
+            cs.addView(ligneScore)
+            ValueAnimator.ofInt(0, r.score).apply {
+                duration = 800; interpolator = DecelerateInterpolator(1.6f)
+                addUpdateListener { scoreVue.text = "${it.animatedValue}" }; start() }
+            cs.addView(texteMono("Temps de réponse : ${r.temps}" +
+                (if (r.codeHttp > 0) "\nCode HTTP : ${r.codeHttp} · ${r.urlFinale}" else "") +
+                (if (r.titre.isNotEmpty()) "\nTitre : ${r.titre}" else "") +
+                (if (r.serveur.isNotEmpty()) "\nServeur : ${r.serveur}" else "") +
+                "\nIP : ${if (r.ips.isEmpty()) "—" else r.ips.joinToString(", ")}",
+                14f, "#e8e8ee").apply { setPadding(0, dp(10), 0, 0) })
+            contenu.addView(cs)
+            // Grille des ports
+            val nomsPorts = mapOf(21 to "FTP", 22 to "SSH", 25 to "SMTP", 53 to "DNS",
+                80 to "HTTP", 110 to "POP3", 143 to "IMAP", 443 to "HTTPS",
+                993 to "IMAPS", 995 to "POP3S", 8080 to "HTTP alt.", 8443 to "HTTPS alt.")
+            val cp = carteTerminal("▦  GRILLE DES PORTS  ·  ● Ouvert  ● Fermé / pas de réponse")
+            r.ports.entries.chunked(3).forEach { trio ->
+                val ligne = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) } }
+                trio.forEachIndexed { i, (port, ouvert) ->
+                    val tuile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                        background = GradientDrawable().apply {
+                            setColor(if (ouvert) accentSombre() else Color.parseColor("#0a0a0c"))
+                            cornerRadius = 28f
+                            setStroke(dp(1), if (ouvert) accentInt() else Color.parseColor("#33333c")) }
+                        setPadding(dp(6), dp(12), dp(6), dp(12))
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (i > 0) leftMargin = dp(8) }
+                        alpha = 0f; scaleX = 0.85f; scaleY = 0.85f
+                        animate().alpha(1f).scaleX(1f).scaleY(1f)
+                            .setStartDelay((r.ports.keys.indexOf(port)) * 45L)
+                            .setDuration(380).setInterpolator(OvershootInterpolator(1.4f)).start()
+                    }
+                    tuile.addView(texteMono("$port", 19f,
+                        if (ouvert) accentClairHex() else "#8a8a95", true).apply { gravity = Gravity.CENTER })
+                    tuile.addView(texteMono(nomsPorts[port] ?: "", 11f, "#c9c9d1").apply { gravity = Gravity.CENTER })
+                    tuile.addView(texteMono(if (ouvert) "OUVERT" else "FERMÉ", 10f,
+                        if (ouvert) "#2ee66b" else "#666670", true).apply { gravity = Gravity.CENTER })
+                    ligne.addView(tuile)
+                }
+                cp.addView(ligne)
+            }
+            contenu.addView(cp)
+            // SSL + en-têtes
+            val csl = carteTerminal("🔒  SSL / TLS")
+            csl.addView(texteMono(r.ssl, 14f, "#e8e8ee"))
+            contenu.addView(csl)
+            val ce = carteTerminal("🛡  EN-TÊTES DE SÉCURITÉ")
+            if (r.entetes.isEmpty()) ce.addView(texteMono("Aucun site web : en-têtes non vérifiables.", 14f, "#c9c9d1"))
+            else r.entetes.forEach { (nom, present) ->
+                ce.addView(texteMono((if (present) "● PRÉSENT  " else "○ ABSENT   ") + nom, 14f,
+                    if (present) "#2ee66b" else "#ff8a1e", present).apply { setPadding(0, dp(3), 0, dp(3)) })
+            }
+            contenu.addView(ce)
+            // DNS
+            val cd = carteTerminal("🌐  DNS")
+            for (type in listOf("A", "AAAA", "MX", "TXT", "NS")) {
+                val vals = r.dns[type].orEmpty()
+                cd.addView(texteMono(type.padEnd(6) + if (vals.isEmpty()) "—" else vals.joinToString("\n       "),
+                    13f, "#e8e8ee").apply { setPadding(0, dp(3), 0, dp(3)) })
+            }
+            contenu.addView(cd)
+            // Score expliqué
+            val csc = carteTerminal("★  SCORE EXPLIQUÉ : ${r.score} / 100")
+            r.detailScore.forEach {
+                csc.addView(texteMono(it, 14f, accentClairHex()).apply { setPadding(0, dp(3), 0, dp(3)) })
+            }
+            csc.addView(texteMono("Contrôles simples et défensifs : un port ouvert ou un en-tête absent n'est pas automatiquement une faille.",
+                12f, "#a8a8b3").apply { setPadding(0, dp(10), 0, 0) })
+            contenu.addView(csc)
+        }
+        // Journal terminal
+        val cj = carteTerminal(">_  JOURNAL DU TERMINAL")
+        scannerJournalVue = texteMono(
+            if (scannerJournal.isEmpty()) ">_ En attente d'un scan…" else scannerJournal.joinToString("\n"),
+            13f, accentClairHex())
+        cj.addView(scannerJournalVue)
+        contenu.addView(cj)
+        // Historique
+        val hist = prefs().getString("scanner_historique", "")?.lines()?.filter { it.isNotBlank() } ?: emptyList()
+        if (hist.isNotEmpty()) {
+            val ch = carteTerminal("HISTORIQUE  ·  touche pour remettre l'adresse")
+            hist.forEach { ligneHist ->
+                val morceaux = ligneHist.split("|")
+                ch.addView(texteMono("${morceaux.getOrNull(0) ?: ""}  ·  ${morceaux.getOrNull(1) ?: ""}/100  ·  ${morceaux.getOrNull(2) ?: ""}",
+                    13f, "#e8e8ee").apply {
+                    setPadding(0, dp(7), 0, dp(7)); isClickable = true
+                    setOnClickListener { scannerCible = morceaux[0]; afficher() } })
+            }
+            contenu.addView(ch)
+        }
+    }
+
+    private fun majScanner(message: String, progres: Int) {
+        scannerStatut = message; scannerProgres = progres
+        runOnUiThread {
+            statut.visibility = View.VISIBLE; statut.text = message
+            scannerStatutVue?.text = message
+            scannerBarre?.let { barre ->
+                barre.visibility = View.VISIBLE
+                ValueAnimator.ofInt(barre.progress, progres).apply {
+                    duration = 350; interpolator = DecelerateInterpolator(1.5f)
+                    addUpdateListener { barre.progress = it.animatedValue as Int }; start() }
+            }
+            scannerJournalVue?.text = scannerJournal.joinToString("\n")
+        }
+    }
+
+    private fun journalScanner(ligne: String) {
+        val heure = SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date())
+        scannerJournal.add("[$heure] $ligne")
+        if (scannerJournal.size > 60) scannerJournal.removeAt(0)
+    }
+
+    private fun lancerScanSite(brut: String) {
+        if (scannerEnCours) {
+            Toast.makeText(this, "⏳ Scan déjà en cours, attends la fin…", Toast.LENGTH_LONG).show(); return }
+        var hote = brut.trim().lowercase()
+            .removePrefix("https://").removePrefix("http://")
+            .substringBefore("/").substringBefore("?").substringBefore("#")
+            .substringBefore(":").trim().trimEnd('.')
+        if (hote.isEmpty() || hote.contains(" ") || (!hote.contains(".") && hote != "localhost")) {
+            scannerStatut = "⛔ Écris un site ou une adresse IP, ex. example.com"
+            Toast.makeText(this, scannerStatut, Toast.LENGTH_LONG).show(); afficher(); return
+        }
+        scannerCible = hote; scannerEnCours = true; scannerJournal.clear()
+        journalScanner("[SCAN] Cible : $hote")
+        majScanner("⏳ Scan de $hote en cours… 0 %", 2)
+        afficher()
+        thread {
+            try {
+                val resultat = executerScanSite(hote)
+                scannerResultat = resultat; scannerEnCours = false
+                journalScanner("[SCAN] ● Scan terminé : $hote — score ${resultat.score}/100")
+                val date = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(Date())
+                val anciennes = prefs().getString("scanner_historique", "")?.lines()
+                    ?.filter { it.isNotBlank() && !it.startsWith("$hote|") } ?: emptyList()
+                prefs().edit().putString("scanner_historique",
+                    (listOf("$hote|${resultat.score}|$date") + anciennes).take(20).joinToString("\n")).apply()
+                runOnUiThread {
+                    majScanner("● Scan terminé : $hote — score ${resultat.score}/100", 100)
+                    Toast.makeText(this@MainActivity,
+                        "✅ Scan terminé : $hote — ${resultat.score}/100", Toast.LENGTH_LONG).show()
+                    afficher()
+                    statut.scaleX = 0.97f; statut.scaleY = 0.97f
+                    statut.animate().scaleX(1f).scaleY(1f).setDuration(450)
+                        .setInterpolator(OvershootInterpolator(2f)).start()
+                }
+            } catch (e: Exception) {
+                scannerEnCours = false
+                journalScanner("[SCAN] ⛔ Scan interrompu : ${e.message ?: e.javaClass.simpleName}")
+                runOnUiThread {
+                    majScanner("⛔ Scan interrompu : ${e.message ?: e.javaClass.simpleName}", 0)
+                    Toast.makeText(this@MainActivity, scannerStatut, Toast.LENGTH_LONG).show()
+                    afficher()
+                }
+            }
+        }
+    }
+
+    private fun executerScanSite(hote: String): ScannerSiteResultat {
+        // 1) DNS A/AAAA
+        majScanner("⏳ Scan de $hote… DNS (10 %)", 10)
+        val debutDns = System.nanoTime()
+        val adresses = try { InetAddress.getAllByName(hote).toList() } catch (e: Exception) { emptyList() }
+        val msDns = (System.nanoTime() - debutDns) / 1000000
+        val ips = adresses.map { it.hostAddress ?: "" }.filter { it.isNotEmpty() }.distinct()
+        journalScanner("[DNS] ${if (ips.isEmpty()) "aucune adresse" else ips.joinToString(", ")} (${msDns} ms)")
+        // 2) DNS MX/TXT/NS (requête UDP directe, comme PC)
+        majScanner("⏳ Scan de $hote… DNS MX/TXT/NS (25 %)", 25)
+        val dns = mutableMapOf<String, List<String>>()
+        dns["A"] = ips.filter { !it.contains(":") }
+        dns["AAAA"] = ips.filter { it.contains(":") }
+        for ((type, code) in listOf("MX" to 15, "TXT" to 16, "NS" to 2)) {
+            dns[type] = requeteDns(hote, code)
+            journalScanner("[DNS] $type : ${dns[type]!!.size} enregistrement(s)")
+        }
+        // 3) 12 ports en parallèle
+        majScanner("⏳ Scan de $hote… ports (45 %)", 45)
+        val portsTestes = listOf(21, 22, 25, 53, 80, 110, 143, 443, 993, 995, 8080, 8443)
+        val pool = Executors.newFixedThreadPool(12)
+        val tempsPorts = mutableMapOf<Int, Long>()
+        val futurs = portsTestes.map { port ->
+            pool.submit(Callable {
+                val d = System.nanoTime(); var ouvert = false
+                try {
+                    Socket().use { s -> s.connect(InetSocketAddress(hote, port), 1400); ouvert = true }
+                } catch (e: Exception) { }
+                port to (ouvert to (System.nanoTime() - d) / 1000000)
+            })
+        }
+        val ports = linkedMapOf<Int, Boolean>()
+        futurs.forEach { f ->
+            val (port, res) = try { f.get(4, TimeUnit.SECONDS) } catch (e: Exception) { -1 to (false to 0L) }
+            if (port > 0) { ports[port] = res.first; if (res.first) tempsPorts[port] = res.second }
+        }
+        pool.shutdownNow()
+        val portsOuverts = ports.filterValues { it }.keys.toList()
+        journalScanner("[PORTS] Ouverts : ${if (portsOuverts.isEmpty()) "aucun" else portsOuverts.joinToString(", ")}")
+        // 4) HTTP/HTTPS + en-têtes
+        majScanner("⏳ Scan de $hote… site web et en-têtes (65 %)", 65)
+        var codeHttp = 0; var urlFinale = ""; var titre = ""; var serveur = ""
+        var msHttp = -1L; var entetesBrutes: Map<String, List<String>> = emptyMap()
+        for (schema in listOf("https", "http")) {
+            try {
+                var url = URL("$schema://$hote/")
+                val debut = System.nanoTime()
+                var fini = false
+                repeat(6) {
+                    if (fini) return@repeat
+                    val conn = url.openConnection() as HttpURLConnection
+                    conn.connectTimeout = 5000; conn.readTimeout = 5000
+                    conn.instanceFollowRedirects = false
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.2.0 (audit defensif)")
+                    val code = conn.responseCode
+                    codeHttp = code; urlFinale = url.toString()
+                    entetesBrutes = conn.headerFields.filterKeys { it != null }
+                        .mapKeys { it.key!!.lowercase() }
+                    serveur = conn.getHeaderField("Server") ?: ""
+                    if (code in 300..399) {
+                        val loc = conn.getHeaderField("Location")
+                        conn.disconnect()
+                        if (loc.isNullOrEmpty()) fini = true else url = URL(url, loc)
+                    } else {
+                        try {
+                            val flux = if (code >= 400) conn.errorStream else conn.inputStream
+                            val html = flux?.bufferedReader()?.use { it.readText().take(60000) } ?: ""
+                            titre = Regex("(?is)<title[^>]*>(.*?)</title>").find(html)
+                                ?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.trim()?.take(90) ?: ""
+                        } catch (e: Exception) { }
+                        conn.disconnect(); fini = true
+                    }
+                }
+                if (codeHttp > 0) msHttp = (System.nanoTime() - debut) / 1000000
+            } catch (e: Exception) { codeHttp = 0 }
+            if (codeHttp > 0) break
+        }
+        journalScanner("[WEB] ${if (codeHttp > 0) "code $codeHttp en ${msHttp} ms" else "pas de site HTTP/HTTPS"}")
+        val entetesVerifiees = linkedMapOf(
+            "Strict-Transport-Security (HSTS)" to entetesBrutes.containsKey("strict-transport-security"),
+            "Content-Security-Policy" to entetesBrutes.containsKey("content-security-policy"),
+            "X-Content-Type-Options" to entetesBrutes.containsKey("x-content-type-options"),
+            "X-Frame-Options / frame-ancestors" to (entetesBrutes.containsKey("x-frame-options") ||
+                (entetesBrutes["content-security-policy"]?.any { it.contains("frame-ancestors") } == true)),
+            "Referrer-Policy" to entetesBrutes.containsKey("referrer-policy"),
+            "Permissions-Policy" to entetesBrutes.containsKey("permissions-policy"))
+        // 5) SSL
+        majScanner("⏳ Scan de $hote… certificat SSL (85 %)", 85)
+        var sslTexte = "○ Absent\nAucun certificat lisible (port 443)."
+        var sslScore = 0
+        try {
+            val fabrique = javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory
+            (fabrique.createSocket() as javax.net.ssl.SSLSocket).use { s ->
+                s.connect(InetSocketAddress(hote, 443), 5000); s.soTimeout = 5000
+                s.startHandshake()
+                val cert = s.session.peerCertificates.firstOrNull() as? java.security.cert.X509Certificate
+                if (cert != null) {
+                    val jours = ((cert.notAfter.time - System.currentTimeMillis()) / 86400000).toInt()
+                    val valide = jours >= 0
+                    sslScore = if (valide) 20 else 8
+                    val fmt = SimpleDateFormat("dd/MM/yyyy", Locale.FRANCE)
+                    sslTexte = (if (valide) "● Valide" else "▲ Expiré") +
+                        "\nÉmetteur : ${cert.issuerX500Principal.name.take(90)}" +
+                        "\nSujet : ${cert.subjectX500Principal.name.take(90)}" +
+                        "\nExpire le : ${fmt.format(cert.notAfter)} ($jours jour(s) restant(s))" +
+                        "\nProtocole : ${s.session.protocol}"
+                }
+            }
+        } catch (e: Exception) { journalScanner("[SSL] ${e.javaClass.simpleName}") }
+        journalScanner("[SSL] ${sslTexte.lines().first()}")
+        // 6) Statut, temps, score expliqué (mêmes composantes que PC)
+        val siteRepond = codeHttp > 0
+        val hoteRepond = ips.isNotEmpty() || portsOuverts.isNotEmpty() || siteRepond
+        val statutSite = when {
+            siteRepond -> "En ligne"
+            hoteRepond -> "Partiel — DNS/hôte répond, pas de site"
+            else -> "Hors ligne" }
+        val temps = when {
+            msHttp >= 0 -> "$msHttp ms (HTTP)"
+            tempsPorts.isNotEmpty() -> {
+                val (p, ms) = tempsPorts.minByOrNull { it.value }!!
+                "$ms ms (TCP port $p)" }
+            ips.isNotEmpty() -> "$msDns ms (DNS)"
+            else -> "—" }
+        val ptsDns = if (ips.isNotEmpty()) 10 else 0
+        val ptsHote = if (hoteRepond) 10 else 0
+        val ptsSite = when { codeHttp in 200..399 -> 25; codeHttp > 0 -> 15; else -> 0 }
+        val ptsEntetes = if (siteRepond)
+            (entetesVerifiees.values.count { it } * 20 / entetesVerifiees.size) else 0
+        val penalites = mapOf(21 to 5, 22 to 2, 25 to 2, 110 to 3, 143 to 2, 8080 to 2)
+        val ptsPorts = if (ips.isEmpty() && portsOuverts.isEmpty()) 0
+            else (15 - portsOuverts.sumOf { penalites[it] ?: 0 }).coerceIn(0, 15)
+        val score = ptsDns + ptsHote + ptsSite + sslScore + ptsEntetes + ptsPorts
+        val detail = listOf(
+            "+$ptsDns  DNS répond" + if (ips.isEmpty()) " (aucune adresse)" else "",
+            "+$ptsHote  Hôte répond" + if (portsOuverts.isEmpty()) "" else " (port(s) ${portsOuverts.joinToString(", ")})",
+            "+$ptsSite  Site HTTP/HTTPS" + if (siteRepond) " (code $codeHttp)" else " (pas de site)",
+            "+$sslScore  Certificat SSL" + if (sslScore == 20) " valide" else "",
+            "+$ptsEntetes  En-têtes de sécurité (${entetesVerifiees.values.count { it }}/${entetesVerifiees.size})",
+            "+$ptsPorts  Ports (12 testés, pénalités ports risqués)",
+            if (statutSite.startsWith("Partiel"))
+                "ℹ Partiel : normal pour une box, un DNS ou un équipement." else "")
+            .filter { it.isNotEmpty() }
+        majScanner("⏳ Scan de $hote… fin (95 %)", 95)
+        return ScannerSiteResultat(hote, statutSite, score, detail, temps, codeHttp,
+            urlFinale, titre, ips, dns, ports, sslTexte,
+            if (siteRepond) entetesVerifiees else emptyMap(), serveur)
+    }
+
+    // Requête DNS UDP directe (MX/TXT/NS) vers 8.8.8.8, parsing minimal
+    private fun requeteDns(hote: String, type: Int): List<String> {
+        return try {
+            val id = (Math.random() * 65535).toInt()
+            val requete = java.io.ByteArrayOutputStream()
+            fun ecrireShort(v: Int) { requete.write(v shr 8); requete.write(v and 0xff) }
+            ecrireShort(id); ecrireShort(0x0100); ecrireShort(1); ecrireShort(0); ecrireShort(0); ecrireShort(0)
+            hote.split(".").forEach { partie ->
+                requete.write(partie.length); requete.write(partie.toByteArray(Charsets.US_ASCII)) }
+            requete.write(0); ecrireShort(type); ecrireShort(1)
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 3500
+                val donnees = requete.toByteArray()
+                socket.send(DatagramPacket(donnees, donnees.size,
+                    InetAddress.getByName("8.8.8.8"), 53))
+                val tampon = ByteArray(4096)
+                val reponse = DatagramPacket(tampon, tampon.size)
+                socket.receive(reponse)
+                analyserReponseDns(tampon.copyOf(reponse.length), type)
+            }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    private fun analyserReponseDns(d: ByteArray, typeDemande: Int): List<String> {
+        if (d.size < 12) return emptyList()
+        fun shortA(pos: Int) = ((d[pos].toInt() and 0xff) shl 8) or (d[pos + 1].toInt() and 0xff)
+        fun nomA(debut: Int): Pair<String, Int> {
+            val morceaux = mutableListOf<String>(); var pos = debut; var fin = -1; var garde = 0
+            while (pos < d.size && garde++ < 40) {
+                val longueur = d[pos].toInt() and 0xff
+                when {
+                    longueur == 0 -> { if (fin < 0) fin = pos + 1; break }
+                    longueur and 0xc0 == 0xc0 -> {
+                        if (fin < 0) fin = pos + 2
+                        pos = ((longueur and 0x3f) shl 8) or (d[pos + 1].toInt() and 0xff) }
+                    else -> {
+                        morceaux.add(String(d, pos + 1, longueur, Charsets.US_ASCII))
+                        pos += longueur + 1 }
+                }
+            }
+            return morceaux.joinToString(".") to (if (fin < 0) pos + 1 else fin)
+        }
+        val questions = shortA(4); val reponses = shortA(6)
+        var pos = 12
+        repeat(questions) { pos = nomA(pos).second + 4 }
+        val resultats = mutableListOf<String>()
+        repeat(reponses) {
+            if (pos + 10 > d.size) return resultats
+            pos = nomA(pos).second
+            val type = shortA(pos); val rdlen = shortA(pos + 8); val rdata = pos + 10
+            if (type == typeDemande && rdata + rdlen <= d.size) {
+                when (type) {
+                    2 -> resultats.add(nomA(rdata).first)
+                    15 -> resultats.add("${shortA(rdata)} ${nomA(rdata + 2).first}")
+                    16 -> {
+                        var p = rdata; val sb = StringBuilder()
+                        while (p < rdata + rdlen) {
+                            val l = d[p].toInt() and 0xff
+                            sb.append(String(d, p + 1, min(l, rdata + rdlen - p - 1), Charsets.UTF_8))
+                            p += l + 1 }
+                        resultats.add(sb.toString().take(160)) }
+                }
+            }
+            pos = rdata + rdlen
+        }
+        return resultats.distinct().take(8)
+    }
+
     private fun partageTexte(): String {
         return try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
