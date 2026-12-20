@@ -469,6 +469,8 @@ class MainActivity : Activity() {
     private lateinit var contenu: LinearLayout
     private lateinit var nav: LinearLayout
     private lateinit var statut: TextView
+    private lateinit var progressionAnalyse: ProgressBar
+    private var scanEnCours = false
     private lateinit var bandeauIp: TextView
     private var ipPublique = "résolution…"
     private var debitTexte = ""
@@ -533,6 +535,9 @@ class MainActivity : Activity() {
         } else verre("#111114", 999f)
         elevation = 0f
         setPadding(dp(18), dp(14), dp(18), dp(14))
+        if (scanEnCours && t.contains("analyse", ignoreCase = true)) {
+            isEnabled = false; alpha = 0.55f
+        }
         setOnClickListener { action() }
     }
 
@@ -591,10 +596,18 @@ class MainActivity : Activity() {
             setOnClickListener { resoudreIpPublique() }
         }
         bandeauIp.visibility = View.GONE; racine.addView(bandeauIp)
-        statut = texte("Prêt. Ton réseau local uniquement.", 14f, "#a8a8b3").apply {
-            setPadding(dp(4), dp(12), dp(4), 0)
+        statut = texte("Prêt. Ton réseau local uniquement.", 14f, "#ffffff", true).apply {
+            background = verre("#111114", 999f)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
         }
-        statut.visibility = View.GONE; racine.addView(statut)
+        racine.addView(statut)
+        progressionAnalyse = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 254; progress = 0; visibility = View.GONE
+            progressTintList = android.content.res.ColorStateList.valueOf(accentInt())
+            layoutParams = LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(8) }
+        }
+        racine.addView(progressionAnalyse)
         contenu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         racine.addView(ScrollView(this).apply {
             addView(contenu)
@@ -985,7 +998,7 @@ class MainActivity : Activity() {
         val cAcces = carte(""); cAcces.removeAllViews()
         enteteCarte(cAcces, "🔍 Analyser mon réseau", "Chercher les appareils connectés chez toi")
         val champ = champCible(); cAcces.addView(champ)
-        cAcces.addView(bouton("Lancer l'analyse") {
+        cAcces.addView(bouton(if (scanEnCours) "⏳ Analyse en cours…" else "Lancer l'analyse") {
             cibleTexte = champ.text.toString().trim(); scanner()
         }, LinearLayout.LayoutParams(-1, dp(56)))
         contenu.addView(cAcces)
@@ -1165,7 +1178,7 @@ class MainActivity : Activity() {
         if (appareils.isEmpty()) {
             c.addView(texte("Aucun appareil pour l'instant.\nLance une analyse pour voir qui est connecté.",
                 15f, "#a8c4e8").apply { setPadding(0, dp(12), 0, dp(14)) })
-            c.addView(bouton("Lancer l'analyse") { scanner() },
+            c.addView(bouton(if (scanEnCours) "⏳ Analyse en cours…" else "Lancer l'analyse") { scanner() },
                 LinearLayout.LayoutParams(-1, dp(54)))
         } else {
             appareils.forEach { app ->
@@ -1194,7 +1207,7 @@ class MainActivity : Activity() {
             }
             c.addView(bouton("Mesurer la latence de tous") { mesurerLatences() },
                 LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(16) })
-            c.addView(bouton("Relancer l'analyse") { scanner() },
+            c.addView(bouton(if (scanEnCours) "⏳ Analyse en cours…" else "Relancer l'analyse") { scanner() },
                 LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
         }
         contenu.addView(c)
@@ -1252,7 +1265,7 @@ class MainActivity : Activity() {
         })
         c.addView(texte("● couleur du thème : connu · 🟠 inconnu · 🔴 critique · 🟡 moyen",
             14f, "#c9c9d1").apply { setPadding(0, dp(14), 0, 0) })
-        if (appareils.isEmpty()) c.addView(bouton("Lancer l'analyse") { scanner() },
+        if (appareils.isEmpty()) c.addView(bouton(if (scanEnCours) "⏳ Analyse en cours…" else "Lancer l'analyse") { scanner() },
             LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(14) })
         contenu.addView(c)
         if (appareils.isNotEmpty()) {
@@ -1273,7 +1286,7 @@ class MainActivity : Activity() {
         if (appareils.isEmpty()) {
             c.addView(texte("Lance une analyse pour vérifier ton réseau.",
                 17f, "#c9c9d1").apply { setPadding(0, 16, 0, 20) })
-            c.addView(bouton("Lancer l'analyse") { scanner() }, LinearLayout.LayoutParams(-1, 145))
+            c.addView(bouton(if (scanEnCours) "⏳ Analyse en cours…" else "Lancer l'analyse") { scanner() }, LinearLayout.LayoutParams(-1, 145))
             contenu.addView(c); return
         }
         val lignes = mutableListOf<Pair<String, String>>()
@@ -2030,13 +2043,33 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun majAnalyse(message: String, progres: Int = -1, toast: Boolean = false) {
+        statut.visibility = View.VISIBLE
+        statut.text = message
+        if (::progressionAnalyse.isInitialized) {
+            if (progres >= 0) {
+                progressionAnalyse.isIndeterminate = false
+                progressionAnalyse.max = 254
+                progressionAnalyse.progress = progres.coerceIn(0, 254)
+                progressionAnalyse.visibility = View.VISIBLE
+            }
+        }
+        if (toast) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
     private fun scanner() {
+        if (scanEnCours) {
+            majAnalyse("⏳ Analyse déjà en cours, attends la fin…", toast = true); return
+        }
         val prefixe = cibleTexte.substringBefore("/").substringBeforeLast(".")
         if (prefixe.split(".").size != 3) {
-            statut.text = "Réseau invalide, exemple 192.168.1.0/24"; return
+            majAnalyse("⛔ Réseau invalide, exemple 192.168.1.0/24", toast = true); return
         }
-        statut.text = "Analyse de $cibleTexte…"
+        scanEnCours = true
+        majAnalyse("⏳ Analyse de $cibleTexte en cours… 0/254 adresses (0 %)", 0)
+        afficher()
         thread {
+          try {
             val pool = Executors.newFixedThreadPool(64)
             val trouves = ConcurrentLinkedQueue<Appareil>()
             val fait = java.util.concurrent.atomic.AtomicInteger(0)
@@ -2058,7 +2091,9 @@ class MainActivity : Activity() {
                         trouves.add(Appareil(ip, nom, ouverts.sorted()))
                     }
                     val n = fait.incrementAndGet()
-                    if (n % 32 == 0) runOnUiThread { statut.text = "Analyse… $n/254 adresses" }
+                    if (n % 8 == 0 || n == 254) runOnUiThread {
+                        majAnalyse("⏳ Analyse en cours… $n/254 adresses (${n * 100 / 254} %) · ${trouves.size} appareil(s) trouvé(s)", n)
+                    }
                 }
             }
             taches.forEach { it.get() }; pool.shutdown()
@@ -2071,15 +2106,20 @@ class MainActivity : Activity() {
             val premierScan = connus.isEmpty()
             val nouveaux = resultat.map { it.ip }.filter { it !in connus }
             runOnUiThread {
+                scanEnCours = false
                 appareils = resultat
                 scoreActuel = points.coerceIn(0, 100)
                 raisonsScore = raisons.take(5)
-                statut.text = when {
+                val messageFin = when {
+                    resultat.isEmpty() ->
+                        "✅ Analyse terminée : aucun appareil trouvé sur $cibleTexte"
                     nouveaux.isNotEmpty() && !premierScan ->
-                        "🔔 Nouvel appareil : ${nouveaux.take(3).joinToString(", ")}"
-                    else -> "${resultat.size} appareil(s) trouvé(s) · " +
+                        "✅ Analyse terminée : ${resultat.size} appareil(s) trouvé(s) · 🔔 Nouvel appareil : ${nouveaux.take(3).joinToString(", ")}"
+                    else -> "✅ Analyse terminée : ${resultat.size} appareil(s) trouvé(s) · " +
                         SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
                 }
+                majAnalyse(messageFin, 254, toast = true)
+                progressionAnalyse.postDelayed({ if (!scanEnCours) progressionAnalyse.visibility = View.GONE }, 1800)
                 if (nouveaux.isNotEmpty() && !premierScan)
                     notifier("ColaNet 🔔", "Nouvel appareil : " + nouveaux.joinToString(", "))
                 connus = connus + resultat.map { it.ip }
@@ -2094,6 +2134,14 @@ class MainActivity : Activity() {
                     .apply()
                 afficher()
             }
+          } catch (e: Exception) {
+            runOnUiThread {
+                scanEnCours = false
+                majAnalyse("⛔ Analyse interrompue : ${e.message ?: e.javaClass.simpleName}", toast = true)
+                progressionAnalyse.visibility = View.GONE
+                afficher()
+            }
+          }
         }
     }
 
@@ -2387,7 +2435,11 @@ class MainActivity : Activity() {
                     fun champ(k: String) = Regex("\"$k\"\\s*:\\s*\"([^\"]*)\"").find(j)?.groupValues?.get(1) ?: "?"
                     "IP : ${champ("ip")}\nFournisseur : ${champ("org")}\nVille approximative : ${champ("city")}, ${champ("country_name")}"
                 } catch (e: Exception) { "Infos indisponibles pour le moment." }
-                runOnUiThread { majNet(t) }
+                runOnUiThread {
+                progressionAnalyse.visibility = View.GONE
+                Toast.makeText(this@MainActivity, t.lines().first(), Toast.LENGTH_LONG).show()
+                majNet(t)
+            }
             }
         }, LinearLayout.LayoutParams(-1, 130))
         val cLocal = carte(""); cLocal.removeAllViews()
@@ -2550,8 +2602,9 @@ class MainActivity : Activity() {
     }
     private fun verifierSite(brut: String) {
         var site = brut.trim().removePrefix("https://").removePrefix("http://").substringBefore("/")
-        if (site.isEmpty()) { statut.text="Écris un site, ex. google.com"; return }
-        statut.text = "Vérification de $site…"
+        if (site.isEmpty()) { majAnalyse("⛔ Écris un site ou une adresse IP, ex. google.com", toast = true); return }
+        majAnalyse("⏳ Vérification de $site en cours…")
+        progressionAnalyse.isIndeterminate = true; progressionAnalyse.visibility = View.VISIBLE
         thread {
             val d = System.nanoTime(); var t: String
             try {
