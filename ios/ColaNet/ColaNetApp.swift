@@ -2,7 +2,7 @@ import SwiftUI
 import Network
 import Foundation
 
-// ColaNet iOS 0.0.1 — interface noir pur, thèmes 8 couleurs.
+// ColaNet iOS 0.0.2 — interface noir pur, thèmes 8 couleurs.
 // Limites iOS honnêtes : impossible de limiter/bloquer une autre app,
 // pas de débit par application (Apple ne le fournit pas).
 
@@ -201,30 +201,38 @@ struct Card<Content: View>: View {
 struct Header: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        HStack {
-            // Logo canette dessiné (haut gauche)
-            ZStack {
-                RoundedRectangle(cornerRadius: 10).fill(store.accent).frame(width: 42, height: 52)
-                VStack(spacing: 5) {
-                    Circle().fill(.white).frame(width: 7, height: 7)
-                    HStack(spacing: 12) {
-                        Circle().fill(.white).frame(width: 6, height: 6)
-                        Circle().fill(.white).frame(width: 6, height: 6)
+        // Bannière fondue dans le noir, sans version
+        ZStack {
+            LinearGradient(colors: [store.accent.opacity(0.35), .black],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            HStack {
+                // Logo canette réseau (haut gauche)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10).fill(store.accent).frame(width: 42, height: 52)
+                    VStack(spacing: 5) {
+                        Circle().fill(.white).frame(width: 7, height: 7)
+                        HStack(spacing: 12) {
+                            Circle().fill(.white).frame(width: 6, height: 6)
+                            Circle().fill(.white).frame(width: 6, height: 6)
+                        }
+                        Circle().fill(.white).frame(width: 7, height: 7)
                     }
-                    Circle().fill(.white).frame(width: 7, height: 7)
                 }
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                (Text("Cola").foregroundColor(.white) + Text("Net").foregroundColor(store.accent))
-                    .font(.system(size: 28, weight: .bold))
-                Text("Réseau • Contrôle • Simplicité").font(.caption).foregroundColor(.gray)
-            }
-            Spacer()
-            Image(systemName: "bell").foregroundColor(.white)
-                .padding(10).overlay(Circle().stroke(store.accent))
-            Image(systemName: "person").foregroundColor(.white)
-                .padding(10).overlay(Circle().stroke(store.accent))
+                VStack(alignment: .leading, spacing: 0) {
+                    (Text("Cola").foregroundColor(.white) + Text("Net").foregroundColor(store.accent))
+                        .font(.system(size: 28, weight: .bold))
+                    Text("Réseau • Contrôle • Simplicité").font(.caption).foregroundColor(.gray)
+                }
+                Spacer()
+                Image(systemName: "bell").foregroundColor(.white)
+                    .padding(10).overlay(Circle().stroke(store.accent))
+                Image(systemName: "person").foregroundColor(.white)
+                    .padding(10).overlay(Circle().stroke(store.accent))
+            }.padding(.horizontal, 4)
         }
+        .padding(.vertical, 10)
+        .background(Color.black)
+        .cornerRadius(20)
     }
 }
 
@@ -477,7 +485,7 @@ struct SettingsView: View {
                 }
                 Card {
                     Text("À PROPOS").font(.caption.bold()).foregroundColor(store.accent)
-                    Text("ColaNet iOS 0.0.1").bold().foregroundColor(.white)
+                    Text("ColaNet iOS 0.0.2").bold().foregroundColor(.white)
                     Text("Version iPhone/iPad. Limites iOS : pas de limitation d'autres applications, pas de débit par application, Bluetooth et Wi-Fi voisins limités par Apple.")
                         .font(.caption).foregroundColor(.gray)
                 }
