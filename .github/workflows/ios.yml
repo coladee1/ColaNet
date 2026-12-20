@@ -13,7 +13,7 @@ jobs:
       - name: Générer l'icône canette
         working-directory: ios
         run: |
-          python3 -m pip install --quiet pillow
+          python3 -m pip install --quiet --break-system-packages pillow
           python3 generate_icon.py
           ls -lh ColaNet/Assets.xcassets/AppIcon.appiconset/
       - name: Générer le projet
