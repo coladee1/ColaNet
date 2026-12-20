@@ -8,6 +8,14 @@ Usage défensif : n'analysez QUE vos propres équipements ou pour lesquels vous
 disposez d'une autorisation écrite.
 
 Cette version :
+  • 1.2.1 : nouvel onglet « Scanner site web » — PDF magazine aux couleurs du thème ; statut partiel DNS/hôte, score par composantes, temps DNS/TCP, journal et bouton corrigés ;
+    en ligne, temps de réponse, DNS, ports courants,
+    certificat SSL, en-têtes de sécurité, technologies,
+    redirections, score expliqué, historique, exports
+    PDF/JSON. Sites publics ou autorisés uniquement.
+    Interface terminal (option 3), couleur du thème actif : cible,
+    gros bouton circulaire, grille des ports,
+    SSL/DNS, journal du terminal.
   • 1.2.0 : PDF du Limiteur beaucoup plus beau,
     façon magazine — couverture avec logo, cartes
     de débit, graphique rempli, tableau à badges,
@@ -168,7 +176,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -10383,7 +10391,7 @@ class App(ctk.CTk):
             "analyse": "▦", "appareils": "▣", "vulns": "△", "fiche": "▤",
             "facade": "◎", "plan": "⌘", "monde": "◉", "wifi": "◔",
             "terminal": "▱", "vnc": "▭", "reseau": "⌂", "json": "{}", "csv": "▥",
-            "capture": "◈", "bluetooth": "ᛒ", "limiteur": "🚦", "securite": "🛡", "reglages": "⚙", "historique": "◷",
+            "capture": "◈", "bluetooth": "ᛒ", "limiteur": "🚦", "securite": "🛡", "reglages": "⚙", "historique": "◷", "site": "🌐",
         }
         groupes = (
             ("WORKSPACE", (("analyse", "Dashboard"), ("appareils", "Appareils"),
@@ -10394,7 +10402,8 @@ class App(ctk.CTk):
              ("historique", "Historique"))),
             ("TOOLS", (("terminal", "Terminal"), ("vnc", "Bureau VNC"),
              ("capture", "Capture"), ("bluetooth", "Bluetooth"),
-             ("limiteur", "Limiteur (NetLimiter)"))),
+             ("limiteur", "Limiteur (NetLimiter)"),
+             ("site", "Scanner site web"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORT", (("json", "Exporter JSON"), ("csv", "Exporter CSV"))),
             ("PREFERENCES", (("reglages", "Apparence"),)),
@@ -10405,7 +10414,7 @@ class App(ctk.CTk):
             for cle, libelle in items:
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur",
+                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur", "site",
                            "reglages",
                            "historique"):
                     commande = lambda k=cle: self._nav(k)
@@ -10430,7 +10439,7 @@ class App(ctk.CTk):
                 b.bind("<ButtonRelease-1>", lambda e, btn=b: self._bouton_presse(btn, 42, False), add="+")
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur",
+                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur", "site",
                            "reglages",
                            "historique"):
                     self.nav_btns[cle] = b
@@ -10470,6 +10479,7 @@ class App(ctk.CTk):
         self.page_vulns = _page_scrollable()
         self.page_fiche = _page_scrollable()
         self.page_facade = _page_scrollable()
+        self.page_site = _page_scrollable()
         self.page_plan = _page_scrollable()
         self.page_monde = _page_scrollable()
         self.page_wifi = _page_scrollable()
@@ -10518,6 +10528,7 @@ class App(ctk.CTk):
         self._build_en_attente = {
             "appareils": self._build_appareils, "vulns": self._build_vulns,
             "fiche": self._build_fiche, "facade": self._build_facade,
+            "site": self._build_site,
             "plan": self._build_plan, "monde": self._build_monde,
             "wifi": self._build_wifi, "terminal": self._build_terminal,
             "vnc": self._build_vnc, "capture": self._build_capture,
@@ -11031,6 +11042,1356 @@ class App(ctk.CTk):
             self.fiche.tag_configure("c_" + conf, foreground=coul, font=(FONT, 9, "bold"))
         self._write(self.fiche, [("Fiche des appareils\n", "h1"),
                                  ("Chaque appareil découvert s'affichera ici.", "muted")])
+
+    # ── Scanner site web (1.2.1) ──────────────────────────────────────────
+    _SITE_PORTS = {21: "FTP", 22: "SSH", 25: "SMTP", 53: "DNS", 80: "HTTP",
+                   110: "POP3", 143: "IMAP", 443: "HTTPS", 993: "IMAPS",
+                   995: "POP3S", 8080: "HTTP alt.", 8443: "HTTPS alt."}
+    _SITE_HISTO = os.path.expanduser("~/.colanet_sites.json")
+
+    # Interface 3 choisie par cola : terminal, couleur du thème actif.
+    # Fond noir gardé ; accent, bordures, bouton, anneaux, ports ouverts,
+    # score et journal suivent ACCENT (rouge, bleu, jaune, cyan…).
+    @property
+    def _TERM(self):
+        accent = ACCENT
+        clair = _melange_hex(accent, "#ffffff", 0.38)
+        return {
+            "bg": _melange_hex(accent, "#000000", 0.97),
+            "panel": _melange_hex(accent, "#000000", 0.93),
+            "panel2": _melange_hex(accent, "#000000", 0.84),
+            "bord": _melange_hex(accent, "#000000", 0.42),
+            "vert": accent, "vert2": clair,
+            "dim": _melange_hex(accent, "#c9c9d1", 0.55),
+            "blanc": "#ffffff", "ambre": "#ffb020", "rouge": "#ff4d5e",
+            "sombre": _melange_hex(accent, "#000000", 0.96),
+            "survol": _melange_hex(accent, "#000000", 0.78),
+            "ouvert": _melange_hex(accent, "#000000", 0.72),
+            "ferme": "#050505",
+            "bord_ferme": _melange_hex(accent, "#000000", 0.72),
+            "anneau": _melange_hex(accent, "#000000", 0.80),
+            "sur_accent": texte_sur_couleur(accent),
+        }
+
+    def _term_panel(self, parent):
+        return tk.Frame(parent, bg=self._TERM["panel"], highlightthickness=1,
+                        highlightbackground=self._TERM["bord"],
+                        highlightcolor=self._TERM["vert"])
+
+    def _term_label(self, parent, texte, taille=10, couleur=None, gras=False, mono=True):
+        return tk.Label(parent, text=texte, bg=self._TERM["panel"],
+                        fg=couleur or self._TERM["blanc"],
+                        font=((MONO if mono else FONT), taille, "bold" if gras else "normal"))
+
+    def _build_site(self):
+        T = self._TERM
+        self._site_resultat = None
+        self._site_token = 0
+        self._site_pct = 0
+        racine = tk.Frame(self.page_site, bg=T["bg"], highlightthickness=1,
+                          highlightbackground=T["bord"])
+        racine.pack(fill="both", expand=True)
+        # ── En-tête comme la maquette ──
+        tete = tk.Frame(racine, bg=T["bg"])
+        tete.pack(fill="x", padx=18, pady=(9, 1))
+        tk.Label(tete, text=">_  SCANNER ", bg=T["bg"], fg=T["vert"],
+                 font=(MONO, 23, "bold")).pack(side="left")
+        tk.Label(tete, text="SITE WEB", bg=T["bg"], fg=T["blanc"],
+                 font=(MONO, 23, "bold")).pack(side="left")
+        boite = self._term_panel(tete)
+        boite.pack(side="right")
+        self._term_label(boite, "OPTION 03", 10, T["blanc"], True).pack(anchor="w", padx=10, pady=(5, 0))
+        self._term_label(boite, "TERMINAL", 10, T["vert"], True).pack(anchor="w", padx=10, pady=(0, 5))
+        tk.Label(racine, text="Analyse complète : ports, SSL, DNS — en temps réel. "
+                 "Sites publics ou à toi / autorisés uniquement.",
+                 bg=T["bg"], fg=T["dim"], font=(MONO, 10)).pack(anchor="w", padx=18, pady=(0, 7))
+        # ── Cible + gros bouton circulaire ──
+        haut = tk.Frame(racine, bg=T["bg"])
+        haut.pack(fill="x", padx=18)
+        haut.grid_columnconfigure(0, weight=3)
+        haut.grid_columnconfigure(1, weight=1)
+        cible = self._term_panel(haut)
+        cible.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        ligne_t = tk.Frame(cible, bg=T["panel"])
+        ligne_t.pack(fill="x", padx=14, pady=(9, 6))
+        self._term_label(ligne_t, "◎  CIBLE À ANALYSER", 11, T["blanc"], True).pack(side="left")
+        for txt, actif in (("SCAN COMPLET\n12 ports", True), ("TOUT\nPorts + SSL + DNS", False)):
+            b = tk.Label(ligne_t, text=txt, bg=T["panel2"] if actif else T["panel"],
+                         fg=T["vert"] if actif else T["dim"], font=(MONO, 8, "bold"),
+                         highlightthickness=1,
+                         highlightbackground=T["vert"] if actif else T["bord"],
+                         padx=8, pady=4, justify="center")
+            b.pack(side="right", padx=(8, 0))
+        self.site_url = tk.StringVar(value="")
+        entree = ctk.CTkEntry(cible, textvariable=self.site_url, height=40,
+                              corner_radius=4, font=(MONO, 15), fg_color=T["sombre"],
+                              border_color=T["vert"], border_width=1,
+                              text_color=T["blanc"],
+                              placeholder_text=">_  example.com")
+        entree.pack(fill="x", padx=14)
+        entree.bind("<Return>", lambda e: self._site_lancer())
+        coches = tk.Frame(cible, bg=T["panel"])
+        coches.pack(fill="x", padx=14, pady=(6, 2))
+        for txt in ("☑ Ports", "☑ SSL", "☑ DNS", "☑ En-têtes sécurité"):
+            self._term_label(coches, txt, 10, T["vert2"]).pack(side="left", padx=(0, 18))
+        self._term_label(coches, "Ex : example.com", 9, T["dim"]).pack(side="right")
+        self.site_statut = tk.Label(cible, text="EN ATTENTE _  Prêt. Aucun scan lancé.",
+                                    bg=T["panel"], fg=T["vert"], font=(MONO, 11, "bold"),
+                                    anchor="w")
+        self.site_statut.pack(fill="x", padx=14, pady=(2, 4))
+        self.site_progress = ttk.Progressbar(cible, mode="determinate", maximum=100)
+        boutons = tk.Frame(cible, bg=T["panel"])
+        boutons.pack(fill="x", padx=14, pady=(2, 10))
+        self.site_btn = ctk.CTkButton(boutons, text="▶  LANCER LE SCAN", height=40,
+                                      width=230, corner_radius=4, fg_color=T["vert"],
+                                      hover_color=T["vert2"], text_color=T["sur_accent"],
+                                      font=(MONO, 14, "bold"), command=self._site_lancer)
+        self.site_btn.pack(side="left")
+        self.site_btn_stop = ctk.CTkButton(boutons, text="■ Arrêter", height=40, width=110,
+                                           corner_radius=4, fg_color=T["panel2"],
+                                           hover_color=T["survol"], text_color=T["blanc"],
+                                           border_color=T["bord"], border_width=1,
+                                           font=(MONO, 11, "bold"), command=self._site_arreter,
+                                           state="disabled")
+        self.site_btn_stop.pack(side="left", padx=(10, 0))
+        self.site_btn_pdf = ctk.CTkButton(boutons, text="📄 PDF", height=40, width=100,
+                                          corner_radius=4, fg_color=T["panel2"],
+                                          hover_color=T["survol"], text_color=T["vert2"],
+                                          border_color=T["bord"], border_width=1,
+                                          font=(MONO, 11, "bold"),
+                                          command=lambda: self._site_exporter("pdf"),
+                                          state="disabled")
+        self.site_btn_pdf.pack(side="right")
+        self.site_btn_json = ctk.CTkButton(boutons, text="JSON", height=40, width=90,
+                                           corner_radius=4, fg_color=T["panel2"],
+                                           hover_color=T["survol"], text_color=T["vert2"],
+                                           border_color=T["bord"], border_width=1,
+                                           font=(MONO, 11, "bold"),
+                                           command=lambda: self._site_exporter("json"),
+                                           state="disabled")
+        self.site_btn_json.pack(side="right", padx=(0, 8))
+        # Cercle LANCER LE SCAN (cliquable)
+        rond = self._term_panel(haut)
+        rond.grid(row=0, column=1, sticky="nsew")
+        self.site_cercle = tk.Canvas(rond, width=214, height=214, bg=T["panel"],
+                                     highlightthickness=0, cursor="hand2")
+        self.site_cercle.pack(expand=True, pady=6)
+        self.site_cercle.bind("<Button-1>", lambda e: self._site_lancer())
+        self._site_dessiner_cercle(0, "PRÊT")
+        # ── 4 cartes statut ──
+        stats = tk.Frame(racine, bg=T["bg"])
+        stats.pack(fill="x", padx=18, pady=(9, 0))
+        self.site_cartes = {}
+        for i, (cle, titre) in enumerate((("ip", "◎  CIBLE"), ("ports", "PORTS OUVERTS"),
+                                          ("temps", "TEMPS DE RÉPONSE"), ("etat", "STATUT"))):
+            stats.grid_columnconfigure(i, weight=1, uniform="termstats")
+            c = self._term_panel(stats)
+            c.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 8, 0))
+            self._term_label(c, titre, 8, T["dim"], True).pack(anchor="w", padx=12, pady=(6, 1))
+            val = tk.Label(c, text="—" if cle != "etat" else "EN ATTENTE _",
+                           bg=T["panel"], fg=T["vert"] if cle == "etat" else T["blanc"],
+                           font=(MONO, 13, "bold"), anchor="w", wraplength=300)
+            val.pack(fill="x", padx=12, pady=(0, 7))
+            self.site_cartes[cle] = val
+        # score + ssl vivent dans le panneau SSL, mêmes clés qu'avant
+        # ── Milieu : ports / SSL / DNS ──
+        milieu = tk.Frame(racine, bg=T["bg"])
+        milieu.pack(fill="x", padx=18, pady=(9, 0))
+        milieu.grid_columnconfigure(0, weight=3, uniform="termmil")
+        milieu.grid_columnconfigure(1, weight=2, uniform="termmil")
+        milieu.grid_columnconfigure(2, weight=2, uniform="termmil")
+        # Grille des ports
+        gp = self._term_panel(milieu)
+        gp.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        self._term_label(gp, "▦  GRILLE DES PORTS", 11, T["blanc"], True).pack(
+            anchor="w", padx=12, pady=(7, 1))
+        self._term_label(gp, "● Ouvert    ● Fermé / pas de réponse", 9, T["dim"]).pack(
+            anchor="w", padx=12, pady=(0, 5))
+        grille = tk.Frame(gp, bg=T["panel"])
+        grille.pack(fill="x", padx=10, pady=(0, 7))
+        self.site_tuiles = {}
+        for i, (port, nom) in enumerate(sorted(self._SITE_PORTS.items())):
+            grille.grid_columnconfigure(i % 6, weight=1, uniform="tuiles")
+            tuile = tk.Frame(grille, bg=T["ferme"], highlightthickness=1,
+                             highlightbackground=T["bord_ferme"])
+            tuile.grid(row=i // 6, column=i % 6, sticky="nsew", padx=3, pady=3)
+            tk.Label(tuile, text=str(port), bg=T["ferme"], fg=T["dim"],
+                     font=(MONO, 12, "bold")).pack(pady=(4, 0))
+            tk.Label(tuile, text=nom, bg=T["ferme"], fg=T["dim"],
+                     font=(MONO, 8)).pack()
+            etat = tk.Label(tuile, text="EN ATTENTE", bg=T["ferme"], fg=T["dim"],
+                            font=(MONO, 7, "bold"))
+            etat.pack(pady=(0, 4))
+            self.site_tuiles[port] = (tuile, etat)
+        # SSL / TLS + score
+        sp = self._term_panel(milieu)
+        sp.grid(row=0, column=1, sticky="nsew", padx=(0, 10))
+        tete_ssl = tk.Frame(sp, bg=T["panel"])
+        tete_ssl.pack(fill="x", padx=12, pady=(10, 4))
+        self._term_label(tete_ssl, "🔒  SSL / TLS", 11, T["blanc"], True).pack(side="left")
+        score = tk.Label(tete_ssl, text="—", bg=T["panel"], fg=T["vert"],
+                         font=(MONO, 24, "bold"))
+        score.pack(side="right")
+        self.site_cartes["score"] = score
+        ssl_val = tk.Label(sp, text="Certificat : en attente du scan", bg=T["panel"],
+                           fg=T["dim"], font=(MONO, 10), anchor="w", justify="left",
+                           wraplength=330)
+        ssl_val.pack(fill="x", padx=12)
+        self.site_cartes["ssl"] = ssl_val
+        self.site_ssl_detail = tk.Label(sp, text="", bg=T["panel"], fg=T["dim"],
+                                        font=(MONO, 9), anchor="nw", justify="left",
+                                        wraplength=340)
+        self.site_ssl_detail.pack(fill="both", expand=True, padx=12, pady=(6, 10))
+        # DNS
+        dp = self._term_panel(milieu)
+        dp.grid(row=0, column=2, sticky="nsew")
+        self._term_label(dp, "🌐  DNS", 11, T["blanc"], True).pack(anchor="w", padx=12, pady=(10, 6))
+        self.site_dns_txt = tk.Text(dp, bg=T["sombre"], fg=T["vert2"], bd=0,
+                                    highlightthickness=0, padx=10, pady=8,
+                                    wrap="word", font=(MONO, 9), height=9)
+        self.site_dns_txt.pack(fill="both", expand=True, padx=8, pady=(0, 10))
+        self.site_dns_txt.insert("end", "A     en attente…\nAAAA  en attente…\n"
+                                 "MX    en attente…\nTXT   en attente…\nNS    en attente…")
+        self.site_dns_txt.configure(state="disabled")
+        # ── Journal du terminal + historique ──
+        bas = tk.Frame(racine, bg=T["bg"])
+        bas.pack(fill="both", expand=True, padx=18, pady=(9, 12))
+        bas.grid_columnconfigure(0, weight=3, uniform="termbas")
+        bas.grid_columnconfigure(1, weight=1, uniform="termbas")
+        journal = self._term_panel(bas)
+        journal.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        tete_j = tk.Frame(journal, bg=T["panel"])
+        tete_j.pack(fill="x", padx=12, pady=(9, 4))
+        self._term_label(tete_j, ">_  JOURNAL DU TERMINAL", 11, T["blanc"], True).pack(side="left")
+        for txt, cmd in (("[ COPIER ]", self._site_copier_journal),
+                         ("[ EFFACER ]", self._site_effacer_journal)):
+            b = tk.Label(tete_j, text=txt, bg=T["panel"], fg=T["dim"],
+                         font=(MONO, 9, "bold"), cursor="hand2")
+            b.pack(side="right", padx=(10, 0))
+            b.bind("<Button-1>", lambda e, c=cmd: c())
+        self.site_txt = tk.Text(journal, bg=T["sombre"], fg=T["vert2"], bd=0,
+                                highlightthickness=0, padx=14, pady=10, wrap="word", spacing1=2, spacing3=2,
+                                font=(MONO, 10), height=9,
+                                insertbackground=T["vert"])
+        sb = ttk.Scrollbar(journal, orient="vertical", command=self.site_txt.yview)
+        self.site_txt.configure(yscrollcommand=sb.set)
+        self.site_txt.pack(side="left", fill="both", expand=True, pady=(0, 10))
+        sb.pack(side="right", fill="y", pady=(0, 10))
+        for tag, kw in (("h1", dict(font=(MONO, 14, "bold"), foreground=T["vert"], spacing3=6)),
+                        ("h2", dict(font=(MONO, 11, "bold"), foreground=T["vert"],
+                                    spacing1=12, spacing3=3)),
+                        ("muted", dict(foreground=T["dim"], font=(MONO, 9))),
+                        ("ok", dict(foreground=T["vert"], font=(MONO, 10, "bold"))),
+                        ("warn", dict(foreground=T["ambre"], font=(MONO, 10, "bold"))),
+                        ("bad", dict(foreground=T["rouge"], font=(MONO, 10, "bold"))),
+                        ("mono", dict(font=(MONO, 10), foreground=T["vert2"]))):
+            self.site_txt.tag_configure(tag, **kw)
+        self._site_journal("[INFO]  Moteur ColaNet prêt. Entre une cible puis LANCER LE SCAN.")
+        self._site_journal("[....]  En attente de lancement…")
+        histo = self._term_panel(bas)
+        histo.grid(row=0, column=1, sticky="nsew")
+        self._term_label(histo, "HISTORIQUE", 11, T["blanc"], True).pack(
+            anchor="w", padx=12, pady=(10, 2))
+        self._term_label(histo, "Double-clic : remettre l'adresse.", 8, T["dim"]).pack(
+            anchor="w", padx=12, pady=(0, 8))
+        self.site_histo = tk.Listbox(histo, bg=T["sombre"], fg=T["vert2"], bd=0,
+                                     highlightthickness=0, font=(MONO, 9), height=9,
+                                     selectbackground=T["vert"], selectforeground=T["sur_accent"])
+        self.site_histo.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        self.site_histo.bind("<Double-Button-1>", self._site_histo_clic)
+        self._site_histo_rafraichir()
+
+    def _site_dessiner_cercle(self, pct, mot):
+        T = self._TERM
+        c = getattr(self, "site_cercle", None)
+        if c is None:
+            return
+        try:
+            c.delete("all")
+            cx = cy = 107
+            for r, coul, larg in ((96, T["anneau"], 9), (85, T["bord"], 3),
+                                  (74, T["vert"], 5)):
+                c.create_oval(cx - r, cy - r, cx + r, cy + r,
+                              outline=coul, width=larg)
+            if pct > 0:
+                c.create_arc(cx - 74, cy - 74, cx + 74, cy + 74, start=90,
+                             extent=-3.6 * max(0, min(100, pct)), style="arc",
+                             outline=T["vert"], width=7)
+            c.create_line(cx, 42, cx, 58, fill=T["vert2"], width=1)
+            c.create_line(cx - 10, 50, cx + 10, 50, fill=T["vert2"], width=1)
+            c.create_text(cx, 80, text="LANCER", fill=T["blanc"],
+                          font=(MONO, 17, "bold"))
+            c.create_text(cx, 104, text="LE SCAN", fill=T["vert"],
+                          font=(MONO, 19, "bold"))
+            c.create_text(cx, 126, text="[ ENTRÉE ]", fill=T["dim"],
+                          font=(MONO, 9))
+            # Bien à l'intérieur de l'anneau (avant : coupé en bas).
+            c.create_text(cx, 143, text="%s · %d %%" % (mot, int(pct)),
+                          fill=T["vert2"], font=(MONO, 9, "bold"))
+        except tk.TclError:
+            pass
+
+    def _site_journal(self, ligne, tag="mono"):
+        try:
+            heure = time.strftime("%H:%M:%S")
+            # _write() laisse le journal en lecture seule : réactiver le
+            # temps d'écrire, sinon Effacer et les lignes sont ignorés.
+            self.site_txt.configure(state="normal")
+            self.site_txt.insert("end", "[%s]  %s\n" % (heure, ligne), tag)
+            self.site_txt.see("end-1c")
+            self.site_txt.yview_moveto(1.0)
+            self.site_txt.configure(state="disabled")
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _site_effacer_journal(self):
+        try:
+            self.site_txt.configure(state="normal")
+            self.site_txt.delete("1.0", "end")
+            self.site_txt.configure(state="disabled")
+            self._site_journal("[INFO]  Journal effacé.")
+        except tk.TclError:
+            pass
+
+    def _site_copier_journal(self):
+        try:
+            texte = self.site_txt.get("1.0", "end").strip()
+            self.clipboard_clear()
+            self.clipboard_append(texte)
+            self._site_journal("[INFO]  Journal copié dans le presse-papiers.", "ok")
+        except tk.TclError:
+            pass
+
+    def _site_histo_lire(self):
+        try:
+            with open(self._SITE_HISTO, encoding="utf-8") as f:
+                d = json.load(f)
+            return d if isinstance(d, list) else []
+        except Exception:
+            return []
+
+    def _site_histo_rafraichir(self):
+        if not hasattr(self, "site_histo"):
+            return
+        self.site_histo.delete(0, "end")
+        for e in self._site_histo_lire()[:20]:
+            self.site_histo.insert("end", "%s  ·  %s/100  ·  %s" % (
+                e.get("hote", "?"), e.get("score", "?"), e.get("date", "")))
+
+    def _site_histo_clic(self, _=None):
+        sel = self.site_histo.curselection()
+        histo = self._site_histo_lire()
+        if sel and sel[0] < len(histo):
+            self.site_url.set(histo[sel[0]].get("url") or histo[sel[0]].get("hote", ""))
+
+    @staticmethod
+    def _site_normaliser(brut):
+        brut = (brut or "").strip()
+        if not brut:
+            raise ValueError("Entre d'abord une adresse, par exemple example.com")
+        if "://" not in brut:
+            brut = "https://" + brut
+        u = urllib.parse.urlparse(brut)
+        if u.scheme not in ("http", "https") or not u.hostname:
+            raise ValueError("Adresse invalide : mets un domaine ou une URL http(s), par exemple https://example.com")
+        hote = u.hostname.strip(".").lower()
+        if " " in hote or ".." in hote:
+            raise ValueError("Adresse invalide : vérifie le domaine.")
+        port = u.port or (443 if u.scheme == "https" else 80)
+        chemin = u.path or "/"
+        if u.query:
+            chemin += "?" + u.query
+        return {"url": brut, "scheme": u.scheme, "hote": hote, "port": port, "chemin": chemin}
+
+    def _site_lancer(self):
+        try:
+            cible = self._site_normaliser(self.site_url.get())
+        except ValueError as e:
+            messagebox.showinfo("Scanner site web", str(e))
+            return
+        try:
+            ip = ipaddress.ip_address(cible["hote"])
+            prive = ip.is_private or ip.is_loopback
+        except ValueError:
+            prive = cible["hote"] in ("localhost",) or cible["hote"].endswith(".local")
+        if prive and not messagebox.askyesno(
+                "Adresse locale", "Cette adresse est locale/privée. Scanner seulement si c'est ton équipement. Continuer ?"):
+            return
+        self._site_token += 1
+        token = self._site_token
+        self.site_btn.configure(state="disabled", text="⏳ SCAN EN COURS…")
+        self.site_btn_stop.configure(state="normal")
+        self.site_btn_json.configure(state="disabled")
+        self.site_btn_pdf.configure(state="disabled")
+        self.site_progress.pack(fill="x", padx=14, pady=(0, 8))
+        self.site_progress.configure(value=2)
+        self._site_statut("⏳ Scan en cours… DNS", 2)
+        threading.Thread(target=self._site_worker, args=(cible, token), daemon=True).start()
+
+    def _site_arreter(self):
+        self._site_token += 1
+        self._site_fin_ui("■ Scan arrêté.", 0)
+
+    def _site_statut(self, texte, pct=None, journal=True):
+        try:
+            self.site_statut.configure(text=texte)
+            if pct is not None and hasattr(self, "site_progress"):
+                self.site_progress.configure(value=max(0, min(100, pct)))
+                self._site_pct = pct
+                mot = "TERMINÉ" if pct >= 100 else ("SCAN" if pct > 0 else "PRÊT")
+                self._site_dessiner_cercle(pct, mot)
+            if journal and texte and texte != getattr(self, "_site_dernier_statut", None):
+                self._site_dernier_statut = texte
+                self._site_journal("[SCAN]  " + texte)
+        except tk.TclError:
+            pass
+
+    def _site_fin_ui(self, texte, pct=100):
+        try:
+            self.site_btn.configure(state="normal", text="▶  LANCER LE SCAN")
+            self.site_btn_stop.configure(state="disabled")
+            # Pas de ligne journal ici : le rapport complet vient d'être
+            # affiché, l'ajout décalait le défilement (1re ligne coupée).
+            self._site_statut(texte, pct, journal=False)
+            if pct >= 100:
+                self.after(900, lambda: self.site_progress.pack_forget())
+        except tk.TclError:
+            pass
+
+    @staticmethod
+    def _site_dns_requete(hote, qtype):
+        # Requête DNS UDP minimale (A/AAAA/MX/TXT/NS), sans dépendance.
+        tid = secrets.randbits(16)
+        qname = b"".join(bytes([len(x)]) + x.encode("idna") for x in hote.split(".") if x) + b"\x00"
+        paquet = struct.pack(">HHHHHH", tid, 0x0100, 1, 0, 0, 0) + qname + struct.pack(">HH", qtype, 1)
+        for serveur in ("1.1.1.1", "8.8.8.8"):
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+                    sk.settimeout(2.5)
+                    sk.sendto(paquet, (serveur, 53))
+                    data, _ = sk.recvfrom(4096)
+                break
+            except OSError:
+                data = None
+        if not data or len(data) < 12:
+            return []
+        qd, an = struct.unpack(">HH", data[4:8])
+        pos = 12
+        def nom(p):
+            morceaux, saut, garde = [], None, 0
+            while p < len(data) and garde < 40:
+                garde += 1
+                n = data[p]
+                if n == 0:
+                    return ".".join(morceaux), (saut if saut is not None else p + 1)
+                if n & 0xC0 == 0xC0 and p + 1 < len(data):
+                    if saut is None:
+                        saut = p + 2
+                    p = ((n & 0x3F) << 8) | data[p + 1]
+                    continue
+                morceaux.append(data[p + 1:p + 1 + n].decode("utf-8", "replace"))
+                p += 1 + n
+            return ".".join(morceaux), (saut if saut is not None else p)
+        for _ in range(qd):
+            _, pos = nom(pos)
+            pos += 4
+        out = []
+        for _ in range(an):
+            if pos + 10 > len(data):
+                break
+            _, pos = nom(pos)
+            typ, _cls, _ttl, rdlen = struct.unpack(">HHIH", data[pos:pos + 10])
+            pos += 10
+            rdata, debut = data[pos:pos + rdlen], pos
+            pos += rdlen
+            try:
+                if typ == 1 and rdlen == 4:
+                    out.append(socket.inet_ntoa(rdata))
+                elif typ == 28 and rdlen == 16:
+                    out.append(socket.inet_ntop(socket.AF_INET6, rdata))
+                elif typ == 15 and rdlen > 3:
+                    pref = struct.unpack(">H", rdata[:2])[0]
+                    out.append("%s (priorité %s)" % (nom(debut + 2)[0], pref))
+                elif typ in (2, 5):
+                    out.append(nom(debut)[0])
+                elif typ == 16:
+                    txt, i = [], 0
+                    while i < len(rdata):
+                        n = rdata[i]
+                        txt.append(rdata[i + 1:i + 1 + n].decode("utf-8", "replace"))
+                        i += 1 + n
+                    out.append("".join(txt))
+            except Exception:
+                pass
+        return out
+
+    def _site_http(self, cible):
+        class SansRedirection(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        ouvreur = urllib.request.build_opener(SansRedirection)
+        url = "%s://%s%s%s" % (cible["scheme"], cible["hote"],
+                               (":%s" % cible["port"]) if cible["port"] not in (80, 443) else "",
+                               cible["chemin"])
+        redirections, debut = [], time.time()
+        for _ in range(6):
+            req = urllib.request.Request(url, headers={
+                "User-Agent": "ColaNet/%s (scanner défensif)" % VERSION,
+                "Accept": "text/html,*/*;q=0.8"})
+            try:
+                with ouvreur.open(req, timeout=8) as r:
+                    statut, entetes = r.status, {k.lower(): v for k, v in r.headers.items()}
+                    corps = r.read(65536).decode("utf-8", "replace")
+            except urllib.error.HTTPError as e:
+                statut, entetes = e.code, {k.lower(): v for k, v in e.headers.items()}
+                try:
+                    corps = e.read(65536).decode("utf-8", "replace")
+                except Exception:
+                    corps = ""
+            if statut in (301, 302, 303, 307, 308) and entetes.get("location"):
+                suivant = urllib.parse.urljoin(url, entetes["location"])
+                redirections.append({"de": url, "vers": suivant, "statut": statut})
+                url = suivant
+                continue
+            return {"url_finale": url, "statut": statut, "entetes": entetes,
+                    "corps": corps, "redirections": redirections,
+                    "temps_ms": round((time.time() - debut) * 1000)}
+        raise OSError("Trop de redirections (plus de 5).")
+
+    def _site_ssl(self, hote, port=443):
+        info = {"present": False, "valide": False}
+        try:
+            ctx = ssl.create_default_context()
+            with socket.create_connection((hote, port), timeout=5) as s:
+                with ctx.wrap_socket(s, server_hostname=hote) as ss:
+                    cert, info["tls"] = ss.getpeercert(), ss.version()
+            info["present"] = info["valide"] = True
+        except Exception as e:
+            info["erreur"] = str(e)[:180]
+            # Relire le certificat sans validation pour l'afficher quand même.
+            try:
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                with socket.create_connection((hote, port), timeout=5) as s:
+                    with ctx.wrap_socket(s, server_hostname=hote) as ss:
+                        der, info["tls"] = ss.getpeercert(binary_form=True), ss.version()
+                if der:
+                    info["present"] = True
+                    with tempfile.NamedTemporaryFile("wb", suffix=".pem", delete=False) as f:
+                        f.write(ssl.DER_cert_to_PEM_cert(der).encode())
+                        chemin = f.name
+                    try:
+                        cert = ssl._ssl._test_decode_cert(chemin)
+                    finally:
+                        os.unlink(chemin)
+                else:
+                    return info
+            except Exception:
+                return info
+        subj = {k: v for t in cert.get("subject", ()) for k, v in t}
+        iss = {k: v for t in cert.get("issuer", ()) for k, v in t}
+        info["sujet"] = subj.get("commonName", "")
+        info["emetteur"] = iss.get("organizationName") or iss.get("commonName", "")
+        info["expire"] = cert.get("notAfter", "")
+        info["san"] = [v for k, v in cert.get("subjectAltName", ())][:10]
+        try:
+            fin = datetime.datetime.strptime(info["expire"], "%b %d %H:%M:%S %Y %Z")
+            info["jours_restants"] = (fin - datetime.datetime.utcnow()).days
+        except Exception:
+            pass
+        return info
+
+    def _site_worker(self, cible, token):
+        def vivant():
+            return token == self._site_token
+        def statut(txt, pct):
+            if vivant():
+                self.after(0, self._site_statut, txt, pct)
+        try:
+            hote = cible["hote"]
+            dns = {}
+            debut_dns = time.time()
+            try:
+                infos = socket.getaddrinfo(hote, None)
+                dns["A"] = sorted({i[4][0] for i in infos if i[0] == socket.AF_INET})
+                dns["AAAA"] = sorted({i[4][0] for i in infos if i[0] == socket.AF_INET6})
+            except OSError as e:
+                raise OSError("DNS introuvable pour %s : %s" % (hote, e))
+            dns_ms = max(1, round((time.time() - debut_dns) * 1000))
+            if not dns["A"] and not dns["AAAA"]:
+                raise OSError("DNS : aucune adresse IP pour %s." % hote)
+            for nom, qtype in (("MX", 15), ("TXT", 16), ("NS", 2)):
+                if not vivant():
+                    return
+                dns[nom] = self._site_dns_requete(hote, qtype)
+            statut("⏳ Scan en cours… site + SSL", 30)
+            http, http_erreur = None, ""
+            try:
+                http = self._site_http(cible)
+            except Exception as e:
+                http_erreur = str(e)[:220]
+                if cible["scheme"] == "https":
+                    try:
+                        http = self._site_http(dict(cible, scheme="http", port=80))
+                    except Exception:
+                        pass
+            ssl_info = self._site_ssl(hote, 443) if vivant() else {}
+            statut("⏳ Scan en cours… ports courants", 55)
+            ip = (dns["A"] or dns["AAAA"])[0]
+            def sonde(port):
+                debut = time.time()
+                try:
+                    with socket.create_connection((ip, port), timeout=1.4):
+                        return port, max(1, round((time.time() - debut) * 1000))
+                except OSError:
+                    return None
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                reponses = [x for x in pool.map(sonde, self._SITE_PORTS) if x]
+            ouverts = sorted(p for p, _ms in reponses)
+            tcp_ms = {p: ms for p, ms in reponses}
+            if not vivant():
+                return
+            statut("⏳ Scan en cours… score", 85)
+            entetes = (http or {}).get("entetes", {})
+            corps = (http or {}).get("corps", "")
+            securite = {
+                "HSTS": "strict-transport-security" in entetes,
+                "CSP": "content-security-policy" in entetes,
+                "X-Content-Type-Options": "x-content-type-options" in entetes,
+                "X-Frame-Options / frame-ancestors": ("x-frame-options" in entetes or
+                                                      "frame-ancestors" in entetes.get("content-security-policy", "")),
+                "Referrer-Policy": "referrer-policy" in entetes,
+                "Permissions-Policy": "permissions-policy" in entetes,
+            }
+            bas = (corps[:65536] + " " + " ".join(entetes.values())).lower()
+            techs = []
+            for nom, signes in (("WordPress", ("wp-content", "wordpress")), ("Shopify", ("cdn.shopify",)),
+                                ("WooCommerce", ("woocommerce",)), ("React", ("react", "_next/static")),
+                                ("Vue.js", ("vue.js", "__vue__")), ("Angular", ("ng-version", "angular")),
+                                ("jQuery", ("jquery",)), ("Cloudflare", ("cloudflare",)),
+                                ("nginx", ("nginx",)), ("Apache", ("apache",)),
+                                ("PHP", ("php",)), ("ASP.NET", ("asp.net",))):
+                if any(x in bas for x in signes):
+                    techs.append(nom)
+            titre = ""
+            m = re.search(r"<title[^>]*>(.*?)</title>", corps, re.I | re.S)
+            if m:
+                titre = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(1))).strip()[:160]
+            # Score par composantes qui s'additionnent (total 100) :
+            # DNS 10 + hôte 10 + site HTTP 25 + HTTPS/SSL 20 +
+            # en-têtes 20 + ports 15. Un hôte DNS/box sans site web
+            # obtient un score bas expliqué, pas un 40 mystérieux.
+            en_ligne = bool(http)
+            hote_repond = bool(en_ligne or ouverts or ssl_info.get("present"))
+            etat = "en_ligne" if en_ligne else ("partiel" if hote_repond else "hors_ligne")
+            raisons, score = [], 0
+            def points(n, texte):
+                nonlocal score
+                score += n
+                raisons.append("+%s : %s" % (n, texte))
+            points(10, "DNS répond (%s en %s ms)" % (ip, dns_ms))
+            if hote_repond:
+                detail = (", ".join(str(p) for p in ouverts) if ouverts else "SSL")
+                points(10, "l'hôte répond (port(s) %s)" % detail)
+            else:
+                raisons.append("+0 : aucun port testé ne répond")
+            temps = (http or {}).get("temps_ms")
+            if en_ligne:
+                pts_http = 25
+                if temps and temps > 2000:
+                    pts_http = 15
+                elif temps and temps > 1000:
+                    pts_http = 20
+                points(pts_http, "site web répond en HTTP %s%s" % (
+                    http.get("statut"), " en %s ms" % temps if temps else ""))
+            else:
+                raisons.append("+0 : pas de site web HTTP/HTTPS (normal pour une box, un DNS ou un équipement)")
+            finale_https = bool(http and http["url_finale"].startswith("https://"))
+            if ssl_info.get("valide") and (finale_https or not en_ligne):
+                if ssl_info.get("jours_restants", 999) < 30:
+                    points(12, "certificat SSL valide mais expire dans moins de 30 jours")
+                else:
+                    points(20, "HTTPS avec certificat SSL valide")
+            elif ssl_info.get("present"):
+                points(8, "certificat SSL présent mais invalide ou non vérifiable")
+            elif en_ligne and finale_https:
+                raisons.append("+0 : HTTPS sans certificat lisible")
+            else:
+                raisons.append("+0 : pas de HTTPS / certificat SSL")
+            nb_entetes_ok = sum(1 for v in securite.values() if v)
+            if en_ligne:
+                points(round(20 * nb_entetes_ok / len(securite)),
+                       "en-têtes de sécurité %s/%s présents" % (nb_entetes_ok, len(securite)))
+                manquants = [k for k, v in securite.items() if not v]
+                if manquants:
+                    raisons.append("Manquants : " + ", ".join(manquants))
+            else:
+                raisons.append("+0 : en-têtes de sécurité non évaluables sans site web")
+            if hote_repond:
+                penalites = []
+                for port, pts, raison in ((21, 8, "FTP en clair"), (110, 8, "POP3 en clair"),
+                                          (143, 8, "IMAP en clair"), (22, 3, "SSH"),
+                                          (25, 3, "SMTP"), (8080, 3, "web alternatif 8080")):
+                    if port in ouverts:
+                        penalites.append((pts, "%s ouvert (port %s)" % (raison, port)))
+                retrait = min(15, sum(p for p, _r in penalites))
+                points(15 - retrait, "ports courants %s" % (
+                    "sans service risqué détecté" if not penalites else
+                    "avec réserve : " + ", ".join(r for _p, r in penalites)))
+            else:
+                raisons.append("+0 : ports non évalués, hôte muet")
+            score = max(0, min(100, score))
+            # Temps affiché : HTTP si site, sinon TCP du port le plus
+            # rapide, sinon DNS. Jamais vide quand quelque chose répond.
+            if temps:
+                temps_affiche, temps_source = temps, "HTTP"
+            elif tcp_ms:
+                port_rapide = min(tcp_ms, key=tcp_ms.get)
+                temps_affiche, temps_source = tcp_ms[port_rapide], "TCP port %s" % port_rapide
+            else:
+                temps_affiche, temps_source = dns_ms, "DNS"
+            resultat = {"url": cible["url"], "hote": hote, "date": datetime.datetime.now().strftime("%d/%m/%Y %H:%M"),
+                        "en_ligne": en_ligne, "etat": etat, "dns_ms": dns_ms,
+                        "tcp_ms": {str(k): v for k, v in tcp_ms.items()},
+                        "temps_ms": temps_affiche, "temps_source": temps_source, "http": {k: v for k, v in (http or {}).items() if k != "corps"},
+                        "http_erreur": http_erreur, "titre": titre, "dns": dns, "ssl": ssl_info,
+                        "ports_ouverts": ouverts, "entetes_securite": securite,
+                        "serveur": entetes.get("server", ""), "technologies": techs,
+                        "score": score, "score_raisons": raisons}
+            histo = self._site_histo_lire()
+            histo.insert(0, {k: resultat[k] for k in ("url", "hote", "date", "score", "en_ligne")})
+            try:
+                with open(self._SITE_HISTO, "w", encoding="utf-8") as f:
+                    json.dump(histo[:20], f, ensure_ascii=False, indent=1)
+            except OSError:
+                pass
+            if vivant():
+                self.after(0, self._site_afficher, resultat)
+        except Exception as e:
+            if vivant():
+                self.after(0, self._site_erreur, str(e))
+
+    def _site_erreur(self, message):
+        self._write(self.site_txt, [("■ Scan impossible\n", "bad"),
+                                    (message + "\n\n", "mono"),
+                                    ("Vérifie l'adresse, ta connexion Internet, puis réessaie. "
+                                     "Un site peut aussi bloquer les scans.", "muted")])
+        self.site_cartes["etat"].configure(text="■ Erreur", fg="#ff4d5e")
+        self._site_fin_ui("■ Scan interrompu : " + message[:90], 100)
+
+    def _site_afficher(self, r):
+        self._site_resultat = r
+        http, ssl_info = r["http"], r["ssl"]
+        etat = r.get("etat") or ("en_ligne" if r["en_ligne"] else "hors_ligne")
+        self.site_cartes["etat"].configure(
+            text=("● En ligne (%s)" % http.get("statut")) if etat == "en_ligne" else
+                 "▲ Partiel — DNS/hôte répond, pas de site" if etat == "partiel" else
+                 "■ Hors ligne",
+            fg=ACCENT if etat == "en_ligne" else "#ffb020" if etat == "partiel" else "#ff4d5e")
+        self.site_cartes["temps"].configure(
+            text=("%s ms (%s)" % (r["temps_ms"], r.get("temps_source", "HTTP")))
+                 if r.get("temps_ms") else "—", fg=FG)
+        ips = r["dns"].get("A") or r["dns"].get("AAAA") or ["—"]
+        self.site_cartes["ip"].configure(text=ips[0], fg=FG)
+        if ssl_info.get("valide"):
+            txt_ssl, coul = "● Valide", ACCENT
+            if ssl_info.get("jours_restants") is not None:
+                txt_ssl += "\n%s jours" % ssl_info["jours_restants"]
+        elif ssl_info.get("present"):
+            txt_ssl, coul = "▲ À vérifier", "#ffb020"
+        else:
+            txt_ssl, coul = "■ Absent", "#ff4d5e"
+        self.site_cartes["ssl"].configure(text=txt_ssl, fg=coul)
+        self.site_cartes["ports"].configure(
+            text=", ".join(str(p) for p in r["ports_ouverts"]) or "aucun", fg=FG)
+        coul_score = ACCENT
+        self.site_cartes["score"].configure(text="%s" % r["score"], fg=coul_score)
+        self._site_maj_terminal(r)
+        lignes = [("🌐 %s\n" % r["hote"], "h1")]
+        if r["titre"]:
+            lignes.append(("Titre : %s\n" % r["titre"], "muted"))
+        lignes += [("État\n", "h2"),
+                   (("● En ligne — HTTP %s en %s ms\n" % (http.get("statut"), http.get("temps_ms")))
+                    if etat == "en_ligne" else
+                    "▲ Partiel — DNS/hôte répond, mais pas de site web HTTP/HTTPS\n"
+                    if etat == "partiel" else "■ Hors ligne — rien ne répond\n",
+                    "ok" if etat == "en_ligne" else "warn" if etat == "partiel" else "bad"),
+                   ("Temps de réponse : %s ms (%s) · DNS : %s ms\n" % (
+                       r.get("temps_ms", "—"), r.get("temps_source", "—"),
+                       r.get("dns_ms", "—")), "mono"),
+                   ("URL finale : %s\n" % http.get("url_finale", "—"), "mono")]
+        if r["http_erreur"]:
+            lignes.append(("Erreur première tentative : %s\n" % r["http_erreur"], "warn"))
+        if http.get("redirections"):
+            lignes.append(("Redirections\n", "h2"))
+            for red in http["redirections"]:
+                lignes.append(("• %s → %s (%s)\n" % (red["de"], red["vers"], red["statut"]), "mono"))
+        lignes.append(("DNS\n", "h2"))
+        for cle in ("A", "AAAA", "MX", "TXT", "NS"):
+            vals = r["dns"].get(cle) or []
+            lignes.append(("%s : %s\n" % (cle, " · ".join(vals[:8]) if vals else "—"), "mono"))
+        lignes.append(("Certificat SSL\n", "h2"))
+        if ssl_info.get("present"):
+            lignes += [("Émetteur : %s\n" % (ssl_info.get("emetteur") or "—"), "mono"),
+                       ("Sujet : %s\n" % (ssl_info.get("sujet") or "—"), "mono"),
+                       ("Expire : %s%s\n" % (ssl_info.get("expire") or "—",
+                        (" (%s jours restants)" % ssl_info["jours_restants"])
+                        if ssl_info.get("jours_restants") is not None else ""), "mono"),
+                       ("TLS : %s · Valide : %s\n" % (ssl_info.get("tls") or "—",
+                        "oui" if ssl_info.get("valide") else "non / à vérifier"),
+                        "ok" if ssl_info.get("valide") else "warn")]
+            if ssl_info.get("erreur"):
+                lignes.append(("Détail : %s\n" % ssl_info["erreur"], "warn"))
+        else:
+            lignes.append(("Aucun certificat lisible sur le port 443.\n", "bad"))
+        lignes.append(("Ports courants ouverts\n", "h2"))
+        if r["ports_ouverts"]:
+            for port in r["ports_ouverts"]:
+                lignes.append(("• %s — %s\n" % (port, self._SITE_PORTS.get(port, "")), "mono"))
+        else:
+            lignes.append(("Aucun des ports testés ne répond.\n", "muted"))
+        lignes.append(("En-têtes de sécurité\n", "h2"))
+        for nom, present in r["entetes_securite"].items():
+            lignes.append(("%s %s\n" % ("●" if present else "▲ absent :", nom),
+                           "ok" if present else "warn"))
+        lignes.append(("Serveur et technologies (indices)\n", "h2"))
+        lignes.append(("Serveur : %s\n" % (r["serveur"] or "non annoncé"), "mono"))
+        lignes.append(("Technologies probables : %s\n" %
+                       (", ".join(r["technologies"]) if r["technologies"] else "non détectées"), "mono"))
+        lignes.append(("Score expliqué : %s / 100\n" % r["score"], "h2"))
+        for raison in r["score_raisons"]:
+            lignes.append(("• %s\n" % raison, "mono"))
+        lignes.append(("\nContrôles simples et défensifs : un port ouvert ou un en-tête absent "
+                        "n'est pas automatiquement une faille.\n", "muted"))
+        self._write(self.site_txt, lignes)
+        self.site_txt.yview_moveto(0.0)
+        self.site_btn_json.configure(state="normal")
+        self.site_btn_pdf.configure(state="normal")
+        self._site_histo_rafraichir()
+        self._site_fin_ui("● Scan terminé : %s — score %s/100" % (r["hote"], r["score"]), 100)
+
+
+    def _site_maj_terminal(self, r):
+        T = self._TERM
+        try:
+            ouverts = set(r.get("ports_ouverts") or [])
+            for port, (tuile, etat) in getattr(self, "site_tuiles", {}).items():
+                if port in ouverts:
+                    fond, coul, mot = T["ouvert"], T["vert"], "OUVERT"
+                else:
+                    fond, coul, mot = T["ferme"], T["dim"], "FERMÉ"
+                tuile.configure(bg=fond, highlightbackground=coul if port in ouverts else T["bord_ferme"])
+                for enfant in tuile.winfo_children():
+                    enfant.configure(bg=fond, fg=coul)
+                etat.configure(text=mot)
+            lignes = []
+            for cle in ("A", "AAAA", "MX", "TXT", "NS"):
+                vals = r["dns"].get(cle) or []
+                for v in vals[:6]:
+                    lignes.append("%-5s %s" % (cle, v))
+                if not vals:
+                    lignes.append("%-5s —" % cle)
+            self.site_dns_txt.configure(state="normal")
+            self.site_dns_txt.delete("1.0", "end")
+            self.site_dns_txt.insert("end", "\n".join(lignes))
+            self.site_dns_txt.configure(state="disabled")
+            ssl_info = r["ssl"]
+            if ssl_info.get("present"):
+                self.site_ssl_detail.configure(text=(
+                    "Émetteur : %s\nExpire : %s%s\nTLS : %s\nScore : %s/100\n"
+                    "En-têtes sécurité : %s/%s" % (
+                        ssl_info.get("emetteur") or "—",
+                        ssl_info.get("expire") or "—",
+                        (" (%s j)" % ssl_info["jours_restants"])
+                        if ssl_info.get("jours_restants") is not None else "",
+                        ssl_info.get("tls") or "—", r["score"],
+                        sum(1 for v in r["entetes_securite"].values() if v),
+                        len(r["entetes_securite"]))))
+            else:
+                self.site_ssl_detail.configure(
+                    text="Aucun certificat lisible (port 443).\nScore : %s/100" % r["score"])
+        except (tk.TclError, AttributeError, KeyError):
+            pass
+
+    def _site_texte_rapport(self, r):
+        lignes = ["ColaNet — Scanner site web", "Site : %s" % r["hote"],
+                  "Date : %s" % r["date"], "Score : %s/100" % r["score"], "",
+                  "État : %s" % {"en_ligne": "en ligne", "partiel": "partiel (DNS/hôte répond, pas de site web)", "hors_ligne": "hors ligne"}.get(r.get("etat"), "en ligne" if r["en_ligne"] else "hors ligne"),
+                  "URL finale : %s" % r["http"].get("url_finale", "—"),
+                  "Temps de réponse : %s ms (%s)" % (r.get("temps_ms", "—"), r.get("temps_source", "—")), "", "DNS"]
+        for cle in ("A", "AAAA", "MX", "TXT", "NS"):
+            lignes.append("%s : %s" % (cle, " · ".join(r["dns"].get(cle) or ["—"])))
+        lignes += ["", "SSL : émetteur %s, expire %s, valide %s" % (
+            r["ssl"].get("emetteur", "—"), r["ssl"].get("expire", "—"),
+            "oui" if r["ssl"].get("valide") else "non"),
+            "Ports ouverts : %s" % (", ".join(str(p) for p in r["ports_ouverts"]) or "aucun"),
+            "Serveur : %s" % (r["serveur"] or "non annoncé"),
+            "Technologies : %s" % (", ".join(r["technologies"]) or "non détectées"), "",
+            "En-têtes de sécurité"]
+        lignes += ["%s : %s" % (k, "présent" if v else "absent")
+                   for k, v in r["entetes_securite"].items()]
+        lignes += ["", "Score expliqué"] + ["- " + x for x in r["score_raisons"]]
+        return lignes
+
+
+    def _site_pdf_magazine(self, chemin, r):
+        """PDF magazine du scanner, aux couleurs du thème actif."""
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.units import mm
+        from reportlab.lib.utils import ImageReader
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+        from reportlab.pdfgen import canvas as pdfcanvas
+
+        def couleur(hexa):
+            hexa = str(hexa or "#888888").lstrip("#")
+            if len(hexa) != 6:
+                hexa = "888888"
+            return tuple(int(hexa[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+        def propre(texte):
+            texte = str(texte if texte not in (None, "") else "—")
+            texte = texte.replace(">_", "")
+            for ch in "🥤⛔🌐🔒✅⚠️📄▶■⏳◎▦☑":
+                texte = texte.replace(ch, "")
+            for avant, apres in (("•", "-"), ("−", "-"), ("→", "->"),
+                                 ("—", "-"), ("–", "-"), ("…", "...")):
+                texte = texte.replace(avant, apres)
+            texte = " ".join(texte.split()) or "—"
+            return texte.encode("latin-1", "replace").decode("latin-1")
+
+        def tronquer(texte, police, taille, largeur_max):
+            texte = propre(texte)
+            if stringWidth(texte, police, taille) <= largeur_max:
+                return texte
+            while texte and stringWidth(texte + "...", police, taille) > largeur_max:
+                texte = texte[:-1]
+            return texte.rstrip() + "..."
+
+        def envelopper(texte, police, taille, largeur_max, max_lignes=4):
+            mots, lignes, ligne = propre(texte).split(), [], ""
+            for mot in mots:
+                # Mot très long (URL, TXT DNS) : découpé pour ne pas déborder.
+                while stringWidth(mot, police, taille) > largeur_max and len(mot) > 4:
+                    coupe = max(4, int(len(mot) * largeur_max /
+                                       max(1, stringWidth(mot, police, taille))))
+                    if ligne:
+                        lignes.append(ligne); ligne = ""
+                    lignes.append(mot[:coupe]); mot = mot[coupe:]
+                    if len(lignes) >= max_lignes:
+                        break
+                if len(lignes) >= max_lignes:
+                    break
+                essai = (ligne + " " + mot).strip()
+                if stringWidth(essai, police, taille) <= largeur_max:
+                    ligne = essai
+                else:
+                    if ligne:
+                        lignes.append(ligne)
+                    ligne = mot
+                if len(lignes) >= max_lignes:
+                    break
+            if ligne and len(lignes) < max_lignes:
+                lignes.append(ligne)
+            return lignes or ["—"]
+
+        c = pdfcanvas.Canvas(chemin, pagesize=A4)
+        c.setTitle("ColaNet — Scanner site web — %s" % propre(r.get("hote")))
+        c.setAuthor("ColaNet")
+        largeur, hauteur = A4
+        vert, ambre, rouge = "#2ee66b", "#ffb020", "#ff4d5e"
+        score = max(0, min(100, int(r.get("score") or 0)))
+        page = [0]
+        http = r.get("http") or {}
+        ssl_info = r.get("ssl") or {}
+        dns = r.get("dns") or {}
+        entetes = r.get("entetes_securite") or {}
+        ouverts = set(r.get("ports_ouverts") or [])
+        nb_entetes = sum(1 for v in entetes.values() if v)
+
+        def fond():
+            c.setFillColorRGB(*couleur(BG)); c.setFillAlpha(1)
+            c.rect(0, 0, largeur, hauteur, stroke=0, fill=1)
+            for x, y, rayon, teinte in ((largeur - 14*mm, hauteur - 10*mm, 44*mm, ACCENT),
+                                        (6*mm, 18*mm, 34*mm, vert)):
+                for i in range(5, 0, -1):
+                    c.setFillColorRGB(*couleur(teinte)); c.setFillAlpha(0.04)
+                    c.circle(x, y, rayon * i / 5, stroke=0, fill=1)
+            c.setFillAlpha(1)
+            c.setFillColorRGB(*couleur(ACCENT))
+            c.rect(0, hauteur - 7*mm, largeur, 7*mm, stroke=0, fill=1)
+
+        def pied():
+            page[0] += 1
+            c.setStrokeColorRGB(*couleur(ACCENT)); c.setLineWidth(1.2)
+            c.line(15*mm, 14.5*mm, largeur - 15*mm, 14.5*mm)
+            c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica", 8)
+            c.drawString(15*mm, 11*mm, propre(
+                "ColaNet %s — Scanner site web — audit défensif, données locales." % VERSION))
+            c.drawRightString(largeur - 15*mm, 11*mm, "Page %d" % page[0])
+
+        def nouvelle_page():
+            pied(); c.showPage(); fond()
+
+        def section(y, texte, sous=""):
+            c.setFillColorRGB(*couleur(ACCENT))
+            c.roundRect(15*mm, y - 1*mm, 3*mm, 8*mm, 1.5*mm, stroke=0, fill=1)
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 16)
+            c.drawString(21*mm, y + 1*mm, propre(texte))
+            if sous:
+                c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica", 9)
+                c.drawString(21*mm, y - 5*mm, propre(sous))
+                return y - 13*mm
+            return y - 9*mm
+
+        def panneau(x, y, w, h, teinte=None):
+            c.setFillColorRGB(*couleur(PANEL))
+            c.setStrokeColorRGB(*couleur(teinte or BORDER)); c.setLineWidth(1)
+            c.roundRect(x, y, w, h, 4*mm, stroke=1, fill=1)
+
+        def carte(x, y, w, h, titre, valeur, sous, teinte):
+            panneau(x, y, w, h, teinte)
+            c.setFillColorRGB(*couleur(teinte))
+            c.roundRect(x, y + h - 3*mm, w, 3*mm, 1.5*mm, stroke=0, fill=1)
+            c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica-Bold", 7.5)
+            c.drawString(x + 4*mm, y + h - 9.5*mm,
+                         tronquer(titre, "Helvetica-Bold", 7.5, w - 8*mm))
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 14)
+            c.drawString(x + 4*mm, y + h - 17*mm,
+                         tronquer(valeur, "Helvetica-Bold", 14, w - 8*mm))
+            c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica", 8)
+            for i, ligne in enumerate(envelopper(sous, "Helvetica", 8, w - 8*mm, 2)):
+                c.drawString(x + 4*mm, y + 7*mm - i * 4*mm, ligne)
+
+        def badge(x, y, texte, teinte, w=26*mm):
+            c.setFillColorRGB(*couleur(teinte))
+            c.roundRect(x, y, w, 7*mm, 3.5*mm, stroke=0, fill=1)
+            c.setFillColorRGB(*couleur(texte_sur_couleur(teinte)))
+            c.setFont("Helvetica-Bold", 8)
+            c.drawCentredString(x + w/2, y + 2.4*mm, propre(texte))
+
+        # ── Couverture ──────────────────────────────────────────────
+        fond()
+        try:
+            logo = ImageReader(io.BytesIO(base64.b64decode(LOGO_PNG_B64)))
+            c.saveState()
+            clip = c.beginPath()
+            clip.roundRect(largeur/2 - 29*mm, hauteur - 88*mm, 58*mm, 58*mm, 10*mm)
+            c.clipPath(clip, stroke=0, fill=0)
+            c.drawImage(logo, largeur/2 - 29*mm, hauteur - 88*mm,
+                        width=58*mm, height=58*mm, preserveAspectRatio=True, mask="auto")
+            c.restoreState()
+            c.setStrokeColorRGB(*couleur(ACCENT)); c.setLineWidth(1.2)
+            c.roundRect(largeur/2 - 29*mm, hauteur - 88*mm, 58*mm, 58*mm,
+                        10*mm, stroke=1, fill=0)
+        except Exception:
+            pass
+        c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 38)
+        c.drawCentredString(largeur/2, hauteur - 103*mm, "ColaNet")
+        c.setFillColorRGB(*couleur(ACCENT)); c.setFont("Helvetica-Bold", 21)
+        c.drawCentredString(largeur/2, hauteur - 114*mm, "Scanner site web")
+        c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 17)
+        c.drawCentredString(largeur/2, hauteur - 126*mm,
+                            tronquer(r.get("hote"), "Helvetica-Bold", 17, largeur - 36*mm))
+        c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica", 11)
+        c.drawCentredString(largeur/2, hauteur - 134*mm, propre(
+            "Version %s  •  Scan du %s" % (VERSION, r.get("date") or "—")))
+        if r.get("titre"):
+            c.setFont("Helvetica-Oblique", 10)
+            c.drawCentredString(largeur/2, hauteur - 141*mm,
+                                tronquer(r["titre"], "Helvetica-Oblique", 10, largeur - 40*mm))
+        # Anneau score (0 et 100 sans arc cassé)
+        cx, cy, rayon = largeur/2, hauteur - 178*mm, 24*mm
+        c.setStrokeColorRGB(*couleur(PANEL)); c.setLineWidth(7)
+        c.circle(cx, cy, rayon, stroke=1, fill=0)
+        if score > 0:
+            c.setStrokeColorRGB(*couleur(ACCENT)); c.setLineWidth(7)
+            c.setLineCap(1)
+            pth = c.beginPath()
+            pth.arc(cx - rayon, cy - rayon, cx + rayon, cy + rayon,
+                    startAng=90, extent=-3.6 * score)
+            c.drawPath(pth, stroke=1, fill=0)
+        c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 30)
+        c.drawCentredString(cx, cy - 1*mm, str(score))
+        c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica-Bold", 9)
+        c.drawCentredString(cx, cy - 9*mm, "SCORE / 100")
+        verdict = ("Excellent" if score >= 85 else "Bon" if score >= 65 else
+                   "À améliorer" if score >= 40 else
+                   "Partiel — pas de site web" if r.get("etat") == "partiel" else
+                   "Fragile / hors ligne")
+        badge(cx - 24*mm, cy - 40*mm, verdict.upper(),
+              ACCENT if score >= 65 else ambre if score >= 40 else rouge, 48*mm)
+        resume = [("EN LIGNE" if r.get("etat") == "en_ligne" else
+                   "PARTIEL" if r.get("etat") == "partiel" else "HORS LIGNE", "état du site"),
+                  ("%s ms" % r["temps_ms"] if r.get("temps_ms") else "—",
+                   "réponse " + str(r.get("temps_source") or "")),
+                  ("%d port(s)" % len(ouverts), "ouverts"),
+                  ("%d/%d" % (nb_entetes, len(entetes) or 6), "en-têtes sécurité")]
+        w = (largeur - 30*mm - 12*mm) / 4
+        for i, (valeur, libelle) in enumerate(resume):
+            x = 15*mm + i * (w + 4*mm)
+            panneau(x, hauteur - 248*mm, w, 23*mm, ACCENT if i % 2 == 0 else vert)
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 13)
+            c.drawCentredString(x + w/2, hauteur - 237*mm,
+                                tronquer(valeur, "Helvetica-Bold", 13, w - 6*mm))
+            c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica", 8.5)
+            c.drawCentredString(x + w/2, hauteur - 243*mm, propre(libelle))
+        c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica-Oblique", 9)
+        for i, ligne in enumerate(envelopper(
+                "Contrôles simples et défensifs : un port ouvert ou un en-tête absent "
+                "n'est pas automatiquement une faille. Scanner uniquement tes sites "
+                "ou ceux que tu es autorisé à tester.",
+                "Helvetica-Oblique", 9, largeur - 46*mm, 3)):
+            c.drawCentredString(largeur/2, hauteur - 260*mm - i * 5*mm, ligne)
+        nouvelle_page()
+
+        # ── Vue d'ensemble + score expliqué ─────────────────────────
+        y = section(hauteur - 24*mm, "Vue d'ensemble",
+                    "Ce que ColaNet a vu, en un coup d'oeil")
+        ips = dns.get("A") or dns.get("AAAA") or ["—"]
+        cartes = [
+            ("ÉTAT", "En ligne (%s)" % http.get("statut") if r.get("etat") == "en_ligne" else
+             "Partiel" if r.get("etat") == "partiel" else "Hors ligne",
+             http.get("url_finale") or ("DNS/hôte répond, pas de site web"
+             if r.get("etat") == "partiel" else r.get("url") or "—"),
+             vert if r.get("etat") == "en_ligne" else ambre if r.get("etat") == "partiel" else rouge),
+            ("TEMPS DE RÉPONSE", "%s ms" % r["temps_ms"] if r.get("temps_ms") else "—",
+             "Mesuré en " + str(r.get("temps_source") or "HTTP"), ACCENT),
+            ("ADRESSE IP", ips[0], "%d adresse(s) DNS" % (len(dns.get("A") or []) + len(dns.get("AAAA") or [])), ACCENT),
+            ("CERTIFICAT SSL", "Valide" if ssl_info.get("valide") else
+             "À vérifier" if ssl_info.get("present") else "Absent",
+             ssl_info.get("emetteur") or "Aucun émetteur lisible",
+             vert if ssl_info.get("valide") else ambre if ssl_info.get("present") else rouge),
+        ]
+        w = (largeur - 30*mm - 12*mm) / 4
+        for i, (titre, valeur, sous, teinte) in enumerate(cartes):
+            carte(15*mm + i * (w + 4*mm), y - 31*mm, w, 31*mm, titre, valeur, sous, teinte)
+        y -= 43*mm
+        # Barre score
+        y = section(y, "Score expliqué : %d / 100" % score,
+                    "Chaque composante du score est expliquée, sans mystère")
+        bx, bw = 15*mm, largeur - 30*mm
+        c.setFillColorRGB(*couleur(PANEL))
+        c.roundRect(bx, y - 7*mm, bw, 7*mm, 3.5*mm, stroke=0, fill=1)
+        if score > 0:
+            c.setFillColorRGB(*couleur(ACCENT))
+            c.roundRect(bx, y - 7*mm, max(7*mm, bw * score / 100), 7*mm,
+                        3.5*mm, stroke=0, fill=1)
+        c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 9)
+        c.drawRightString(bx + bw - 3*mm, y - 4.7*mm, "%d / 100" % score)
+        y -= 16*mm
+        for raison in (r.get("score_raisons") or ["Aucun détail."]):
+            lignes = envelopper(raison, "Helvetica", 10, largeur - 48*mm, 3)
+            besoin = max(10*mm, 4*mm + len(lignes) * 4.6*mm)
+            if y - besoin < 22*mm:
+                nouvelle_page()
+                y = section(hauteur - 24*mm, "Score expliqué (suite)", "")
+            panneau(15*mm, y - besoin, largeur - 30*mm, besoin)
+            c.setFillColorRGB(*couleur(ambre if str(raison).startswith("−") else vert))
+            c.circle(21*mm, y - besoin/2, 2.2*mm, stroke=0, fill=1)
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica", 10)
+            for i, ligne in enumerate(lignes):
+                c.drawString(27*mm, y - 7*mm - i * 4.6*mm, ligne)
+            y -= besoin + 3*mm
+        if r.get("http_erreur"):
+            y -= 2*mm
+            if y < 42*mm:
+                nouvelle_page(); y = hauteur - 30*mm
+            y = section(y, "Première tentative", "Détail technique, pour comprendre")
+            c.setFillColorRGB(*couleur(ambre)); c.setFont("Helvetica", 9.5)
+            for ligne in envelopper(r["http_erreur"], "Helvetica", 9.5, largeur - 30*mm, 4):
+                c.drawString(15*mm, y, ligne); y -= 5*mm
+        if http.get("redirections"):
+            y -= 4*mm
+            if y < 52*mm:
+                nouvelle_page(); y = hauteur - 30*mm
+            y = section(y, "Redirections", "Le chemin suivi jusqu'à la page finale")
+            for red in http["redirections"][:6]:
+                c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica", 9)
+                c.drawString(15*mm, y, tronquer(
+                    "%s  ->  %s  (%s)" % (red.get("de"), red.get("vers"), red.get("statut")),
+                    "Helvetica", 9, largeur - 30*mm))
+                y -= 5.5*mm
+        # Conseils simples, déduits du scan (rien d'inventé)
+        conseils = []
+        if r.get("etat") == "partiel":
+            conseils.append("Le DNS/hôte répond mais pas de site web : normal pour une box ou un équipement, sinon vérifier le service HTTP/HTTPS.")
+        elif not r.get("en_ligne"):
+            conseils.append("Vérifier que le site répond et que le domaine pointe au bon endroit.")
+        if ssl_info.get("present") and not ssl_info.get("valide"):
+            conseils.append("Corriger le certificat SSL : les navigateurs afficheront une alerte.")
+        elif ssl_info.get("jours_restants") is not None and ssl_info["jours_restants"] < 30:
+            conseils.append("Renouveler le certificat SSL avant son expiration.")
+        manquants = [k for k, v in entetes.items() if not v]
+        if manquants and r.get("en_ligne"):
+            conseils.append("Ajouter les en-têtes de sécurité manquants : " + ", ".join(manquants) + ".")
+        sensibles = [p for p in (21, 110, 143) if p in ouverts]
+        if sensibles:
+            conseils.append("Fermer ou protéger les ports anciens en clair : " +
+                            ", ".join(str(p) for p in sensibles) + ".")
+        if not conseils:
+            conseils.append("Rien à corriger d'après ces contrôles simples. Re-scanner après chaque changement du site.")
+        y -= 6*mm
+        if y < 40*mm + len(conseils) * 12*mm:
+            nouvelle_page(); y = hauteur - 24*mm
+        y = section(y, "Conseils", "Les prochaines actions, par ordre simple")
+        for conseil in conseils:
+            lignes = envelopper(conseil, "Helvetica", 10, largeur - 48*mm, 3)
+            besoin = max(11*mm, 4*mm + len(lignes) * 4.6*mm)
+            panneau(15*mm, y - besoin, largeur - 30*mm, besoin, vert)
+            c.setFillColorRGB(*couleur(vert))
+            c.circle(21*mm, y - besoin/2, 2.2*mm, stroke=0, fill=1)
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica", 10)
+            for i, ligne in enumerate(lignes):
+                c.drawString(27*mm, y - 7*mm - i * 4.6*mm, ligne)
+            y -= besoin + 3*mm
+        nouvelle_page()
+
+        # ── Ports + en-têtes ────────────────────────────────────────
+        y = section(hauteur - 24*mm, "Grille des ports",
+                    "12 ports courants testés — ouvert ne veut pas dire faille")
+        cols, tw, th = 4, (largeur - 30*mm - 9*mm) / 4, 27*mm
+        ports = sorted(self._SITE_PORTS.items())
+        for i, (port, nom) in enumerate(ports):
+            x = 15*mm + (i % cols) * (tw + 3*mm)
+            yy = y - (i // cols + 1) * (th + 3*mm)
+            ouvert = port in ouverts
+            panneau(x, yy, tw, th, ACCENT if ouvert else BORDER)
+            if ouvert:
+                c.setFillColorRGB(*couleur(ACCENT)); c.setFillAlpha(0.16)
+                c.roundRect(x, yy, tw, th, 4*mm, stroke=0, fill=1); c.setFillAlpha(1)
+            c.setFillColorRGB(*couleur(ACCENT if ouvert else MUTED))
+            c.setFont("Helvetica-Bold", 17)
+            c.drawCentredString(x + tw/2, yy + 16*mm, str(port))
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 9)
+            c.drawCentredString(x + tw/2, yy + 10.5*mm, propre(nom))
+            badge(x + tw/2 - 14*mm, yy + 2.5*mm, "OUVERT" if ouvert else "FERMÉ",
+                  ACCENT if ouvert else "#3a3a42", 28*mm)
+        y -= 3 * (th + 3*mm) + 10*mm
+        y = section(y, "En-têtes de sécurité",
+                    "%d présent(s) sur %d — protection du navigateur" % (nb_entetes, len(entetes)))
+        for nom, present in entetes.items():
+            if y < 30*mm:
+                nouvelle_page()
+                y = section(hauteur - 24*mm, "En-têtes de sécurité (suite)", "")
+            panneau(15*mm, y - 11*mm, largeur - 30*mm, 11*mm,
+                    vert if present else ambre)
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 10)
+            c.drawString(20*mm, y - 7*mm,
+                         tronquer(nom, "Helvetica-Bold", 10, largeur - 75*mm))
+            badge(largeur - 47*mm, y - 9*mm, "PRÉSENT" if present else "ABSENT",
+                  vert if present else ambre, 28*mm)
+            y -= 14*mm
+        nouvelle_page()
+
+        # ── SSL, DNS, technologies, historique ──────────────────────
+        y = section(hauteur - 24*mm, "Certificat SSL / TLS",
+                    "Le cadenas du site, en clair")
+        lignes_ssl = [
+            ("État", "Valide" if ssl_info.get("valide") else
+             "Présent, à vérifier" if ssl_info.get("present") else "Absent / illisible"),
+            ("Émetteur", ssl_info.get("emetteur") or "—"),
+            ("Sujet", ssl_info.get("sujet") or "—"),
+            ("Expire", "%s%s" % (ssl_info.get("expire") or "—",
+             "  (%s jours restants)" % ssl_info["jours_restants"]
+             if ssl_info.get("jours_restants") is not None else "")),
+            ("Protocole", ssl_info.get("tls") or "—"),
+            ("Noms couverts", ", ".join(ssl_info.get("san") or []) or "—"),
+        ]
+        if ssl_info.get("erreur"):
+            lignes_ssl.append(("Détail", ssl_info["erreur"]))
+        for cle, valeur in lignes_ssl:
+            lignes = envelopper(valeur, "Helvetica", 9.5, largeur - 72*mm, 3)
+            besoin = max(10*mm, 4*mm + len(lignes) * 4.4*mm)
+            if y - besoin < 22*mm:
+                nouvelle_page(); y = section(hauteur - 24*mm, "SSL / TLS (suite)", "")
+            panneau(15*mm, y - besoin, largeur - 30*mm, besoin)
+            c.setFillColorRGB(*couleur(ACCENT)); c.setFont("Helvetica-Bold", 9.5)
+            c.drawString(20*mm, y - 6.5*mm, propre(cle))
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica", 9.5)
+            for i, ligne in enumerate(lignes):
+                c.drawString(52*mm, y - 6.5*mm - i * 4.4*mm, ligne)
+            y -= besoin + 2.5*mm
+        y -= 5*mm
+        if y < 80*mm:
+            nouvelle_page(); y = hauteur - 24*mm
+        y = section(y, "DNS", "Les adresses et réglages publics du domaine")
+        for cle in ("A", "AAAA", "MX", "TXT", "NS"):
+            vals = dns.get(cle) or []
+            texte = "  •  ".join(vals[:8]) if vals else "—"
+            lignes = envelopper(texte, "Helvetica", 9, largeur - 58*mm, 4)
+            besoin = max(10*mm, 4*mm + len(lignes) * 4.2*mm)
+            if y - besoin < 22*mm:
+                nouvelle_page(); y = section(hauteur - 24*mm, "DNS (suite)", "")
+            panneau(15*mm, y - besoin, largeur - 30*mm, besoin)
+            badge(19*mm, y - besoin/2 - 3.5*mm, cle, ACCENT, 18*mm)
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica", 9)
+            for i, ligne in enumerate(lignes):
+                c.drawString(42*mm, y - 6.5*mm - i * 4.2*mm, ligne)
+            y -= besoin + 2.5*mm
+        y -= 5*mm
+        if y < 62*mm:
+            nouvelle_page(); y = hauteur - 24*mm
+        y = section(y, "Serveur et technologies",
+                    "Indices détectés, pas une certitude")
+        for cle, valeur in (("Serveur", r.get("serveur") or "non annoncé"),
+                            ("Technologies", ", ".join(r.get("technologies") or []) or "non détectées")):
+            c.setFillColorRGB(*couleur(ACCENT)); c.setFont("Helvetica-Bold", 10)
+            c.drawString(15*mm, y, propre(cle))
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica", 10)
+            for i, ligne in enumerate(envelopper(valeur, "Helvetica", 10, largeur - 62*mm, 3)):
+                c.drawString(48*mm, y - i * 4.8*mm, ligne)
+            y -= 9*mm
+        y -= 2*mm
+        histo = self._site_histo_lire()[:8]
+        if y < 36*mm + len(histo) * 12.5*mm:
+            nouvelle_page(); y = hauteur - 24*mm
+        y = section(y, "Historique des scans",
+                    "Les derniers sites scannés sur ce PC")
+        if not histo:
+            c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica", 10)
+            c.drawString(15*mm, y, "Aucun historique pour l'instant.")
+            y -= 8*mm
+        for e in histo:
+            panneau(15*mm, y - 10*mm, largeur - 30*mm, 10*mm)
+            c.setFillColorRGB(*couleur(FG)); c.setFont("Helvetica-Bold", 9.5)
+            c.drawString(20*mm, y - 6.5*mm,
+                         tronquer(e.get("hote"), "Helvetica-Bold", 9.5, 72*mm))
+            c.setFillColorRGB(*couleur(MUTED)); c.setFont("Helvetica", 9)
+            c.drawString(98*mm, y - 6.5*mm, propre(e.get("date") or "—"))
+            sc = e.get("score")
+            badge(largeur - 47*mm, y - 8.5*mm,
+                  "%s/100" % sc if sc is not None else "—/100", ACCENT, 28*mm)
+            y -= 12.5*mm
+        pied()
+        c.showPage()
+        c.save()
+
+    def _site_exporter(self, format_):
+        r = self._site_resultat
+        if not r:
+            return
+        nom = "colanet_site_%s.%s" % (re.sub(r"[^A-Za-z0-9.-]", "_", r["hote"]), format_)
+        chemin = getattr(self, "_site_export_chemin_force", None)
+        self._site_export_chemin_force = None
+        if not chemin:
+            chemin = filedialog.asksaveasfilename(
+                title="Exporter le scan du site", initialfile=nom,
+                defaultextension="." + format_,
+                filetypes=[("JSON", "*.json")] if format_ == "json" else [("PDF", "*.pdf")])
+        if not chemin:
+            return
+        try:
+            if format_ == "json":
+                with open(chemin, "w", encoding="utf-8") as f:
+                    json.dump(r, f, ensure_ascii=False, indent=2)
+            else:
+                self._site_pdf_magazine(chemin, r)
+            self._site_statut("✅ Export terminé : %s" % os.path.basename(chemin), 100)
+            self._site_journal("[EXPORT]  %s : %s" % (format_.upper(), chemin), "ok")
+        except Exception as e:
+            messagebox.showerror("Export du scan", "Export impossible : %s" % e)
 
     def _build_facade(self):
         enveloppe = tk.Frame(self.page_facade, bg=PANEL, highlightbackground=BORDER,
@@ -18915,6 +20276,7 @@ class App(ctk.CTk):
             "vulns": ("Vulnérabilités", "Constats de risque et correspondances CVE"),
             "fiche": ("Fiche appareil", "Informations détaillées sur un équipement"),
             "facade": ("Façade publique", "Contrôles DNS, RDAP et TLS"),
+            "site": ("Scanner site web", "En ligne, DNS, SSL, ports et sécurité d'un site"),
             "plan": ("Carte réseau", "Visualisation des équipements locaux"),
             "monde": ("Carte du monde", "Localisation géographique des adresses publiques"),
             "wifi": ("Wi-Fi à proximité", "Réseaux sans fil détectés"),
@@ -18929,7 +20291,7 @@ class App(ctk.CTk):
         }
         pages = {
             "analyse": self.page_analyse, "appareils": self.page_appareils,
-            "vulns": self.page_vulns, "fiche": self.page_fiche,
+            "vulns": self.page_vulns, "fiche": self.page_fiche, "site": self.page_site,
             "facade": self.page_facade, "plan": self.page_plan,
             "monde": self.page_monde, "wifi": self.page_wifi,
             "terminal": self.page_terminal, "vnc": self.page_vnc,
