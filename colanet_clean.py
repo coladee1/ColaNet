@@ -8,6 +8,391 @@ Usage défensif : n'analysez QUE vos propres équipements ou pour lesquels vous
 disposez d'une autorisation écrite.
 
 Cette version :
+  • 1.4.0 : UABEA Scene 3D temps réel façon Unity (mini-onglet
+    et plein écran, vrais modèles, shading Unity, ombres,
+    gris neutre, rendu GPU natif WGL/moderngl pleine qualité,
+    ZQSD, gizmo W/E/R à la taille de l'objet, Ctrl+Z/Y,
+    cadrage auto, barre d'outils Unity) + recherche globale,
+    import/export OBJ, JSON en lot, sons, galerie textures,
+    copier composants, couleurs matériaux, code scripts,
+    symétrie, étiquettes, TextMeshPro ; enregistrement
+    Ctrl+S dans l'original avec backup horodaté ; crash
+    copiable ; scanner réseau Dashboard réparé ; audit
+    complet du code.
+  • 1.3.1 : audit complet du code (50 460 lignes, pyflakes,
+    18 pages x thèmes/sizes sous Xvfb) — 3 vrais bugs corrigés :
+    _echelle_rendu non défini (crash rendu PIL Scene CPU),
+    renderer_n non défini (crash Diagnostic Scene), collision
+    de nom _uabea_regler_transform_local (la création d'objet
+    appelait la mauvaise fonction) ; texte navigation active
+    calculé selon le fond (blanc illisible sur jaune/cyan).
+  • 1.3.1 : UABEA Scene gizmo à la taille de l'objet —
+    déplacer (W) / pivoter (E) / agrandir (R) suivent le rayon
+    réel de l'objet sélectionné et de ses enfants (bornes des
+    meshes), bornés à l'écran (~64 à 230 px) : fini les
+    poignées géantes sur un petit objet vu de loin (avant
+    20 % de la distance caméra) et plus besoin de dézoomer
+    pour attraper les poignées d'un gros objet approché.
+    Même longueur en rendu natif GPU (recalculée par image),
+    moderngl/WGL et CPU, clic/drag synchronisés.
+  • 1.3.1 : UABEA création TextMeshPro (🔤 dialogue texte/
+    taille/couleur, clone du TMP modèle de la scène avec sa
+    police, enfant du Canvas sélectionné).
+  • 1.3.1 : UABEA import OBJ multi-objets (un GameObject par
+    groupe o/g, Mesh neuf cloné du format du level, matériaux
+    colorés MTL par usemtl, enfant de la sélection), copier un
+    composant vers un autre GameObject (valeurs conservées,
+    scripts inclus), couleurs des matériaux (sélecteur, _Color/
+    _BaseColor écrits), code des scripts (cherche le .cs près du
+    fichier, édition/enregistrement, sinon squelette généré
+    depuis les champs + export .cs). Scene plein écran :
+    symétrie 🪞 copie miroir / retournement X/Y/Z et étiquettes
+    🏷 noms des objets projetés (anti-chevauchement).
+  • 1.3.1 : UABEA idées 3/4/5/8/9 choisies par cola —
+    3 recherche globale tous levels (nom, script, type, PathID
+    ET valeurs des champs, double-clic = aller à l'objet) ;
+    4 export OBJ du Mesh ou du GameObject + enfants (normales,
+    UV, x inversé Unity->OBJ) ; 5 export/import JSON en lot
+    (un JSON par asset + manifest, réimport par fichier+PathID,
+    valeurs scalaires, Ctrl+S ensuite) ; 8 fenêtre Sons
+    (liste AudioClip tous levels, écouter/arrêter, exporter un
+    ou tous) ; 9 galerie textures/sprites (vignettes, filtre,
+    export PNG un/toutes, remplacer une Texture2D par un PNG
+    converti RGBA32 inline, backup + Ctrl+S). Menus Tools et
+    Assets (Scene Viewer) + clic droit objet.
+  • 1.3.1 : scanner réseau Dashboard réparé — capture cola
+    « 4 plage(s) · 4604 adresses » puis analyse impossible :
+    une interface virtuelle/VPN en /16 était tronquée en /20
+    (4094 adresses) et le total dépassait la limite de 1024
+    cibles, donc parse_targets refusait tout. Réseaux locaux
+    maintenant bornés à un /24 autour de l'adresse de la carte,
+    adresses APIPA/lien-local ignorées, vrai LAN prioritaire,
+    réseaux qui se recouvrent dédupliqués et total plafonné à
+    1024 adresses : le bouton + remplit une cible scannable.
+    Retours découverte/ports aussi rendus thread-safe (les
+    hôtes arrivent par la file UI, plus d'insertion Treeview
+    depuis les threads de scan). Vrai plantage au lancement
+    aussi corrigé : depuis les pages lazy, host_tree/port_tree
+    (page Appareils) n'existaient pas si on lançait l'analyse
+    depuis le Dashboard sans avoir visité Appareils —
+    AttributeError, scan mort. La page Appareils est construite
+    au démarrage du scan et les rendus Carte/Vulnérabilités de
+    fin de scan sont sautés si leurs pages ne sont pas encore
+    construites (ils se font à l'ouverture de la page).
+  • 1.3.1 : UABEA Scene noire corrigée — capture cola level1
+    (3530 objets, 2210 mesh, 23,5 M triangles, viewport noir
+    pur, ciel et grille invisibles, HUD canvas = repli
+    moderngl) : cause principale reproduite en synthétique,
+    le FBO MSAA 4 moderngl était lu en readback SANS resolve
+    (copy_framebuffer) = image 100 % noire dès le premier
+    rendu, alors que MSAA 0 rendait la scène. Resolve MSAA
+    explicite vers un FBO simple avant lecture, garde
+    anti-noir (image toute noire = réessai MSAA 0 mémorisé).
+    En plus : normales nulles/NaN
+    (canal normal mal lu ou absent) donnaient normalize(0)
+    dans le shader = noir sur toute la géométrie qui couvrait
+    l'écran. Normales invalides détectées au décodage et à la
+    construction géométrie, recalculées depuis les triangles ;
+    shader et éclairage CPU protégés (normale invalide = haut,
+    jamais NaN) ; bornes caméra incluant les gros Combined
+    Mesh centrés sur la scène (le percentile 98 % les excluait,
+    caméra dedans, intérieur noir plein écran) tout en écartant
+    les meshes aberrants loin de la scène ; positions/matrices
+    non finies ou démesurées rejetées par objet au lieu de
+    noircir toute la Scene. Gris neutre, aucune texture.
+  • 1.3.1 : UABEA Scene sélecteur de qualité SUPPRIMÉ à la
+    demande de cola (plus de Auto / Éco / Équilibrée / Haute /
+    Ultra dans le mini-onglet ni dans le plein écran, plus
+    d'adaptation FPS ni de préférence sauvegardée) : pleine
+    qualité fixe en permanence — GPU géométrie complète,
+    pleine résolution, MSAA 4 ; repli CPU pleine résolution
+    au budget maximal fixe. HUD sans mention de qualité.
+  • 1.3.1 : Scene 3 FPS = repli CPU corrigé — cause : GPU
+    natif en quarantaine après le crash dur + moderngl absent
+    du Python de cola (il lance le .py, pas l'exe). Repli WGL
+    readback maintenant sur fenêtre cachée à nous (avant :
+    SetPixelFormat sur le canvas Tk, refusé -> CPU) donc GPU
+    sans aucune dépendance même en quarantaine ; bouton
+    « ⚡ GPU » Scene + Tools > Activer GPU qui installe
+    moderngl+numpy dans son Python (pip, thread, progression)
+    puis réessaie le GPU sans redémarrer ; échec GPU plus
+    collé pour la session (réessai après installation) ; HUD
+    dit « CPU » + quoi cliquer ; diagnostic Scene : exe/.py,
+    moderngl/numpy présents ou non, quarantaine, backend.
+    activer_gpu.bat livré à côté du .bat exe.
+  • 1.3.1 : crash dur Scene GPU natif WGL sécurisé — après
+    une session morte avec le natif actif, le lancement suivant
+    démarre en repli moderngl/WGL/CPU (quarantaine persistante,
+    réactivation manuelle Tools > GPU natif 240 Hz), marqueur
+    suspect écrit avant création de la fenêtre GL et effacé à
+    la fermeture propre. Fenêtre GL : SetParent/MoveWindow/
+    ShowWindow seulement si parent/taille/visibilité changent
+    (avant : re-parentage à chaque poll de 250 ms pendant
+    SwapBuffers), destruction seulement thread de rendu mort,
+    callback WndProc gardé vivant, contexte libéré aussi si
+    l'init échoue, prototypes ctypes complets (handles 64 bits
+    du repli WGL readback inclus), adresses GL sentinelles
+    rejetées, géométrie/FBO/MSAA/ombre/pick validés avant
+    dessin, SwapBuffers vérifié.
+  • 1.3.1 : crash copiable — tout crash (Python, thread,
+    callback Tk, GPU natif, crash dur type access violation via
+    faulthandler) est écrit dans ~/.colanet_crash.log ; fenêtre
+    « ColaNet a crashé » avec gros bouton « ⧉ Copier le crash »
+    (presse-papiers), bouton ⛔ Crash dans la Scene + Tools >
+    Copier le dernier crash. Session morte détectée au
+    redémarrage (marqueur par pid) : la fenêtre réapparaît avec
+    le rapport à copier. Diagnostic Scene : temps par phase de
+    rendu (entrées/assemblage/remplissage/bornes géométrie,
+    shaders, atlas, upload GPU, ombre, première image, FPS/p95)
+    journalisés aussi, pour voir où le rendu est long.
+    Optimisations phases : buffers géométrie préalloués remplis
+    par tranches (plus de concatenate), ids par broadcast,
+    signature meshes en cache, transforms non recalculés si
+    inchangés, couleurs cuites en opérations sur place.
+  • 1.3.1 : UABEA Scene chargement progressif — la géométrie
+    GPU se construit en thread (l'UI ne freeze plus pendant le
+    rendu initial), lots de meshes coalescés (seul le dernier
+    état est construit, fini les reconstructions complètes en
+    cascade), géométrie locale en cache par modèle partagé,
+    ancienne scène gardée à l'écran pendant la reconstruction,
+    progression affichée. Init GPU native non bloquante
+    (compilation des shaders en thread de rendu), crash natif
+    journalisé avec traceback et repli moderngl/WGL/CPU sans
+    relance du natif dans la session.
+  • 1.3.1 : UABEA barre d'outils fidèle à la capture Unity de
+    cola : View (main, orbite sans gizmo) / Move W / Rotate E /
+    Scale R / Rect T / Transform Y, bascules Center|Pivot
+    (gizmo au centre des objets ou au pivot) et Global|Local
+    (axes monde ou axes locaux, déplacement et rotation suivent),
+    outils verticaux dans la Scene alignés.
+  • 1.3.1 : UABEA Scene Viewer sans onglets Game ni Animator
+    (retirés à la demande de cola, Scene seule au centre) et
+    caméra auto-cadrée sur les bounds réels de la scène :
+    centre = milieu des bornes objets+meshes, distance calculée
+    pour que les 8 coins des bornes tiennent dans la fenêtre
+    (marge 8 %), recadrée quand les meshes finissent de charger
+    tant que cola n'a pas bougé la caméra à la main.
+  • 1.3.1 : UABEA Scene 3D shading Unity — Directional Light
+    par défaut Unity (rotation 50°/-30°), ambiant hémisphérique
+    ciel/équateur/sol (skybox), diffus signé (fini abs(N·L) qui
+    éclairait les faces arrière comme les faces avant),
+    spéculaire Standard (smoothness 0,5), pipeline linéaire +
+    gamma, fond skybox dégradé et ombres douces PCF (shadow
+    map 2048 en GPU moderngl/WGL, depth map CPU en repli).
+    Même formule en GPU, CPU et Previewer, gris neutre gardé.
+  • 1.3.1 : UABEA Scene 3D rendu GPU OpenGL pleine qualité —
+    tous les triangles, pleine résolution, aucun LOD ni budget
+    dans tous les modes qualité (le mode ne règle que
+    l'antialiasing), géométrie envoyée une fois au GPU (VBO),
+    seule la caméra change par image, pick par passe ID GPU.
+    Backends : moderngl (ajouté au .bat exe avec numpy), sinon
+    WGL ctypes sous Windows sans dépendance ; repli automatique
+    sur l'ancien rendu CPU si aucun GPU n'est disponible.
+  • 1.3.1 : UABEA Scene 3D + Previewer en gris neutre
+    uniforme — les couleurs des matériaux et les couleurs de
+    sommets ne sont plus appliquées aux modèles (cola ne les
+    avait pas demandées, ex. objet rouge) ; seul l'éclairage
+    fait varier le gris selon les faces. Gizmo, sélection et
+    repères Light/Camera gardent leurs couleurs d'éditeur.
+  • 1.3.1 : UABEA enregistrement dans l'original — Ctrl+S /
+    bouton Enregistrer / File > Save remplacent directement le
+    fichier ouvert (data.unity3d…) au lieu de créer un
+    *_modifie ; confirmation avant le premier remplacement de
+    chaque fichier, backup horodaté .bak obligatoire avant
+    chaque remplacement (échec du backup = rien n'est écrasé),
+    écriture atomique (fichier temporaire dans le même dossier
+    + fsync + os.replace : un échec laisse l'original intact).
+    Save Selected As… reste la copie explicite et ne change pas
+    la cible de Ctrl+S ; Save All remplace chaque original
+    après une confirmation listant les fichiers.
+  • 1.3.1 : UABEA Scene sélecteur de qualité Auto / Éco /
+    Équilibrée / Haute / Ultra dans le mini-onglet et le plein
+    écran, choix sauvegardé ; Auto adapte selon les FPS, les
+    modes manuels restent exactement au niveau choisi.
+  • 1.3.1 : UABEA Scene objets qui disparaissaient en
+    approchant corrigés — plan proche caméra réduit (3 % de la
+    distance coupait les objets proches), allocation budget
+    prioritaire aux objets proches/grands à l'écran, LOD au
+    palier exact de l'allocation (avant : LOD 24 triangles
+    dessiné seulement jusqu'au plafond de quelques triangles =
+    modèle partiel/invisible), faces clippées à l'écran et
+    grandes faces subdivisées pour le tri de profondeur (le
+    sol géant recouvrait les petits objets selon la vue),
+    faces arrière correctes sous échelle négative.
+  • 1.3.1 : UABEA Scene FPS — profil vidéo/synthétique 292
+    objets : le LOD clustering était recalculé en permanence
+    (cache vidé à >6 paliers, plafond variable) et les budgets
+    mouvement (9 000-36 000 triangles) plafonnaient à ~7 FPS.
+    Paliers LOD grossiers en cache stable, boucle triangles
+    inline (projection directe, couleur quantifiée en cache),
+    seuls les candidats visibles dans la boucle, upscale
+    NEAREST + PhotoImage réutilisée, budgets mouvement
+    1 400-7 500 triangles selon qualité (raffinement +1 cran
+    à l'arrêt), démarrage en Éco puis montée si rapide.
+  • 1.3.1 : UABEA Scene 3D + Previewer sans textures —
+    système de textures retiré du rendu 3D (plus de décodage
+    ASTC/ETC pour la scène, plus de subdivision/warp/mips/UV) ;
+    seuls les modèles, les couleurs des matériaux par sous-mesh,
+    les couleurs de sommets et l'éclairage sont dessinés.
+    Rendu PIL direct en faces colorées, qualité adaptative
+    triangles/résolution seulement. L'aperçu/export PNG d'un
+    asset Texture2D sélectionné reste disponible dans UABEA.
+  • 1.3.1 : UABEA Scene textures stables selon la caméra —
+    qualité à hystérésis (plus de seuils FPS qui changent
+    subdivision/résolution/budget d'une image à l'autre),
+    raffinement automatique quand la caméra s'arrête,
+    subdivision guidée par la surface écran et le ratio de
+    profondeur (les petits triangles tuilés ne consomment plus
+    le budget), mipmaps + échantillonnage filtré et warp PIL
+    au niveau de mip adapté (fini les stries d'herbe en biais
+    et l'aliasing qui change avec l'angle), cache texture
+    Scene 512 px, LOD continu selon le rayon écran, éclairage
+    lissé par normales de sommets interpolées (plus de facettes
+    quantifiées en 16 niveaux qui sautent selon la vue).
+    Profil 8 FPS : le warp PIL par cellule dominait (~2,5 ms
+    par cellule, bbox+masque+paste) ; il ne sert plus qu'à
+    l'image stabilisée (grandes cellules, budget serré), le
+    mouvement rend des cellules plates filtrées mip, bien plus
+    rapides et stables. Image statique en cache si rien n'a
+    changé (caméra/sélection/révision/qualité).
+  • 1.3.1 : UABEA Scene noire (sous-mesh 0 atlas Alpha) corrigée
+    — m_Materials lu à son vrai offset Renderer (array validé :
+    count, PPtr Material, StaticBatchInfo) au lieu du scan
+    aveugle du payload qui pouvait préfixer un matériau parasite
+    et décaler l'ordre réel ; un matériau dont la seule texture
+    est un masque Alpha8 n'est plus appliqué en couleur (alpha
+    ~0 + réduction BOX = noir) : repli sur le matériau suivant
+    à texture couleur, sinon couleur du matériau ; réduction
+    Scene des textures en RGB opaque (plus de noir prémultiplié
+    par l'alpha). Fluidité anti-freeze : budget triangles de
+    départ prudent, subdivision texture et budget warp/cellules
+    bornés selon FPS, résolution de rendu adaptative plus basse
+    quand c'est lent, redessins de chargement coalescés (thread
+    meshes/matériaux/textures inchangé, UI jamais bloquée).
+  • 1.3.1 : UABEA textures mal appliquées corrigées — mapping
+    par sous-mesh (chaque sous-mesh prend SON matériau de
+    m_Materials, dans l'ordre, doublons/builtin compris, au lieu
+    d'une seule texture « meilleure » plaquée sur tout le mesh),
+    subdivision perspective-correcte (grille barycentrique 3D
+    projetée avec les profondeurs, fini l'interpolation affine
+    écran qui déformait sol/murs en biais), warp PIL affine par
+    cellule subdivisée (vraie texture dans le triangle, pas une
+    couleur plate au centre) avec subdivision adaptative
+    (taille écran, span UV/texels, ratio de profondeur, FPS),
+    flip V centralisé (v=0 = bas, v=1 = haut, bords d'atlas
+    corrects), LOD qui ne fusionne plus les sommets entre
+    sous-meshs (coutures UV/matériau préservées), Scene 3D et
+    Previewer alignés.
+  • 1.3.1 : UABEA atlas Alpha8 noir — layout Texture2D exact
+    selon la version Unity du fichier (fallback/downscale retirés
+    en 2023.2+, alpha optionnel 2020.2+, mips stripped 2020.1+,
+    groupe mipmap 2022.2+, platform blob, stream u32/u64) validé
+    jusqu'à la fin du payload au lieu d'un scan qui pouvait lire
+    un masque Alpha8 à la place du vrai format ; Alpha8 rendue
+    comme Unity (RGB blanc, alpha = masque, plus de noir) ;
+    toutes les textures de tous les matériaux du renderer sont
+    inventoriées et une texture couleur (palette/atlas) gagne
+    sur un masque Alpha8/R8 ; diagnostic brut copiable (version
+    Unity, fichier/PathID, champs, en-tête, source inline/.resS,
+    statistiques des données, candidats matériau/renderer).
+  • 1.3.1 : UABEA texture Alpha8 / atlas — en-tête Texture2D
+    validé par la chaîne de mips complète (un mipCount=1 lu à la
+    place du format ne transforme plus un atlas ETC2/ASTC en
+    fausse Alpha8 blanche), Alpha8 affichée en gris (son alpha
+    est la donnée, le RGB Unity est blanc par définition),
+    propriétés couleur du shader toutes lues (_Color, _BaseColor,
+    _TintColor, _MainColor… : une couleur saturée gagne sur un
+    _Color gris par défaut), diagnostic texture sans ambiguïté
+    (dimensions originales vs cache Scene 256, alpha moyen,
+    shader et couleurs du matériau, vertex colors de la scène),
+    réduction du cache texture par moyenne (plus d'échantillon
+    blanc pris au hasard dans l'atlas).
+  • 1.3.1 : UABEA gizmo dans le bon sens + textures + fluidité —
+    axes LOCAUX de l'objet (parent tourné/échelle négative inclus),
+    delta souris exact par rayon caméra (paramètre le long de l'axe
+    pour déplacer/agrandir, angle dans le plan du cercle pour
+    pivoter, signe correct des deux côtés de la caméra) ; couleurs
+    de sommets (canal Color) et scale/offset _MainTex appliqués
+    (atlas Unity), diagnostic matériau/texture/UV copiable ; rendu
+    Scene en image PIL unique (cache) au lieu de milliers de
+    polygones Tk, résolution adaptative selon FPS, subdivision
+    texture bornée selon FPS.
+  • 1.3.1 : UABEA Cube créé propre — mesh primitif builtin
+    Unity forcé (plus un mesh du jeu nommé « Cube »), matériau
+    Default-Material builtin, renderer nettoyé (static batching/
+    lightmap/sorting du modèle cloné remis à zéro), collider aux
+    dimensions Unity, layer 0, et échelle du parent compensée
+    pour un cube monde 1×1×1 non déformé.
+  • 1.3.1 : UABEA modèles 3D plus coupés — triangles clippés
+    au plan proche caméra (plus rejetés entiers quand un sommet
+    passe derrière), LOD par regroupement de sommets au lieu
+    d'échantillonner 1 triangle sur N (trous/rayures), cadrage
+    Previewer exact avec perspective et tous les sommets,
+    Focus et vue par défaut calculés sur les bornes réelles des
+    meshes (échelle parent incluse), objet dessiné même si son
+    origine est derrière la caméra.
+  • 1.3.1 : UABEA Scene 3D outils Unity W/E/R — déplacer (W),
+    pivoter (E, cercles XYZ), agrandir (R, poignées cubes +
+    centre uniforme), Ctrl = snap, Ctrl+Z / Ctrl+Y (ou
+    Ctrl+Shift+Z) annule/refait les Transform, + / − agrandit
+    l'objet sélectionné. Textures : en-tête Texture2D lu sans
+    arbre de types (build joueur), matériau partagé en cache,
+    texture principale _MainTex/_BaseMap prioritaire, matériau
+    builtin par défaut sans fausse texture en échec, raison
+    d'échec texture affichée dans le HUD. Previewer : fond
+    propre sombre sans grille bleue, modèle centré et ajusté
+    à la fenêtre, glisser = orbite, clic droit/Shift = déplacer
+    le modèle, molette zoom, double-clic/F = recentrer.
+  • 1.3.1 : UABEA Previewer objet cliqué + textures Scene 3D —
+    clic Hierarchy/tableau = modèle 3D texturé de l'objet dans
+    le Previewer (clic Scene = reste en Scene), textures des
+    matériaux échantillonnées par UV dans la Scene (cache
+    256 px, wrap Repeat), décodage BGRA32/R8/RG16/16 bits/
+    half/float en natif et BC4/BC5/BC6H/BC7, ETC1/ETC2/EAC,
+    ASTC 4x4..12x12 (+HDR), PVRTC, ATC, Crunch via
+    texture2ddecoder (inclus dans l'exe par le .bat) ; plein
+    écran Scene exclusif (plus de superposition de pages),
+    layout recalculé au resize/maximisation, séparateurs bornés.
+  • 1.3.1 : UABEA Scene 3D en nouvel onglet plein écran —
+    le bouton Scene 3D ouvre un onglet dédié qui prend toute la
+    zone UABEA (retour, Focus, Reset, Créer, Supprimer, Échap),
+    rendu plus fluide : images coalescées à ~60/s, matrices et
+    triangles LOD en cache, budget triangles adaptatif selon le
+    temps de dessin mesuré, FPS affiché dans le HUD.
+  • 1.3.1 : UABEA Scene 3D primitives Unity intégrées — les
+    MeshFilter vers « Library/unity default resources » (Cube
+    PathID 10202, Cylinder 10206, Sphere 10207, Capsule 10208,
+    Plane 10209, Quad 10210) sont résolus en natif avec la
+    géométrie Unity correspondante, sans fichier externe : les
+    252 cubes de la scène ne sont plus « mesh introuvable ».
+  • 1.3.1 : UABEA Scene 3D meshes voisins APK — 252 meshes
+    « introuvables » pointaient hors du data.unity3d (externals
+    CAB-… d'Addressables / bundles voisins du dossier APK) :
+    scan borné des bundles/.assets voisins (assets/aa/Android…),
+    résolution par segment CAB + PathID classe Mesh, conteneurs
+    globalgamemanagers/unity_builtin_extra chargés aussi, et
+    diagnostic copiable (Tools > Diagnostic Scene 3D) avec
+    exemples fileID/PathID/external de chaque mesh non résolu.
+  • 1.3.1 : UABEA Scene 3D meshes restants — chargement de TOUS
+    les sharedassets/resources, décodage CompressedMesh
+    (PackedBitVector), canaux dimension & 0xF et formats selon la
+    version Unity, index 16/32 bits et topologies strip/quads,
+    vertex buffer .resS (chemin archive:/… complet), budget
+    triangles caméra (frustum + LOD par taille écran, les 292
+    objets ne sont plus coupés après 22 meshes), HUD et statut
+    avec diagnostic par raison (non résolus / échecs).
+  • 1.3.1 : UABEA Scene 3D vrais modèles — les meshes vivent dans
+    sharedassets*.assets encore lazy : résolution externe floue
+    (archive:/CAB-…/nom, sans extension), chargement progressif en
+    thread avec avancement HUD, décodage mesh build joueur corrigé
+    (index 32 bits, vertex buffer .resS), budget triangles priorisé
+    sélection/proximité, boîtes parasites supprimées.
+  • 1.3.1 : UABEA mini-onglet « Scene 3D » façon Unity — scène
+    complète du level actif navigable (orbite, pan, zoom, ZQSD,
+    F focus), objets cliquables synchronisés Hierarchy/Inspector,
+    gizmo XYZ pour déplacer l'objet sélectionné, mise à jour en
+    temps réel après sélection, modification, création, suppression
+    et déplacement (Save copy… / Ctrl+S pour écrire la copie).
   • 1.3.0 : UABEA supprimer des objets comme Unity — bouton
     « Supprimer l'objet » visible (Inspector, rail, Previewer),
     touche Suppr, clic droit, menus GameObject/Tools : le
@@ -299,7 +684,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "1.3.0"  # UABEA Unity natif + smooth + fenêtres multiples
+VERSION = "1.4.0"  # UABEA Scene 3D Unity + GPU + outils
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -369,6 +754,424 @@ def _journal_demarrage(etape):
     except OSError:
         pass
 _journal_demarrage("processus")
+
+# ── Crash copiable ────────────────────────────────────────────────────
+# Tout crash doit pouvoir être copié par cola en 1 clic et collé
+# dans le chat : journal persistant ~/.colanet_crash.log (jamais
+# tronqué), faulthandler pour les crashs durs (access violation
+# WGL/ctypes : piles Python de tous les threads écrites même si le
+# processus meurt), marqueur de session par pid pour détecter au
+# redémarrage une session morte sans fermeture propre, et fenêtre
+# avec gros bouton « ⧉ Copier le crash ».
+_CHEMIN_CRASH = os.path.join(os.path.expanduser("~"),
+                             ".colanet_crash.log")
+_CHEMIN_JOURNAL = os.path.join(os.path.expanduser("~"),
+                               ".colanet_startup.log")
+_DOSSIER_SESSIONS = os.path.join(os.path.expanduser("~"),
+                                 ".colanet_sessions")
+_CHEMIN_CRASH_ACK = os.path.join(os.path.expanduser("~"),
+                                 ".colanet_crash_ack")
+_APP_CRASH_REF = [None]
+_CRASH_FICHIER_FAULT = [None]
+_CRASH_DERNIER = {"titre": "", "detail": "", "quand": ""}
+
+def _lire_fin_fichier(chemin, maxi=14000):
+    try:
+        with open(chemin, "rb") as f:
+            f.seek(0, 2)
+            taille = f.tell()
+            f.seek(max(0, taille - maxi))
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+def _enregistrer_crash(titre, detail):
+    """Écrit le crash dans le journal persistant (flush + fsync :
+    il doit survivre à la mort du processus)."""
+    quand = time.strftime("%Y-%m-%d %H:%M:%S")
+    _CRASH_DERNIER.update({"titre": str(titre),
+                           "detail": str(detail or ""),
+                           "quand": quand})
+    try:
+        with open(_CHEMIN_CRASH, "a", encoding="utf-8") as f:
+            f.write(f"\n=== CRASH {quand} · ColaNet v{VERSION} · "
+                    f"pid {os.getpid()} ===\n{titre}\n"
+                    f"{detail}\n")
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError:
+        pass
+    _journal_demarrage(f"CRASH enregistré : {titre}")
+    return _CRASH_DERNIER
+
+def _rapport_crash(titre="", detail=""):
+    """Rapport complet à copier-coller : cause + contexte + journaux."""
+    lignes = [f"Crash ColaNet v{VERSION}",
+              f"Date : {time.strftime('%Y-%m-%d %H:%M:%S')}",
+              f"Plateforme : {sys.platform} · Python "
+              f"{sys.version.split()[0]} · exe PyInstaller : "
+              f"{bool(getattr(sys, 'frozen', False))}"]
+    if titre:
+        lignes += ["", f"=== {titre} ===", str(detail or "")]
+    elif _CRASH_DERNIER.get("detail"):
+        lignes += ["", f"=== Dernier crash "
+                   f"({_CRASH_DERNIER.get('quand')}) : "
+                   f"{_CRASH_DERNIER.get('titre')} ===",
+                   _CRASH_DERNIER["detail"]]
+    crash_log = _lire_fin_fichier(_CHEMIN_CRASH)
+    if crash_log.strip():
+        lignes += ["", "=== Journal crash (~/.colanet_crash.log, "
+                   "fin) ===", crash_log.rstrip()]
+    journal = _lire_fin_fichier(_CHEMIN_JOURNAL, 6000)
+    if journal.strip():
+        lignes += ["", "=== Journal phases/démarrage "
+                   "(~/.colanet_startup.log, fin) ===",
+                   journal.rstrip()]
+    return "\n".join(lignes)
+
+def _crash_signature():
+    try:
+        st = os.stat(_CHEMIN_CRASH)
+        # faulthandler crée le fichier vide à chaque lancement :
+        # un journal vide n'est pas un crash (sinon dialogue
+        # « crashé la dernière fois » à chaque démarrage propre)
+        if not st.st_size:
+            return ""
+        return f"{st.st_size}:{int(st.st_mtime)}"
+    except OSError:
+        return ""
+
+def _crash_acquitter():
+    try:
+        with open(_CHEMIN_CRASH_ACK, "w", encoding="utf-8") as f:
+            f.write(_crash_signature())
+    except OSError:
+        pass
+    for morte in _sessions_mortes():
+        try:
+            os.remove(morte["_chemin"])
+        except OSError:
+            pass
+
+def _pid_vivant(pid):
+    if not pid or pid == os.getpid():
+        return pid == os.getpid()
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            h = ctypes.windll.kernel32.OpenProcess(
+                0x1000, False, int(pid))  # QUERY_LIMITED_INFORMATION
+            if not h:
+                return False
+            code = ctypes.c_ulong(0)
+            ok = ctypes.windll.kernel32.GetExitCodeProcess(
+                h, ctypes.byref(code))
+            ctypes.windll.kernel32.CloseHandle(h)
+            return bool(ok) and code.value == 259  # STILL_ACTIVE
+        except Exception:
+            return False
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except OSError:
+        return False
+
+def _session_marquer(page=None):
+    try:
+        os.makedirs(_DOSSIER_SESSIONS, exist_ok=True)
+        chemin = os.path.join(_DOSSIER_SESSIONS,
+                              f"{os.getpid()}.json")
+        with open(chemin, "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "version": VERSION,
+                       "page": page or "",
+                       "debut": time.strftime("%Y-%m-%d %H:%M:%S"),
+                       "contexte": ""}, f)
+    except OSError:
+        pass
+
+def _session_contexte(texte):
+    """Dernière action connue, retrouvée si le processus meurt."""
+    try:
+        chemin = os.path.join(_DOSSIER_SESSIONS,
+                              f"{os.getpid()}.json")
+        with open(chemin, encoding="utf-8") as f:
+            donnees = json.load(f)
+        if donnees.get("contexte") == texte:
+            return
+        donnees["contexte"] = texte
+        with open(chemin, "w", encoding="utf-8") as f:
+            json.dump(donnees, f)
+    except Exception:
+        pass
+
+def _session_fermer():
+    try:
+        os.remove(os.path.join(_DOSSIER_SESSIONS,
+                               f"{os.getpid()}.json"))
+    except OSError:
+        pass
+
+def _sessions_mortes():
+    mortes = []
+    try:
+        noms = os.listdir(_DOSSIER_SESSIONS)
+    except OSError:
+        return mortes
+    for nom in noms:
+        if not nom.endswith(".json"):
+            continue
+        chemin = os.path.join(_DOSSIER_SESSIONS, nom)
+        try:
+            with open(chemin, encoding="utf-8") as f:
+                donnees = json.load(f)
+        except Exception:
+            donnees = {}
+        pid = donnees.get("pid")
+        if pid and not _pid_vivant(pid):
+            donnees["_chemin"] = chemin
+            mortes.append(donnees)
+    return mortes
+
+# ── Quarantaine Scene GPU natif WGL ───────────────────────────
+# Un crash dur (access violation dans le pilote/ctypes) tue le
+# processus : aucun except ne peut alors basculer en repli.
+# Avant de créer la fenêtre GL native, on écrit un marqueur
+# « suspect » ; il n'est effacé qu'à la fermeture propre. Si le
+# lancement suivant le retrouve avec un pid mort (ou une session
+# morte dont le contexte dit « GPU natif WGL »), le natif est
+# désactivé pour cette session : repli moderngl/WGL/CPU, pas de
+# boucle de crash. Réactivation manuelle : Tools > GPU natif.
+_CHEMIN_NATIF_SUSPECT = os.path.join(
+    os.path.expanduser("~"), ".colanet_scene_natif_suspect.json")
+_SCENE_NATIF_QUARANTAINE = {"actif": False, "raison": ""}
+
+def _scene_natif_quarantaine_verifier():
+    force = os.environ.get("COLANET_SCENE_NATIF", "").strip()
+    if force == "0":
+        _SCENE_NATIF_QUARANTAINE.update({
+            "actif": True,
+            "raison": "GPU natif désactivé par "
+                      "COLANET_SCENE_NATIF=0, repli moderngl/WGL/CPU"})
+        return
+    if force == "1":
+        try:
+            os.remove(_CHEMIN_NATIF_SUSPECT)
+        except OSError:
+            pass
+        return
+    raison = ""
+    try:
+        with open(_CHEMIN_NATIF_SUSPECT, encoding="utf-8") as f:
+            marqueur = json.load(f)
+        pid = marqueur.get("pid")
+        if pid and pid != os.getpid() and not _pid_vivant(pid):
+            raison = ("session précédente morte avec le GPU natif "
+                      f"WGL actif (pid {pid}, "
+                      f"{marqueur.get('debut') or '?'})")
+    except Exception:
+        pass
+    if not raison:
+        for morte in _sessions_mortes():
+            if "GPU natif WGL" in str(morte.get("contexte") or ""):
+                raison = ("session précédente morte sans fermeture "
+                          "propre, dernière action : "
+                          + str(morte.get("contexte"))[:160])
+                break
+    if raison:
+        _SCENE_NATIF_QUARANTAINE.update({
+            "actif": True,
+            "raison": raison + " — natif en quarantaine cette "
+                      "session, repli moderngl/WGL/CPU "
+                      "(Tools > GPU natif 240 Hz pour réessayer)"})
+        _journal_demarrage("Scene GPU natif QUARANTAINE : " + raison)
+
+def _scene_natif_marquer_suspect(contexte=""):
+    try:
+        with open(_CHEMIN_NATIF_SUSPECT, "w",
+                  encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "version": VERSION,
+                       "debut": time.strftime("%Y-%m-%d %H:%M:%S"),
+                       "contexte": str(contexte or "")[:300]}, f)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError:
+        pass
+
+def _scene_natif_effacer_suspect():
+    try:
+        with open(_CHEMIN_NATIF_SUSPECT, encoding="utf-8") as f:
+            marqueur = json.load(f)
+        if marqueur.get("pid") not in (None, os.getpid()):
+            return
+    except Exception:
+        pass
+    try:
+        os.remove(_CHEMIN_NATIF_SUSPECT)
+    except OSError:
+        pass
+
+def _scene_natif_reactiver():
+    _SCENE_NATIF_QUARANTAINE.update({"actif": False, "raison": ""})
+    try:
+        os.remove(_CHEMIN_NATIF_SUSPECT)
+    except OSError:
+        pass
+
+_scene_natif_quarantaine_verifier()
+
+def _dialogue_crash(parent, titre, detail, rapport=None):
+    """Fenêtre crash : rapport lisible + gros bouton Copier."""
+    texte = rapport or _rapport_crash(titre, detail)
+    racine_propre = None
+    try:
+        if parent is not None and parent.winfo_exists():
+            fen = tk.Toplevel(parent)
+        else:
+            racine_propre = tk.Tk()
+            racine_propre.withdraw()
+            fen = tk.Toplevel(racine_propre)
+    except Exception:
+        print(texte)
+        return None
+    fen.title("⛔ ColaNet a crashé — copie le rapport")
+    fen.configure(bg="#1b1b1f")
+    try:
+        ecran_l = fen.winfo_screenwidth()
+        ecran_h = fen.winfo_screenheight()
+    except Exception:
+        ecran_l, ecran_h = 1280, 800
+    larg = min(880, max(560, ecran_l - 80))
+    haut = min(640, max(420, ecran_h - 120))
+    fen.geometry(f"{larg}x{haut}+{max(0, (ecran_l-larg)//2)}"
+                 f"+{max(0, (ecran_h-haut)//2)}")
+    fen.minsize(520, 380)
+    # Boutons épinglés en bas AVANT le contenu : jamais hors écran
+    barre = tk.Frame(fen, bg="#1b1b1f")
+    barre.pack(side="bottom", fill="x", padx=14, pady=12)
+    statut = tk.StringVar(value="")
+    def copier():
+        try:
+            fen.clipboard_clear()
+            fen.clipboard_append(texte)
+            fen.update_idletasks()
+            statut.set("✅ Copié ! Colle-le dans le chat "
+                       "(Ctrl+V).")
+            _crash_acquitter()
+        except Exception as e:
+            statut.set(f"Copie impossible : {e} — sélectionne "
+                       "le texte et Ctrl+C.")
+    btn_copier = tk.Button(
+        barre, text="⧉  Copier le crash", command=copier,
+        bg="#e01e37", fg="#ffffff", activebackground="#ff3355",
+        activeforeground="#ffffff", relief="flat",
+        font=("Segoe UI", 13, "bold"), padx=22, pady=10,
+        cursor="hand2")
+    btn_copier.pack(side="left")
+    def fermer():
+        _crash_acquitter()
+        fen.destroy()
+        if racine_propre is not None:
+            racine_propre.destroy()
+    tk.Button(barre, text="Fermer", command=fermer, bg="#2c2c32",
+              fg="#ffffff", relief="flat",
+              font=("Segoe UI", 11), padx=18, pady=10,
+              cursor="hand2").pack(side="right")
+    tk.Label(barre, textvariable=statut, bg="#1b1b1f",
+             fg="#7ee787", font=("Segoe UI", 10, "bold")).pack(
+                 side="left", padx=14)
+    tk.Label(fen, text=f"⛔ {titre}", bg="#1b1b1f", fg="#ffffff",
+             font=("Segoe UI", 14, "bold"), anchor="w",
+             wraplength=larg - 40, justify="left").pack(
+                 fill="x", padx=16, pady=(14, 2))
+    tk.Label(fen, text="Clique « Copier le crash » et colle le "
+             "rapport dans le chat : il dit exactement pourquoi "
+             "ça a crashé (phase de rendu incluse).",
+             bg="#1b1b1f", fg="#b8b8c0", font=("Segoe UI", 10),
+             anchor="w", wraplength=larg - 40,
+             justify="left").pack(fill="x", padx=16, pady=(0, 8))
+    cadre = tk.Frame(fen, bg="#101014")
+    cadre.pack(fill="both", expand=True, padx=14, pady=(0, 4))
+    zone = tk.Text(cadre, bg="#101014", fg="#e8e8ec",
+                   insertbackground="#ffffff", relief="flat",
+                   font=("Consolas", 9), wrap="none")
+    sb_y = tk.Scrollbar(cadre, orient="vertical",
+                        command=zone.yview)
+    sb_x = tk.Scrollbar(cadre, orient="horizontal",
+                        command=zone.xview)
+    zone.configure(yscrollcommand=sb_y.set,
+                   xscrollcommand=sb_x.set)
+    sb_y.pack(side="right", fill="y")
+    sb_x.pack(side="bottom", fill="x")
+    zone.pack(side="left", fill="both", expand=True)
+    zone.insert("1.0", texte)
+    zone.configure(state="disabled")
+    zone.yview_moveto(0)
+    fen.protocol("WM_DELETE_WINDOW", fermer)
+    fen.bind("<Escape>", lambda _e: fermer())
+    fen.bind("<Control-c>", lambda _e: copier())
+    try:
+        fen.attributes("-topmost", True)
+        fen.lift()
+        fen.focus_force()
+        btn_copier.focus_set()
+        fen.after(600, lambda: fen.attributes("-topmost", False))
+    except Exception:
+        pass
+    if racine_propre is not None:
+        fen.wait_window()
+    return fen
+
+def _signaler_crash(titre, detail, montrer=True):
+    _enregistrer_crash(titre, detail)
+    if not montrer:
+        return
+    app = _APP_CRASH_REF[0]
+    if app is not None:
+        try:
+            if threading.current_thread() is \
+                    threading.main_thread():
+                _dialogue_crash(app, titre, detail)
+            else:
+                app.after(0, lambda: _dialogue_crash(
+                    app, titre, detail))
+            return
+        except Exception:
+            pass
+    if threading.current_thread() is threading.main_thread():
+        _dialogue_crash(None, titre, detail)
+
+def _installer_hooks_crash():
+    # Crash dur (access violation ctypes/WGL, segfault) :
+    # faulthandler écrit les piles de tous les threads dans le
+    # journal crash même si Python meurt d'un coup.
+    try:
+        import faulthandler
+        f = open(_CHEMIN_CRASH, "a", encoding="utf-8")
+        _CRASH_FICHIER_FAULT[0] = f
+        faulthandler.enable(file=f, all_threads=True)
+    except Exception:
+        pass
+    def hook_principal(exc_type, exc, tb):
+        if issubclass(exc_type, (KeyboardInterrupt, SystemExit)):
+            return
+        detail = "".join(traceback.format_exception(
+            exc_type, exc, tb))
+        _signaler_crash(f"Crash ColaNet : {exc_type.__name__}: "
+                        f"{exc}", detail)
+    sys.excepthook = hook_principal
+    def hook_thread(args):
+        if issubclass(args.exc_type,
+                      (KeyboardInterrupt, SystemExit)):
+            return
+        detail = "".join(traceback.format_exception(
+            args.exc_type, args.exc_value, args.exc_traceback))
+        nom = args.thread.name if args.thread else "?"
+        _signaler_crash(
+            f"Crash thread {nom} : "
+            f"{args.exc_type.__name__}: {args.exc_value}", detail)
+    threading.excepthook = hook_thread
+
+_installer_hooks_crash()
 
 MAPVIEW_IMPORT_ERROR = ""
 try:
@@ -8265,31 +9068,67 @@ def _scan_wifi_macos(timeout):
 
 
 def local_networks():
-    """Jamais vide : au pire la boucle locale, pour que l'interface démarre toujours."""
-    nets = []
+    """Réseaux locaux réellement scannables, jamais vide.
+
+    Une carte virtuelle/VPN annonce souvent un /16 : l'ancien code le
+    tronquait en /20 (4094 adresses), puis le total avec les autres
+    cartes dépassait la limite de parse_targets (1024) et le scanner
+    refusait de démarrer (« 4 plages · 4604 adresses » chez cola).
+    On borne donc chaque carte à un /24 autour de son adresse (le
+    voisinage utile d'un LAN domestique), on ignore l'APIPA/lien-local
+    (carte sans vrai réseau), on met le vrai LAN en premier, on
+    déduplique les recouvrements et on plafonne le total à 1024
+    adresses pour que la cible remplie soit toujours scannable.
+    """
+    principale = ip_locale()
+    candidats = []
     for ip, prefix in local_interfaces():
         try:
-            net = ipaddress.IPv4Network(f"{ip}/{prefix or 24}", strict=False)
+            adresse = ipaddress.IPv4Address(ip)
         except ValueError:
             continue
-        if net.num_addresses > 4096:
-            try:
-                net = ipaddress.IPv4Network(f"{ip}/20", strict=False)
-            except ValueError:
-                continue
+        if adresse.is_loopback or adresse.is_link_local or adresse.is_unspecified:
+            continue
+        # Préfixe plus petit que /24 = énorme réseau virtuel : on ne
+        # garde que le /24 de la carte. Préfixe plus grand (/25…)
+        # conservé tel quel, il est déjà petit.
+        prefixe = min(32, max(24, int(prefix or 24)))
+        try:
+            net = ipaddress.IPv4Network(f"{ip}/{prefixe}", strict=False)
+        except ValueError:
+            continue
+        # Priorité : adresse principale (route par défaut), puis LAN
+        # domestique 192.168, puis 10/8, puis 172.16/12, puis le reste.
+        if ip == principale:
+            rang = 0
+        elif ip.startswith("192.168."):
+            rang = 1
+        elif ip.startswith("10."):
+            rang = 2
+        elif adresse in ipaddress.IPv4Network("172.16.0.0/12"):
+            rang = 3
+        elif adresse.is_private:
+            rang = 4
+        else:
+            rang = 5
+        candidats.append((rang, net))
+    candidats.sort(key=lambda c: (c[0], int(c[1].network_address)))
+    nets, total = [], 0
+    for _rang, net in candidats:
+        if any(net.subnet_of(n) or n.subnet_of(net) for n in nets):
+            continue
+        adresses = max(1, net.num_addresses - 2)
+        if nets and total + adresses > 1024:
+            continue
         nets.append(net)
+        total += adresses
     if not nets:
-        ip = ip_locale()
-        if ip:
-            nets.append(ipaddress.IPv4Network(ip.rsplit(".", 1)[0] + ".0/24", strict=False))
+        if principale:
+            nets.append(ipaddress.IPv4Network(
+                principale.rsplit(".", 1)[0] + ".0/24", strict=False))
         else:
             nets.append(ipaddress.IPv4Network("127.0.0.1/32"))
-    uniq, seen = [], set()
-    for n in nets:
-        if str(n) not in seen:
-            seen.add(str(n))
-            uniq.append(n)
-    return uniq or [ipaddress.IPv4Network("127.0.0.1/32")]
+    return nets
 
 
 def arp_table():
@@ -8677,14 +9516,14 @@ def probe(ip, port, timeout, states=None, stop=None):
         s = socket.create_connection((ip, port), timeout=timeout)
     except ConnectionRefusedError:
         if states is not None:
-            states[ip][port] = ST_CLOSED
+            states.setdefault(ip, bytearray(65536))[port] = ST_CLOSED
         return None
     except OSError:
         if states is not None:
-            states[ip][port] = ST_FILTERED
+            states.setdefault(ip, bytearray(65536))[port] = ST_FILTERED
         return None
     if states is not None:
-        states[ip][port] = ST_OPEN
+        states.setdefault(ip, bytearray(65536))[port] = ST_OPEN
     banner, web = "", None
     try:
         if port in SONDES:
@@ -9143,7 +9982,7 @@ if THEME_ACTIF in THEMES:
     VERRE_BORD = _verre["BORD"]
     VERRE_REFLET = _verre["REFLET"]
     VERRE_ACTIF = _verre["ACTIF"]
-    VERRE_ACTIF_TEXTE = _verre["ACTIF_TEXTE"]
+    VERRE_ACTIF_TEXTE = texte_sur_couleur(VERRE_ACTIF)  # audit: blanc illisible sur jaune/cyan
     VERRE_SURVOL = _verre["SURVOL"]
     VERRE_TEXTE_NAV = _verre["TEXTE_NAV"]
     VERRE_CARTE_SURVOL = _verre["CARTE_SURVOL"]
@@ -10205,9 +11044,11 @@ def _uabea_noeud_data(bundle, index):
 
 def _uabea_ressource_data(modele, ressource):
     """Données d'une ressource .resS, matérialisées à la demande."""
-    if ressource.get("data") is None and modele.get("bundle"):
-        ressource["data"] = _uabea_noeud_data(
-            modele["bundle"], ressource["index"])
+    if ressource.get("data") is None:
+        bundle = ressource.get("bundle") or modele.get("bundle")
+        if bundle is not None:
+            ressource["data"] = _uabea_noeud_data(
+                bundle, ressource["index"])
     return ressource.get("data") or b"" 
 
 _UABEA_CHAINES_CONNUES = {
@@ -10984,25 +11825,71 @@ def _uabea_assurer_tout(modele, progress=None):
                 pass  # erreur déjà consignée, les autres continuent
     return modele
 
-def _uabea_sauver_modele(modele, destination):
+def _uabea_contenu_modele(modele):
+    """Octets reconstruits du modèle, sans rien écrire sur disque."""
     # Sauvegarde : tout matérialiser avant de reconstruire.
     _uabea_assurer_tout(modele)
     if modele["bundle"] is None:
-        contenu = _uabea_reconstruire_serialized(modele["serialized"][0])
-    else:
-        noeuds_data = [_uabea_noeud_data(modele["bundle"], i)
-                       for i in range(len(modele["bundle"]["noeuds"]))]
-        for sf in modele["serialized"]:
-            if not sf.get("lazy"):
-                noeuds_data[sf["noeud_index"]] = \
-                    _uabea_reconstruire_serialized(sf)
-        for ressource in modele["ressources"]:
-            if ressource.get("data") is not None:
-                noeuds_data[ressource["index"]] = ressource["data"]
-        contenu = _uabea_reconstruire_bundle(modele["bundle"], noeuds_data)
-    with open(destination, "wb") as f:
-        f.write(contenu)
+        return _uabea_reconstruire_serialized(modele["serialized"][0])
+    noeuds_data = [_uabea_noeud_data(modele["bundle"], i)
+                   for i in range(len(modele["bundle"]["noeuds"]))]
+    for sf in modele["serialized"]:
+        if not sf.get("lazy"):
+            noeuds_data[sf["noeud_index"]] = \
+                _uabea_reconstruire_serialized(sf)
+    for ressource in modele["ressources"]:
+        if ressource.get("data") is not None:
+            noeuds_data[ressource["index"]] = ressource["data"]
+    return _uabea_reconstruire_bundle(modele["bundle"], noeuds_data)
+
+def _uabea_ecrire_atomique(destination, contenu):
+    """Écrit via un temporaire du même dossier puis os.replace.
+
+    Même dossier = même volume, donc le remplacement est atomique :
+    en cas d'échec (disque plein, fichier verrouillé…), l'ancien
+    fichier reste intact et le temporaire est supprimé.
+    """
+    destination = os.path.abspath(destination)
+    dossier = os.path.dirname(destination) or "."
+    fd, temporaire = tempfile.mkstemp(
+        dir=dossier, prefix=".colanet-uabea-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(contenu)
+            f.flush()
+            os.fsync(f.fileno())
+        if os.path.exists(destination):
+            try:
+                shutil.copymode(destination, temporaire)
+            except OSError:
+                pass
+        os.replace(temporaire, destination)
+    except BaseException:
+        try:
+            os.unlink(temporaire)
+        except OSError:
+            pass
+        raise
     return len(contenu)
+
+def _uabea_sauver_modele(modele, destination, backup=False):
+    """Reconstruit puis écrit (atomique). Retourne (taille, backup).
+
+    backup=True : si la destination existe déjà, une copie
+    horodatée .bak est créée AVANT le remplacement ; si ce backup
+    échoue, rien n'est écrasé. Le contenu est entièrement
+    reconstruit en mémoire avant le backup et l'écriture, donc un
+    échec de reconstruction ne touche pas non plus l'original.
+    """
+    contenu = _uabea_contenu_modele(modele)
+    chemin_backup = ""
+    if backup and os.path.isfile(destination):
+        chemin_backup = _uabea_backup_auto(destination)
+        if not chemin_backup or not os.path.isfile(chemin_backup):
+            raise OSError(
+                f"backup impossible avant remplacement de {destination}")
+    taille = _uabea_ecrire_atomique(destination, contenu)
+    return taille, chemin_backup
 
 def _uabea_texte_objet(objet):
     """Texte lisible d'un objet : TextAsset décodé, sinon chaînes trouvées."""
@@ -11381,26 +12268,42 @@ def _uabea_champs_heuristiques(objet, path_ids):
 
 def _uabea_decoder_objet(sf, objet, path_ids=None, complet=True):
     """Décode les champs d'UN objet (cache : _decode_complet)."""
+    if not isinstance(objet, dict):
+        return {}
+    if not isinstance(sf, dict):
+        # sf absent (objet builtin/voisin/partiel) : garder les
+        # champs déjà connus au lieu de « NoneType get »
+        champs_connus = objet.get("champs")
+        return champs_connus if isinstance(champs_connus, dict) else {}
+    if objet.get("payload") is None:
+        objet["payload"] = b""
+    if objet.get("class_id") is None:
+        objet["class_id"] = 0
     if complet and objet.get("_decode_complet"):
         return objet.get("champs")
     if path_ids is None:
         path_ids = sf.get("_path_ids")
-        if path_ids is None or len(path_ids) != len(sf["objets"]):
-            path_ids = {o["path_id"] for o in sf["objets"]}
+        objets_sf = sf.get("objets") or []
+        if path_ids is None or len(path_ids) != len(objets_sf):
+            path_ids = {o["path_id"] for o in objets_sf
+                        if isinstance(o, dict) and "path_id" in o}
             sf["_path_ids"] = path_ids
-    objet["sf_end"] = sf["endian"]
+    objet["sf_end"] = sf.get("endian") or "<"
     champs = None
-    type_id = objet["type_id"]
+    type_id = objet.get("type_id")
     arbre = None
-    if 0 <= type_id < len(sf["types"]):
-        arbre = sf["types"][type_id].get("arbre")
+    types_sf = sf.get("types") or []
+    if isinstance(type_id, int) and 0 <= type_id < len(types_sf) \
+            and isinstance(types_sf[type_id], dict):
+        arbre = types_sf[type_id].get("arbre")
     # Structurel : MonoBehaviour en base heuristique seulement,
     # les champs personnalisés attendent la sélection.
     if arbre and arbre.get("racine") and \
             (complet or objet["class_id"] != 114):
         objet["_spans"] = {}
         try:
-            lecteur = _UabeaLecteur(objet["payload"], sf["endian"])
+            lecteur = _UabeaLecteur(objet.get("payload") or b"",
+                                    sf.get("endian") or "<")
             champs = _uabea_decoder_noeud(
                 arbre["racine"], lecteur, spans=objet["_spans"])
             if not isinstance(champs, dict):
@@ -13914,11 +14817,23 @@ def _uabea_octets_champ(objet, cle):
     return objet["payload"][debut:debut + span.get("data_taille", 0)]
 
 def _uabea_ressource_par_nom(modele, chemin):
-    base = os.path.basename(str(chemin).replace("\\", "/"))
+    segments = [seg for seg in str(chemin).replace("\\", "/").split("/")
+                if seg and seg.lower() not in ("archive:", "cah:")]
+    if not segments:
+        return None
+    base = segments[-1]
     for ressource in modele.get("ressources", []):
         if ressource["nom"] == base or ressource["nom"].endswith("/" + base):
             return ressource
-    return None
+    # archive:/CAB-<hash>/CAB-<hash>.resS : le nœud du bundle peut
+    # porter le nom sharedassetsN.assets.resS (ou l'inverse).
+    cles = {_uabea_cle_nom_fichier(seg) for seg in segments}
+    for ressource in modele.get("ressources", []):
+        if _uabea_cle_nom_fichier(ressource["nom"]) in cles:
+            return ressource
+    ress = [r for r in modele.get("ressources", [])
+            if r["nom"].lower().endswith(".ress")]
+    return ress[0] if len(ress) == 1 else None
 
 def _uabea_png_rgba(largeur, hauteur, rgba):
     def bloc(type_bloc, data):
@@ -13979,6 +14894,486 @@ def _uabea_dxt(data, largeur, hauteur, alpha):
                     bytes((r, g, b, a))
     return bytes(sortie)
 
+_UABEA_TEXTURE_DECODEUR = None
+_UABEA_TEXTURE_DECODEUR_CHERCHE = False
+
+def _uabea_texture_compressee(format_id, data, largeur, hauteur):
+    """BC4/5/6/7, ETC/EAC, ASTC, PVRTC, ATC, Crunch -> RGBA ou None.
+
+    Utilise le module optionnel texture2ddecoder (installé et
+    collecté par build_exe_windows.bat). Sans lui, ColaNet garde
+    ses décodeurs natifs et annonce honnêtement le format manquant
+    au lieu d'afficher une fausse texture.
+    """
+    global _UABEA_TEXTURE_DECODEUR, _UABEA_TEXTURE_DECODEUR_CHERCHE
+    if not _UABEA_TEXTURE_DECODEUR_CHERCHE:
+        _UABEA_TEXTURE_DECODEUR_CHERCHE = True
+        try:
+            import texture2ddecoder as _decodeur
+            _UABEA_TEXTURE_DECODEUR = _decodeur
+        except Exception:
+            _UABEA_TEXTURE_DECODEUR = None
+    dec = _UABEA_TEXTURE_DECODEUR
+    if dec is None:
+        return None
+    astc = {48: (4, 4), 49: (5, 5), 50: (6, 6), 51: (8, 8),
+            52: (10, 10), 53: (12, 12), 66: (4, 4), 67: (5, 5),
+            68: (6, 6), 69: (8, 8), 70: (10, 10), 71: (12, 12)}
+    try:
+        brut = bytes(data)
+        # Crunch Unity : déballer vers le format bloc sous-jacent.
+        if format_id in (28, 29, 64, 65):
+            unpack = getattr(dec, "unpack_unity_crunch", None)
+            if unpack is None:
+                return None
+            brut = bytes(unpack(brut))
+            format_id = {28: 10, 29: 12, 64: 34, 65: 47}[format_id]
+        sortie = None
+        if format_id == 10:
+            sortie = dec.decode_bc1(brut, largeur, hauteur)
+        elif format_id == 12:
+            sortie = dec.decode_bc3(brut, largeur, hauteur)
+        elif format_id == 26:
+            sortie = dec.decode_bc4(brut, largeur, hauteur)
+        elif format_id == 27:
+            sortie = dec.decode_bc5(brut, largeur, hauteur)
+        elif format_id == 24:
+            sortie = dec.decode_bc6(brut, largeur, hauteur)
+        elif format_id == 25:
+            sortie = dec.decode_bc7(brut, largeur, hauteur)
+        elif format_id == 34:
+            sortie = dec.decode_etc1(brut, largeur, hauteur)
+        elif format_id == 45:
+            sortie = dec.decode_etc2(brut, largeur, hauteur)
+        elif format_id == 46:
+            sortie = dec.decode_etc2a1(brut, largeur, hauteur)
+        elif format_id == 47:
+            sortie = dec.decode_etc2a8(brut, largeur, hauteur)
+        elif format_id == 41:
+            sortie = dec.decode_eacr(brut, largeur, hauteur)
+        elif format_id == 42:
+            sortie = dec.decode_eacr_signed(brut, largeur, hauteur)
+        elif format_id == 43:
+            sortie = dec.decode_eacrg(brut, largeur, hauteur)
+        elif format_id == 44:
+            sortie = dec.decode_eacrg_signed(brut, largeur, hauteur)
+        elif format_id == 35:
+            sortie = dec.decode_atc_rgb4(brut, largeur, hauteur)
+        elif format_id == 36:
+            sortie = dec.decode_atc_rgba8(brut, largeur, hauteur)
+        elif format_id in (30, 31, 32, 33):
+            sortie = dec.decode_pvrtc(
+                brut, largeur, hauteur, format_id in (30, 31))
+        elif format_id in astc:
+            bw, bh = astc[format_id]
+            sortie = dec.decode_astc(brut, largeur, hauteur, bw, bh)
+        else:
+            return None
+    except Exception:
+        return None
+    if not sortie or len(sortie) < largeur * hauteur * 4:
+        return None
+    sortie = bytes(sortie[:largeur * hauteur * 4])
+    # texture2ddecoder sort du BGRA : convertir en RGBA.
+    rgba = bytearray(len(sortie))
+    rgba[0::4] = sortie[2::4]
+    rgba[1::4] = sortie[1::4]
+    rgba[2::4] = sortie[0::4]
+    rgba[3::4] = sortie[3::4]
+    return bytes(rgba)
+
+def _uabea_texture_taille_attendue(format_id, largeur, hauteur):
+    """Taille approximative du niveau 0 pour valider un en-tête."""
+    nb = largeur * hauteur
+    blocs = ((largeur + 3) // 4) * ((hauteur + 3) // 4)
+    astc = {48: 4, 49: 5, 50: 6, 51: 8, 52: 10, 53: 12,
+            66: 4, 67: 5, 68: 6, 69: 8, 70: 10, 71: 12}
+    if format_id in astc:
+        b = astc[format_id]
+        return ((largeur + b - 1) // b) * ((hauteur + b - 1) // b) * 16
+    return {1: nb, 2: nb * 2, 3: nb * 3, 4: nb * 4, 5: nb * 4,
+            7: nb * 2, 9: nb * 2, 10: blocs * 8, 12: blocs * 16,
+            13: nb * 2, 14: nb * 4, 15: nb * 2, 16: nb * 4,
+            17: nb * 8, 18: nb * 4, 19: nb * 8, 20: nb * 16,
+            24: blocs * 16, 25: blocs * 16,
+            26: blocs * 8, 27: blocs * 16, 30: max(32, nb // 2),
+            31: max(32, nb // 2), 32: nb, 33: nb, 34: blocs * 8,
+            35: blocs * 8, 36: blocs * 16,
+            41: blocs * 8, 42: blocs * 8, 43: blocs * 16,
+            44: blocs * 16, 45: blocs * 8, 46: blocs * 8,
+            47: blocs * 16, 62: nb * 2, 63: nb, 72: nb * 4,
+            73: nb * 6, 74: nb * 8}.get(format_id)
+
+def _uabea_texture_taille_mips(format_id, largeur, hauteur, mips):
+    """Taille totale de la chaîne de mips (m_CompleteImageSize)."""
+    total = 0
+    w, h = max(1, largeur), max(1, hauteur)
+    for _ in range(max(1, min(16, int(mips or 1)))):
+        taille = _uabea_texture_taille_attendue(format_id, w, h)
+        if not taille:
+            return None
+        total += taille
+        if w == 1 and h == 1:
+            break
+        w = max(1, w // 2); h = max(1, h // 2)
+    return total
+
+
+def _uabea_texture_entete_version(objet):
+    """Layout Texture2D exact selon la version Unity du fichier.
+
+    Le scan heuristique seul peut confondre m_MipsStripped /
+    m_MipCount avec m_TextureFormat (Alpha8 fantôme) quand les
+    tailles coïncident (atlas 1024² à 1 octet/pixel). Ici on suit
+    la sérialisation Unity champ par champ et on exige que la
+    queue (platform blob, m_ImageData, m_StreamData) tombe
+    exactement en fin de payload :
+      2017.3+ m_ForcedFallbackFormat + m_DownscaleFallback
+      (retirés en 2023.2 / Unity 6), 2020.2+ alpha optionnel,
+      2020.1+ m_MipsStripped + offset stream u64, 2022.2+
+      m_MipmapLimitGroupName, 2020.2+ m_PlatformBlob.
+    Retourne (champs, data_inline, stream) ou None.
+    """
+    payload = objet.get("payload") or b""
+    endian = objet.get("sf_end") or "<"
+    if len(payload) < 64:
+        return None
+    _nom, debut = _uabea_lire_chaine(payload, 0, endian)
+    if not debut:
+        return None
+    sf = objet.get("sf") or {}
+    version = _uabea_version_unity_tuple(sf) if sf else (2020, 3, 0)
+    formats = {1, 2, 3, 4, 5, 7, 9, 10, 12, 13, 14, 15, 16, 17,
+               18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 30, 31,
+               32, 33, 34, 35, 36, 41, 42, 43, 44, 45, 46, 47, 48,
+               49, 50, 51, 52, 53, 62, 63, 64, 65, 66, 67, 68, 69,
+               70, 71, 72, 73, 74}
+    def align(pos):
+        return (pos + 3) // 4 * 4
+    def i32(pos):
+        if pos + 4 > len(payload):
+            raise ValueError
+        return struct.unpack(endian + "i", payload[pos:pos + 4])[0]
+    # Variante attendue pour la version d'abord, replis ensuite
+    # (version absente/approchée dans certains bundles).
+    fallback_attendu = (2017, 3) <= version < (2023, 2)
+    alpha_attendu = version >= (2020, 2)
+    mips_attendu = version >= (2020, 1)
+    variantes = []
+    for fallback in (fallback_attendu, not fallback_attendu):
+        for alpha_opt in (alpha_attendu, not alpha_attendu):
+            for mips_stripped in (mips_attendu, not mips_attendu):
+                variantes.append((fallback, alpha_opt, mips_stripped))
+    meilleur = None
+    for rang, (fallback, alpha_opt, mips_stripped) in enumerate(variantes):
+        try:
+            pos = debut
+            forced = None
+            if fallback:
+                forced = i32(pos); pos += 4
+                pos += 1  # m_DownscaleFallback
+            if alpha_opt:
+                pos += 1  # m_AlphaChannelOptional (2020.2+)
+            pos = align(pos)
+            largeur, hauteur, complete = i32(pos), i32(pos + 4), i32(pos + 8)
+            pos += 12
+            stripped = i32(pos) if mips_stripped else 0
+            if mips_stripped:
+                pos += 4
+            format_id, mip_count = i32(pos), i32(pos + 4); pos += 8
+            if not (1 <= largeur <= 16384 and 1 <= hauteur <= 16384):
+                continue
+            if format_id not in formats or not (1 <= mip_count <= 16):
+                continue
+            if mip_count > max(largeur, hauteur).bit_length():
+                continue
+            if complete <= 0 or complete > 512 * 1024 * 1024:
+                continue
+            attendue = _uabea_texture_taille_attendue(
+                format_id, largeur, hauteur)
+            chaine = _uabea_texture_taille_mips(
+                format_id, largeur, hauteur, mip_count)
+            if attendue and complete < attendue:
+                continue
+            if chaine and complete > chaine + 64:
+                continue
+            # Booléens : readable, [preprocessed 2020.1+],
+            # [ignoreMaster 2019.3+], [streaming 2018.2+]
+            nb_flags = 1
+            if version >= (2020, 1):
+                nb_flags += 1
+            if version >= (2019, 3):
+                nb_flags += 1
+            if version >= (2018, 2):
+                nb_flags += 1
+            flags = payload[pos:pos + nb_flags]
+            if len(flags) < nb_flags or any(b not in (0, 1) for b in flags):
+                continue
+            pos = align(pos + nb_flags)
+            if version >= (2022, 2):
+                _groupe, pos2 = _uabea_lire_chaine(payload, pos, endian)
+                if pos2 == pos and i32(pos) != 0:
+                    continue
+                pos = pos2 + 4  # + champ mipmap limit suivant
+            if version >= (2018, 2):
+                pos += 4  # m_StreamingMipmapsPriority
+            image_count, dimension = i32(pos), i32(pos + 4); pos += 8
+            if not (1 <= image_count <= 64) or dimension != 2:
+                continue
+            filtre, aniso = i32(pos), i32(pos + 4)
+            wraps = [i32(pos + 12), i32(pos + 16), i32(pos + 20)]
+            if not (0 <= filtre <= 2 and 0 <= aniso <= 16
+                    and all(0 <= w <= 3 for w in wraps)):
+                continue
+            pos += 24  # GLTextureSettings
+            lightmap, espace = i32(pos), i32(pos + 4); pos += 8
+            if not (-1 <= lightmap <= 16 and espace in (0, 1)):
+                continue
+            if version >= (2020, 2):
+                blob = i32(pos); pos += 4
+                if blob < 0 or pos + blob > len(payload):
+                    continue
+                pos = align(pos + blob)
+            taille_data = i32(pos); pos += 4
+            if taille_data < 0 or pos + taille_data > len(payload):
+                continue
+            data_inline = payload[pos:pos + taille_data] or None
+            pos_data_fin = pos + taille_data
+            # m_StreamData : offset u64 (2020.1+) ou u32, size, path.
+            stream = None; queue_ok = False
+            for pos_queue in {pos_data_fin, align(pos_data_fin)}:
+                if pos_queue >= len(payload):
+                    queue_ok = pos_queue <= len(payload) + 3
+                    continue
+                for taille_offset in ((8, 4) if version >= (2020, 1)
+                                      else (4, 8)):
+                    try:
+                        if taille_offset == 8:
+                            offset = struct.unpack(
+                                endian + "Q",
+                                payload[pos_queue:pos_queue + 8])[0]
+                        else:
+                            offset = struct.unpack(
+                                endian + "I",
+                                payload[pos_queue:pos_queue + 4])[0]
+                        taille_stream = i32(pos_queue + taille_offset)
+                        chemin, fin = _uabea_lire_chaine(
+                            payload, pos_queue + taille_offset + 4, endian)
+                    except Exception:
+                        continue
+                    if (chemin or taille_stream == 0) and \
+                            taille_stream >= 0 and \
+                            fin <= len(payload) + 3 and \
+                            len(payload) - fin <= 8:
+                        stream = {"offset": int(offset),
+                                  "size": int(taille_stream),
+                                  "path": chemin}
+                        queue_ok = True
+                        break
+                if stream:
+                    break
+            if not queue_ok:
+                continue
+            if taille_data not in (0, complete) and \
+                    not (stream and stream["size"] == complete):
+                continue
+            if taille_data == 0 and not (stream and stream["size"]):
+                continue
+            score = 100 - rang * 7
+            if chaine and abs(complete - chaine) <= 64:
+                score += 40
+            if taille_data == complete:
+                score += 30
+            if stream and stream["size"] == complete:
+                score += 30
+            champs = {"m_Width": largeur, "m_Height": hauteur,
+                      "m_TextureFormat": format_id,
+                      "m_MipCount": mip_count,
+                      "m_CompleteImageSize": complete,
+                      "m_ForcedFallbackFormat": forced,
+                      "m_MipsStripped": stripped,
+                      "_layout": (f"Unity {'.'.join(map(str, version))} "
+                                  f"fallback={int(fallback)} "
+                                  f"alphaOpt={int(alpha_opt)} "
+                                  f"mipsStripped={int(mips_stripped)}")}
+            if stream:
+                champs["m_StreamData"] = stream
+            if meilleur is None or score > meilleur[0]:
+                meilleur = (score, champs, data_inline, stream)
+        except Exception:
+            continue
+    if meilleur is None:
+        return None
+    return meilleur[1], meilleur[2], meilleur[3]
+
+def _uabea_texture_format_rapide(objet):
+    """Format Texture2D sans décoder (choix matériau), ou 0."""
+    if not isinstance(objet, dict):
+        return 0
+    champs = objet.get("champs") or {}
+    try:
+        fmt = int(champs.get("m_TextureFormat") or 0)
+    except Exception:
+        fmt = 0
+    if fmt:
+        return fmt
+    try:
+        entete = _uabea_texture_entete_version(objet) or \
+            _uabea_texture_entete_heuristique(objet)
+        if entete:
+            return int(entete[0].get("m_TextureFormat") or 0)
+    except Exception:
+        pass
+    return 0
+
+def _uabea_texture_entete_heuristique(objet):
+    """En-tête Texture2D sans arbre de types (build joueur).
+
+    Layout Unity : m_Name, puis (selon version) fallback/downscale,
+    m_Width, m_Height, m_CompleteImageSize, [m_MipsStripped],
+    m_TextureFormat, m_MipCount, booléens… m_ImageData (byte array)
+    ou m_StreamData (offset u64, size u32, path .resS) en fin.
+    On scanne les candidats alignés et on score : dimensions,
+    format connu, taille complète cohérente avec le format,
+    mip count plausible, données présentes (inline ou .resS).
+    Retourne (champs, data_inline, stream_dict) ou None.
+    """
+    payload = objet.get("payload") or b""
+    endian = objet.get("sf_end") or "<"
+    if len(payload) < 40:
+        return None
+    _nom, debut = _uabea_lire_chaine(payload, 0, endian)
+    formats = {1, 2, 3, 4, 5, 7, 9, 10, 12, 13, 14, 15, 16, 17,
+               18, 19, 20, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+               34, 35, 36, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+               51, 52, 53, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71,
+               72, 73, 74}
+    # Données inline : byte array dont la longueur colle à la fin
+    # (ou suivie du StreamData) ; stream .resS en fin de payload.
+    stream = None
+    for marqueur in (b".resS", b".ress"):
+        pos = payload.rfind(marqueur)
+        if pos > 16:
+            # path = string Unity : longueur avant le début du chemin
+            for recul in range(0, 200):
+                debut_chaine = pos - recul
+                if debut_chaine < 8:
+                    break
+                longueur = struct.unpack(
+                    endian + "i",
+                    payload[debut_chaine - 4:debut_chaine])[0] \
+                    if debut_chaine >= 4 else -1
+                if longueur == recul + 5 and debut_chaine >= 16:
+                    # offset u64 + size u32, puis longueur string
+                    offset, taille = struct.unpack(
+                        endian + "QI",
+                        payload[debut_chaine - 16:debut_chaine - 4])
+                    chemin = payload[debut_chaine:
+                                     debut_chaine + longueur]
+                    try:
+                        stream = {"offset": int(offset),
+                                  "size": int(taille),
+                                  "path": chemin.decode("utf-8")}
+                    except Exception:
+                        stream = None
+                    break
+            if stream:
+                break
+    meilleur = None
+    for pos in range(max(0, debut - 4), min(len(payload) - 24,
+                                            debut + 72), 4):
+        try:
+            largeur, hauteur, complete = struct.unpack(
+                endian + "iii", payload[pos:pos + 12])
+        except Exception:
+            continue
+        if not (1 <= largeur <= 16384 and 1 <= hauteur <= 16384):
+            continue
+        if complete <= 0 or complete > 512 * 1024 * 1024:
+            continue
+        for decalage_format in (12, 16):  # avec/sans m_MipsStripped
+            base = pos + decalage_format
+            if base + 8 > len(payload):
+                continue
+            format_id, mip_count = struct.unpack(
+                endian + "ii", payload[base:base + 8])
+            if format_id not in formats:
+                continue
+            if not (1 <= mip_count <= 16):
+                continue
+            # mipCount impossible pour ces dimensions = champ
+            # voisin lu à la place (ex. format lu comme mipCount).
+            if mip_count > max(largeur, hauteur).bit_length():
+                continue
+            attendue = _uabea_texture_taille_attendue(
+                format_id, largeur, hauteur)
+            # Priorité au layout Unity réel : m_Name, puis
+            # m_ForcedFallbackFormat + m_DownscaleFallback (8 o)
+            # avant m_Width ; format juste après
+            # m_CompleteImageSize (ancien) ou après
+            # m_MipsStripped (récent). Sans ce prior, le candidat
+            # décalé de 4 octets lit mipCount=1 comme format
+            # Alpha8 (1) sur un atlas ETC2/ASTC à 1 octet/pixel :
+            # même taille, texture « blanche » car Alpha8 a un
+            # RGB blanc par définition.
+            score = {8: 18, 4: 10, 0: 6}.get(pos - debut, 0)
+            score += 6 if decalage_format == 12 else 3
+            if attendue:
+                chaine = _uabea_texture_taille_mips(
+                    format_id, largeur, hauteur, mip_count)
+                if complete < attendue:
+                    continue
+                if mip_count == 1 and complete > attendue + 64:
+                    # 1 seul mip mais plus de données que le
+                    # niveau 0 : ce n'est pas le vrai format
+                    # (cas Alpha8 fantôme sur atlas compressé).
+                    continue
+                if chaine and abs(complete - chaine) <= 64:
+                    score += 70
+                elif attendue <= complete <= attendue * 1.4 + 64:
+                    score += 50
+                else:
+                    continue
+            if largeur & (largeur - 1) == 0:
+                score += 5
+            if hauteur & (hauteur - 1) == 0:
+                score += 5
+            # booléens après mipCount : 0/1
+            bools = payload[base + 8:base + 14]
+            score += sum(2 for b in bools if b in (0, 1))
+            if stream and stream.get("size"):
+                if stream["size"] == complete:
+                    score += 30
+                elif attendue and stream["size"] >= attendue:
+                    score += 10
+            # données inline : longueur == complete quelque part après
+            data_inline = None
+            for pos_data in range(base + 8, len(payload) - 4, 4):
+                longueur = struct.unpack(
+                    endian + "i", payload[pos_data:pos_data + 4])[0]
+                if longueur == complete and \
+                        pos_data + 4 + longueur <= len(payload):
+                    data_inline = payload[pos_data + 4:
+                                          pos_data + 4 + longueur]
+                    score += 30
+                    break
+            if data_inline is None and not stream:
+                continue
+            candidat = (score, largeur, hauteur, format_id,
+                        mip_count, complete, data_inline)
+            if meilleur is None or score > meilleur[0]:
+                meilleur = candidat
+    if meilleur is None:
+        return None
+    _score, largeur, hauteur, format_id, mip_count, complete, \
+        data_inline = meilleur
+    champs = {"m_Width": largeur, "m_Height": hauteur,
+              "m_TextureFormat": format_id, "m_MipCount": mip_count,
+              "m_CompleteImageSize": complete}
+    if stream:
+        champs["m_StreamData"] = stream
+    return champs, data_inline, stream
+
 def _uabea_texture_rgba(modele, objet, _profondeur=0):
     """(largeur, hauteur, rgba, info) pour Texture2D/Sprite, sinon erreur."""
     if _profondeur > 3:
@@ -14012,26 +15407,166 @@ def _uabea_texture_rgba(modele, objet, _profondeur=0):
     largeur = int(champs.get("m_Width") or 0)
     hauteur = int(champs.get("m_Height") or 0)
     format_id = int(champs.get("m_TextureFormat") or 0)
+    data_heuristique = None
+    # Layout exact selon la version Unity du fichier : prioritaire
+    # sur des champs mis en cache par un ancien scan (Alpha8
+    # fantôme sur un atlas compressé à 1 octet/pixel).
+    _entete_version = None
+    try:
+        _entete_version = _uabea_texture_entete_version(objet)
+    except Exception:
+        _entete_version = None
+    if _entete_version is not None:
+        _ch_v, _data_v, _stream_v = _entete_version
+        if (_ch_v["m_Width"], _ch_v["m_Height"],
+                _ch_v["m_TextureFormat"]) != (largeur, hauteur, format_id):
+            champs = dict(champs); champs.update(_ch_v)
+            objet["champs"] = champs
+            largeur = champs["m_Width"]; hauteur = champs["m_Height"]
+            format_id = champs["m_TextureFormat"]
+            data_heuristique = _data_v
+        elif _data_v:
+            data_heuristique = _data_v
+        if _stream_v and not (champs.get("m_StreamData") or {}).get("path"):
+            champs = dict(champs); champs["m_StreamData"] = _stream_v
+            objet["champs"] = champs
+    if largeur > 0 and hauteur > 0 and format_id:
+        # Champs présents mais incohérents (arbre partiel ou
+        # ancien parse heuristique mis en cache dans champs) :
+        # ex. Alpha8 1024×1024 mipCount=1 avec un
+        # m_CompleteImageSize de chaîne de mips compressée.
+        # On relit l'en-tête dans le payload et on préfère le
+        # candidat cohérent plutôt que la texture blanche.
+        _complete = int(champs.get("m_CompleteImageSize") or 0)
+        _mips = int(champs.get("m_MipCount") or 0)
+        _attendue = _uabea_texture_taille_attendue(
+            format_id, largeur, hauteur)
+        _chaine = _uabea_texture_taille_mips(
+            format_id, largeur, hauteur, _mips) if _mips else None
+        _incoherent = bool(_complete and _attendue and (
+            _complete < _attendue
+            or (_mips == 1 and _complete > _attendue + 64)
+            or (_chaine and _complete > _chaine * 1.1 + 64)))
+        if _incoherent:
+            _entete = _uabea_texture_entete_heuristique(objet)
+            if _entete is not None:
+                _ch, data_heuristique, _st = _entete
+                if (_ch["m_Width"], _ch["m_Height"],
+                        _ch["m_TextureFormat"]) != \
+                        (largeur, hauteur, format_id):
+                    champs = dict(champs); champs.update(_ch)
+                    objet["champs"] = champs
+                    largeur = champs["m_Width"]
+                    hauteur = champs["m_Height"]
+                    format_id = champs["m_TextureFormat"]
+    if largeur <= 0 or hauteur <= 0 or not format_id:
+        # Build joueur sans arbre : en-tête Texture2D heuristique
+        entete = _uabea_texture_entete_heuristique(objet)
+        if entete is None:
+            raise _UabeaErreur(
+                "texture non décodée (en-tête Texture2D illisible "
+                "sans arbre de types)")
+        champs_heur, data_heuristique, _stream_heur = entete
+        champs = dict(champs)
+        champs.update(champs_heur)
+        objet["champs"] = champs
+        largeur = champs["m_Width"]; hauteur = champs["m_Height"]
+        format_id = champs["m_TextureFormat"]
     if largeur <= 0 or hauteur <= 0 or largeur > 16384 or hauteur > 16384:
-        raise _UabeaErreur(
-            "texture non décodée (dimensions absentes : sans arbre de "
-            "types, ColaNet ne devine pas le format)")
-    data = _uabea_octets_champ(objet, "m_ImageData")
+        raise _UabeaErreur("texture non décodée (dimensions invalides)")
+    data = data_heuristique or _uabea_octets_champ(objet, "m_ImageData")
+    if not data:
+        # Champs déjà remplis par un premier passage heuristique :
+        # retrouver les données inline/.resS dans le payload.
+        entete = _uabea_texture_entete_heuristique(objet)
+        if entete is not None:
+            _ch, data, stream_heur = entete
+            if stream_heur and not (champs.get("m_StreamData") or {}).get("path"):
+                champs = dict(champs); champs["m_StreamData"] = stream_heur
+                objet["champs"] = champs
     stream = champs.get("m_StreamData") or {}
-    if not data and isinstance(stream, dict) and stream.get("path"):
+    _source_data = "inline" if data else ""
+    _data_stream = b""
+    if isinstance(stream, dict) and stream.get("path"):
         ressource = _uabea_ressource_par_nom(modele, stream["path"])
         if ressource is not None:
             offset = int(stream.get("offset") or 0)
             taille = int(stream.get("size") or 0)
-            data = _uabea_ressource_data(modele, ressource)[offset:offset + taille or None]
+            _brut_res = _uabea_ressource_data(modele, ressource)
+            _data_stream = _brut_res[offset:offset + taille] \
+                if taille else _brut_res[offset:]
+            objet["_texture_stream_diag"] = (
+                f"stream {stream.get('path')} offset={offset} "
+                f"size={taille} ressource={ressource.get('nom')} "
+                f"({len(_brut_res)} o)")
+    if not data and _data_stream:
+        data = _data_stream; _source_data = "stream .resS"
+    elif data and _data_stream and not any(data[:65536]) \
+            and any(_data_stream[:65536]):
+        # Inline tout à zéro (mauvais slice) mais vrai contenu en
+        # .resS : prendre le stream plutôt qu'un atlas noir.
+        data = _data_stream; _source_data = "stream .resS (inline zéro)"
     if not data:
         raise _UabeaErreur("texture : données image introuvables "
                            "(m_ImageData / .resS absent)")
     nb = largeur * hauteur
+    # Diagnostic brut copiable : de quoi trancher format/source
+    # sans deviner (version Unity, champs, en-tête, données).
+    try:
+        _payload_diag = objet.get("payload") or b""
+        _nom_diag, _debut_diag = _uabea_lire_chaine(
+            _payload_diag, 0, objet.get("sf_end") or "<")
+        _ints_diag = []
+        for _i in range(14):
+            _pos_diag = _debut_diag + _i * 4
+            if _pos_diag + 4 <= len(_payload_diag):
+                _ints_diag.append(struct.unpack(
+                    (objet.get("sf_end") or "<") + "i",
+                    _payload_diag[_pos_diag:_pos_diag + 4])[0])
+        _ech_data = data[::max(1, len(data) // 8192)] if data else b""
+        objet["_texture_diag_brut"] = (
+            f"texture brute {objet.get('nom') or '?'} "
+            f"fichier={objet.get('fichier') or '?'} "
+            f"PathID={objet.get('path_id')} "
+            f"Unity={(objet.get('sf') or {}).get('unity_version') or '?'} "
+            f"payload={len(_payload_diag)} o "
+            f"champs W={largeur} H={hauteur} format={format_id} "
+            f"mips={champs.get('m_MipCount')} "
+            f"complete={champs.get('m_CompleteImageSize')} "
+            f"forcedFallback={champs.get('m_ForcedFallbackFormat')} "
+            f"layout={champs.get('_layout') or 'arbre/heuristique'} "
+            f"en-tête ints après nom={_ints_diag} "
+            f"source={_source_data or '?'} données={len(data)} o "
+            f"min={min(_ech_data) if _ech_data else '-'} "
+            f"max={max(_ech_data) if _ech_data else '-'} "
+            f"moy={sum(_ech_data) // len(_ech_data) if _ech_data else '-'} "
+            f"nonzéro={sum(1 for b in _ech_data if b)}/{len(_ech_data)} "
+            f"début={data[:16].hex()}"
+            + (f" · {objet['_texture_stream_diag']}"
+               if objet.get("_texture_stream_diag") else ""))
+    except Exception:
+        pass
     rgba = bytearray(nb * 4)
     noms = {1: "Alpha8", 2: "ARGB4444", 3: "RGB24", 4: "RGBA32",
-            5: "ARGB32", 7: "RGB565", 10: "DXT1", 12: "DXT5",
-            13: "RGBA4444"}
+            5: "ARGB32", 7: "RGB565", 9: "R16", 10: "DXT1",
+            12: "DXT5", 13: "RGBA4444", 14: "BGRA32",
+            15: "RHalf", 16: "RGHalf", 17: "RGBAHalf",
+            18: "RFloat", 19: "RGFloat", 20: "RGBAFloat",
+            24: "BC6H", 25: "BC7", 26: "BC4", 27: "BC5",
+            28: "DXT1Crunched", 29: "DXT5Crunched",
+            30: "PVRTC_RGB2", 31: "PVRTC_RGBA2",
+            32: "PVRTC_RGB4", 33: "PVRTC_RGBA4", 34: "ETC_RGB4",
+            35: "ATC_RGB4", 36: "ATC_RGBA8", 41: "EAC_R",
+            42: "EAC_R_SIGNED", 43: "EAC_RG", 44: "EAC_RG_SIGNED",
+            45: "ETC2_RGB", 46: "ETC2_RGBA1", 47: "ETC2_RGBA8",
+            48: "ASTC_4x4", 49: "ASTC_5x5", 50: "ASTC_6x6",
+            51: "ASTC_8x8", 52: "ASTC_10x10", 53: "ASTC_12x12",
+            62: "RG16", 63: "R8", 64: "ETC_RGB4Crunched",
+            65: "ETC2_RGBA8Crunched", 66: "ASTC_HDR_4x4",
+            67: "ASTC_HDR_5x5", 68: "ASTC_HDR_6x6",
+            69: "ASTC_HDR_8x8", 70: "ASTC_HDR_10x10",
+            71: "ASTC_HDR_12x12", 72: "RG32", 73: "RGB48",
+            74: "RGBA64"}
     if format_id == 4 and len(data) >= nb * 4:
         rgba[:] = data[:nb * 4]
     elif format_id == 5 and len(data) >= nb * 4:
@@ -14042,6 +15577,11 @@ def _uabea_texture_rgba(modele, objet, _profondeur=0):
         for i in range(nb):
             rgba[i * 4:i * 4 + 4] = data[i * 3:i * 3 + 3] + b"\xff"
     elif format_id == 1 and len(data) >= nb:
+        # Alpha8 Unity : RGB blanc, alpha = donnée (masque).
+        # L'afficher en gris rendait la scène noire quand le
+        # masque vaut 0 alors que le shader opaque l'ignore :
+        # on garde la sémantique Unity, la couleur vient du
+        # matériau / d'une autre texture (choisie en amont).
         for i in range(nb):
             rgba[i * 4:i * 4 + 4] = bytes((255, 255, 255, data[i]))
     elif format_id in (2, 13) and len(data) >= nb * 2:
@@ -14062,15 +15602,81 @@ def _uabea_texture_rgba(modele, objet, _profondeur=0):
         rgba[:] = _uabea_dxt(data, largeur, hauteur, alpha=False)
     elif format_id == 12:
         rgba[:] = _uabea_dxt(data, largeur, hauteur, alpha=True)
+    elif format_id == 14 and len(data) >= nb * 4:  # BGRA32
+        for i in range(nb):
+            b, g, r, a = data[i * 4:i * 4 + 4]
+            rgba[i * 4:i * 4 + 4] = bytes((r, g, b, a))
+    elif format_id == 63 and len(data) >= nb:  # R8
+        for i in range(nb):
+            rgba[i * 4:i * 4 + 4] = bytes((data[i], data[i], data[i], 255))
+    elif format_id == 62 and len(data) >= nb * 2:  # RG16
+        for i in range(nb):
+            rgba[i * 4:i * 4 + 4] = bytes(
+                (data[i * 2], data[i * 2 + 1], 0, 255))
+    elif format_id == 9 and len(data) >= nb * 2:  # R16
+        for i in range(nb):
+            v = data[i * 2 + 1]
+            rgba[i * 4:i * 4 + 4] = bytes((v, v, v, 255))
+    elif format_id in (72, 73, 74):
+        canaux = {72: 2, 73: 3, 74: 4}[format_id]
+        if len(data) < nb * canaux * 2:
+            raise _UabeaErreur("texture 16 bits tronquée")
+        for i in range(nb):
+            vals = [data[(i * canaux + c) * 2 + 1]
+                    for c in range(canaux)]
+            while len(vals) < 3:
+                vals.append(0)
+            rgba[i * 4:i * 4 + 4] = bytes(
+                (vals[0], vals[1], vals[2],
+                 vals[3] if canaux == 4 else 255))
+    elif format_id in (15, 16, 17, 18, 19, 20):
+        # Half/float : conversion bornée 0..1 pour l'aperçu.
+        canaux = {15: 1, 16: 2, 17: 4, 18: 1, 19: 2, 20: 4}[format_id]
+        code = "e" if format_id <= 17 else "f"
+        taille = 2 if code == "e" else 4
+        if len(data) < nb * canaux * taille:
+            raise _UabeaErreur("texture flottante tronquée")
+        for i in range(nb):
+            vals = []
+            for c in range(canaux):
+                debut = (i * canaux + c) * taille
+                try:
+                    v = struct.unpack("<" + code,
+                                      data[debut:debut + taille])[0]
+                except Exception:
+                    v = 0.0
+                if v != v or v in (float("inf"), float("-inf")):
+                    v = 0.0
+                vals.append(int(max(0.0, min(1.0, v)) * 255))
+            while len(vals) < 3:
+                vals.append(vals[0] if vals else 0)
+            rgba[i * 4:i * 4 + 4] = bytes(
+                (vals[0], vals[1], vals[2],
+                 vals[3] if canaux == 4 else 255))
     else:
-        raise _UabeaErreur(
-            f"format texture {format_id} ({noms.get(format_id, '?')}) "
-            "non décodé par ColaNet (BC7/ASTC/ETC : export brut possible)")
+        decode = _uabea_texture_compressee(
+            format_id, data, largeur, hauteur)
+        if decode is None:
+            raise _UabeaErreur(
+                f"format texture {format_id} "
+                f"({noms.get(format_id, '?')}) non décodé : "
+                "module texture2ddecoder absent ou format inconnu "
+                "(l'exe construit avec le .bat l'inclut ; "
+                "export brut possible)")
+        rgba[:] = decode
     # Unity stocke les lignes du bas vers le haut
     inverse = b"".join(bytes(rgba[y * largeur * 4:(y + 1) * largeur * 4])
                        for y in range(hauteur - 1, -1, -1))
-    return largeur, hauteur, inverse, \
-        f"{largeur}×{hauteur} {noms.get(format_id, format_id)}"
+    _info = f"{largeur}×{hauteur} {noms.get(format_id, format_id)}"
+    if format_id == 1:
+        _info += " (RGB blanc Unity, alpha = masque)"
+    _complete = int(champs.get("m_CompleteImageSize") or 0)
+    _mips = int(champs.get("m_MipCount") or 0)
+    if _complete:
+        _info += f" · données {_complete} o"
+    if _mips:
+        _info += f" · {_mips} mip(s)"
+    return largeur, hauteur, inverse, _info
 
 def _uabea_son_export(modele, objet):
     """(octets, extension, info) pour AudioClip."""
@@ -14110,6 +15716,1327 @@ def _uabea_son_export(modele, objet):
             f"PCM {frequence} Hz {canaux} canal(aux) {bits} bits -> WAV"
     return data, ".bin", f"format compression {compression} brut (.bin)"
 
+
+# ── Idées 3/4/5/8/9 : recherche globale, OBJ, JSON lot, sons,
+#    galerie textures + remplacement PNG ─────────────────────────
+def _uabea_recherche_globale(modele, terme, limite=2000, progress=None):
+    """Recherche dans TOUS les levels : nom, type, script, PathID,
+    fichier et valeurs des champs décodés (texte/nombre/booléen).
+    Charge les levels lazy. Retourne [dict résultat]."""
+    terme = str(terme or "").strip().lower()
+    if not terme:
+        return []
+    _uabea_assurer_tout(modele, progress=progress)
+    try:
+        _uabea_annoter_scripts(modele, enrichir=False)
+    except Exception:
+        pass
+    resultats = []
+    def extrait_valeurs(valeur, chemin, sortie, profondeur=0):
+        if len(sortie) >= 6 or profondeur > 7:
+            return
+        if isinstance(valeur, dict):
+            for cle, sous in valeur.items():
+                if cle.startswith("$"):
+                    continue
+                extrait_valeurs(sous, f"{chemin}.{cle}" if chemin else cle,
+                                sortie, profondeur + 1)
+        elif isinstance(valeur, list):
+            for i, sous in enumerate(valeur[:200]):
+                extrait_valeurs(sous, f"{chemin}[{i}]", sortie,
+                                profondeur + 1)
+        elif valeur is not None:
+            texte = str(valeur)
+            if terme in texte.lower() or terme in chemin.lower():
+                sortie.append(f"{chemin} = {texte[:90]}")
+    for index, objet in enumerate(modele.get("objets", [])):
+        if len(resultats) >= limite:
+            break
+        info = objet.get("script_info") or {}
+        base = " ".join(str(x) for x in (
+            objet.get("nom"), objet.get("type"), objet.get("fichier"),
+            objet.get("path_id"), info.get("classe"),
+            info.get("namespace"), info.get("assembly"),
+            _uabea_libelle_objet(objet)))
+        raisons = []
+        if terme in base.lower():
+            raisons.append("nom/type/script/PathID")
+        # Valeurs : décoder l'objet (thread appelant) puis parcourir.
+        try:
+            if objet.get("champs") is None or not objet.get("_decode_complet"):
+                _uabea_decoder_objet(objet.get("sf"), objet, complet=True)
+        except Exception:
+            pass
+        valeurs = []
+        extrait_valeurs(objet.get("champs") or {}, "", valeurs)
+        if objet.get("class_id") == 49:  # TextAsset : contenu texte
+            try:
+                texte = _uabea_texte_objet(objet)
+                pos = texte.lower().find(terme)
+                if pos >= 0:
+                    valeurs.append("texte : …" +
+                                   texte[max(0, pos - 30):pos + 70]
+                                   .replace("\n", " ") + "…")
+            except Exception:
+                pass
+        raisons.extend(valeurs)
+        if raisons:
+            resultats.append({
+                "index": index, "fichier": objet.get("fichier") or "",
+                "type": objet.get("type") or "",
+                "nom": objet.get("nom") or "",
+                "libelle": _uabea_libelle_objet(objet),
+                "path_id": objet.get("path_id"),
+                "extrait": " · ".join(raisons[:4])})
+    return resultats
+
+def _uabea_obj_texte(modele, index):
+    """OBJ Wavefront de l'objet sélectionné (Mesh seul ou
+    GameObject + enfants, transforms relatifs appliqués).
+    Unity (gaucher) -> OBJ (droitier) : x inversé, ordre des
+    triangles inversé. Normales et UV inclus quand présents."""
+    modele3d = _uabea_modele_3d_selection(modele, index)
+    if not modele3d or not modele3d.get("parties"):
+        raise _UabeaErreur(
+            "aucun modèle 3D exportable : clique un Mesh ou un "
+            "GameObject avec MeshFilter/MeshRenderer")
+    lignes = [f"# ColaNet UABEA — {modele3d['nom']}",
+              "# x inversé (Unity -> OBJ), normales/UV si présents"]
+    decalage = 0
+    total_tri = 0
+    for partie in modele3d["parties"]:
+        nom = re.sub(r"[^A-Za-z0-9_.-]+", "_",
+                     partie.get("nom") or partie.get("mesh") or "objet")
+        lignes.append(f"o {nom}")
+        if partie.get("materiau"):
+            lignes.append(f"# matériau Unity : {partie['materiau']}")
+        sommets = partie.get("sommets") or []
+        normales = partie.get("normales") or []
+        uvs = partie.get("uvs") or []
+        for x, y, z in sommets:
+            lignes.append(f"v {-x:.7g} {y:.7g} {z:.7g}")
+        a_uv = len(uvs) == len(sommets) and bool(uvs)
+        if a_uv:
+            for uv in uvs:
+                lignes.append(f"vt {uv[0]:.7g} {uv[1]:.7g}")
+        a_norm = len(normales) == len(sommets) and any(normales)
+        if a_norm:
+            for n in normales:
+                n = n if n and len(n) >= 3 else (0.0, 1.0, 0.0)
+                lignes.append(f"vn {-n[0]:.7g} {n[1]:.7g} {n[2]:.7g}")
+        for tri in partie.get("triangles") or []:
+            if len(tri) < 3:
+                continue
+            a, b, c = tri[0], tri[1], tri[2]
+            if max(a, b, c) >= len(sommets) or min(a, b, c) < 0:
+                continue
+            coins = []
+            for i in (a, c, b):  # winding inversé (x miroir)
+                ref = str(decalage + i + 1)
+                if a_uv and a_norm:
+                    ref += f"/{decalage + i + 1}/{decalage + i + 1}"
+                elif a_uv:
+                    ref += f"/{decalage + i + 1}"
+                elif a_norm:
+                    ref += f"//{decalage + i + 1}"
+                coins.append(ref)
+            lignes.append("f " + " ".join(coins))
+            total_tri += 1
+        decalage += len(sommets)
+    if not total_tri:
+        raise _UabeaErreur("modèle sans triangle exportable")
+    return "\n".join(lignes) + "\n", {
+        "sommets": decalage, "triangles": total_tri,
+        "parties": len(modele3d["parties"]),
+        "avertissements": modele3d.get("avertissements") or []}
+
+def _uabea_nom_fichier_lot(objet):
+    base = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(
+        objet.get("nom") or objet.get("type") or "asset")).strip("._")
+    fichier = re.sub(r"[^A-Za-z0-9_.-]+", "_",
+                     str(objet.get("fichier") or "level"))
+    return (f"{fichier}__{objet.get('type') or 'Asset'}__"
+            f"{objet.get('path_id')}__{base or 'asset'}.json")
+
+def _uabea_export_json_lot(modele, dossier, progress=None):
+    """Exporte un JSON par asset (tous levels) + manifest.json.
+    Chaque fichier : {_colanet:{fichier,type,class_id,path_id,nom},
+    data:{…champs éditables…}} — réimportable par l'import lot."""
+    _uabea_assurer_tout(modele, progress=progress)
+    os.makedirs(dossier, exist_ok=True)
+    manifest = {"format": "colanet-uabea-json-lot", "version": 1,
+                "fichiers": []}
+    ok = 0; erreurs = []
+    for index, objet in enumerate(modele.get("objets", [])):
+        try:
+            _uabea_decoder_objet(objet.get("sf"), objet, complet=True)
+            data = json.loads(_uabea_json_editable(modele, index))
+            nom_fichier = _uabea_nom_fichier_lot(objet)
+            contenu = {"_colanet": {
+                "fichier": objet.get("fichier") or "",
+                "type": objet.get("type") or "",
+                "class_id": objet.get("class_id"),
+                "path_id": objet.get("path_id"),
+                "nom": objet.get("nom") or ""}, "data": data}
+            with open(os.path.join(dossier, nom_fichier), "w",
+                      encoding="utf-8") as f:
+                json.dump(contenu, f, ensure_ascii=False, indent=2,
+                          default=str)
+            manifest["fichiers"].append(nom_fichier)
+            ok += 1
+        except Exception as e:
+            erreurs.append(f"{objet.get('fichier')} "
+                           f"{objet.get('type')} "
+                           f"{objet.get('path_id')} : {e}")
+    with open(os.path.join(dossier, "manifest.json"), "w",
+              encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+    return ok, erreurs
+
+def _uabea_import_json_lot(modele, dossier, progress=None):
+    """Réimporte un dossier exporté : retrouve chaque asset par
+    fichier + PathID + class_id, applique les valeurs scalaires
+    modifiées (tout ou rien via _uabea_appliquer_editions).
+    Retourne (assets touchés, champs modifiés, ignorés, erreurs)."""
+    _uabea_assurer_tout(modele, progress=progress)
+    noms = []
+    chemin_manifest = os.path.join(dossier, "manifest.json")
+    if os.path.isfile(chemin_manifest):
+        try:
+            with open(chemin_manifest, encoding="utf-8") as f:
+                noms = json.load(f).get("fichiers") or []
+        except Exception:
+            noms = []
+    if not noms:
+        noms = sorted(n for n in os.listdir(dossier)
+                      if n.lower().endswith(".json")
+                      and n != "manifest.json")
+    par_cle = {}
+    for index, objet in enumerate(modele.get("objets", [])):
+        par_cle[(objet.get("fichier") or "", objet.get("path_id"),
+                 objet.get("class_id"))] = index
+    editions = []; ignores = []; erreurs = []; assets = set()
+    for nom_fichier in noms:
+        chemin = os.path.join(dossier, nom_fichier)
+        try:
+            with open(chemin, encoding="utf-8") as f:
+                contenu = json.load(f)
+            meta = contenu.get("_colanet") or {}
+            data = contenu.get("data")
+            if not isinstance(data, dict):
+                raise _UabeaErreur("pas de bloc data")
+            index = par_cle.get((meta.get("fichier") or "",
+                                 meta.get("path_id"),
+                                 meta.get("class_id")))
+            if index is None:
+                erreurs.append(f"{nom_fichier} : asset introuvable "
+                               f"({meta.get('fichier')} "
+                               f"PathID {meta.get('path_id')})")
+                continue
+            _uabea_decoder_objet(modele["objets"][index].get("sf"),
+                                 modele["objets"][index], complet=True)
+            eds, ign = _uabea_editions_depuis_json(
+                modele, index, json.dumps(data, ensure_ascii=False))
+            if eds:
+                assets.add(index)
+                editions.extend(eds)
+            ignores.extend(f"{nom_fichier} : {i}" for i in ign)
+        except Exception as e:
+            erreurs.append(f"{nom_fichier} : {e}")
+    modifies = _uabea_appliquer_editions(modele, editions) if editions else 0
+    return len(assets), modifies, ignores, erreurs
+
+def _uabea_lire_png_rgba(chemin):
+    """(largeur, hauteur, rgba haut->bas) depuis un PNG.
+    PIL si présent, sinon décodeur PNG intégré (8/16 bits,
+    gris/palette/RGB/RGBA, entrelacement Adam7 refusé proprement)."""
+    try:
+        from PIL import Image as _Image
+        with _Image.open(chemin) as img:
+            img = img.convert("RGBA")
+            return img.width, img.height, img.tobytes()
+    except ImportError:
+        pass
+    with open(chemin, "rb") as f:
+        data = f.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise _UabeaErreur("ce n'est pas un fichier PNG")
+    pos = 8; largeur = hauteur = profondeur = type_couleur = None
+    entrelace = 0; palette = b""; transparence = b""; idat = b""
+    while pos + 8 <= len(data):
+        taille = struct.unpack(">I", data[pos:pos + 4])[0]
+        type_bloc = data[pos + 4:pos + 8]
+        bloc = data[pos + 8:pos + 8 + taille]
+        pos += 12 + taille
+        if type_bloc == b"IHDR":
+            (largeur, hauteur, profondeur, type_couleur,
+             _comp, _filtre, entrelace) = struct.unpack(
+                ">IIBBBBB", bloc[:13])
+        elif type_bloc == b"PLTE":
+            palette = bloc
+        elif type_bloc == b"tRNS":
+            transparence = bloc
+        elif type_bloc == b"IDAT":
+            idat += bloc
+        elif type_bloc == b"IEND":
+            break
+    if not largeur or entrelace:
+        raise _UabeaErreur(
+            "PNG entrelacé (Adam7) : réexporte-le sans entrelacement, "
+            "ou installe Pillow (pip install pillow)")
+    canaux = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(type_couleur)
+    if canaux is None or profondeur not in (1, 2, 4, 8, 16):
+        raise _UabeaErreur(f"PNG type {type_couleur} "
+                           f"{profondeur} bits non pris en charge")
+    brut = zlib.decompress(idat)
+    bits_par_pixel = canaux * profondeur
+    octets_ligne = (largeur * bits_par_pixel + 7) // 8
+    bpp = max(1, bits_par_pixel // 8)
+    lignes = []
+    precedente = bytearray(octets_ligne)
+    p = 0
+    for _y in range(hauteur):
+        filtre = brut[p]; p += 1
+        ligne = bytearray(brut[p:p + octets_ligne]); p += octets_ligne
+        for i in range(octets_ligne):
+            gauche = ligne[i - bpp] if i >= bpp else 0
+            haut = precedente[i]
+            haut_gauche = precedente[i - bpp] if i >= bpp else 0
+            if filtre == 1:
+                ligne[i] = (ligne[i] + gauche) & 0xFF
+            elif filtre == 2:
+                ligne[i] = (ligne[i] + haut) & 0xFF
+            elif filtre == 3:
+                ligne[i] = (ligne[i] + (gauche + haut) // 2) & 0xFF
+            elif filtre == 4:
+                pa = abs(haut - haut_gauche); pb = abs(gauche - haut_gauche)
+                pc = abs(gauche + haut - 2 * haut_gauche)
+                pred = gauche if (pa <= pb and pa <= pc) else (
+                    haut if pb <= pc else haut_gauche)
+                ligne[i] = (ligne[i] + pred) & 0xFF
+            elif filtre != 0:
+                raise _UabeaErreur(f"filtre PNG inconnu : {filtre}")
+        lignes.append(bytes(ligne)); precedente = ligne
+    def echantillons(ligne):
+        if profondeur == 8:
+            return list(ligne)
+        if profondeur == 16:
+            return [ligne[i] for i in range(0, len(ligne), 2)]
+        valeurs = []
+        masque = (1 << profondeur) - 1
+        for octet in ligne:
+            for decalage in range(8 - profondeur, -1, -profondeur):
+                valeurs.append((octet >> decalage) & masque)
+        return valeurs[:largeur * canaux]
+    rgba = bytearray(largeur * hauteur * 4)
+    for y, ligne in enumerate(lignes):
+        vals = echantillons(ligne)
+        if profondeur < 8 and type_couleur == 0:
+            maxi = (1 << profondeur) - 1
+            vals = [v * 255 // maxi for v in vals]
+        for x in range(largeur):
+            base = x * canaux
+            if type_couleur == 6:
+                r, g, b, a = vals[base:base + 4]
+            elif type_couleur == 2:
+                r, g, b = vals[base:base + 3]; a = 255
+            elif type_couleur == 4:
+                r = g = b = vals[base]; a = vals[base + 1]
+            elif type_couleur == 0:
+                r = g = b = vals[base]; a = 255
+            else:  # palette
+                idx = vals[base]
+                r, g, b = (palette[idx * 3:idx * 3 + 3] + b"\x00\x00\x00")[:3]
+                a = transparence[idx] if idx < len(transparence) else 255
+            o = (y * largeur + x) * 4
+            rgba[o:o + 4] = bytes((r, g, b, a))
+    return largeur, hauteur, bytes(rgba)
+
+def _uabea_remplacer_texture_png(modele, objet, chemin_png):
+    """Remplace une Texture2D par un PNG : convertie en RGBA32
+    inline (1 mip), dimensions du PNG, lignes retournées (Unity
+    bas->haut), stream .resS vidé. L'original n'est écrit qu'au
+    Ctrl+S. Retourne un résumé texte."""
+    if objet.get("class_id") == 213 or objet.get("type") == "Sprite":
+        raise _UabeaErreur(
+            "c'est un Sprite : remplace sa Texture2D liée "
+            "(même galerie), le rectangle du sprite reste inchangé")
+    if objet.get("class_id") != 28:
+        raise _UabeaErreur("clique une Texture2D à remplacer")
+    largeur, hauteur, rgba = _uabea_lire_png_rgba(chemin_png)
+    if not (1 <= largeur <= 16384 and 1 <= hauteur <= 16384):
+        raise _UabeaErreur("dimensions PNG invalides")
+    # Unity stocke du bas vers le haut (inverse de l'export PNG)
+    donnees = b"".join(rgba[y * largeur * 4:(y + 1) * largeur * 4]
+                       for y in range(hauteur - 1, -1, -1))
+    payload = bytearray(objet.get("payload") or b"")
+    endian = objet.get("sf_end") or (objet.get("sf") or {}).get(
+        "endian") or "<"
+    champs = objet.get("champs") or {}
+    spans = objet.get("_spans") or {}
+    def span_champ(nom):
+        return spans.get(((nom, None),))
+    span_data = span_champ("m_ImageData")
+    positions = {}
+    for nom in ("m_Width", "m_Height", "m_CompleteImageSize",
+                "m_TextureFormat", "m_MipCount"):
+        span = span_champ(nom)
+        if span and "offset" in span:
+            positions[nom] = span["offset"]
+    debut_data = fin_data = None
+    if span_data and "data_offset" in span_data:
+        debut_data = span_data["data_offset"] - 4  # longueur du tableau
+        fin_data = span_data["data_offset"] + span_data.get("data_taille", 0)
+    if len(positions) < 5 or debut_data is None:
+        # Sans arbre : localiser l'en-tête comme le lecteur
+        # heuristique (largeur/hauteur/complete puis format/mips).
+        _nom, debut_nom = _uabea_lire_chaine(bytes(payload), 0, endian)
+        entete = _uabea_texture_entete_version(objet) or \
+            _uabea_texture_entete_heuristique(objet)
+        if entete is None:
+            raise _UabeaErreur(
+                "en-tête Texture2D illisible : remplacement "
+                "impossible sans risquer de casser l'asset")
+        ch = entete[0]
+        trouve = None
+        for pos in range(max(0, debut_nom - 4),
+                         min(len(payload) - 24, debut_nom + 72), 4):
+            try:
+                w, h, complete = struct.unpack(
+                    endian + "iii", payload[pos:pos + 12])
+            except Exception:
+                continue
+            if (w, h, complete) != (ch["m_Width"], ch["m_Height"],
+                                    ch["m_CompleteImageSize"]):
+                continue
+            for decalage in (12, 16):
+                fmt, mips = struct.unpack(
+                    endian + "ii",
+                    payload[pos + decalage:pos + decalage + 8])
+                if (fmt, mips) == (ch["m_TextureFormat"],
+                                   ch["m_MipCount"]):
+                    trouve = (pos, pos + decalage)
+                    break
+            if trouve:
+                break
+        if trouve is None:
+            raise _UabeaErreur("positions d'en-tête Texture2D "
+                               "introuvables")
+        pos_wh, pos_fmt = trouve
+        positions = {"m_Width": pos_wh, "m_Height": pos_wh + 4,
+                     "m_CompleteImageSize": pos_wh + 8,
+                     "m_TextureFormat": pos_fmt,
+                     "m_MipCount": pos_fmt + 4}
+        # m_ImageData : tableau dont la longueur = complete, ou
+        # tableau vide suivi du stream .resS en fin de payload.
+        complete = ch["m_CompleteImageSize"]
+        for pos in range(pos_fmt + 8, len(payload) - 3, 4):
+            longueur = struct.unpack(endian + "i",
+                                     payload[pos:pos + 4])[0]
+            if longueur == complete and \
+                    pos + 4 + longueur <= len(payload):
+                debut_data, fin_data = pos, pos + 4 + longueur
+                break
+        if debut_data is None:
+            # Stream : le tableau inline vide est juste avant le
+            # bloc m_StreamData final (offset+size+path).
+            stream = ch.get("m_StreamData") or {}
+            chemin_stream = (stream.get("path") or "").encode()
+            pos_chemin = payload.rfind(chemin_stream) \
+                if chemin_stream else -1
+            if pos_chemin < 20:
+                raise _UabeaErreur("données texture introuvables "
+                                   "(ni inline ni stream .resS)")
+            debut_stream = pos_chemin - 4 - 12  # longueur + offset u64 + size
+            if struct.unpack(endian + "i",
+                             payload[pos_chemin - 4:pos_chemin])[0] \
+                    != len(chemin_stream):
+                debut_stream = pos_chemin - 4 - 8  # offset u32
+            # remonter l'alignement + la longueur 0 du tableau
+            pos = debut_stream
+            while pos >= 4 and payload[pos - 4:pos] == b"\x00\x00\x00\x00":
+                pos -= 4
+                debut_data, fin_data = pos, pos + 4
+                break
+            if debut_data is None:
+                raise _UabeaErreur("tableau m_ImageData vide "
+                                   "introuvable avant le stream")
+    # Patch en-tête + données ; queue (stream) conservée mais vidée
+    struct.pack_into(endian + "i", payload, positions["m_Width"], largeur)
+    struct.pack_into(endian + "i", payload, positions["m_Height"], hauteur)
+    struct.pack_into(endian + "i", payload,
+                     positions["m_CompleteImageSize"], len(donnees))
+    struct.pack_into(endian + "i", payload,
+                     positions["m_TextureFormat"], 4)  # RGBA32
+    struct.pack_into(endian + "i", payload, positions["m_MipCount"], 1)
+    queue = bytes(payload[fin_data:])
+    # Vider m_StreamData dans la queue : offset/size/path à zéro
+    # (cherche un chemin .resS et remonte sa structure).
+    pos_ress = queue.lower().rfind(b".ress")
+    if pos_ress > 0:
+        for recul in range(0, 220):
+            debut_chaine = pos_ress - recul
+            if debut_chaine < 16:
+                break
+            longueur = struct.unpack(
+                endian + "i", queue[debut_chaine - 4:debut_chaine])[0]
+            if longueur == recul + 5:
+                queue_b = bytearray(queue)
+                debut_bloc = debut_chaine - 16  # offset u64 + size + len
+                if debut_bloc < 0:
+                    debut_bloc = debut_chaine - 12
+                for i in range(max(0, debut_bloc), len(queue_b)):
+                    queue_b[i] = 0
+                queue = bytes(queue_b)
+                break
+    nouveau = (bytes(payload[:debut_data])
+               + struct.pack(endian + "i", len(donnees)) + donnees
+               + queue)
+    objet["payload"] = nouveau
+    objet["modifie"] = True
+    objet["_decode_complet"] = False
+    objet.pop("_texture_diag_brut", None)
+    objet.pop("_texture_stream_diag", None)
+    champs = dict(champs)
+    champs.update({"m_Width": largeur, "m_Height": hauteur,
+                   "m_TextureFormat": 4, "m_MipCount": 1,
+                   "m_CompleteImageSize": len(donnees),
+                   "m_StreamData": {"offset": 0, "size": 0, "path": ""}})
+    objet["champs"] = champs
+    return (f"{largeur}×{hauteur} RGBA32 inline, 1 mip "
+            f"({len(donnees)} octets)")
+
+
+
+# ── Import OBJ multi-objets, copie de composants, couleurs de
+#    matériaux, code des scripts ──────────────────────────────────
+def _uabea_lire_mtl(chemin):
+    """{nom: (r,g,b,a)} depuis un .mtl (Kd + d/Tr)."""
+    materiaux = {}
+    courant = None
+    try:
+        with open(chemin, encoding="utf-8", errors="replace") as f:
+            lignes = f.read().splitlines()
+    except OSError:
+        return materiaux
+    for ligne in lignes:
+        mots = ligne.strip().split()
+        if not mots:
+            continue
+        if mots[0] == "newmtl" and len(mots) > 1:
+            courant = " ".join(mots[1:])
+            materiaux[courant] = [0.85, 0.85, 0.85, 1.0]
+        elif courant and mots[0] == "Kd" and len(mots) >= 4:
+            try:
+                materiaux[courant][:3] = [float(x) for x in mots[1:4]]
+            except ValueError:
+                pass
+        elif courant and mots[0] in ("d", "Tr") and len(mots) >= 2:
+            try:
+                valeur = float(mots[1])
+                materiaux[courant][3] = valeur if mots[0] == "d" \
+                    else 1.0 - valeur
+            except ValueError:
+                pass
+    return {k: tuple(v) for k, v in materiaux.items()}
+
+def _uabea_lire_obj(chemin):
+    """Parse OBJ : groupes o/g = objets, usemtl = sous-maillages,
+    mtllib = couleurs. Retourne [{nom, sommets, normales, uvs,
+    couleurs, sous:[{materiau, couleur, triangles}]}] en coords
+    Unity (x inversé, triangles inversés)."""
+    dossier = os.path.dirname(os.path.abspath(chemin))
+    with open(chemin, encoding="utf-8", errors="replace") as f:
+        lignes = f.read().splitlines()
+    positions = []; uvs_src = []; normales_src = []; couleurs_src = []
+    materiaux = {}
+    objets = []
+    courant = None
+    materiau_courant = ""
+    def nouvel_objet(nom):
+        nonlocal courant
+        courant = {"nom": nom or os.path.splitext(
+            os.path.basename(chemin))[0], "faces": []}
+        objets.append(courant)
+        return courant
+    def indice(valeur, total):
+        i = int(valeur)
+        return i - 1 if i > 0 else total + i
+    for ligne in lignes:
+        ligne = ligne.strip()
+        if not ligne or ligne.startswith("#"):
+            continue
+        mots = ligne.split()
+        cle = mots[0]
+        if cle == "mtllib" and len(mots) > 1:
+            materiaux.update(_uabea_lire_mtl(
+                os.path.join(dossier, " ".join(mots[1:]))))
+        elif cle in ("o", "g"):
+            nom = " ".join(mots[1:]).strip()
+            if courant is None or courant["faces"] or nom:
+                nouvel_objet(nom)
+        elif cle == "usemtl":
+            materiau_courant = " ".join(mots[1:]).strip()
+        elif cle == "v" and len(mots) >= 4:
+            positions.append(tuple(float(x) for x in mots[1:4]))
+            if len(mots) >= 7:
+                couleurs_src.append(tuple(
+                    max(0.0, min(1.0, float(x))) for x in mots[4:7]))
+            else:
+                couleurs_src.append(None)
+        elif cle == "vt" and len(mots) >= 3:
+            uvs_src.append((float(mots[1]), float(mots[2])))
+        elif cle == "vn" and len(mots) >= 4:
+            normales_src.append(tuple(float(x) for x in mots[1:4]))
+        elif cle == "f" and len(mots) >= 4:
+            if courant is None:
+                nouvel_objet("")
+            coins = []
+            for mot in mots[1:]:
+                morceaux = mot.split("/")
+                vi = indice(morceaux[0], len(positions))
+                ti = indice(morceaux[1], len(uvs_src)) \
+                    if len(morceaux) > 1 and morceaux[1] else None
+                ni = indice(morceaux[2], len(normales_src)) \
+                    if len(morceaux) > 2 and morceaux[2] else None
+                coins.append((vi, ti, ni))
+            for i in range(1, len(coins) - 1):  # éventail
+                courant["faces"].append(
+                    (materiau_courant, (coins[0], coins[i], coins[i + 1])))
+    sortie = []
+    import math as _math
+    for objet in objets:
+        if not objet["faces"]:
+            continue
+        sommets = []; normales = []; uvs = []; couleurs = []
+        index_par_coin = {}
+        sous_par_materiau = {}
+        ordre_sous = []
+        a_uv = any(c[1] is not None for _mt, face in objet["faces"]
+                   for c in face)
+        a_norm = any(c[2] is not None for _mt, face in objet["faces"]
+                     for c in face)
+        a_coul = any(couleurs_src[c[0]] for _mt, face in objet["faces"]
+                     for c in face if 0 <= c[0] < len(couleurs_src))
+        def sommet_coin(coin, normale_face):
+            vi, ti, ni = coin
+            cle_coin = (vi, ti, ni if a_norm else normale_face)
+            if cle_coin in index_par_coin:
+                return index_par_coin[cle_coin]
+            x, y, z = positions[vi]
+            sommets.append((-x, y, z))  # OBJ droitier -> Unity
+            if a_norm and ni is not None and 0 <= ni < len(normales_src):
+                nx, ny, nz = normales_src[ni]
+                normales.append((-nx, ny, nz))
+            else:
+                normales.append(normale_face)
+            uvs.append(uvs_src[ti] if ti is not None
+                       and 0 <= ti < len(uvs_src) else (0.0, 0.0))
+            coul = couleurs_src[vi] if 0 <= vi < len(couleurs_src) \
+                else None
+            couleurs.append(coul + (1.0,) if coul else (1, 1, 1, 1))
+            index_par_coin[cle_coin] = len(sommets) - 1
+            return len(sommets) - 1
+        for materiau, face in objet["faces"]:
+            # Normale de face (coords Unity, winding inversé)
+            pts = [positions[c[0]] for c in face]
+            ux, uy, uz = (pts[1][0] - pts[0][0], pts[1][1] - pts[0][1],
+                          pts[1][2] - pts[0][2])
+            vx, vy, vz = (pts[2][0] - pts[0][0], pts[2][1] - pts[0][1],
+                          pts[2][2] - pts[0][2])
+            nx = -(uy * vz - uz * vy); ny = uz * vx - ux * vz
+            nz = ux * vy - uy * vx
+            norme = _math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            normale_face = (nx / norme, ny / norme, nz / norme)
+            indices = [sommet_coin(c, normale_face) for c in face]
+            triangle = (indices[0], indices[2], indices[1])
+            if materiau not in sous_par_materiau:
+                sous_par_materiau[materiau] = {
+                    "materiau": materiau,
+                    "couleur": materiaux.get(
+                        materiau, (0.85, 0.85, 0.85, 1.0)),
+                    "triangles": []}
+                ordre_sous.append(materiau)
+            sous_par_materiau[materiau]["triangles"].append(triangle)
+        sortie.append({
+            "nom": objet["nom"], "sommets": sommets,
+            "normales": normales, "uvs": uvs if a_uv else [],
+            "couleurs": couleurs if a_coul else [],
+            "sous": [sous_par_materiau[n] for n in ordre_sous]})
+    if not sortie:
+        raise _UabeaErreur("OBJ sans face lisible (f …)")
+    return sortie
+
+def _uabea_mesh_payload_depuis_template(modele, template, nom, donnees):
+    """Payload Mesh neuf en clonant un Mesh modèle du même fichier :
+    nom, sous-maillages, index/vertex buffers remplacés (position,
+    normale, couleur si présente, UV0), compression/stream vidés.
+    Le reste du layout Unity du modèle est conservé tel quel."""
+    sf = template["sf"]; endian = sf["endian"]
+    payload = bytes(template["payload"])
+    sommets = donnees["sommets"]; normales = donnees["normales"]
+    uvs = donnees.get("uvs") or []
+    couleurs = donnees.get("couleurs") or []
+    sous = donnees["sous"]
+    indices = []
+    entrees_sous = []
+    for s in sous:
+        debut = len(indices)
+        for tri in s["triangles"]:
+            indices.extend(tri)
+        pts = [sommets[i] for tri in s["triangles"] for i in tri]
+        if pts:
+            mins = [min(p[a] for p in pts) for a in range(3)]
+            maxs = [max(p[a] for p in pts) for a in range(3)]
+            centre = [(mins[a] + maxs[a]) / 2 for a in range(3)]
+            extent = [(maxs[a] - mins[a]) / 2 for a in range(3)]
+        else:
+            centre = [0, 0, 0]; extent = [0, 0, 0]
+        entrees_sous.append((debut, len(indices) - debut, centre, extent))
+    format_index = 1 if len(sommets) > 65535 else 0
+    index_buffer = struct.pack(
+        endian + f"{len(indices)}{'I' if format_index else 'H'}",
+        *indices)
+    # Canaux : 0 position f3, 1 normale f3, 3 couleur UNorm8 x4,
+    # 4 UV0 f2. Stride aligné 4.
+    canaux = [(0, 0, 0, 3), (0, 12, 0, 3)]
+    offset = 24
+    if couleurs:
+        canaux.append((0, offset, 2, 4)); offset += 4
+    else:
+        canaux.append((0, 0, 0, 0))
+    if uvs:
+        canaux.append((0, offset, 0, 2)); offset += 8
+    else:
+        canaux.append((0, 0, 0, 0))
+    stride = offset
+    vertex_buffer = bytearray()
+    for i, (x, y, z) in enumerate(sommets):
+        nx, ny, nz = normales[i] if i < len(normales) else (0, 1, 0)
+        vertex_buffer += struct.pack(endian + "6f", x, y, z, nx, ny, nz)
+        if couleurs:
+            r, g, b, a = couleurs[i]
+            vertex_buffer += bytes(
+                int(max(0.0, min(1.0, v)) * 255) for v in (r, g, b, a))
+        if uvs:
+            vertex_buffer += struct.pack(endian + "2f", *uvs[i])
+    # 1) Nom + sous-maillages (vecteur après m_Name, 48 o/entrée)
+    _ancien, pos_nom_fin = _uabea_lire_chaine(payload, 0, endian)
+    if not pos_nom_fin or pos_nom_fin + 4 > len(payload):
+        raise _UabeaErreur("Mesh modèle illisible (m_Name)")
+    compte_sous_old = struct.unpack(
+        endian + "i", payload[pos_nom_fin:pos_nom_fin + 4])[0]
+    if not 0 <= compte_sous_old <= 256:
+        raise _UabeaErreur("Mesh modèle : m_SubMeshes illisible")
+    fin_sous_old = pos_nom_fin + 4 + compte_sous_old * 48
+    bloc_sous = struct.pack(endian + "i", len(entrees_sous))
+    for debut_idx, nb_idx, centre, extent in entrees_sous:
+        taille_idx = 4 if format_index else 2
+        bloc_sous += struct.pack(
+            endian + "IiIiII6f", debut_idx * taille_idx, nb_idx, 0, 0,
+            0, len(sommets), *(centre + extent))
+    payload = (_uabea_chaine_unity(nom, endian) + bloc_sous
+               + payload[fin_sous_old:])
+    # 2) Couple index buffer + VertexData adjacent (scan validé,
+    #    même principe que le parseur sans arbre)
+    def canaux_a(pos_canaux, nb):
+        if pos_canaux + nb * 4 > len(payload):
+            return False
+        for i in range(nb):
+            stream, off, fmt, dim = payload[
+                pos_canaux + i * 4:pos_canaux + i * 4 + 4]
+            if stream > 7 or off > 255 or (dim & 0xF) > 4:
+                return False
+        return (payload[pos_canaux + 3] & 0xF) == 3
+    segment = None
+    for pos in range(0, len(payload) - 16, 4):
+        taille_idx_buf = struct.unpack(
+            endian + "i", payload[pos:pos + 4])[0]
+        if taille_idx_buf < 0 or taille_idx_buf > len(payload):
+            continue
+        debut_vertex = (pos + 4 + taille_idx_buf + 3) // 4 * 4
+        if debut_vertex + 8 > len(payload):
+            continue
+        compte, nb_canaux = struct.unpack(
+            endian + "Ii", payload[debut_vertex:debut_vertex + 8])
+        if not 0 <= compte <= 2_000_000 or not 1 <= nb_canaux <= 14:
+            continue
+        if not canaux_a(debut_vertex + 8, nb_canaux):
+            continue
+        debut_data = debut_vertex + 8 + nb_canaux * 4
+        if debut_data + 4 > len(payload):
+            continue
+        taille_data = struct.unpack(
+            endian + "i", payload[debut_data:debut_data + 4])[0]
+        if taille_data < 0 or debut_data + 4 + taille_data > \
+                len(payload) + 16:
+            continue
+        # Score : buffers cohérents avec les sous-maillages d'origine
+        # remplacés — on prend le premier couple plausible après le
+        # début des sous-maillages, en préférant data non vide.
+        score = (2 if taille_data else 0) + (1 if taille_idx_buf else 0)
+        if segment is None or score > segment[0]:
+            segment = (score, pos, debut_data + 4 + taille_data,
+                       nb_canaux)
+            if score >= 3:
+                break
+    if segment is None:
+        raise _UabeaErreur(
+            "Mesh modèle : index/vertex buffers introuvables "
+            "(mesh compressé/streamé seul ?) — ouvre un level avec "
+            "un Mesh classique pour servir de modèle")
+    _score, debut_segment, fin_segment, nb_canaux_old = segment
+    nb_canaux = max(nb_canaux_old, len(canaux))
+    canaux_complets = canaux + [(0, 0, 0, 0)] * (nb_canaux - len(canaux))
+    nouveau_segment = (
+        struct.pack(endian + "i", len(index_buffer)) + index_buffer
+        + b"\x00" * ((-len(index_buffer)) % 4)
+        + struct.pack(endian + "Ii", len(sommets), nb_canaux)
+        + b"".join(bytes(c) for c in canaux_complets)
+        + struct.pack(endian + "i", len(vertex_buffer))
+        + bytes(vertex_buffer))
+    payload = (payload[:debut_segment] + nouveau_segment
+               + payload[fin_segment:])
+    # 3) m_IndexFormat juste avant l'index buffer + compression 0
+    brut = bytearray(payload)
+    if debut_segment >= 4:
+        avant = struct.unpack(
+            endian + "i", brut[debut_segment - 4:debut_segment])[0]
+        if avant in (0, 1):
+            struct.pack_into(endian + "i", brut, debut_segment - 4,
+                             format_index)
+    # 4) Stream .resS final vidé (données inline maintenant)
+    pos_ress = bytes(brut).lower().rfind(b".ress")
+    if pos_ress > 0:
+        for recul in range(0, 220):
+            debut_chaine = pos_ress - recul
+            if debut_chaine < 16:
+                break
+            longueur = struct.unpack(
+                endian + "i", brut[debut_chaine - 4:debut_chaine])[0]
+            if longueur == recul + 5:
+                for i in range(max(0, debut_chaine - 16), len(brut)):
+                    brut[i] = 0
+                break
+    return bytes(brut)
+
+def _uabea_nouveau_path_id(sf, existants):
+    prochain = max([abs(p) for p in existants] + [0]) + 1
+    while prochain in existants or prochain == 0:
+        prochain += 1
+    existants.add(prochain)
+    return prochain
+
+def _uabea_copier_composant(modele, index_source, index_cible_go):
+    """Copie un composant (script, MeshFilter, collider…) vers un
+    autre GameObject, valeurs conservées. Retourne le nouvel index.
+    Transform refusé (un seul par objet, comme Unity)."""
+    source = modele["objets"][index_source]
+    if source["class_id"] == 1:
+        raise _UabeaErreur("c'est un GameObject : duplique l'objet "
+                           "(⧉) ou copie un de ses composants")
+    if _uabea_est_transform(source):
+        raise _UabeaErreur("Transform ne se copie pas (un seul par "
+                           "objet) : copie plutôt ses valeurs dans "
+                           "l'Inspector")
+    _idx, go_cible = _uabea_trouver_go(modele, index_cible_go)
+    sf = go_cible["sf"]
+    existants = {o["path_id"] for o in sf["objets"]}
+    clone = _uabea_clone_composant(
+        modele, sf, source, go_cible["path_id"],
+        _uabea_nouveau_path_id(sf, existants))
+    sf["objets"].append(clone)
+    modele["objets"].append(clone)
+    try:
+        _uabea_go_ajouter_composant(modele, go_cible,
+                                    clone["path_id"],
+                                    class_id=clone["class_id"])
+    except Exception:
+        sf["objets"].remove(clone)
+        modele["objets"].remove(clone)
+        raise
+    sf["_structure_dirty"] = True
+    sf.pop("_path_ids", None)
+    sf["_hierarchie_dirty"] = True
+    _uabea_decoder_objets(sf, seulement_structurel=True)
+    modele.pop("_monoscripts_par_path", None)
+    _uabea_annoter_scripts(modele, enrichir=False)
+    _uabea_construire_hierarchie(modele)
+    return modele["objets"].index(clone)
+
+def _uabea_materiaux_selection(modele, index):
+    """[(index, matériau, nom, couleur_rgba)] de la sélection :
+    Material direct, ou matériaux du MeshRenderer de l'objet."""
+    objet = modele["objets"][index]
+    if objet["class_id"] == 21:
+        nom, couleur, _t, _s = _uabea_materiau_un_apercu(modele, objet)
+        return [(index, objet, nom, couleur + (1.0,))]
+    try:
+        _idx, go = _uabea_trouver_go(modele, index)
+    except Exception:
+        return []
+    hierarchie = modele.get("hierarchie") or \
+        _uabea_construire_hierarchie(modele)
+    entree = None
+    for fichier in hierarchie.get("fichiers", []):
+        if go["path_id"] in fichier["info"]:
+            entree = fichier["info"][go["path_id"]]
+            break
+    if entree is None:
+        return []
+    sortie = []
+    for comp in entree["composants"]:
+        if comp["class_id"] not in (23, 137, 212):
+            continue
+        for fichier_id, path_id in \
+                (_uabea_renderer_materiaux_ptrs(modele, comp) or []):
+            materiau = _uabea_resoudre_pptr_modele(
+                modele, comp, fichier_id, path_id,
+                charger=True, classe_id=21)
+            if isinstance(materiau, dict) and \
+                    materiau.get("class_id") == 21 and \
+                    materiau in modele["objets"]:
+                nom, couleur, _t, _s = _uabea_materiau_un_apercu(
+                    modele, materiau)
+                sortie.append((modele["objets"].index(materiau),
+                               materiau, nom, couleur + (1.0,)))
+    return sortie
+
+def _uabea_materiau_definir_couleur(modele, materiau, rgba):
+    """Écrit la couleur dans les propriétés _Color/_BaseColor/…
+    du matériau (pair<string,Color> du payload). Retourne le
+    nombre de propriétés modifiées."""
+    payload = bytearray(materiau.get("payload") or b"")
+    endian = (materiau.get("sf") or {}).get("endian") or "<"
+    r, g, b, a = [max(0.0, min(1.0, float(v))) for v in rgba]
+    modifiees = 0
+    for nom_prop in ("_Color", "_BaseColor", "_TintColor",
+                     "_MainColor", "_AlbedoColor", "_DiffuseColor"):
+        marqueur = nom_prop.encode()
+        pos = bytes(payload).find(marqueur)
+        while pos >= 0:
+            apres = payload[pos + len(marqueur):
+                            pos + len(marqueur) + 1]
+            if apres and (chr(apres[0]).isalnum() or apres == b"_"):
+                pos = bytes(payload).find(marqueur, pos + 1)
+                continue
+            debut = (pos + len(marqueur) + 3) // 4 * 4
+            if debut + 16 <= len(payload):
+                anciennes = struct.unpack(
+                    endian + "4f", payload[debut:debut + 16])
+                if all(0.0 <= v <= 4.0 for v in anciennes) and \
+                        anciennes[3] <= 1.0:
+                    struct.pack_into(endian + "4f", payload, debut,
+                                     r, g, b, a)
+                    modifiees += 1
+                    break
+            pos = bytes(payload).find(marqueur, pos + 1)
+    if not modifiees:
+        raise _UabeaErreur(
+            "aucune propriété couleur (_Color/_BaseColor) trouvée "
+            "dans ce matériau : son shader ne l'expose peut-être pas")
+    materiau["payload"] = bytes(payload)
+    materiau["modifie"] = True
+    materiau["_decode_complet"] = False
+    if isinstance(modele, dict):
+        modele.pop("_materiaux_apercu_cache", None)
+    return modifiees
+
+def _uabea_importer_obj(modele, chemin, parent_index=None,
+                        fichier_cible=""):
+    """Importe un OBJ : un GameObject par groupe o/g (enfant de la
+    sélection sinon racine), Mesh neuf par objet, un matériau
+    cloné coloré par usemtl (couleur MTL). Retourne un résumé."""
+    groupes = _uabea_lire_obj(chemin)
+    # Fichier/parent cible comme la création d'objet Unity
+    parent_go = None; sf = None
+    if parent_index is not None:
+        try:
+            _i, parent_go = _uabea_trouver_go(modele, parent_index)
+            sf = parent_go["sf"]
+        except Exception:
+            parent_go = None
+    if sf is None and fichier_cible:
+        for candidat in modele.get("serialized", []):
+            if candidat.get("nom") == fichier_cible:
+                sf = candidat; break
+        if sf is not None and sf.get("lazy"):
+            _uabea_assurer_level(modele, fichier_cible)
+    if sf is None:
+        charges = [x for x in modele.get("serialized", [])
+                   if not x.get("lazy") and not x.get("erreur")]
+        sf = next((x for x in charges
+                   if (x.get("nom") or "").lower().startswith("level")
+                   and any(o["class_id"] == 1 for o in x["objets"])),
+                  None) or (charges[0] if charges else None)
+    if sf is None:
+        raise _UabeaErreur("ouvre d'abord un level Unity")
+    if sf.get("lazy"):
+        _uabea_assurer_level(modele, sf.get("nom") or "")
+    template_mesh = next((o for o in sf["objets"]
+                          if o["class_id"] == 43), None)
+    if template_mesh is None:
+        template_mesh = _uabea_template_composant(modele, sf, 43)
+    if template_mesh is None or template_mesh["sf"] is not sf:
+        raise _UabeaErreur(
+            "aucun Mesh modèle dans ce level : ouvre un level qui "
+            "contient un modèle 3D, ColaNet clonera son format Mesh")
+    template_materiau = next((o for o in sf["objets"]
+                              if o["class_id"] == 21), None)
+    snapshot = (len(sf["objets"]), len(modele["objets"]),
+                len(sf["types"]), len(sf["externals"]))
+    payloads_sauves = {}
+    def surveiller(objet):
+        if id(objet) not in payloads_sauves:
+            payloads_sauves[id(objet)] = (
+                objet, objet["payload"], objet.get("modifie"))
+    crees = []
+    try:
+        for groupe in groupes:
+            nom = _uabea_nom_unique(sf, groupe["nom"])
+            # Mesh neuf
+            existants = {o["path_id"] for o in sf["objets"]}
+            mesh_objet = dict(template_mesh)
+            mesh_objet.update({
+                "path_id": _uabea_nouveau_path_id(sf, existants),
+                "nom": nom, "modifie": True, "champs": {},
+                "_spans": {}, "_decode_complet": False,
+                "_entry_raw": b"", "byte_start": 0, "pos_start": 0,
+                "pos_size": 0,
+                "payload": _uabea_mesh_payload_depuis_template(
+                    modele, template_mesh, nom, groupe)})
+            mesh_objet.pop("_mesh_preview_cache", None)
+            mesh_objet["byte_size"] = len(mesh_objet["payload"])
+            sf["objets"].append(mesh_objet)
+            modele["objets"].append(mesh_objet)
+            # Matériaux colorés (un par sous-maillage)
+            materiaux = []
+            for sous in groupe["sous"]:
+                if template_materiau is None:
+                    materiaux.append(None)
+                    continue
+                existants = {o["path_id"] for o in sf["objets"]}
+                mat = dict(template_materiau)
+                _ancien, fin_nom = _uabea_lire_chaine(
+                    template_materiau["payload"], 0, sf["endian"])
+                payload_mat = (
+                    _uabea_chaine_unity(
+                        sous["materiau"] or nom, sf["endian"])
+                    + template_materiau["payload"][fin_nom:])
+                mat.update({
+                    "path_id": _uabea_nouveau_path_id(sf, existants),
+                    "nom": sous["materiau"] or nom, "modifie": True,
+                    "champs": {}, "_spans": {},
+                    "_decode_complet": False, "_entry_raw": b"",
+                    "byte_start": 0, "pos_start": 0, "pos_size": 0,
+                    "payload": payload_mat})
+                mat["byte_size"] = len(payload_mat)
+                sf["objets"].append(mat)
+                modele["objets"].append(mat)
+                try:
+                    _uabea_materiau_definir_couleur(
+                        modele, mat, sous["couleur"])
+                except Exception:
+                    pass  # matériau sans _Color : couleur MTL perdue
+                materiaux.append(mat)
+            # GameObject vide puis MeshFilter + MeshRenderer copiés
+            index_go, _details = _uabea_creer_objet_unity(
+                modele, "empty",
+                parent_index=(modele["objets"].index(parent_go)
+                              if parent_go is not None else None),
+                fichier_cible=sf.get("nom") or "")
+            go = modele["objets"][index_go]
+            # Renommer (payload GO reconstruit avec ses composants)
+            hierarchie = modele.get("hierarchie") or {}
+            entree = (hierarchie.get("par_index") or {}).get(index_go)
+            composants_go = [modele["objets"][i] for i in
+                             (entree or {}).get("composants_index", [])]
+            template_go = next((o for o in sf["objets"]
+                                if o["class_id"] == 1 and o is not go),
+                               go)
+            go["payload"] = _uabea_payload_go(
+                modele, sf, nom, composants_go, template_go)
+            go["nom"] = nom; go["modifie"] = True
+            go["_decode_complet"] = False
+            # MeshFilter
+            template_mf = _uabea_template_composant(modele, sf, 33)
+            if template_mf is None:
+                raise _UabeaErreur("aucun MeshFilter modèle chargé")
+            index_mf = _uabea_copier_composant(
+                modele, modele["objets"].index(template_mf), index_go)
+            mf = modele["objets"][index_mf]
+            offset_mesh = _uabea_span_offset(template_mf, "m_Mesh")
+            mf["payload"] = _uabea_patch_pptr(
+                mf["payload"],
+                offset_mesh if offset_mesh is not None else 12,
+                sf["endian"], 0, mesh_objet["path_id"])
+            mf["modifie"] = True; mf["_decode_complet"] = False
+            # MeshRenderer + matériaux
+            template_mr = _uabea_template_composant(modele, sf, 23)
+            if template_mr is None:
+                raise _UabeaErreur("aucun MeshRenderer modèle chargé")
+            index_mr = _uabea_copier_composant(
+                modele, modele["objets"].index(template_mr), index_go)
+            mr = modele["objets"][index_mr]
+            if any(materiauz is not None for materiauz in materiaux):
+                _uabea_renderer_definir_materiaux(
+                    modele, mr,
+                    [mat["path_id"] if mat is not None else 0
+                     for mat in materiaux])
+            crees.append({"nom": nom, "index": index_go,
+                          "sommets": len(groupe["sommets"]),
+                          "triangles": sum(len(s["triangles"])
+                                           for s in groupe["sous"]),
+                          "materiaux": len(groupe["sous"])})
+        sf["_structure_dirty"] = True
+        sf.pop("_path_ids", None)
+        sf["_hierarchie_dirty"] = True
+        _uabea_decoder_objets(sf, seulement_structurel=True)
+        modele.pop("_monoscripts_par_path", None)
+        _uabea_annoter_scripts(modele, enrichir=False)
+        _uabea_construire_hierarchie(modele)
+        for cree in crees:
+            cree["index"] = next(
+                i for i, o in enumerate(modele["objets"])
+                if o["class_id"] == 1 and o["nom"] == cree["nom"]
+                and o["sf"] is sf)
+        return {"objets": crees, "fichier": sf.get("nom") or "",
+                "parent": parent_go["nom"] if parent_go else ""}
+    except Exception:
+        del sf["objets"][snapshot[0]:]
+        del modele["objets"][snapshot[1]:]
+        del sf["types"][snapshot[2]:]
+        del sf["externals"][snapshot[3]:]
+        for objet, payload, modifie in payloads_sauves.values():
+            objet["payload"] = payload
+            objet["modifie"] = modifie
+        sf.pop("_path_ids", None)
+        try:
+            _uabea_decoder_objets(sf, seulement_structurel=True)
+            _uabea_construire_hierarchie(modele)
+        except Exception:
+            pass
+        raise
+
+def _uabea_renderer_definir_materiaux(modele, renderer, path_ids):
+    """Remplace le tableau m_Materials du renderer (même fichier)."""
+    payload = renderer["payload"]
+    endian = renderer["sf"]["endian"]
+    span = (renderer.get("_spans") or {}).get((("m_Materials", None),))
+    debut = fin = None
+    if span and "offset" in span:
+        debut = span["offset"]
+        fin = debut + span.get("taille", 4)
+    else:
+        ptrs = _uabea_renderer_materiaux_ptrs(modele, renderer)
+        if ptrs:
+            # retrouver le count validé par le même scan d'offsets
+            for offset in range(24, 57, 4):
+                if offset + 4 > len(payload):
+                    continue
+                compte = struct.unpack(
+                    endian + "i", payload[offset:offset + 4])[0]
+                if compte != len(ptrs):
+                    continue
+                lus = [_uabea_pptr_brut(
+                    payload, offset + 4 + i * 12, endian)
+                    for i in range(compte)]
+                if lus == [tuple(p) for p in ptrs]:
+                    debut, fin = offset, offset + 4 + compte * 12
+                    break
+    if debut is None:
+        raise _UabeaErreur("m_Materials du renderer introuvable")
+    nouveau = struct.pack(endian + "i", len(path_ids)) + b"".join(
+        struct.pack(endian + "iq", 0, pid) for pid in path_ids)
+    renderer["payload"] = payload[:debut] + nouveau + payload[fin:]
+    renderer["modifie"] = True
+    renderer["_decode_complet"] = False
+    return True
+
+def _uabea_chercher_code_script(modele, classe):
+    """Cherche le .cs d'une classe près du fichier ouvert
+    (remontée bornée, dossiers Assets/Scripts). (chemin, code)|None"""
+    if not classe:
+        return None
+    racines = []
+    chemin_modele = modele.get("chemin") or ""
+    dossier = os.path.dirname(os.path.abspath(chemin_modele)) \
+        if chemin_modele else ""
+    for _ in range(6):
+        if not dossier:
+            break
+        racines.append(dossier)
+        parent = os.path.dirname(dossier)
+        if parent == dossier:
+            break
+        dossier = parent
+    vus = set(); dossiers_vus = 0
+    motif = re.compile(r"\bclass\s+" + re.escape(classe) + r"\b")
+    for racine in racines:
+        for base, dossiers, fichiers in os.walk(racine):
+            dossiers_vus += 1
+            if dossiers_vus > 400:
+                return None
+            dossiers[:] = [d for d in dossiers if d not in (
+                "Library", "Temp", "obj", "bin", ".git", "node_modules")]
+            for nom in fichiers:
+                if not nom.lower().endswith(".cs"):
+                    continue
+                chemin = os.path.join(base, nom)
+                if chemin in vus:
+                    continue
+                vus.add(chemin)
+                if nom[:-3].lower() != classe.lower() and \
+                        len(vus) > 300:
+                    continue
+                try:
+                    with open(chemin, encoding="utf-8",
+                              errors="replace") as f:
+                        code = f.read(2_000_000)
+                except OSError:
+                    continue
+                if motif.search(code):
+                    return chemin, code
+    return None
+
+def _uabea_squelette_script(info, champs):
+    """Squelette .cs depuis les champs connus (le code compilé
+    n'est pas dans le bundle : DLL Managed ou IL2CPP)."""
+    classe = (info or {}).get("classe") or "MonScript"
+    namespace = (info or {}).get("namespace") or ""
+    lignes = ["using UnityEngine;", ""]
+    if namespace:
+        lignes += [f"namespace {namespace}", "{"]
+    lignes.append(f"public class {classe} : MonoBehaviour")
+    lignes.append("{")
+    ignores = {"m_GameObject", "m_Enabled", "m_Script", "m_Name"}
+    for nom, valeur in (champs or {}).items():
+        if nom in ignores or nom.startswith("_"):
+            continue
+        if isinstance(valeur, bool):
+            type_cs = "bool"; defaut = "true" if valeur else "false"
+        elif isinstance(valeur, int):
+            type_cs = "int"; defaut = str(valeur)
+        elif isinstance(valeur, float):
+            type_cs = "float"; defaut = f"{valeur}f"
+        elif isinstance(valeur, str):
+            type_cs = "string"; defaut = json.dumps(valeur)
+        elif isinstance(valeur, dict) and "$pptr" in valeur:
+            type_cs = "GameObject"; defaut = "null"
+        elif isinstance(valeur, list):
+            type_cs = "float[]"; defaut = "null"
+        elif isinstance(valeur, dict) and set(valeur) >= {"x", "y", "z"}:
+            type_cs = "Vector3"; defaut = "Vector3.zero"
+        else:
+            type_cs = "float"; defaut = "0f"
+        lignes.append(f"    public {type_cs} {nom} = {defaut};")
+    lignes += ["", "    void Start() { }", "",
+               "    void Update() { }", "}"]
+    if namespace:
+        lignes.append("}")
+    return "\n".join(lignes) + "\n"
+
+
+
+def _uabea_tmp_regler(comp, texte=None, taille=None, couleur=None):
+    """Règle texte/taille/couleur d'un TextMeshPro (ou Text UI)
+    cloné : spans d'arbre si présents, sinon recherche de l'ancien
+    texte m_text dans le payload. Retourne les champs réglés."""
+    payload = comp["payload"]
+    endian = comp["sf"]["endian"]
+    champs = comp.get("champs") or {}
+    spans = comp.get("_spans") or {}
+    regles = []
+    if texte is not None:
+        span = spans.get((("m_text", None),)) or \
+            spans.get((("m_Text", None),))
+        ancien = champs.get("m_text") or champs.get("m_Text") or ""
+        if span and "offset" in span:
+            debut = span["offset"]
+            longueur_old = struct.unpack(
+                endian + "i", payload[debut:debut + 4])[0]
+            fin = debut + 4 + max(0, longueur_old)
+            fin = (fin + 3) // 4 * 4
+            payload = (payload[:debut]
+                       + _uabea_chaine_unity(texte, endian)
+                       + payload[fin:])
+            regles.append("texte")
+        elif ancien:
+            marqueur = _uabea_chaine_unity(str(ancien), endian)
+            pos = payload.find(marqueur)
+            if pos >= 0:
+                payload = (payload[:pos]
+                           + _uabea_chaine_unity(texte, endian)
+                           + payload[pos + len(marqueur):])
+                regles.append("texte")
+        if "m_text" in champs:
+            champs["m_text"] = texte
+    brut = bytearray(payload)
+    if taille:
+        for cle in ("m_fontSize", "m_FontSize"):
+            span = spans.get(((cle, None),))
+            if span and "offset" in span and \
+                    span["offset"] + 4 <= len(brut):
+                struct.pack_into(endian + "f", brut, span["offset"],
+                                 float(taille))
+                champs[cle] = float(taille)
+                regles.append("taille")
+                break
+    if couleur:
+        for cle in ("m_fontColor", "m_Color"):
+            span = spans.get(((cle, None),))
+            if span and "offset" in span and \
+                    span["offset"] + 16 <= len(brut):
+                struct.pack_into(endian + "4f", brut, span["offset"],
+                                 *[float(c) for c in couleur])
+                regles.append("couleur")
+                break
+    comp["payload"] = bytes(brut)
+    comp["modifie"] = True
+    comp["_decode_complet"] = False
+    return regles
+
+def _uabea_creer_textmeshpro(modele, texte="Nouveau texte",
+                             taille=36.0, couleur=(1, 1, 1, 1),
+                             parent_index=None, fichier_cible=""):
+    """Crée un TextMeshPro : clone du Text TMP modèle de la scène
+    (police/matériau/RectTransform cohérents), texte/taille/
+    couleur réglés. Sans modèle TMP chargé : erreur claire."""
+    index, details = _uabea_creer_objet_unity(
+        modele, "text", parent_index=parent_index,
+        texte=(texte or "Text")[:40], fichier_cible=fichier_cible)
+    hierarchie = modele.get("hierarchie") or {}
+    entree = (hierarchie.get("par_index") or {}).get(index) or {}
+    comp_tmp = None
+    for comp in entree.get("composants", []):
+        classe = ((comp.get("script_info") or {}).get("classe")
+                  or "").lower()
+        if "textmeshpro" in classe or classe in ("tmp_text", "text"):
+            comp_tmp = comp
+            break
+    if comp_tmp is None:
+        for comp in entree.get("composants", []):
+            if comp["class_id"] == 114:
+                comp_tmp = comp
+                break
+    if comp_tmp is None:
+        raise _UabeaErreur(
+            "objet Text créé mais aucun composant TextMeshPro/"
+            "Text modèle dans les levels chargés : ouvre un level "
+            "avec un texte TMP, ColaNet clonera sa police")
+    try:
+        _uabea_decoder_selection(
+            modele, modele["objets"].index(comp_tmp))
+    except Exception:
+        pass
+    regles = _uabea_tmp_regler(comp_tmp, texte=texte, taille=taille,
+                               couleur=couleur)
+    details["texte_regle"] = regles
+    details["script"] = (comp_tmp.get("script_info") or {}).get(
+        "classe") or comp_tmp["type"]
+    return index, details
+
+
 # ── Previewer 3D réel : MeshFilter -> Mesh (sommets/triangles) ────────
 # Parse le Mesh Unity avec arbre de types (m_IndexBuffer,
 # m_VertexData canaux position/UV, m_SubMeshes) et sans arbre
@@ -14122,41 +17049,421 @@ _UABEA_FORMATS_VERTEX = {  # format -> (taille, code struct ou None)
     8: (2, "H"), 9: (2, "h"), 10: (4, "I"), 11: (4, "i"),
 }
 
+def _uabea_cle_nom_fichier(nom):
+    """Clé de comparaison d'un nom de fichier Unity interne.
+
+    Les externals d'un level joueur ne portent pas toujours le nom
+    exact du nœud du bundle : « sharedassets0 » sans extension,
+    « archive:/CAB-xxxx/sharedassets0.assets », « library/… »,
+    casse différente… On compare donc le dernier segment, sans
+    extension .assets/.unity3d, en minuscules.
+    """
+    texte = str(nom or "").replace("\\", "/").strip().lower()
+    texte = texte.split("/")[-1]
+    for ext in (".assets", ".unity3d", ".bundle", ".assetbundle"):
+        if texte.endswith(ext):
+            texte = texte[:-len(ext)]
+            break
+    return texte
+
+def _uabea_chemin_external(source, fichier_id):
+    sf_source = (source or {}).get("sf") or {}
+    externals = sf_source.get("externals") or []
+    if fichier_id and 1 <= fichier_id <= len(externals):
+        return str(externals[fichier_id - 1].get("chemin", "") or "")
+    return ""
+
+# Meshes primitifs de « Library/unity default resources » : ce
+# fichier n'est pas dans le data.unity3d d'un build joueur, mais
+# ses PathID sont fixes d'une version Unity à l'autre. Sans cette
+# table, chaque Cube de la scène (PathID 10202) tombait en
+# « mesh introuvable » alors qu'UABEANext affiche la primitive.
+_UABEA_MESHES_BUILTIN = {
+    10202: "Cube",
+    10206: "Cylinder",
+    10207: "Sphere",
+    10208: "Capsule",
+    10209: "Plane",
+    10210: "Quad",
+}
+
+def _uabea_est_external_builtin(chemin):
+    """Vrai pour Library/Resources/unity default resources."""
+    texte = str(chemin or "").replace("\\", "/").strip().lower()
+    segments = [seg for seg in texte.split("/") if seg]
+    if not segments:
+        return False
+    base = segments[-1]
+    for ext in (".assets", ".unity3d", ".bundle", ".assetbundle"):
+        if base.endswith(ext):
+            base = base[:-len(ext)]
+            break
+    return base in ("unity default resources",
+                    "unity_default_resources")
+
+def _uabea_mesh_builtin_geometrie(nom):
+    """Géométrie native d'une primitive Unity (dimensions Unity).
+
+    Cube 1×1×1, Sphere diamètre 1, Capsule/Cylinder rayon 0,5 et
+    hauteur 2, Plane 10×10 subdivisé, Quad 1×1. Sommets, normales
+    et UV sont générés : aucun asset externe à charger.
+    """
+    positions, normales, uvs, triangles = [], [], [], []
+
+    def sommet(position, normale, uv):
+        positions.append(tuple(float(v) for v in position))
+        normales.append(tuple(float(v) for v in normale))
+        uvs.append(tuple(float(v) for v in uv))
+        return len(positions) - 1
+
+    def triangle(a, b, c):
+        triangles.append((a, b, c, 0))
+
+    def quad(points, normale):
+        indices = [sommet(p, normale, uv) for p, uv in zip(
+            points, ((0, 0), (1, 0), (1, 1), (0, 1)))]
+        triangle(indices[0], indices[1], indices[2])
+        triangle(indices[0], indices[2], indices[3])
+
+    def grille(anneaux, inverser=False):
+        """Anneaux de sommets (listes d'indices) reliés en quads."""
+        for i in range(len(anneaux) - 1):
+            for j in range(len(anneaux[i]) - 1):
+                a, b = anneaux[i][j], anneaux[i][j + 1]
+                c, d = anneaux[i + 1][j + 1], anneaux[i + 1][j]
+                if inverser:
+                    triangle(a, d, c)
+                    triangle(a, c, b)
+                else:
+                    triangle(a, b, c)
+                    triangle(a, c, d)
+
+    if nom == "Cube":
+        h = 0.5
+        quad([(h, -h, h), (h, -h, -h), (h, h, -h), (h, h, h)],
+             (1, 0, 0))
+        quad([(-h, -h, -h), (-h, -h, h), (-h, h, h), (-h, h, -h)],
+             (-1, 0, 0))
+        quad([(-h, h, h), (h, h, h), (h, h, -h), (-h, h, -h)],
+             (0, 1, 0))
+        quad([(-h, -h, -h), (h, -h, -h), (h, -h, h), (-h, -h, h)],
+             (0, -1, 0))
+        quad([(-h, -h, h), (h, -h, h), (h, h, h), (-h, h, h)],
+             (0, 0, 1))
+        quad([(h, -h, -h), (-h, -h, -h), (-h, h, -h), (h, h, -h)],
+             (0, 0, -1))
+    elif nom in ("Sphere", "Capsule"):
+        segments = 24
+        if nom == "Sphere":
+            profils = [(_math.radians(-90 + 180 * i / 16), 0.0)
+                       for i in range(17)]
+        else:
+            profils = [(_math.radians(-90 + 90 * i / 8), -0.5)
+                       for i in range(9)]
+            profils += [(_math.radians(90 * i / 8), 0.5)
+                        for i in range(9)]
+        anneaux = []
+        for phi, centre_y in profils:
+            anneau = []
+            for j in range(segments + 1):
+                theta = 2 * _math.pi * j / segments
+                normale = (_math.cos(phi) * _math.sin(theta),
+                           _math.sin(phi),
+                           _math.cos(phi) * _math.cos(theta))
+                position = (0.5 * normale[0],
+                            centre_y + 0.5 * normale[1],
+                            0.5 * normale[2])
+                hauteur = 1.0 if nom == "Sphere" else 2.0
+                anneau.append(sommet(
+                    position, normale,
+                    (j / segments, (position[1] + hauteur / 2)
+                     / hauteur)))
+            anneaux.append(anneau)
+        grille(anneaux)
+    elif nom == "Cylinder":
+        segments = 24
+        anneaux = []
+        for y in (-1.0, 1.0):
+            anneau = []
+            for j in range(segments + 1):
+                theta = 2 * _math.pi * j / segments
+                normale = (_math.sin(theta), 0.0, _math.cos(theta))
+                anneau.append(sommet(
+                    (0.5 * normale[0], y, 0.5 * normale[2]), normale,
+                    (j / segments, (y + 1.0) / 2.0)))
+            anneaux.append(anneau)
+        grille(anneaux)
+        for y, normale in ((1.0, (0, 1, 0)), (-1.0, (0, -1, 0))):
+            centre = sommet((0, y, 0), normale, (0.5, 0.5))
+            bord = []
+            for j in range(segments):
+                theta = 2 * _math.pi * j / segments
+                x, z = 0.5 * _math.sin(theta), 0.5 * _math.cos(theta)
+                bord.append(sommet((x, y, z), normale,
+                                   (x + 0.5, z + 0.5)))
+            for j in range(segments):
+                suivant = bord[(j + 1) % segments]
+                if y > 0:
+                    triangle(centre, bord[j], suivant)
+                else:
+                    triangle(centre, suivant, bord[j])
+    elif nom == "Plane":
+        anneaux = []
+        for iz in range(11):
+            anneau = []
+            for ix in range(11):
+                x, z = -5.0 + ix, -5.0 + iz
+                anneau.append(sommet((x, 0, z), (0, 1, 0),
+                                     (ix / 10.0, iz / 10.0)))
+            anneaux.append(anneau)
+        grille(anneaux, inverser=True)
+    elif nom == "Quad":
+        points = [(-0.5, -0.5, 0), (-0.5, 0.5, 0),
+                  (0.5, 0.5, 0), (0.5, -0.5, 0)]
+        indices = [sommet(p, (0, 0, -1), uv) for p, uv in zip(
+            points, ((0, 0), (0, 1), (1, 1), (1, 0)))]
+        triangle(indices[0], indices[1], indices[2])
+        triangle(indices[0], indices[2], indices[3])
+    else:
+        raise _UabeaErreur(f"primitive Unity inconnue : {nom}")
+    bas = [min(p[i] for p in positions) for i in range(3)]
+    haut = [max(p[i] for p in positions) for i in range(3)]
+    centre = tuple((bas[i] + haut[i]) / 2 for i in range(3))
+    rayon = max(0.05, 0.5 * sum(
+        (haut[i] - bas[i]) ** 2 for i in range(3)) ** 0.5)
+    return {"nom": nom, "sommets": positions, "uvs": uvs,
+            "normales": normales, "triangles": triangles,
+            "indices": len(triangles) * 3,
+            "centre_local": centre, "rayon_local": rayon,
+            "bornes_local": (bas, haut),
+            "sous_maillages": 1,
+            "source": "primitive Unity intégrée "
+                      "(unity default resources)",
+            "avertissements": []}
+
+def _uabea_mesh_builtin_objet(modele, path_id):
+    """Objet Mesh synthétique d'une primitive builtin, en cache.
+
+    Jamais ajouté à modele["objets"] : il ne doit ni apparaître
+    dans le tableau des assets ni être écrit à la sauvegarde.
+    """
+    nom = _UABEA_MESHES_BUILTIN.get(int(path_id or 0))
+    if nom is None:
+        return None
+    cache = {}
+    if isinstance(modele, dict):
+        cache = modele.setdefault("_meshes_builtin", {})
+    if path_id in cache:
+        return cache[path_id]
+    sf = {"nom": "Library/unity default resources", "endian": "<",
+          "externals": [], "objets": [], "types": [], "lazy": False,
+          "erreur": None}
+    objet = {
+        "index": -1, "path_id": int(path_id), "type_id": -1,
+        "class_id": 43, "type": "Mesh", "nom": nom,
+        "byte_start": 0, "byte_size": 0, "pos_start": 0,
+        "pos_size": 0, "payload": b"", "modifie": False,
+        "fichier": "Library/unity default resources", "sf": sf,
+        "sf_end": "<", "champs": {"m_Name": nom}, "_spans": {},
+        "_decode_complet": True, "_entry_raw": b"",
+        "_builtin_mesh": True, "_builtin_nom": nom}
+    sf["objets"] = [objet]
+    cache[path_id] = objet
+    return objet
+
+def _uabea_mesh_builtin_pour_external(modele, source, fichier_id,
+                                      path_id, classe_id=None):
+    """Primitive builtin désignée par un external, ou None.
+
+    Strict : external « unity default resources » ET PathID connu
+    ET classe Mesh. Un PathID 10202 dans sharedassets reste un
+    mesh du jeu, jamais remplacé par le Cube builtin. Si le vrai
+    fichier default resources est chargé, il gagne.
+    """
+    if classe_id not in (None, 43):
+        return None
+    if int(path_id or 0) not in _UABEA_MESHES_BUILTIN:
+        return None
+    chemin = _uabea_chemin_external(source, fichier_id)
+    if not _uabea_est_external_builtin(chemin):
+        return None
+    for objet in (modele or {}).get("objets", []):
+        if objet.get("path_id") == path_id \
+                and objet.get("class_id") == 43 \
+                and _uabea_est_external_builtin(objet.get("fichier")):
+            return objet
+    return _uabea_mesh_builtin_objet(modele, path_id)
+
+def _uabea_sf_candidats_external(modele, source, fichier_id,
+                                 classe_id=None):
+    """SerializedFiles pouvant contenir la cible d'un PPtr external.
+
+    Correspondance exacte d'abord, puis floue (stem, segment
+    archive:/CAB-…/nom, token sharedassetsN/resources/
+    globalgamemanagers extrait du chemin). Si le chemin ne désigne
+    qu'un CAB-<hash> inconnu et qu'on cherche un Mesh, les
+    conteneurs de meshes (sharedassets*, resources*) sont les
+    candidats : c'est là que vivent les meshes d'un level joueur,
+    pas dans le level lui-même.
+    """
+    chemin = _uabea_chemin_external(source, fichier_id)
+    if not fichier_id:
+        nom_source = (source or {}).get("fichier") or ""
+        return [sf for sf in modele.get("serialized", [])
+                if sf.get("nom") == nom_source]
+    segments = [seg for seg in chemin.replace("\\", "/").split("/")
+                if seg and seg.lower() not in ("archive:", "library:")]
+    cles = {_uabea_cle_nom_fichier(seg) for seg in segments}
+    cles.discard("")
+    # Token Unity reconnaissable n'importe où dans le chemin
+    for motif in re.findall(
+            r"(sharedassets\d+|resources|unity_builtin_extra|globalgamemanagers(?:\.assets)?"
+            r"|level\d+)", chemin.lower()):
+        cles.add(_uabea_cle_nom_fichier(motif))
+    exacts, flous = [], []
+    for sf in modele.get("serialized", []):
+        nom = sf.get("nom") or ""
+        if segments and nom.lower() == segments[-1].lower():
+            exacts.append(sf)
+        elif _uabea_cle_nom_fichier(nom) in cles:
+            flous.append(sf)
+    if exacts or flous:
+        return exacts + flous
+    if classe_id == 43:
+        # Chemin CAB-<hash> opaque : meshes dans sharedassets/resources
+        conteneurs = []
+        for sf in modele.get("serialized", []):
+            cle = _uabea_cle_nom_fichier(sf.get("nom"))
+            if cle.startswith("sharedassets") or cle in (
+                    "resources", "globalgamemanagers",
+                    "unity_builtin_extra"):
+                conteneurs.append(sf)
+        return sorted(conteneurs,
+                      key=lambda sf: _uabea_tri_naturel(sf.get("nom") or ""))
+    return []
+
 def _uabea_resoudre_pptr_modele(modele, source, fichier_id, path_id,
-                                charger=False):
-    """Objet cible d'un PPtr (même fichier ou external), ou None."""
+                                charger=False, classe_id=None):
+    """Objet cible d'un PPtr (même fichier ou external), ou None.
+
+    charger=True matérialise les fichiers externes candidats encore
+    lazy (sharedassets…), avec correspondance de nom floue : avant,
+    seul le nom exact du nœud était chargé, donc un external
+    « sharedassets0 » / « archive:/CAB-…/sharedassets0.assets »
+    ne chargeait rien et la Scene 3D affichait 0 mesh.
+    """
     if not path_id:
         return None
-    sf_source = source.get("sf") or {}
-    fichier = None
-    if fichier_id:
-        externals = sf_source.get("externals") or []
-        if 1 <= fichier_id <= len(externals):
-            fichier = os.path.basename(str(
-                externals[fichier_id - 1].get("chemin", "")
-            ).replace("\\", "/"))
-    else:
+    if not fichier_id:
         fichier = source.get("fichier")
-    if charger and fichier:
-        for candidat_sf in modele.get("serialized", []):
-            if candidat_sf.get("nom") == fichier and \
-                    candidat_sf.get("lazy") and \
+        candidats = [o for o in modele.get("objets", [])
+                     if o["path_id"] == path_id
+                     and o.get("fichier") == fichier
+                     and (classe_id is None
+                          or o["class_id"] == classe_id)]
+        return candidats[0] if candidats else None
+    builtin = _uabea_mesh_builtin_pour_external(
+        modele, source, fichier_id, path_id, classe_id=classe_id)
+    if builtin is not None:
+        return builtin
+    sf_candidats = _uabea_sf_candidats_external(
+        modele, source, fichier_id, classe_id=classe_id)
+    if charger:
+        for candidat_sf in sf_candidats:
+            if candidat_sf.get("lazy") and \
                     not candidat_sf.get("erreur"):
                 try:
-                    _uabea_assurer_level(modele, fichier)
+                    _uabea_assurer_level(modele, candidat_sf["nom"])
                 except Exception:
                     pass
-                break
+    noms_candidats = {sf.get("nom") for sf in sf_candidats}
     candidats = [o for o in modele.get("objets", [])
                  if o["path_id"] == path_id
-                 and (not fichier or o.get("fichier") == fichier)]
-    if not candidats and fichier_id:
-        candidats = [o for o in modele.get("objets", [])
-                     if o["path_id"] == path_id]
-    return candidats[0] if candidats else None
+                 and o.get("fichier") in noms_candidats
+                 and (classe_id is None or o["class_id"] == classe_id)]
+    if candidats:
+        # Préférer un conteneur sharedassets/resources pour un mesh
+        def rang(o):
+            cle = _uabea_cle_nom_fichier(o.get("fichier"))
+            return (0 if cle.startswith("sharedassets")
+                    else 1 if cle == "resources" else 2)
+        return sorted(candidats, key=rang)[0]
+    if charger and classe_id == 43 and not sf_candidats:
+        # Dernier recours mesh : charger les conteneurs un par un
+        # jusqu'à trouver le PathID (borné, jamais les levels).
+        for sf in list(modele.get("serialized", [])):
+            cle = _uabea_cle_nom_fichier(sf.get("nom"))
+            if not (cle.startswith("sharedassets") or cle in (
+                    "resources", "globalgamemanagers",
+                    "unity_builtin_extra")):
+                continue
+            if sf.get("lazy") and not sf.get("erreur"):
+                try:
+                    _uabea_assurer_level(modele, sf["nom"])
+                except Exception:
+                    continue
+            trouve = [o for o in modele.get("objets", [])
+                      if o["path_id"] == path_id
+                      and o.get("fichier") == sf.get("nom")
+                      and o["class_id"] == 43]
+            if trouve:
+                return trouve[0]
+    # Repli PathID seul : seulement si la classe correspond et que
+    # le candidat est unique (jamais un homonyme d'un autre fichier
+    # au hasard quand la classe est connue).
+    if classe_id is not None:
+        memes = [o for o in modele.get("objets", [])
+                 if o["path_id"] == path_id
+                 and o["class_id"] == classe_id]
+        if len(memes) == 1:
+            return memes[0]
+        conteneurs = [o for o in memes
+                      if _uabea_cle_nom_fichier(o.get("fichier"))
+                      .startswith("sharedassets")]
+        if len(conteneurs) == 1:
+            return conteneurs[0]
+        return None
+    candidats = [o for o in modele.get("objets", [])
+                 if o["path_id"] == path_id]
+    return candidats[0] if len(candidats) == 1 else None
+
+def _uabea_format_vertex_reel(format_id, sf=None):
+    """Format de canal ramené à l'énumération Unity 2019+.
+
+    2019+ : 0 Float, 1 Float16, 2 UNorm8, 3 SNorm8, 4 UNorm16,
+    5 SNorm16, 6 UInt8, 7 SInt8, 8 UInt16, 9 SInt16, 10 UInt32,
+    11 SInt32. 2017/2018 insèrent Color=2 (tout est décalé de 1
+    ensuite) ; avant 2017 : Float/Float16/Color/Byte/UInt32.
+    Sans version connue, on suppose 2019+ (builds actuels).
+    """
+    format_id = int(format_id or 0)
+    version = _uabea_version_unity_tuple(sf or {})
+    if version >= (2019,) or version >= (6000,):
+        return format_id
+    if version >= (2017,):
+        return {0: 0, 1: 1, 2: 2, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6,
+                8: 7, 9: 8, 10: 9, 11: 10, 12: 11}.get(format_id,
+                                                        format_id)
+    return {0: 0, 1: 1, 2: 2, 3: 6, 4: 10}.get(format_id, format_id)
+
+def _uabea_canaux_normalises(canaux, sf=None):
+    """Canaux copiés : dimension = bas 4 bits, format 2019+."""
+    sortie = []
+    for canal in canaux or []:
+        if not isinstance(canal, dict):
+            continue
+        sortie.append({
+            "stream": int(canal.get("stream", 0) or 0),
+            "offset": int(canal.get("offset", 0) or 0),
+            "format": _uabea_format_vertex_reel(
+                canal.get("format", 0), sf),
+            "dimension": int(canal.get("dimension", 0) or 0) & 0xF})
+    return sortie
 
 def _uabea_valeur_canal(brut, format_id, endian):
     taille, code = _UABEA_FORMATS_VERTEX.get(format_id, (4, "f"))
+    if len(brut) < taille:
+        raise _UabeaErreur("mesh : vertex buffer tronqué (canal)")
     valeur = struct.unpack(endian + code, brut[:taille])[0]
     if format_id == 2:
         return valeur / 255.0
@@ -14168,17 +17475,10 @@ def _uabea_valeur_canal(brut, format_id, endian):
         return max(-1.0, valeur / 32767.0)
     return float(valeur)
 
-def _uabea_lire_sommets(data, compte, canaux, endian):
-    """(positions, uvs, normales) depuis le vertex buffer."""
-    par_semantique = {}
-    for i, canal in enumerate(canaux):
-        if canal.get("dimension"):
-            par_semantique[i] = canal
-    if 0 not in par_semantique:
-        raise _UabeaErreur("mesh : canal position absent")
-    # Stride + début de chaque stream (streams concaténés, alignés 16)
+def _uabea_vertex_buffer_min(compte, canaux):
+    """Octets minimum pour lire tous les canaux (streams alignés 16)."""
     streams = {}
-    for canal in canaux:
+    for canal in canaux or []:
         if not canal.get("dimension"):
             continue
         taille, _code = _UABEA_FORMATS_VERTEX.get(
@@ -14186,17 +17486,47 @@ def _uabea_lire_sommets(data, compte, canaux, endian):
         fin = canal.get("offset", 0) + canal["dimension"] * taille
         streams[canal.get("stream", 0)] = max(
             streams.get(canal.get("stream", 0), 0), fin)
+    curseur = 0
+    besoin = 0
+    for stream in sorted(streams):
+        stride = streams[stream]
+        if compte:
+            besoin = max(besoin, curseur + (compte - 1) * stride
+                         + stride)
+        curseur += compte * stride
+        curseur = (curseur + 15) // 16 * 16
+    return besoin, streams
+
+def _uabea_lire_sommets(data, compte, canaux, endian, sf=None):
+    """(positions, uvs, normales) depuis le vertex buffer."""
+    import math as _math
+    canaux = _uabea_canaux_normalises(canaux, sf)
+    par_semantique = {}
+    for i, canal in enumerate(canaux):
+        if canal.get("dimension"):
+            if canal["dimension"] > 4 or canal["format"] not in \
+                    _UABEA_FORMATS_VERTEX:
+                raise _UabeaErreur(
+                    f"mesh : canal {i} invalide (format "
+                    f"{canal['format']}, dimension "
+                    f"{canal['dimension']})")
+            par_semantique[i] = canal
+    if 0 not in par_semantique:
+        raise _UabeaErreur("mesh : canal position absent")
+    if par_semantique[0]["dimension"] < 3:
+        raise _UabeaErreur("mesh : positions non 3D")
+    besoin, streams = _uabea_vertex_buffer_min(compte, canaux)
+    if besoin > len(data):
+        raise _UabeaErreur(
+            f"mesh : vertex buffer trop petit ({len(data)} octets, "
+            f"{besoin} requis pour {compte} sommets, canaux "
+            f"{[(c['stream'], c['offset'], c['format'], c['dimension']) for c in canaux if c['dimension']]})")
     debuts = {}
     curseur = 0
     for stream in sorted(streams):
         debuts[stream] = curseur
         curseur += compte * streams[stream]
         curseur = (curseur + 15) // 16 * 16
-    if curseur - 16 > len(data) and compte * sum(streams.values()) \
-            > len(data):
-        raise _UabeaErreur(
-            f"mesh : vertex buffer trop petit ({len(data)} octets "
-            f"pour {compte} sommets)")
     def lire(semantique):
         canal = par_semantique.get(semantique)
         if canal is None:
@@ -14216,21 +17546,55 @@ def _uabea_lire_sommets(data, compte, canaux, endian):
                     canal.get("format", 0), endian))
             sortie.append(tuple(valeurs))
         return sortie
-    positions = lire(0)
-    normales = lire(1)
+    positions = [tuple(p[:3]) for p in lire(0)]
+    if any(not _math.isfinite(v) for p in positions for v in p):
+        raise _UabeaErreur(
+            "mesh : positions non finies (canal/format mal lu)")
+    if positions and max(abs(v) for p in positions for v in p) \
+            > 1e7:
+        raise _UabeaErreur(
+            "mesh : positions démesurées (canal/format mal lu)")
+    # Canal Normal : dimension 3 normalement, mais certains
+    # builds le stockent en 4 composantes (w en plus, comme les
+    # tangentes). Sans normalisation, la Scene plantait sur
+    # « too many values to unpack (expected 3) ».
+    normales_brutes = lire(1)
+    normales = None
+    if normales_brutes and all(
+            n is not None and len(n) >= 3
+            and all(_math.isfinite(v) for v in n[:3])
+            for n in normales_brutes):
+        normales = [tuple(n[:3]) for n in normales_brutes]
+        # Canal normal à zéro partout (format mal lu / absent) :
+        # normalize(0) dans le shader = Scene noire plein écran.
+        # On jette ces normales, elles seront recalculées depuis
+        # les triangles à la construction de la géométrie.
+        if not any(sum(v * v for v in n) > 1e-12
+                   for n in normales):
+            normales = None
+    # Canal 3 = Color (VertexAttribute) : beaucoup de scènes
+    # colorent les cubes par sommet, atlas blanc par-dessus.
+    # Sans lui tout sortait gris malgré la texture décodée.
+    couleurs_brutes = lire(3)
+    couleurs = None
+    if couleurs_brutes:
+        couleurs = []
+        for c in couleurs_brutes:
+            vals = [max(0.0, min(1.0, float(v))) for v in c[:3]]
+            while len(vals) < 3:
+                vals.append(1.0)
+            couleurs.append(tuple(vals))
+        if all(v > 0.995 for c in couleurs for v in c):
+            couleurs = None  # blanc partout : aucun effet
     uvs = lire(4)
     if uvs is None:
-        # Canaux tronqués (pas les 14 sémantiques) : premier canal
-        # 2D flottant après position/normale = UV0
         for semantique in sorted(par_semantique):
             canal = par_semantique[semantique]
-            if semantique >= 2 and canal["dimension"] == 2 and \
-                    canal.get("format", 0) in (0, 1):
+            if semantique >= 1 and canal["dimension"] == 2 and \
+                    canal.get("format", 0) in (0, 1, 2, 3, 4, 5):
                 uvs = lire(semantique)
                 break
-    if positions and any(len(p) < 3 for p in positions[:1]):
-        raise _UabeaErreur("mesh : positions non 3D")
-    return positions, uvs, normales
+    return positions, uvs, normales, couleurs
 
 def _uabea_triangles_mesh(indices, sous_maillages, compte_sommets):
     triangles = []
@@ -14254,7 +17618,15 @@ def _uabea_triangles_mesh(indices, sous_maillages, compte_sommets):
                 tri = tuple(morceau[i:i + 3])
                 if all(0 <= v < compte_sommets for v in tri):
                     triangles.append(tri + (numero,))
-        elif topology == 1:  # quads
+        elif topology == 1:  # TriangleStrip
+            for i in range(len(morceau) - 2):
+                a, b, c = morceau[i:i + 3]
+                if a == b or b == c or a == c:
+                    continue
+                tri = (b, a, c) if i & 1 else (a, b, c)
+                if all(0 <= v < compte_sommets for v in tri):
+                    triangles.append(tri + (numero,))
+        elif topology == 2:  # Quads
             for i in range(0, len(morceau) - 3, 4):
                 a, b, c, d = morceau[i:i + 4]
                 for tri in ((a, b, c), (a, c, d)):
@@ -14272,8 +17644,8 @@ def _uabea_mesh_depuis_buffers(objet, index_buffer, vertex_buffer,
     endian = objet["sf"]["endian"]
     if compte <= 0 or compte > 2_000_000:
         raise _UabeaErreur(f"mesh : {compte} sommets (invalide)")
-    positions, uvs, normales = _uabea_lire_sommets(
-        vertex_buffer, compte, canaux, endian)
+    positions, uvs, normales, couleurs = _uabea_lire_sommets(
+        vertex_buffer, compte, canaux, endian, objet["sf"])
     if not positions or not any(
             abs(p[0]) + abs(p[1]) + abs(p[2]) > 0 for p in positions):
         raise _UabeaErreur("mesh : sommets tous à zéro")
@@ -14291,12 +17663,3677 @@ def _uabea_mesh_depuis_buffers(objet, index_buffer, vertex_buffer,
     triangles, avertissements = _uabea_triangles_mesh(
         indices, sous_maillages, compte)
     if not triangles:
-        raise _UabeaErreur("mesh : aucun triangle valide")
+        topologies = sorted({int(x.get("topology", 0) or 0)
+                             for x in sous_maillages})
+        raise _UabeaErreur(
+            "mesh : aucun triangle valide (index "
+            f"{'32' if index_format == 1 else '16'} bits, "
+            f"{len(indices)} indices, {compte} sommets, "
+            f"topologies {topologies or [0]})")
+    centre, rayon = _uabea_mesh_bornes(positions)
     return {"nom": objet.get("nom") or f"Mesh #{objet['path_id']}",
             "sommets": positions, "uvs": uvs, "normales": normales,
+            "couleurs": couleurs,
             "triangles": triangles, "indices": len(indices),
+            "centre_local": centre, "rayon_local": rayon,
+            "bornes_local": _uabea_mesh_bornes_local(positions),
             "sous_maillages": len(sous_maillages) or 1,
             "source": source, "avertissements": avertissements}
+
+def _uabea_mesh_bornes(positions):
+    if not positions:
+        return (0.0, 0.0, 0.0), 0.5
+    bas = [min(p[i] for p in positions) for i in range(3)]
+    haut = [max(p[i] for p in positions) for i in range(3)]
+    centre = tuple((bas[i] + haut[i]) / 2 for i in range(3))
+    rayon = max(0.05, 0.5 * sum((haut[i] - bas[i]) ** 2
+                                 for i in range(3)) ** 0.5)
+    return centre, rayon
+
+def _uabea_mesh_bornes_local(positions):
+    """(bas, haut) AABB locale exacte, ou None."""
+    if not positions:
+        return None
+    return ([min(p[i] for p in positions) for i in range(3)],
+            [max(p[i] for p in positions) for i in range(3)])
+
+def _uabea_clip_profondeur(sommets, seuil):
+    """Clippe un polygone au plan proche caméra (Sutherland).
+
+    sommets : [(monde, uv|None, z_caméra)] ; garde z >= seuil en
+    interpolant monde et UV sur les arêtes qui traversent le plan.
+    Avant, un triangle dont UN sommet passait derrière le plan
+    proche était rejeté entier : les modèles proches de la
+    caméra apparaissaient coupés en tranches.
+    """
+    if not sommets:
+        return []
+    sortie = []
+    precedent = sommets[-1]
+    dedans_prec = precedent[2] >= seuil
+    for courant in sommets:
+        dedans = courant[2] >= seuil
+        if dedans != dedans_prec:
+            dz = courant[2] - precedent[2]
+            t = (seuil - precedent[2]) / dz if dz else 0.0
+            monde = tuple(precedent[0][i]
+                          + (courant[0][i] - precedent[0][i]) * t
+                          for i in range(3))
+            uv = None
+            if precedent[1] is not None and courant[1] is not None:
+                uv = tuple(precedent[1][i]
+                           + (courant[1][i] - precedent[1][i]) * t
+                           for i in range(2))
+            # Toujours 5 valeurs (monde, uv, z, couleur, écran) :
+            # avant, une intersection sans couleur donnait un
+            # tuple de 3 et _ajouter_face plantait (IndexError)
+            # dès qu'un triangle traversait le plan proche,
+            # donc en approchant les objets.
+            coul = None
+            if len(precedent) > 3 and len(courant) > 3 and \
+                    precedent[3] is not None and courant[3] is not None:
+                coul = tuple(precedent[3][i]
+                             + (courant[3][i] - precedent[3][i]) * t
+                             for i in range(3))
+            sortie.append((monde, uv, seuil, coul, None))
+        if dedans:
+            sortie.append(courant)
+        precedent, dedans_prec = courant, dedans
+    return sortie
+
+
+
+
+# Scene pleine qualité FIXE (sélecteur supprimé à la demande de
+# cola) : GPU = géométrie complète + pleine résolution + MSAA 4
+# en permanence, aucune adaptation selon les FPS, aucun mode.
+# Le repli CPU (aucun GPU disponible) garde un budget triangles
+# maximal fixe pour ne pas freezer l'UI, en pleine résolution.
+_UABEA_SCENE_MSAA = 4
+_UABEA_SCENE_CPU_TRIANGLES = 7500
+
+# Gris neutre uniforme des modèles Scene/Previewer : ni couleur
+# de matériau, ni couleurs de sommets (non demandées par cola) ;
+# seul l'éclairage module ce gris selon l'orientation des faces.
+_UABEA_GRIS_MODELE = (0.82, 0.82, 0.82)
+
+# ── Shading Unity (Scene Viewer) ─────────────────────────────
+# Directional Light par défaut Unity : rotation (50°, -30°, 0°),
+# donc direction vers la lumière L ci-dessous. Ambiant
+# hémisphérique skybox (ciel/équateur/sol), diffus signé,
+# spéculaire Standard smoothness 0,5, pipeline linéaire puis
+# gamma. Avant : 0,48 + 0,52*abs(N·L) précalculé par sommet,
+# faces arrière éclairées comme les faces avant, aucun
+# ambiant coloré, aucun spéculaire, aucune ombre : pas Unity.
+_UABEA_LUMIERE_DIR = (0.3213938, 0.7660444, -0.5566704)
+_UABEA_LUMIERE_COULEUR = (1.0, 0.96, 0.88)  # blanc chaud, intensité 1
+_UABEA_AMBIENT_CIEL = (0.16, 0.22, 0.32)
+_UABEA_AMBIENT_EQUATEUR = (0.15, 0.16, 0.17)
+_UABEA_AMBIENT_SOL = (0.09, 0.07, 0.055)
+_UABEA_ALBEDO_LINEAIRE = 0.645  # gris 0,82 sRGB -> linéaire
+# Fond skybox Unity : dégradé ciel -> horizon -> sol
+_UABEA_CIEL_HAUT = (0.36, 0.55, 0.78)
+_UABEA_CIEL_HORIZON = (0.78, 0.85, 0.90)
+_UABEA_CIEL_SOL = (0.30, 0.29, 0.27)
+
+def _uabea_eclairage_unity(normale, vue=None, ombre=1.0):
+    """Couleur sRGB 0..1 du gris neutre éclairé façon Unity.
+
+    normale : normale monde (non normalisée acceptée), déjà
+    orientée vers la caméra par l'appelant pour les faces
+    double-face. vue : direction vers la caméra (spéculaire).
+    ombre : 1 = plein soleil, 0 = ombre portée totale (seul le
+    direct est atténué, l'ambiant reste, comme Unity).
+    """
+    import math as _math
+    nx, ny, nz = (float(normale[0]), float(normale[1]),
+                  float(normale[2]))
+    nn = _math.sqrt(nx * nx + ny * ny + nz * nz)
+    if not _math.isfinite(nn) or nn < 1e-9:
+        nx, ny, nz = 0.0, 1.0, 0.0
+    else:
+        nx, ny, nz = nx / nn, ny / nn, nz / nn
+    if ny >= 0:
+        t = ny
+        amb = tuple(_UABEA_AMBIENT_EQUATEUR[i]
+                    + (_UABEA_AMBIENT_CIEL[i]
+                       - _UABEA_AMBIENT_EQUATEUR[i]) * t
+                    for i in range(3))
+    else:
+        t = -ny
+        amb = tuple(_UABEA_AMBIENT_EQUATEUR[i]
+                    + (_UABEA_AMBIENT_SOL[i]
+                       - _UABEA_AMBIENT_EQUATEUR[i]) * t
+                    for i in range(3))
+    lx, ly, lz = _UABEA_LUMIERE_DIR
+    ndotl = max(0.0, nx * lx + ny * ly + nz * lz)
+    ombre = max(0.0, min(1.0, float(ombre)))
+    direct = ndotl * ombre
+    spec = 0.0
+    if vue is not None and direct > 0.0:
+        vx, vy, vz = (float(vue[0]), float(vue[1]), float(vue[2]))
+        vn = _math.sqrt(vx * vx + vy * vy + vz * vz)
+        if vn > 1e-9:
+            hx, hy, hz = lx + vx / vn, ly + vy / vn, lz + vz / vn
+            hn = _math.sqrt(hx * hx + hy * hy + hz * hz) or 1.0
+            ndoth = max(0.0, (nx * hx + ny * hy + nz * hz) / hn)
+            spec = (ndoth ** 48) * 0.18 * ombre
+    sortie = []
+    for i in range(3):
+        lineaire = _UABEA_ALBEDO_LINEAIRE * (
+            amb[i] + _UABEA_LUMIERE_COULEUR[i] * direct) + spec
+        sortie.append(max(0.0, min(1.0, lineaire)) ** (1.0 / 2.2))
+    return tuple(sortie)
+
+def _uabea_lumiere_base():
+    """Base orthonormée lumière (droite, haut, vers la lumière)."""
+    import math as _math
+    lx, ly, lz = _UABEA_LUMIERE_DIR
+    # droite = normalize(cross(haut_monde, L))
+    rx, ry, rz = (1.0 * lz - 0.0, 0.0 - 0.0, 0.0 - 1.0 * lx)
+    # cross((0,1,0), L) = (1*lz - 0*ly, 0*lx - 0*lz, 0*ly - 1*lx)
+    rx, ry, rz = lz, 0.0, -lx
+    rn = _math.sqrt(rx * rx + rz * rz) or 1.0
+    droite = (rx / rn, 0.0, rz / rn)
+    # haut = cross(L, droite)
+    haut = (ly * droite[2] - lz * droite[1],
+            lz * droite[0] - lx * droite[2],
+            lx * droite[1] - ly * droite[0])
+    return droite, haut, (lx, ly, lz)
+
+def _uabea_lumiere_mvp(centre, rayon):
+    """MVP orthographique de la shadow map (colonne-major)."""
+    droite, haut, vers_lumiere = _uabea_lumiere_base()
+    rayon = max(float(rayon or 1.0), 0.5)
+    distance = rayon * 2.0 + 10.0
+    oeil = tuple(centre[i] + vers_lumiere[i] * distance
+                 for i in range(3))
+    proche, loin = 0.1, distance + rayon * 2.0 + 10.0
+    vue = (
+        (droite[0], droite[1], droite[2],
+         -sum(droite[i] * oeil[i] for i in range(3))),
+        (haut[0], haut[1], haut[2],
+         -sum(haut[i] * oeil[i] for i in range(3))),
+        (vers_lumiere[0], vers_lumiere[1], vers_lumiere[2],
+         -sum(vers_lumiere[i] * oeil[i] for i in range(3))),
+        (0.0, 0.0, 0.0, 1.0))
+    a = -2.0 / (loin - proche)
+    b = -(loin + proche) / (loin - proche)
+    proj = (
+        (1.0 / rayon, 0.0, 0.0, 0.0),
+        (0.0, 1.0 / rayon, 0.0, 0.0),
+        (0.0, 0.0, a, b),
+        (0.0, 0.0, 0.0, 1.0))
+    mvp = [[sum(proj[i][k] * vue[k][j] for k in range(4))
+            for j in range(4)] for i in range(4)]
+    return tuple(mvp[i][j] for j in range(4) for i in range(4))
+
+# Shaders partagés moderngl / WGL (GLSL 330, locations fixes)
+_UABEA_SHADER_VERTEX = (
+    "#version 330\n"
+    "layout(location=0) in vec3 position;\n"
+    "layout(location=1) in vec3 normale;\n"
+    "layout(location=2) in vec3 couleur;\n"
+    "layout(location=3) in vec3 idcol;\n"
+    "uniform mat4 mvp; uniform mat4 lumiere_mvp;\n"
+    "out vec3 v_pos; out vec3 v_normale; out vec3 v_coul;\n"
+    "out vec3 v_id; out vec4 v_ombre_pos;\n"
+    "void main(){ v_pos=position; v_normale=normale;\n"
+    " v_coul=couleur; v_id=idcol;\n"
+    " v_ombre_pos=lumiere_mvp*vec4(position,1.0);\n"
+    " gl_Position=mvp*vec4(position,1.0); }")
+_UABEA_SHADER_FRAGMENT = (
+    "#version 330\n"
+    "in vec3 v_pos; in vec3 v_normale; in vec3 v_coul;\n"
+    "in vec3 v_id; in vec4 v_ombre_pos; out vec4 sortie;\n"
+    "uniform int mode; uniform vec3 uniforme;\n"
+    "uniform vec3 camera_pos; uniform sampler2DShadow ombre_map;\n"
+    "uniform int ombre_active;\n"
+    "const vec3 L=vec3(0.3213938,0.7660444,-0.5566704);\n"
+    "float ombre_douce(vec3 n, float ndotl){\n"
+    " if(ombre_active==0) return 1.0;\n"
+    " vec3 proj=v_ombre_pos.xyz/v_ombre_pos.w*0.5+0.5;\n"
+    " if(proj.x<0.0||proj.x>1.0||proj.y<0.0||proj.y>1.0"
+    "||proj.z>1.0) return 1.0;\n"
+    " float biais=max(0.0015*(1.0-ndotl),0.0004);\n"
+    " float ref=proj.z-biais; float texel=1.0/2048.0;\n"
+    " float somme=texture(ombre_map,vec3(proj.xy,ref));\n"
+    " somme+=texture(ombre_map,vec3(proj.xy+vec2(texel,0.0),ref));\n"
+    " somme+=texture(ombre_map,vec3(proj.xy-vec2(texel,0.0),ref));\n"
+    " somme+=texture(ombre_map,vec3(proj.xy+vec2(0.0,texel),ref));\n"
+    " somme+=texture(ombre_map,vec3(proj.xy-vec2(0.0,texel),ref));\n"
+    " return somme/5.0; }\n"
+    "void main(){\n"
+    " if(mode==1){ sortie=vec4(v_id,1.0); return; }\n"
+    " if(mode==2){ sortie=vec4(uniforme,1.0); return; }\n"
+    " if(mode==3){ sortie=vec4(v_coul,1.0); return; }\n"
+    " float nl=length(v_normale);\n"
+    " vec3 n=(nl>1e-6 && !isnan(nl)) ? v_normale/nl"
+    " : vec3(0.0,1.0,0.0);\n"
+    " vec3 dv=camera_pos-v_pos; float dl=length(dv);\n"
+    " vec3 vue0=(dl>1e-6 && !isnan(dl)) ? dv/dl"
+    " : vec3(0.0,0.0,1.0);\n"
+    " if(dot(n,vue0)<0.0) n=-n;\n"
+    " vec3 amb = n.y>=0.0\n"
+    "  ? mix(vec3(0.15,0.16,0.17),vec3(0.16,0.22,0.32),n.y)\n"
+    "  : mix(vec3(0.15,0.16,0.17),vec3(0.09,0.07,0.055),-n.y);\n"
+    " float ndotl=max(dot(n,L),0.0);\n"
+    " float ombre=ombre_douce(n,ndotl);\n"
+    " vec3 vue=vue0;\n"
+    " vec3 hv=L+vue; float hl=length(hv);\n"
+    " vec3 h=(hl>1e-6 && !isnan(hl)) ? hv/hl : L;\n"
+    " float spec=pow(max(dot(n,h),0.0),48.0)*0.18*ombre"
+    "*step(0.001,ndotl);\n"
+    " vec3 lineaire=0.645*(amb+vec3(1.0,0.96,0.88)"
+    "*ndotl*ombre)+spec;\n"
+    " sortie=vec4(pow(clamp(lineaire,0.0,1.0),"
+    "vec3(1.0/2.2)),1.0); }")
+_UABEA_SHADER_OMBRE_VERTEX = (
+    "#version 330\n"
+    "layout(location=0) in vec3 position;\n"
+    "uniform mat4 lumiere_mvp;\n"
+    "void main(){ gl_Position=lumiere_mvp*vec4(position,1.0); }")
+_UABEA_SHADER_OMBRE_FRAGMENT = (
+    "#version 330\n out vec4 sortie;\n"
+    "void main(){ sortie=vec4(1.0); }")
+_UABEA_SHADER_CIEL_VERTEX = (
+    "#version 330\n"
+    "layout(location=0) in vec2 coin; out float v_y;\n"
+    "void main(){ v_y=0.5-coin.y*0.5;\n"
+    " gl_Position=vec4(coin,0.9999,1.0); }")
+_UABEA_SHADER_CIEL_FRAGMENT = (
+    "#version 330\n in float v_y; out vec4 sortie;\n"
+    "void main(){\n"
+    " vec3 haut=vec3(0.36,0.55,0.78);\n"
+    " vec3 horizon=vec3(0.78,0.85,0.90);\n"
+    " vec3 sol=vec3(0.30,0.29,0.27);\n"
+    " vec3 c = v_y>0.52 ? mix(horizon,haut,"
+    "pow((v_y-0.52)/0.48,0.7))\n"
+    "  : mix(sol,horizon,pow(v_y/0.52,1.5));\n"
+    " sortie=vec4(c,1.0); }")
+
+# ── Rendu Scene GPU OpenGL (pleine qualité, sans budget) ─────
+# Le CPU Python+PIL plafonnait à ~7-22 FPS dès qu'on voulait la
+# vraie géométrie. Ici tous les triangles sont envoyés une fois
+# au GPU (VBO), chaque image ne change que la matrice caméra :
+# pleine résolution, aucun LOD, aucun budget triangles, MSAA 4
+# fixe. Backends : moderngl (dépendance du .bat exe) sinon
+# WGL ctypes sous Windows (opengl32.dll, zéro dépendance, rendu
+# FBO + readback vers PhotoImage pour garder HUD/gizmo Tk).
+# Échec GPU = repli sur l'ancien rendu CPU, jamais de crash.
+
+def _uabea_scene_mvp(camera, largeur, hauteur, etendue):
+    """Matrice MVP colonne-major identique à camera['projeter']."""
+    import math as _math
+    cible = camera["cible"]; distance = float(camera["distance"])
+    avant = camera["avant"]; droite = camera["droite"]
+    haut = camera["haut"]; focale = float(camera["focale"])
+    cam = [cible[i] - avant[i] * distance for i in range(3)]
+    # Vue : x=droite, y=haut, z=-avant (caméra GL regarde -Z)
+    vue = (
+        (droite[0], droite[1], droite[2],
+         -sum(droite[i] * cam[i] for i in range(3))),
+        (haut[0], haut[1], haut[2],
+         -sum(haut[i] * cam[i] for i in range(3))),
+        (-avant[0], -avant[1], -avant[2],
+         sum(avant[i] * cam[i] for i in range(3))),
+        (0.0, 0.0, 0.0, 1.0))
+    proche = max(0.01, float(camera["prof_min"]))
+    loin = distance + max(50.0, float(etendue or 4.0) * 6.0) + 100.0
+    a = -(loin + proche) / (loin - proche)
+    b = -2.0 * loin * proche / (loin - proche)
+    proj = (
+        (2.0 * focale / max(largeur, 1), 0.0, 0.0, 0.0),
+        (0.0, 2.0 * focale / max(hauteur, 1), 0.0, 0.0),
+        (0.0, 0.0, a, b),
+        (0.0, 0.0, -1.0, 0.0))
+    mvp = [[sum(proj[i][k] * vue[k][j] for k in range(4))
+            for j in range(4)] for i in range(4)]
+    # Colonne-major pour glLoadMatrixf / uniform mat4
+    return tuple(mvp[i][j] for j in range(4) for i in range(4))
+
+def _uabea_hex_rgb01(hexa):
+    texte = str(hexa or "#888888").lstrip("#")
+    if len(texte) != 6:
+        return (0.53, 0.53, 0.53)
+    return tuple(int(texte[i:i + 2], 16) / 255.0
+                 for i in (0, 2, 4))
+
+def _uabea_scene_geo_entree(modele, entree, matrice):
+    """Géométrie locale expansée d'un objet (pos + normales).
+
+    Retourne dict ou None. Sommets/normales locaux par triangle
+    (3 par triangle) : la mise à jour Transform ne recalcule que
+    la tranche de l'objet déplacé, pas toute la scène.
+    """
+    objet_mesh = entree.get("mesh")
+    if objet_mesh is None:
+        return None
+    # Cache local par modèle partagé : 2015 objets sur 460
+    # modèles ne reconvertissent pas le même mesh 4-5 fois.
+    _payload_geo = objet_mesh.get("payload") or b""
+    _cle_geo = (id(_payload_geo), len(_payload_geo),
+                bool(objet_mesh.get("_builtin_mesh")))
+    _cache_geo = objet_mesh.get("_scene_geo_local_cache")
+    if _cache_geo and _cache_geo[0] == _cle_geo \
+            and _cache_geo[1] is not None:
+        _tpl = _cache_geo[1]
+        return {"index": entree["index"],
+                "path_id": entree["path_id"],
+                "local_pos": _tpl["local_pos"],
+                "local_nor": _tpl["local_nor"],
+                "indices": _tpl["indices"],
+                "plat": _tpl["plat"], "numpy": _tpl["numpy"]}
+    try:
+        mesh = _uabea_parser_mesh(modele, objet_mesh)
+    except Exception:
+        return None
+    if not isinstance(mesh, dict) or not mesh.get("sommets") \
+            or not mesh.get("triangles"):
+        return None
+    sommets = mesh["sommets"]; triangles = mesh["triangles"]
+    normales = mesh.get("normales")
+    if normales is not None and len(normales) < len(sommets):
+        normales = None
+    import math as _math
+    try:
+        import numpy as _np
+    except Exception:
+        _np = None
+    if _np is not None:
+        pos = _np.asarray(sommets, dtype=_np.float32)
+        tri = _np.asarray(
+            [(t[0], t[1], t[2]) for t in triangles],
+            dtype=_np.int64)
+        if pos.ndim != 2 or pos.shape[1] < 3 or tri.size == 0:
+            return None
+        tri = _np.clip(tri, 0, len(pos) - 1)
+        # Géométrie INDEXÉE : sommets partagés, le GPU ne traite
+        # que les sommets uniques (3x moins qu'en expansé).
+        local_pos = pos[:, :3]
+        if not _np.isfinite(local_pos).all() or (
+                local_pos.size
+                and float(_np.abs(local_pos).max()) > 1e7):
+            return None
+        local_nor = None
+        if normales is not None:
+            _nor = _np.asarray(
+                [n[:3] if n is not None else (0.0, 0.0, 0.0)
+                 for n in normales[:len(pos)]], dtype=_np.float32)
+            _long = _np.linalg.norm(_nor, axis=1)
+            _valides = _np.isfinite(_long) & (_long > 1e-6)
+            # Normales nulles/NaN en masse (canal mal lu) :
+            # normalize(0) shader = noir plein écran (capture
+            # level1 de cola). On recalcule depuis les triangles
+            # si la majorité est invalide ; les invalides isolées
+            # sont remplacées par le haut.
+            if _valides.mean() >= 0.5:
+                _nor[~_valides] = (0.0, 1.0, 0.0)
+                local_nor = _nor
+                plat = False
+        if local_nor is None:
+            # Normales moyennes par sommet (lissé) si absentes
+            a = pos[tri[:, 0]]; b = pos[tri[:, 1]]
+            c = pos[tri[:, 2]]
+            fn = _np.cross(b - a, c - a)
+            local_nor = _np.zeros_like(local_pos)
+            for k in range(3):
+                _np.add.at(local_nor, tri[:, k], fn)
+            plat = False
+        _tpl = {"local_pos": _np.ascontiguousarray(local_pos),
+                "local_nor": _np.ascontiguousarray(local_nor),
+                "indices": _np.ascontiguousarray(
+                    tri.reshape(-1), dtype=_np.uint32),
+                "plat": plat, "numpy": True}
+        objet_mesh["_scene_geo_local_cache"] = (_cle_geo, _tpl)
+        return dict(_tpl, index=entree["index"],
+                    path_id=entree["path_id"])
+    # Sans numpy : listes Python, construction une fois par scène
+    local_pos = [tuple(p[:3]) for p in sommets]
+    if normales is not None and not any(
+            n is not None and sum(v * v for v in n[:3]) > 1e-12
+            for n in normales):
+        normales = None
+    if normales is not None:
+        local_nor = [tuple(n[:3]) if n is not None
+                     else (0.0, 1.0, 0.0)
+                     for n in normales[:len(sommets)]]
+        plat = False
+    else:
+        accum = [[0.0, 0.0, 0.0] for _ in sommets]
+        for tri in triangles:
+            pts = [sommets[max(0, min(len(sommets) - 1,
+                                      int(tri[k])))]
+                   for k in range(3)]
+            ux, uy, uz = (pts[1][i] - pts[0][i] for i in range(3))
+            vx, vy, vz = (pts[2][i] - pts[0][i] for i in range(3))
+            fn = (uy * vz - uz * vy, uz * vx - ux * vz,
+                  ux * vy - uy * vx)
+            for k in range(3):
+                idx = max(0, min(len(sommets) - 1, int(tri[k])))
+                for i in range(3):
+                    accum[idx][i] += fn[i]
+        local_nor = [tuple(v) for v in accum]
+        plat = False
+    from array import array as _array
+    indices = _array("I")
+    for tri in triangles:
+        for k in range(3):
+            indices.append(max(0, min(
+                len(sommets) - 1, int(tri[k]))))
+    if not local_pos or not indices:
+        return None
+    _tpl = {"local_pos": local_pos, "local_nor": local_nor,
+            "indices": indices, "plat": plat, "numpy": False}
+    objet_mesh["_scene_geo_local_cache"] = (_cle_geo, _tpl)
+    return dict(_tpl, index=entree["index"],
+                path_id=entree["path_id"])
+
+def _uabea_scene_geo_tranche(entree_geo, matrice):
+    """Positions monde, normales monde, gris Unity cuit (repli).
+
+    Le shader GPU recalcule l'éclairage par fragment (spéculaire
+    + ombres douces) depuis les normales monde ; les couleurs
+    cuites servent au repli WGL sans shaders.
+    """
+    import math as _math
+    m = matrice
+    cof = (
+        (m[1][1] * m[2][2] - m[1][2] * m[2][1],
+         m[1][2] * m[2][0] - m[1][0] * m[2][2],
+         m[1][0] * m[2][1] - m[1][1] * m[2][0]),
+        (m[0][2] * m[2][1] - m[0][1] * m[2][2],
+         m[0][0] * m[2][2] - m[0][2] * m[2][0],
+         m[0][1] * m[2][0] - m[0][0] * m[2][1]),
+        (m[0][1] * m[1][2] - m[0][2] * m[1][1],
+         m[0][2] * m[1][0] - m[0][0] * m[1][2],
+         m[0][0] * m[1][1] - m[0][1] * m[1][0]))
+    if entree_geo.get("numpy"):
+        import numpy as _np
+        pos = entree_geo["local_pos"]; nor = entree_geo["local_nor"]
+        mat = _np.asarray([m[0], m[1], m[2]], dtype=_np.float32)
+        monde = pos @ mat[:, :3].T + mat[:, 3]
+        nmonde = nor @ _np.asarray(cof, dtype=_np.float32).T
+        longueurs = _np.linalg.norm(nmonde, axis=1)
+        _mauvaises = ~_np.isfinite(longueurs) | (longueurs < 1e-9)
+        longueurs[_mauvaises] = 1.0
+        nmonde /= longueurs[:, None]
+        if _mauvaises.any():
+            nmonde[_mauvaises] = (0.0, 1.0, 0.0)
+        nmonde = nmonde.astype(_np.float32, copy=False)
+        # Gris Unity cuit vectorisé (même formule que le shader,
+        # sans spéculaire ni ombre : repli seulement)
+        lx, ly, lz = _UABEA_LUMIERE_DIR
+        ndotl = _np.clip(nmonde @ _np.asarray(
+            (lx, ly, lz), dtype=_np.float32), 0.0, 1.0)
+        ny = nmonde[:, 1]
+        _eq = _np.asarray(_UABEA_AMBIENT_EQUATEUR,
+                          dtype=_np.float32)
+        _haut = _np.asarray(_UABEA_AMBIENT_CIEL,
+                            dtype=_np.float32) - _eq
+        _bas = _np.asarray(_UABEA_AMBIENT_SOL,
+                           dtype=_np.float32) - _eq
+        amb = _eq + _np.where(ny[:, None] >= 0,
+                              _haut * ny[:, None],
+                              _bas * (-ny[:, None]))
+        amb += _np.asarray(_UABEA_LUMIERE_COULEUR,
+                           dtype=_np.float32) * ndotl[:, None]
+        amb *= _UABEA_ALBEDO_LINEAIRE
+        _np.clip(amb, 0.0, 1.0, out=amb)
+        couleurs = _np.power(amb, 1.0 / 2.2, out=amb).astype(
+            _np.float32, copy=False)
+        return (_np.ascontiguousarray(monde, dtype=_np.float32),
+                _np.ascontiguousarray(nmonde),
+                _np.ascontiguousarray(couleurs))
+    from array import array as _array
+    monde = _array("f"); normales = _array("f")
+    couleurs = _array("f")
+    for (px, py, pz), (nx, ny, nz) in zip(
+            entree_geo["local_pos"], entree_geo["local_nor"]):
+        monde.extend((
+            m[0][0] * px + m[0][1] * py + m[0][2] * pz + m[0][3],
+            m[1][0] * px + m[1][1] * py + m[1][2] * pz + m[1][3],
+            m[2][0] * px + m[2][1] * py + m[2][2] * pz + m[2][3]))
+        nwx = cof[0][0] * nx + cof[0][1] * ny + cof[0][2] * nz
+        nwy = cof[1][0] * nx + cof[1][1] * ny + cof[1][2] * nz
+        nwz = cof[2][0] * nx + cof[2][1] * ny + cof[2][2] * nz
+        nn = _math.sqrt(nwx * nwx + nwy * nwy + nwz * nwz)
+        if not _math.isfinite(nn) or nn < 1e-9:
+            nwx, nwy, nwz = 0.0, 1.0, 0.0
+        else:
+            nwx, nwy, nwz = nwx / nn, nwy / nn, nwz / nn
+        normales.extend((nwx, nwy, nwz))
+        couleurs.extend(_uabea_eclairage_unity((nwx, nwy, nwz)))
+    return monde, normales, couleurs
+
+def _uabea_scene_geo_construire(modele, donnees, selection,
+                                progress=None):
+    """Buffers GPU de toute la scène (aucun LOD, aucun budget).
+
+    Appelé en thread de fond : progress(fait, total) est relevé
+    par l'UI pour afficher l'avancement sans la bloquer.
+    """
+    import math as _math
+    import time as _temps_phases
+    _phases = {}
+    _t_phase = _temps_phases.perf_counter()
+    entrees_geo = []
+    _total_geo = len(donnees["entrees"])
+    for _rang_geo, entree in enumerate(donnees["entrees"]):
+        if progress is not None and _rang_geo % 64 == 0:
+            progress(_rang_geo, _total_geo)
+        objet_mesh = entree.get("mesh")
+        if objet_mesh is None:
+            continue
+        pret = bool(objet_mesh.get("_mesh_preview_cache")) \
+            or entree["index"] == selection
+        if not pret:
+            continue
+        geo_e = _uabea_scene_geo_entree(
+            modele, entree,
+            donnees["matrices"][entree["path_id"]])
+        if geo_e is not None:
+            entrees_geo.append(geo_e)
+    _phases["entrees_ms"] = round(
+        (_temps_phases.perf_counter() - _t_phase) * 1000, 1)
+    _t_phase = _temps_phases.perf_counter()
+    if not entrees_geo:
+        return None
+    utilise_numpy = bool(entrees_geo[0].get("numpy"))
+    debut = 0
+    debut_idx = 0
+    tranches_pos = []; tranches_coul = []; tranches_id = []
+    tranches_nor = []
+    tranches_idx = []
+    plages = {}
+    for _rang_asm, geo_e in enumerate(entrees_geo):
+        if progress is not None and _rang_asm % 64 == 0:
+            progress(_total_geo + _rang_asm,
+                     _total_geo + len(entrees_geo))
+        matrice = donnees["matrices"][geo_e["path_id"]]
+        try:
+            monde, normales, couleurs = \
+                _uabea_scene_geo_tranche(geo_e, matrice)
+        except Exception:
+            continue
+        if utilise_numpy:
+            import numpy as _np_chk
+            if not _np_chk.isfinite(monde).all():
+                continue
+        elif any(not _math.isfinite(v) for v in monde):
+            continue
+        nb = len(monde) // 3 if not utilise_numpy \
+            else int(monde.shape[0])
+        geo_e["debut"] = debut; geo_e["nb"] = nb
+        geo_e["matrice"] = tuple(
+            tuple(float(v) for v in ligne) for ligne in matrice)
+        nb_idx = int(geo_e["indices"].shape[0]) \
+            if utilise_numpy else len(geo_e["indices"])
+        plages[geo_e["index"]] = (debut_idx, nb_idx)
+        if utilise_numpy:
+            import numpy as _np
+            tranches_idx.append(
+                geo_e["indices"].astype(_np.uint32) + debut)
+        else:
+            from array import array as _array
+            tranches_idx.append(_array(
+                "I", (v + debut for v in geo_e["indices"])))
+        debut_idx += nb_idx
+        code = int(geo_e["index"]) + 1
+        id_rgb = ((code & 255) / 255.0,
+                  ((code >> 8) & 255) / 255.0,
+                  ((code >> 16) & 255) / 255.0)
+        tranches_pos.append(monde); tranches_coul.append(couleurs)
+        tranches_nor.append(normales)
+        if utilise_numpy:
+            import numpy as _np
+            _ids_e = _np.empty((nb, 3), dtype=_np.float32)
+            _ids_e[:] = id_rgb  # broadcast, pas de tile
+            tranches_id.append(_ids_e)
+        else:
+            from array import array as _array
+            tranches_id.append(_array("f", id_rgb * nb))
+        debut += nb
+    if debut == 0 or debut_idx == 0:
+        return None
+    _phases["assemblage_ms"] = round(
+        (_temps_phases.perf_counter() - _t_phase) * 1000, 1)
+    _t_phase = _temps_phases.perf_counter()
+    if utilise_numpy:
+        # Préallocation + remplissage par tranches : plus de
+        # concatenate (copie supplémentaire de chaque buffer).
+        import numpy as _np
+        positions = _np.empty((debut, 3), dtype=_np.float32)
+        normales = _np.empty((debut, 3), dtype=_np.float32)
+        couleurs = _np.empty((debut, 3), dtype=_np.float32)
+        ids = _np.empty((debut, 3), dtype=_np.float32)
+        indices = _np.empty((debut_idx,), dtype=_np.uint32)
+        _pos_c = 0; _idx_c = 0
+        for _tp, _tn, _tc, _ti, _tx in zip(
+                tranches_pos, tranches_nor, tranches_coul,
+                tranches_id, tranches_idx):
+            _n = int(_tp.shape[0]); _ni = int(_tx.shape[0])
+            positions[_pos_c:_pos_c + _n] = _tp
+            normales[_pos_c:_pos_c + _n] = _tn
+            couleurs[_pos_c:_pos_c + _n] = _tc
+            ids[_pos_c:_pos_c + _n] = _ti
+            indices[_idx_c:_idx_c + _ni] = _tx
+            _pos_c += _n; _idx_c += _ni
+    else:
+        from array import array as _array
+        positions = _array("f"); couleurs = _array("f")
+        normales = _array("f")
+        ids = _array("f"); indices = _array("I")
+        for tranche in tranches_pos:
+            positions.extend(tranche)
+        for tranche in tranches_coul:
+            couleurs.extend(tranche)
+        for tranche in tranches_nor:
+            normales.extend(tranche)
+        for tranche in tranches_id:
+            ids.extend(tranche)
+        for tranche in tranches_idx:
+            indices.extend(tranche)
+    _phases["remplissage_ms"] = round(
+        (_temps_phases.perf_counter() - _t_phase) * 1000, 1)
+    _t_phase = _temps_phases.perf_counter()
+    # Bornes monde : frustum orthographique de la shadow map
+    if utilise_numpy:
+        import numpy as _np
+        _bas = positions.min(axis=0); _haut = positions.max(axis=0)
+        centre_ombre = tuple(float(v) for v in (_bas + _haut) / 2)
+        rayon_ombre = float(_np.linalg.norm(_haut - _bas) / 2) or 1.0
+    else:
+        _xs = positions[0::3]; _ys = positions[1::3]
+        _zs = positions[2::3]
+        centre_ombre = ((min(_xs) + max(_xs)) / 2,
+                        (min(_ys) + max(_ys)) / 2,
+                        (min(_zs) + max(_zs)) / 2)
+        rayon_ombre = (sum((max(v) - min(v)) ** 2
+                           for v in (_xs, _ys, _zs)) ** 0.5 / 2) or 1.0
+    return {"positions": positions, "normales": normales,
+            "couleurs": couleurs,
+            "centre_ombre": centre_ombre,
+            "rayon_ombre": max(rayon_ombre, 0.5),
+            "ids": ids, "indices": indices,
+            "entrees": entrees_geo, "plages": plages,
+            "nb_sommets": debut, "nb_indices": debut_idx,
+            "triangles": debut_idx // 3,
+            "meshes": len(plages), "numpy": utilise_numpy,
+            "phases_ms": dict(
+                _phases,
+                bornes_ms=round(
+                    (_temps_phases.perf_counter() - _t_phase)
+                    * 1000, 1)),
+            "sales": []}
+
+def _uabea_scene_geo_maj_transforms(geo, donnees):
+    """Met à jour les tranches dont la matrice a changé (gizmo)."""
+    sales = []
+    for geo_e in geo["entrees"]:
+        matrice = donnees["matrices"].get(geo_e["path_id"])
+        if matrice is None:
+            continue
+        cle = tuple(tuple(float(v) for v in ligne)
+                    for ligne in matrice)
+        if cle == geo_e.get("matrice"):
+            continue
+        geo_e["matrice"] = cle
+        monde, normales, couleurs = \
+            _uabea_scene_geo_tranche(geo_e, matrice)
+        debut, nb = geo_e["debut"], geo_e["nb"]
+        if geo["numpy"]:
+            geo["positions"][debut:debut + nb] = monde
+            geo["normales"][debut:debut + nb] = normales
+            geo["couleurs"][debut:debut + nb] = couleurs
+        else:
+            geo["positions"][debut * 3:(debut + nb) * 3] = monde
+            geo["normales"][debut * 3:(debut + nb) * 3] = normales
+            geo["couleurs"][debut * 3:(debut + nb) * 3] = couleurs
+        sales.append((debut, nb))
+    geo["sales"] = sales
+    return sales
+
+def _uabea_gpu_octets(donnees):
+    if donnees is None:
+        return b""
+    if hasattr(donnees, "tobytes"):
+        return donnees.tobytes()
+    if hasattr(donnees, "tobytes"):
+        return donnees.tobytes()
+    return bytes(donnees)
+
+class _SceneGPUModerngl:
+    """OpenGL via moderngl : FBO + readback PhotoImage.
+
+    Shading Unity par fragment (Directional Light, ambiant
+    hémisphérique, spéculaire) + ombres douces PCF 5x5 sur
+    shadow map 2048, fond skybox dégradé.
+    """
+
+    nom = "moderngl"
+
+    def __init__(self):
+        import moderngl
+        self._mgl = moderngl
+        self.ctx = moderngl.create_standalone_context()
+        self.prog = self.ctx.program(
+            vertex_shader=_UABEA_SHADER_VERTEX,
+            fragment_shader=_UABEA_SHADER_FRAGMENT)
+        self.prog_ombre = self.ctx.program(
+            vertex_shader=_UABEA_SHADER_OMBRE_VERTEX,
+            fragment_shader=_UABEA_SHADER_OMBRE_FRAGMENT)
+        self.prog_ciel = self.ctx.program(
+            vertex_shader=_UABEA_SHADER_CIEL_VERTEX,
+            fragment_shader=_UABEA_SHADER_CIEL_FRAGMENT)
+        from array import array as _array
+        self._vbo_ciel = self.ctx.buffer(_array(
+            "f", (-1, -1, 1, -1, -1, 1, 1, 1)).tobytes())
+        self._vao_ciel = self.ctx.vertex_array(
+            self.prog_ciel, [(self._vbo_ciel, "2f", "coin")])
+        self._geo_id = None
+        self._fbo = None
+        self._fbo_taille = None
+        self._fbo_resolve = None
+        self._fbo_resolve_taille = None
+        self._msaa_casse = False
+        self._ligne_vbo = None
+        self._ligne_vao = None
+        self._ligne_capacite = 0
+        self._ombre_fbo = None
+        self._ombre_tex = None
+        self._ombre_cle = None
+
+    def _assurer_geo(self, geo):
+        if self._geo_id == id(geo):
+            for debut, nb in geo.get("sales") or []:
+                for vbo, cle in ((self._vbo_pos, "positions"),
+                                 (self._vbo_nor, "normales"),
+                                 (self._vbo_coul, "couleurs")):
+                    vbo.write(
+                        _uabea_gpu_octets(
+                            geo[cle][debut:debut + nb]
+                            if geo["numpy"] else
+                            geo[cle][debut * 3:(debut + nb) * 3]),
+                        offset=debut * 12)
+            return
+        for attr in ("_vao", "_vao_ombre", "_vbo_pos", "_vbo_nor",
+                     "_vbo_coul", "_vbo_id", "_vbo_idx"):
+            objet = getattr(self, attr, None)
+            if objet is not None:
+                try:
+                    objet.release()
+                except Exception:
+                    pass
+        self._vbo_pos = self.ctx.buffer(
+            _uabea_gpu_octets(geo["positions"]))
+        self._vbo_nor = self.ctx.buffer(
+            _uabea_gpu_octets(geo["normales"]))
+        self._vbo_coul = self.ctx.buffer(
+            _uabea_gpu_octets(geo["couleurs"]))
+        self._vbo_id = self.ctx.buffer(
+            _uabea_gpu_octets(geo["ids"]))
+        self._vbo_idx = self.ctx.buffer(
+            _uabea_gpu_octets(geo["indices"]))
+        self._vao = self.ctx.vertex_array(
+            self.prog, [
+                (self._vbo_pos, "3f", "position"),
+                (self._vbo_nor, "3f", "normale"),
+                (self._vbo_coul, "3f", "couleur"),
+                (self._vbo_id, "3f", "idcol")],
+            index_buffer=self._vbo_idx)
+        self._vao_ombre = self.ctx.vertex_array(
+            self.prog_ombre, [(self._vbo_pos, "3f", "position")],
+            index_buffer=self._vbo_idx)
+        self._geo_id = id(geo)
+        self._ombre_cle = None
+
+    def _assurer_fbo(self, largeur, hauteur, msaa):
+        cle = (largeur, hauteur, int(msaa or 0))
+        if self._fbo is not None and self._fbo_taille == cle:
+            return self._fbo
+        if self._fbo is not None:
+            try:
+                self._fbo.release()
+            except Exception:
+                pass
+        samples = int(msaa or 0)
+        try:
+            self._fbo = self.ctx.framebuffer(
+                color_attachments=[self.ctx.texture(
+                    (largeur, hauteur), 4, samples=samples)],
+                depth_attachment=self.ctx.depth_renderbuffer(
+                    (largeur, hauteur), samples=samples))
+        except Exception:
+            self._fbo = self.ctx.simple_framebuffer(
+                (largeur, hauteur), components=4)
+        self._fbo_taille = cle
+        return self._fbo
+
+    def _rendre_ombre(self, geo, ombre_cle):
+        """Shadow map 2048 (re-rendue si la scène a bougé)."""
+        cle = (id(geo), ombre_cle)
+        if self._ombre_fbo is not None and self._ombre_cle == cle:
+            return True
+        try:
+            if self._ombre_fbo is None:
+                self._ombre_tex = self.ctx.depth_texture((2048, 2048))
+                # Lecture brute de la profondeur (PCF manuel),
+                # pas la comparaison matérielle sampler2DShadow
+                self._ombre_tex.compare_func = "<="
+                self._ombre_tex.filter = (
+                    self._mgl.LINEAR, self._mgl.LINEAR)
+                self._ombre_fbo = self.ctx.framebuffer(
+                    depth_attachment=self._ombre_tex)
+            self._ombre_fbo.use()
+            self.ctx.viewport = (0, 0, 2048, 2048)
+            self.ctx.enable(self._mgl.DEPTH_TEST)
+            self.ctx.polygon_offset = (1.0, 1.0)
+            self._ombre_fbo.clear(depth=1.0)
+            lumiere_mvp = _uabea_lumiere_mvp(
+                geo.get("centre_ombre") or (0, 0, 0),
+                geo.get("rayon_ombre") or 1.0)
+            self.prog_ombre["lumiere_mvp"].write(
+                __import__("struct").pack("<16f", *lumiere_mvp))
+            if geo["nb_indices"]:
+                self._vao_ombre.render(
+                    self._mgl.TRIANGLES, vertices=geo["nb_indices"])
+            self._ombre_cle = cle
+            return True
+        except Exception as _e_ombre:
+            self._ombre_cle = None
+            self._ombre_erreur = str(_e_ombre)
+            return False
+
+    def _dessiner(self, geo, mvp, largeur, hauteur, lignes,
+                  selection_plage, accent, msaa, mode_pick=False,
+                  camera_pos=(0.0, 0.0, 0.0), ombre_cle=None):
+        self._assurer_geo(geo)
+        ombre_ok = False
+        if not mode_pick:
+            ombre_ok = self._rendre_ombre(geo, ombre_cle)
+        fbo = self._assurer_fbo(
+            largeur, hauteur, 0 if mode_pick else msaa)
+        fbo.use()
+        self.ctx.viewport = (0, 0, largeur, hauteur)
+        self.ctx.enable(self._mgl.DEPTH_TEST)
+        self.ctx.disable(self._mgl.BLEND)
+        if mode_pick:
+            fbo.clear(0.0, 0.0, 0.0, 1.0, depth=1.0)
+        else:
+            fbo.clear(0.78, 0.85, 0.90, 1.0, depth=1.0)
+            # Fond skybox dégradé (profondeur lointaine)
+            self.ctx.depth_func = "<="
+            self._vao_ciel.render(self._mgl.TRIANGLE_STRIP,
+                                  vertices=4)
+            self.ctx.depth_func = "<"
+        import struct as _struct
+        self.prog["mvp"].write(_struct.pack("<16f", *mvp))
+        lumiere_mvp = _uabea_lumiere_mvp(
+            geo.get("centre_ombre") or (0, 0, 0),
+            geo.get("rayon_ombre") or 1.0)
+        self.prog["lumiere_mvp"].write(
+            _struct.pack("<16f", *lumiere_mvp))
+        self.prog["camera_pos"].value = tuple(
+            float(v) for v in camera_pos)
+        self.prog["ombre_active"].value = 1 if ombre_ok else 0
+        if ombre_ok:
+            self._ombre_tex.use(location=0)
+            self.prog["ombre_map"].value = 0
+        self.prog["mode"].value = 1 if mode_pick else 0
+        if geo["nb_indices"]:
+            self._vao.render(
+                self._mgl.TRIANGLES, vertices=geo["nb_indices"])
+        if mode_pick:
+            return fbo
+        # Lignes monde (grille, axes, boîtes Light/Camera)
+        if lignes:
+            from array import array as _array
+            pos_l = _array("f"); coul_l = _array("f")
+            for a, b, couleur in lignes:
+                rgb = _uabea_hex_rgb01(couleur)
+                pos_l.extend(a); pos_l.extend(b)
+                coul_l.extend(rgb); coul_l.extend(rgb)
+            besoin = len(pos_l) * 4
+            if self._ligne_vbo is None \
+                    or besoin > self._ligne_capacite:
+                if self._ligne_vao is not None:
+                    self._ligne_vao.release()
+                if self._ligne_vbo is not None:
+                    self._ligne_vbo.release()
+                self._ligne_capacite = max(besoin * 2, 65536)
+                self._ligne_vbo = self.ctx.buffer(
+                    reserve=self._ligne_capacite * 2)
+                self._ligne_vao = self.ctx.vertex_array(
+                    self.prog, [
+                        (self._ligne_vbo, "3f 3f 3f 3f",
+                         "position", "normale", "couleur", "idcol")])
+            # Interleaved pos+normale factice+coul+id dans un buffer
+            entrelace = _array("f")
+            for i in range(len(pos_l) // 3):
+                entrelace.extend(pos_l[i * 3:i * 3 + 3])
+                entrelace.extend((0.0, 1.0, 0.0))
+                entrelace.extend(coul_l[i * 3:i * 3 + 3])
+                entrelace.extend((0.0, 0.0, 0.0))
+            if len(entrelace) * 4 > self._ligne_capacite * 2:
+                self._ligne_vbo.orphan(len(entrelace) * 4)
+                self._ligne_capacite = len(entrelace) * 2
+            self._ligne_vbo.write(entrelace.tobytes())
+            self.prog["mode"].value = 3
+            self._ligne_vao.render(
+                self._mgl.LINES, vertices=len(pos_l) // 3)
+        # Contour de sélection (fil de fer, profondeur LEQUAL)
+        if selection_plage and selection_plage[1] > 0:
+            self.prog["mode"].value = 2
+            self.prog["uniforme"].value = _uabea_hex_rgb01(accent)
+            self.ctx.wireframe = True
+            try:
+                self._vao.render(
+                    self._mgl.TRIANGLES,
+                    vertices=selection_plage[1],
+                    first=selection_plage[0])
+            finally:
+                self.ctx.wireframe = False
+        return fbo
+
+    def rendre(self, geo, mvp, largeur, hauteur, lignes,
+               selection_plage, accent, msaa,
+               camera_pos=(0.0, 0.0, 0.0), ombre_cle=None):
+        # Y retourné dans le MVP : le readback GL (origine bas)
+        # arrive directement haut->bas pour PIL, zéro copie flip.
+        mvp = tuple(-v if i % 4 == 1 else v
+                    for i, v in enumerate(mvp))
+        if getattr(self, "_msaa_casse", False):
+            msaa = 0
+        fbo = self._dessiner(
+            geo, mvp, largeur, hauteur, lignes,
+            selection_plage, accent, msaa,
+            camera_pos=camera_pos, ombre_cle=ombre_cle)
+        taille = largeur * hauteur * 3
+        tampon = getattr(self, "_tampon_lecture", None)
+        if tampon is None or len(tampon) != taille:
+            tampon = self._tampon_lecture = bytearray(taille)
+        self._lire_fbo(fbo, largeur, hauteur, msaa, tampon)
+        if msaa and not any(tampon):
+            # Image 100 % noire malgré le resolve (pilote qui
+            # refuse le MSAA readback) : réessai sans MSAA,
+            # mémorisé pour la session. Avant : Scene noire
+            # permanente chez cola, ciel et grille compris.
+            self._msaa_casse = True
+            _journal_demarrage(
+                "Scene moderngl : image MSAA noire, "
+                "repli MSAA 0 pour la session")
+            fbo = self._dessiner(
+                geo, mvp, largeur, hauteur, lignes,
+                selection_plage, accent, 0,
+                camera_pos=camera_pos, ombre_cle=ombre_cle)
+            self._lire_fbo(fbo, largeur, hauteur, 0, tampon)
+        from PIL import Image as _Image
+        return _Image.frombytes(
+            "RGB", (largeur, hauteur), bytes(tampon))
+
+    def _lire_fbo(self, fbo, largeur, hauteur, msaa, tampon):
+        """Lecture FBO avec resolve MSAA explicite.
+
+        Lire directement un FBO multisample (read_into) est
+        indéfini : Mesa/plusieurs pilotes renvoient du noir
+        pur, ciel compris. On blitte d'abord vers un FBO
+        simple (copy_framebuffer = glBlitFramebuffer), puis
+        on lit celui-là.
+        """
+        if not msaa:
+            fbo.read_into(tampon, components=3, alignment=1)
+            return
+        cle = (largeur, hauteur)
+        if self._fbo_resolve is None or \
+                self._fbo_resolve_taille != cle:
+            if self._fbo_resolve is not None:
+                try:
+                    self._fbo_resolve.release()
+                except Exception:
+                    pass
+            self._fbo_resolve = self.ctx.simple_framebuffer(
+                (largeur, hauteur), components=4)
+            self._fbo_resolve_taille = cle
+        self.ctx.copy_framebuffer(self._fbo_resolve, fbo)
+        self._fbo_resolve.read_into(
+            tampon, components=3, alignment=1)
+
+    def pick(self, geo, mvp, largeur, hauteur, x, y):
+        mvp = tuple(-v if i % 4 == 1 else v
+                    for i, v in enumerate(mvp))
+        fbo = self._dessiner(
+            geo, mvp, largeur, hauteur, [], None, "#ffffff", 0,
+            mode_pick=True)
+        px = max(0, min(largeur - 1, int(x)))
+        py = max(0, min(hauteur - 1, int(y)))
+        donnees = fbo.read(
+            viewport=(px, py, 1, 1), components=3, alignment=1)
+        if len(donnees) < 3:
+            return None
+        code = donnees[0] | (donnees[1] << 8) | (donnees[2] << 16)
+        return code - 1 if code else None
+
+class _SceneGPUWGL:
+    """OpenGL Windows via ctypes (opengl32.dll), zéro dépendance.
+
+    Contexte WGL sur le canvas Tk, rendu dans un FBO (jamais de
+    SwapBuffers sur le canvas : Tk garde la main, l'image revient
+    en PhotoImage comme le rendu PIL, HUD/gizmo inchangés).
+    """
+
+    nom = "WGL"
+
+    def __init__(self, canvas):
+        import ctypes
+        import sys as _sys
+        if not _sys.platform.startswith("win"):
+            raise RuntimeError("WGL : Windows uniquement")
+        self._ct = ctypes
+        self._gdi = ctypes.windll.gdi32
+        self._user = ctypes.windll.user32
+        self._gl = ctypes.windll.opengl32
+        # Fenêtre cachée À NOUS, pas le canvas Tk : SetPixelFormat
+        # sur le DC du canvas est refusé (format déjà posé par Tk)
+        # -> moderngl absent + natif en quarantaine = repli CPU
+        # 3 FPS chez cola. Une fenêtre STATIC cachée accepte le
+        # pixel format OpenGL, le rendu va dans le FBO de toute
+        # façon (readback PhotoImage), rien ne s'y affiche.
+        self._hwnd = None
+        self._dc = None
+        self._rc = None
+        self._prototypes()
+        try:
+            self._initialiser(canvas)
+        except Exception:
+            self.fermer()
+            raise
+
+    def _prototypes(self):
+        # Prototypes COMPLETS : sans restype c_void_p, ctypes
+        # tronque les handles 64 bits (HDC/HGLRC) en int 32 bits
+        # -> contexte invalide -> crash dur possible dans le
+        # pilote. Idem float : sans argtypes c_float, un float
+        # Python part en double sur la pile.
+        ct = self._ct
+        u, g, gl = self._user, self._gdi, self._gl
+        u.GetDC.restype = ct.c_void_p
+        u.GetDC.argtypes = [ct.c_void_p]
+        u.ReleaseDC.restype = ct.c_int
+        u.ReleaseDC.argtypes = [ct.c_void_p, ct.c_void_p]
+        u.CreateWindowExW.restype = ct.c_void_p
+        u.CreateWindowExW.argtypes = [
+            ct.c_uint32, ct.c_wchar_p, ct.c_wchar_p, ct.c_uint32,
+            ct.c_int, ct.c_int, ct.c_int, ct.c_int, ct.c_void_p,
+            ct.c_void_p, ct.c_void_p, ct.c_void_p]
+        u.DestroyWindow.restype = ct.c_int
+        u.DestroyWindow.argtypes = [ct.c_void_p]
+        g.ChoosePixelFormat.restype = ct.c_int
+        g.ChoosePixelFormat.argtypes = [ct.c_void_p, ct.c_void_p]
+        g.SetPixelFormat.restype = ct.c_int
+        g.SetPixelFormat.argtypes = [ct.c_void_p, ct.c_int,
+                                     ct.c_void_p]
+        gl.wglCreateContext.restype = ct.c_void_p
+        gl.wglCreateContext.argtypes = [ct.c_void_p]
+        gl.wglMakeCurrent.restype = ct.c_int
+        gl.wglMakeCurrent.argtypes = [ct.c_void_p, ct.c_void_p]
+        gl.wglDeleteContext.restype = ct.c_int
+        gl.wglDeleteContext.argtypes = [ct.c_void_p]
+        gl.wglGetProcAddress.restype = ct.c_void_p
+        gl.wglGetProcAddress.argtypes = [ct.c_char_p]
+        gl.glViewport.argtypes = [ct.c_int] * 4
+        gl.glClearColor.argtypes = [ct.c_float] * 4
+        gl.glClear.argtypes = [ct.c_uint]
+        gl.glClearDepth.argtypes = [ct.c_double]
+        gl.glEnable.argtypes = [ct.c_uint]
+        gl.glDisable.argtypes = [ct.c_uint]
+        gl.glDepthFunc.argtypes = [ct.c_uint]
+        gl.glDepthMask.argtypes = [ct.c_ubyte]
+        gl.glDrawArrays.argtypes = [ct.c_uint, ct.c_int, ct.c_int]
+        gl.glDrawElements.argtypes = [ct.c_uint, ct.c_int,
+                                      ct.c_uint, ct.c_void_p]
+        gl.glGenTextures.argtypes = [ct.c_int,
+                                     ct.POINTER(ct.c_uint)]
+        gl.glBindTexture.argtypes = [ct.c_uint, ct.c_uint]
+        gl.glTexImage2D.argtypes = [ct.c_uint, ct.c_int, ct.c_int,
+                                    ct.c_int, ct.c_int, ct.c_int,
+                                    ct.c_uint, ct.c_uint,
+                                    ct.c_void_p]
+        gl.glTexParameteri.argtypes = [ct.c_uint, ct.c_uint,
+                                      ct.c_int]
+        gl.glPolygonMode.argtypes = [ct.c_uint, ct.c_uint]
+        gl.glPolygonOffset.argtypes = [ct.c_float, ct.c_float]
+        gl.glLineWidth.argtypes = [ct.c_float]
+        gl.glBlendFunc.argtypes = [ct.c_uint, ct.c_uint]
+        gl.glPixelStorei.argtypes = [ct.c_uint, ct.c_int]
+        gl.glReadPixels.argtypes = [ct.c_int, ct.c_int, ct.c_int,
+                                    ct.c_int, ct.c_uint, ct.c_uint,
+                                    ct.c_void_p]
+        gl.glDrawBuffer.argtypes = [ct.c_uint]
+        gl.glReadBuffer.argtypes = [ct.c_uint]
+        gl.glMatrixMode.argtypes = [ct.c_uint]
+        gl.glLoadMatrixf.argtypes = [ct.POINTER(ct.c_float)]
+        gl.glLoadIdentity.argtypes = []
+        gl.glEnableClientState.argtypes = [ct.c_uint]
+        gl.glDisableClientState.argtypes = [ct.c_uint]
+        gl.glVertexPointer.argtypes = [ct.c_int, ct.c_uint,
+                                       ct.c_int, ct.c_void_p]
+        gl.glColorPointer.argtypes = [ct.c_int, ct.c_uint,
+                                      ct.c_int, ct.c_void_p]
+        gl.glBegin.argtypes = [ct.c_uint]
+        gl.glEnd.argtypes = []
+        gl.glColor3f.argtypes = [ct.c_float] * 3
+        gl.glVertex3f.argtypes = [ct.c_float] * 3
+
+    def fermer(self):
+        # Contexte jamais laissé courant ni DC jamais libéré
+        # pendant qu'un contexte l'utilise.
+        try:
+            if self._rc:
+                self._gl.wglMakeCurrent(None, None)
+                self._gl.wglDeleteContext(self._rc)
+        except Exception:
+            pass
+        self._rc = None
+        try:
+            if self._dc and getattr(self, "_hwnd", None):
+                self._user.ReleaseDC(self._hwnd, self._dc)
+        except Exception:
+            pass
+        self._dc = None
+        try:
+            if getattr(self, "_hwnd", None):
+                self._user.DestroyWindow(self._hwnd)
+        except Exception:
+            pass
+        self._hwnd = None
+
+    def _initialiser(self, canvas):
+        ctypes = self._ct
+        # WS_POPUP = 0x80000000, jamais affichée (pas WS_VISIBLE)
+        self._hwnd = self._user.CreateWindowExW(
+            0, "STATIC", "ColaNetSceneWGL", 0x80000000,
+            0, 0, 1, 1, None, None, None, None)
+        if not self._hwnd:
+            raise RuntimeError("WGL : fenêtre cachée impossible")
+        hwnd = self._hwnd
+        self._dc = self._user.GetDC(hwnd)
+        if not self._dc:
+            raise RuntimeError("WGL : GetDC impossible")
+
+        class _PFD(ctypes.Structure):
+            _fields_ = [
+                ("nSize", ctypes.c_ushort),
+                ("nVersion", ctypes.c_ushort),
+                ("dwFlags", ctypes.c_uint32),
+                ("iPixelType", ctypes.c_ubyte),
+                ("cColorBits", ctypes.c_ubyte),
+                ("cRedBits", ctypes.c_ubyte),
+                ("cRedShift", ctypes.c_ubyte),
+                ("cGreenBits", ctypes.c_ubyte),
+                ("cGreenShift", ctypes.c_ubyte),
+                ("cBlueBits", ctypes.c_ubyte),
+                ("cBlueShift", ctypes.c_ubyte),
+                ("cAlphaBits", ctypes.c_ubyte),
+                ("cAlphaShift", ctypes.c_ubyte),
+                ("cAccumBits", ctypes.c_ubyte),
+                ("cAccumRedBits", ctypes.c_ubyte),
+                ("cAccumGreenBits", ctypes.c_ubyte),
+                ("cAccumBlueBits", ctypes.c_ubyte),
+                ("cAccumAlphaBits", ctypes.c_ubyte),
+                ("cDepthBits", ctypes.c_ubyte),
+                ("cStencilBits", ctypes.c_ubyte),
+                ("cAuxBuffers", ctypes.c_ubyte),
+                ("iLayerType", ctypes.c_ubyte),
+                ("bReserved", ctypes.c_ubyte),
+                ("dwLayerMask", ctypes.c_uint32),
+                ("dwVisibleMask", ctypes.c_uint32),
+                ("dwDamageMask", ctypes.c_uint32)]
+        pfd = _PFD()
+        pfd.nSize = ctypes.sizeof(_PFD)
+        pfd.nVersion = 1
+        # PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER
+        pfd.dwFlags = 0x04 | 0x20 | 0x01
+        pfd.iPixelType = 0  # RGBA
+        pfd.cColorBits = 32
+        pfd.cDepthBits = 24
+        format_px = self._gdi.ChoosePixelFormat(
+            self._dc, ctypes.byref(pfd))
+        if not format_px or not self._gdi.SetPixelFormat(
+                self._dc, format_px, ctypes.byref(pfd)):
+            raise RuntimeError("WGL : pixel format refusé")
+        self._rc = self._gl.wglCreateContext(self._dc)
+        if not self._rc or not self._gl.wglMakeCurrent(
+                self._dc, self._rc):
+            raise RuntimeError("WGL : contexte impossible")
+        self._fonctions = {}
+        for nom_f in (
+                "glGenFramebuffers", "glBindFramebuffer",
+                "glFramebufferTexture2D",
+                "glFramebufferRenderbuffer",
+                "glGenRenderbuffers", "glBindRenderbuffer",
+                "glRenderbufferStorage",
+                "glCheckFramebufferStatus",
+                "glGenBuffers", "glBindBuffer", "glBufferData",
+                "glBufferSubData", "glDeleteBuffers"):
+            adresse = self._gl.wglGetProcAddress(nom_f.encode())
+            if not adresse or adresse < 4096:
+                raise RuntimeError(f"WGL : {nom_f} absent")
+            self._fonctions[nom_f] = adresse
+        for nom_f in (
+                "glCreateShader", "glShaderSource", "glCompileShader",
+                "glGetShaderiv", "glCreateProgram", "glAttachShader",
+                "glBindAttribLocation", "glLinkProgram",
+                "glGetProgramiv", "glUseProgram",
+                "glGetUniformLocation", "glUniformMatrix4fv",
+                "glUniform1i", "glUniform1f", "glUniform3f",
+                "glEnableVertexAttribArray",
+                "glDisableVertexAttribArray",
+                "glVertexAttribPointer", "glVertexAttrib3f",
+                "glActiveTexture"):
+            adresse = self._gl.wglGetProcAddress(nom_f.encode())
+            if adresse and adresse >= 4096:
+                self._fonctions[nom_f] = adresse
+        self._fbo = 0
+        self._fbo_taille = None
+        self._geo_id = None
+        self._vbos = None
+        self._ombre_fbo = 0
+        self._ombre_tex = 0
+        self._ombre_cle = None
+        self._uniformes = {}
+        # Shaders Unity (mêmes sources que moderngl) ; échec =
+        # repli fixe avec gris Unity cuit par sommet.
+        self._prog = self._compiler_programme(
+            _UABEA_SHADER_VERTEX, _UABEA_SHADER_FRAGMENT,
+            ((0, "position"), (1, "normale"), (2, "couleur"),
+             (3, "idcol")))
+        self._prog_ombre = self._compiler_programme(
+            _UABEA_SHADER_OMBRE_VERTEX,
+            _UABEA_SHADER_OMBRE_FRAGMENT, ((0, "position"),))
+        self._prog_ciel = self._compiler_programme(
+            _UABEA_SHADER_CIEL_VERTEX, _UABEA_SHADER_CIEL_FRAGMENT,
+            ((0, "coin"),))
+        self._shader_ok = bool(self._prog and self._prog_ombre)
+
+    def _fn(self, nom_f, restype, *argtypes):
+        ctypes = self._ct
+        proto = ctypes.WINFUNCTYPE(restype, *argtypes)
+        return proto(self._fonctions[nom_f])
+
+    def _compiler_programme(self, vertex, fragment, attributs):
+        ctypes = self._ct
+        if "glCreateShader" not in self._fonctions:
+            return 0
+        try:
+            creer = self._fn("glCreateShader", ctypes.c_uint,
+                             ctypes.c_uint)
+            source = self._fn(
+                "glShaderSource", None, ctypes.c_uint, ctypes.c_int,
+                ctypes.POINTER(ctypes.c_char_p),
+                ctypes.POINTER(ctypes.c_int))
+            compiler = self._fn("glCompileShader", None,
+                                ctypes.c_uint)
+            statut_sh = self._fn(
+                "glGetShaderiv", None, ctypes.c_uint, ctypes.c_uint,
+                ctypes.POINTER(ctypes.c_int))
+            shaders = []
+            for genre, texte in ((0x8B31, vertex), (0x8B30, fragment)):
+                sh = creer(genre)
+                octets = texte.encode()
+                ptr = ctypes.c_char_p(octets)
+                longueur = ctypes.c_int(len(octets))
+                source(sh, 1, ctypes.byref(ptr),
+                       ctypes.byref(longueur))
+                compiler(sh)
+                ok = ctypes.c_int(0)
+                statut_sh(sh, 0x8B81, ctypes.byref(ok))
+                if not ok.value:
+                    return 0
+                shaders.append(sh)
+            prog = self._fn("glCreateProgram", ctypes.c_uint)()
+            attacher = self._fn("glAttachShader", None,
+                                ctypes.c_uint, ctypes.c_uint)
+            lier_attr = self._fn(
+                "glBindAttribLocation", None, ctypes.c_uint,
+                ctypes.c_uint, ctypes.c_char_p)
+            for index_attr, nom_attr in attributs:
+                lier_attr(prog, index_attr, nom_attr.encode())
+            for sh in shaders:
+                attacher(prog, sh)
+            self._fn("glLinkProgram", None, ctypes.c_uint)(prog)
+            ok = ctypes.c_int(0)
+            self._fn("glGetProgramiv", None, ctypes.c_uint,
+                     ctypes.c_uint,
+                     ctypes.POINTER(ctypes.c_int))(
+                         prog, 0x8B82, ctypes.byref(ok))
+            return prog if ok.value else 0
+        except Exception:
+            return 0
+
+    def _uniforme(self, prog, nom_u):
+        cle = (prog, nom_u)
+        if cle not in self._uniformes:
+            self._uniformes[cle] = self._fn(
+                "glGetUniformLocation", self._ct.c_int,
+                self._ct.c_uint, self._ct.c_char_p)(
+                    prog, nom_u.encode())
+        return self._uniformes[cle]
+
+    def _assurer_fbo(self, largeur, hauteur):
+        if self._fbo_taille == (largeur, hauteur) and self._fbo:
+            return
+        ctypes = self._ct
+        gl = self._gl
+        gen_fb = self._fn("glGenFramebuffers", None,
+                          ctypes.c_int, ctypes.POINTER(ctypes.c_uint))
+        bind_fb = self._fn("glBindFramebuffer", None,
+                           ctypes.c_uint, ctypes.c_uint)
+        fb_tex = self._fn("glFramebufferTexture2D", None,
+                          ctypes.c_uint, ctypes.c_uint,
+                          ctypes.c_uint, ctypes.c_uint,
+                          ctypes.c_int)
+        fb_rb = self._fn("glFramebufferRenderbuffer", None,
+                         ctypes.c_uint, ctypes.c_uint,
+                         ctypes.c_uint, ctypes.c_uint)
+        gen_rb = self._fn("glGenRenderbuffers", None,
+                          ctypes.c_int, ctypes.POINTER(ctypes.c_uint))
+        bind_rb = self._fn("glBindRenderbuffer", None,
+                           ctypes.c_uint, ctypes.c_uint)
+        rb_storage = self._fn("glRenderbufferStorage", None,
+                              ctypes.c_uint, ctypes.c_uint,
+                              ctypes.c_int, ctypes.c_int)
+        check_fb = self._fn("glCheckFramebufferStatus",
+                            ctypes.c_uint, ctypes.c_uint)
+        if not self._fbo:
+            fbo = ctypes.c_uint(0)
+            gen_fb(1, ctypes.byref(fbo))
+            self._fbo = fbo.value
+            tex = ctypes.c_uint(0)
+            gl.glGenTextures(1, ctypes.byref(tex))
+            self._tex = tex.value
+            rb = ctypes.c_uint(0)
+            gen_rb(1, ctypes.byref(rb))
+            self._rb = rb.value
+        bind_fb(0x8D40, self._fbo)  # FRAMEBUFFER
+        gl.glBindTexture(0x0DE1, self._tex)
+        gl.glTexImage2D(0x0DE1, 0, 0x1908, largeur, hauteur, 0,
+                        0x1908, 0x1401, None)
+        gl.glTexParameteri(0x0DE1, 0x2801, 0x2600)
+        gl.glTexParameteri(0x0DE1, 0x2800, 0x2600)
+        fb_tex(0x8D40, 0x8CE0, 0x0DE1, self._tex, 0)
+        bind_rb(0x8D41, self._rb)
+        rb_storage(0x8D41, 0x81A6, largeur, hauteur)
+        fb_rb(0x8D40, 0x8D00, 0x8D41, self._rb)
+        if check_fb(0x8D40) != 0x8CD5:
+            raise RuntimeError("WGL : FBO incomplet")
+        self._fbo_taille = (largeur, hauteur)
+
+    def _assurer_geo(self, geo):
+        ctypes = self._ct
+        gen_buf = self._fn("glGenBuffers", None, ctypes.c_int,
+                           ctypes.POINTER(ctypes.c_uint))
+        bind_buf = self._fn("glBindBuffer", None, ctypes.c_uint,
+                            ctypes.c_uint)
+        buf_data = self._fn("glBufferData", None, ctypes.c_uint,
+                            ctypes.c_size_t, ctypes.c_void_p,
+                            ctypes.c_uint)
+        buf_sub = self._fn("glBufferSubData", None, ctypes.c_uint,
+                           ctypes.c_size_t, ctypes.c_size_t,
+                           ctypes.c_void_p)
+        _octets = {cle: _uabea_gpu_octets(geo[cle]) for cle in
+                   ("positions", "normales", "couleurs", "ids",
+                    "indices")}
+        _nb_sommets = len(_octets["positions"]) // 12
+        if len(_octets["positions"]) % 12 or any(
+                len(_octets[cle]) != _nb_sommets * 12 for cle in
+                ("normales", "couleurs", "ids")) or \
+                len(_octets["indices"]) % 4 or \
+                int(geo.get("nb_indices") or 0) != \
+                len(_octets["indices"]) // 4:
+            raise RuntimeError("WGL : géométrie incohérente "
+                               "(tailles buffers/indices)")
+        if _octets["indices"]:
+            import array as _array_idx
+            _idx = _array_idx.array("I")
+            _idx.frombytes(_octets["indices"])
+            if _idx and max(_idx) >= _nb_sommets:
+                raise RuntimeError("WGL : indice hors sommets")
+        if self._geo_id == id(geo) and self._vbos:
+            for debut, nb in geo.get("sales") or []:
+                for vbo, cle in zip(
+                        self._vbos[:3],
+                        ("positions", "normales", "couleurs")):
+                    tranche = geo[cle][debut:debut + nb] \
+                        if geo["numpy"] else \
+                        geo[cle][debut * 3:(debut + nb) * 3]
+                    octets = _uabea_gpu_octets(tranche)
+                    bind_buf(0x8892, vbo)
+                    buf_sub(0x8892, debut * 12, len(octets),
+                            octets)
+            return
+        if self._vbos:
+            del_buf = self._fn(
+                "glDeleteBuffers", None, ctypes.c_int,
+                ctypes.POINTER(ctypes.c_uint))
+            anciens = (ctypes.c_uint * len(self._vbos))(
+                *self._vbos)
+            del_buf(len(self._vbos), anciens)
+        vbos = []
+        for cle in ("positions", "normales", "couleurs", "ids",
+                    "indices"):
+            octets = _octets[cle]
+            vbo = ctypes.c_uint(0)
+            gen_buf(1, ctypes.byref(vbo))
+            if not vbo.value:
+                raise RuntimeError("WGL : glGenBuffers refusé")
+            cible_buf = 0x8893 if cle == "indices" else 0x8892
+            bind_buf(cible_buf, vbo.value)
+            buf_data(cible_buf, len(octets),
+                     octets if octets else None, 0x88E4)
+            vbos.append(vbo.value)
+        self._vbos = vbos
+        self._geo_id = id(geo)
+
+    def _attributs_geo(self, geo, mode_pick=False):
+        """Attributs shader 0..3 depuis les VBO de la géométrie."""
+        ctypes = self._ct
+        bind_buf = self._fn("glBindBuffer", None, ctypes.c_uint,
+                            ctypes.c_uint)
+        activer = self._fn("glEnableVertexAttribArray", None,
+                           ctypes.c_uint)
+        pointeur = self._fn(
+            "glVertexAttribPointer", None, ctypes.c_uint,
+            ctypes.c_int, ctypes.c_uint, ctypes.c_ubyte,
+            ctypes.c_int, ctypes.c_void_p)
+        for index_attr, vbo in enumerate(self._vbos[:4]):
+            bind_buf(0x8892, vbo)
+            activer(index_attr)
+            pointeur(index_attr, 3, 0x1406, 0, 0, None)
+        bind_buf(0x8893, self._vbos[4])  # ELEMENT_ARRAY
+
+    def _rendre_ombre(self, geo, ombre_cle):
+        ctypes = self._ct
+        gl = self._gl
+        cle = (id(geo), ombre_cle)
+        if self._ombre_fbo and self._ombre_cle == cle:
+            return True
+        try:
+            gen_fb = self._fn("glGenFramebuffers", None,
+                              ctypes.c_int,
+                              ctypes.POINTER(ctypes.c_uint))
+            bind_fb = self._fn("glBindFramebuffer", None,
+                               ctypes.c_uint, ctypes.c_uint)
+            fb_tex = self._fn("glFramebufferTexture2D", None,
+                              ctypes.c_uint, ctypes.c_uint,
+                              ctypes.c_uint, ctypes.c_uint,
+                              ctypes.c_int)
+            check_fb = self._fn("glCheckFramebufferStatus",
+                                ctypes.c_uint, ctypes.c_uint)
+            if not self._ombre_fbo:
+                fbo = ctypes.c_uint(0)
+                gen_fb(1, ctypes.byref(fbo))
+                self._ombre_fbo = fbo.value
+                tex = ctypes.c_uint(0)
+                gl.glGenTextures(1, ctypes.byref(tex))
+                self._ombre_tex = tex.value
+                gl.glBindTexture(0x0DE1, self._ombre_tex)
+                gl.glTexImage2D(0x0DE1, 0, 0x81A6, 2048, 2048, 0,
+                                0x1902, 0x1405, None)
+                gl.glTexParameteri(0x0DE1, 0x2801, 0x2601)
+                gl.glTexParameteri(0x0DE1, 0x2800, 0x2601)
+                gl.glTexParameteri(0x0DE1, 0x2802, 0x812F)
+                gl.glTexParameteri(0x0DE1, 0x2803, 0x812F)
+                # Pas de comparaison matérielle : PCF manuel
+                gl.glTexParameteri(0x0DE1, 0x884C, 0x884E)
+                gl.glTexParameteri(0x0DE1, 0x884D, 0x0203)
+                bind_fb(0x8D40, self._ombre_fbo)
+                fb_tex(0x8D40, 0x8D00, 0x0DE1, self._ombre_tex, 0)
+                gl.glDrawBuffer(0)
+                gl.glReadBuffer(0)
+                if check_fb(0x8D40) != 0x8CD5:
+                    self._ombre_fbo = 0
+                    return False
+            bind_fb(0x8D40, self._ombre_fbo)
+            gl.glViewport(0, 0, 2048, 2048)
+            gl.glEnable(0x0B71)
+            gl.glEnable(0x8037)  # POLYGON_OFFSET_FILL
+            gl.glPolygonOffset(1.0, 1.0)
+            gl.glClearDepth(1.0)
+            gl.glClear(0x0100)
+            self._fn("glUseProgram", None, ctypes.c_uint)(
+                self._prog_ombre)
+            lumiere_mvp = _uabea_lumiere_mvp(
+                geo.get("centre_ombre") or (0, 0, 0),
+                geo.get("rayon_ombre") or 1.0)
+            matrice = (ctypes.c_float * 16)(*lumiere_mvp)
+            self._fn("glUniformMatrix4fv", None, ctypes.c_int,
+                     ctypes.c_int, ctypes.c_ubyte,
+                     ctypes.POINTER(ctypes.c_float))(
+                         self._uniforme(self._prog_ombre,
+                                        "lumiere_mvp"),
+                         1, 0, matrice)
+            self._attributs_geo(geo)
+            if geo["nb_indices"]:
+                gl.glDrawElements(0x0004, geo["nb_indices"],
+                                  0x1405, None)
+            gl.glDisable(0x8037)
+            self._ombre_cle = cle
+            return True
+        except Exception:
+            self._ombre_cle = None
+            return False
+
+    def _dessiner(self, geo, mvp, largeur, hauteur, lignes,
+                  selection_plage, accent, mode_pick=False,
+                  camera_pos=(0.0, 0.0, 0.0), ombre_cle=None):
+        ctypes = self._ct
+        gl = self._gl
+        if not gl.wglMakeCurrent(self._dc, self._rc):
+            raise RuntimeError("WGL : contexte perdu")
+        self._assurer_fbo(largeur, hauteur)
+        self._assurer_geo(geo)
+        bind_fb = self._fn("glBindFramebuffer", None,
+                           ctypes.c_uint, ctypes.c_uint)
+        bind_buf = self._fn("glBindBuffer", None, ctypes.c_uint,
+                            ctypes.c_uint)
+        ombre_ok = False
+        if self._shader_ok and not mode_pick:
+            ombre_ok = self._rendre_ombre(geo, ombre_cle)
+        bind_fb(0x8D40, self._fbo)
+        gl.glViewport(0, 0, largeur, hauteur)
+        gl.glEnable(0x0B71)  # DEPTH_TEST
+        gl.glDepthFunc(0x0203)  # LEQUAL
+        gl.glDisable(0x0B44)  # CULL_FACE
+        gl.glDisable(0x0BE2)  # BLEND
+        if mode_pick:
+            gl.glClearColor(0.0, 0.0, 0.0, 1.0)
+        else:
+            gl.glClearColor(0.78, 0.85, 0.90, 1.0)
+        gl.glClear(0x4000 | 0x0100)
+        if self._shader_ok:
+            utiliser = self._fn("glUseProgram", None, ctypes.c_uint)
+            uni_mat = self._fn(
+                "glUniformMatrix4fv", None, ctypes.c_int,
+                ctypes.c_int, ctypes.c_ubyte,
+                ctypes.POINTER(ctypes.c_float))
+            uni_1i = self._fn("glUniform1i", None, ctypes.c_int,
+                              ctypes.c_int)
+            uni_1f = self._fn("glUniform1f", None, ctypes.c_int,
+                              ctypes.c_float)
+            uni_3f = self._fn("glUniform3f", None, ctypes.c_int,
+                              ctypes.c_float, ctypes.c_float,
+                              ctypes.c_float)
+            # Fond skybox dégradé
+            if not mode_pick and self._prog_ciel:
+                from array import array as _array
+                coins = _array("f", (-1, -1, 1, -1, -1, 1, 1, 1))
+                utiliser(self._prog_ciel)
+                bind_buf(0x8892, 0)
+                self._fn("glEnableVertexAttribArray", None,
+                         ctypes.c_uint)(0)
+                self._fn("glVertexAttribPointer", None,
+                         ctypes.c_uint, ctypes.c_int, ctypes.c_uint,
+                         ctypes.c_ubyte, ctypes.c_int,
+                         ctypes.c_void_p)(
+                             0, 2, 0x1406, 0, 0,
+                             coins.buffer_info()[0])
+                gl.glDepthFunc(0x0203)
+                gl.glDrawArrays(0x0005, 0, 4)  # TRIANGLE_STRIP
+            utiliser(self._prog)
+            matrice = (ctypes.c_float * 16)(*mvp)
+            uni_mat(self._uniforme(self._prog, "mvp"), 1, 0, matrice)
+            lumiere_mvp = _uabea_lumiere_mvp(
+                geo.get("centre_ombre") or (0, 0, 0),
+                geo.get("rayon_ombre") or 1.0)
+            matrice_l = (ctypes.c_float * 16)(*lumiere_mvp)
+            uni_mat(self._uniforme(self._prog, "lumiere_mvp"),
+                    1, 0, matrice_l)
+            uni_3f(self._uniforme(self._prog, "camera_pos"),
+                   float(camera_pos[0]), float(camera_pos[1]),
+                   float(camera_pos[2]))
+            uni_1i(self._uniforme(self._prog, "ombre_active"),
+                   1 if ombre_ok else 0)
+            if ombre_ok:
+                self._fn("glActiveTexture", None, ctypes.c_uint)(
+                    0x84C0)
+                gl.glBindTexture(0x0DE1, self._ombre_tex)
+                uni_1i(self._uniforme(self._prog, "ombre_map"), 0)
+            uni_1i(self._uniforme(self._prog, "mode"),
+                   1 if mode_pick else 0)
+            self._attributs_geo(geo)
+            if geo["nb_indices"]:
+                gl.glDrawElements(0x0004, geo["nb_indices"],
+                                  0x1405, None)
+            if mode_pick:
+                return
+            if lignes:
+                from array import array as _array
+                pos_l = _array("f"); coul_l = _array("f")
+                for a, b, couleur in lignes:
+                    rgb = _uabea_hex_rgb01(couleur)
+                    pos_l.extend(a); pos_l.extend(b)
+                    coul_l.extend(rgb); coul_l.extend(rgb)
+                bind_buf(0x8892, 0)
+                pointeur = self._fn(
+                    "glVertexAttribPointer", None, ctypes.c_uint,
+                    ctypes.c_int, ctypes.c_uint, ctypes.c_ubyte,
+                    ctypes.c_int, ctypes.c_void_p)
+                pointeur(0, 3, 0x1406, 0, 0,
+                         pos_l.buffer_info()[0])
+                pointeur(2, 3, 0x1406, 0, 0,
+                         coul_l.buffer_info()[0])
+                desactiver = self._fn(
+                    "glDisableVertexAttribArray", None, ctypes.c_uint)
+                desactiver(1); desactiver(3)
+                uni_1i(self._uniforme(self._prog, "mode"), 3)
+                gl.glDrawArrays(0x0001, 0, len(pos_l) // 3)
+            if selection_plage and selection_plage[1] > 0:
+                self._attributs_geo(geo)
+                uni_1i(self._uniforme(self._prog, "mode"), 2)
+                r, g, bl = _uabea_hex_rgb01(accent)
+                uni_3f(self._uniforme(self._prog, "uniforme"),
+                       r, g, bl)
+                gl.glPolygonMode(0x0408, 0x1B01)
+                gl.glDrawElements(
+                    0x0004, selection_plage[1], 0x1405,
+                    ctypes.c_void_p(selection_plage[0] * 4))
+                gl.glPolygonMode(0x0408, 0x1B02)
+            desactiver = self._fn(
+                "glDisableVertexAttribArray", None, ctypes.c_uint)
+            for index_attr in range(4):
+                desactiver(index_attr)
+            utiliser(0)
+            bind_buf(0x8892, 0)
+            return
+        # Repli fixe (pilote sans GLSL 330) : gris Unity cuit
+        gl.glMatrixMode(0x1701)  # PROJECTION
+        matrice = (ctypes.c_float * 16)(*mvp)
+        gl.glLoadMatrixf(matrice)
+        gl.glMatrixMode(0x1700)  # MODELVIEW
+        gl.glLoadIdentity()
+        gl.glEnableClientState(0x8074)  # VERTEX_ARRAY
+        gl.glEnableClientState(0x8076)  # COLOR_ARRAY
+        bind_buf(0x8892, self._vbos[0])
+        gl.glVertexPointer(3, 0x1406, 0, None)
+        bind_buf(0x8892, self._vbos[3 if mode_pick else 2])
+        gl.glColorPointer(3, 0x1406, 0, None)
+        if geo["nb_indices"]:
+            bind_buf(0x8893, self._vbos[4])  # ELEMENT_ARRAY
+            gl.glDrawElements(0x0004, geo["nb_indices"],
+                              0x1405, None)
+        if mode_pick:
+            return
+        if lignes:
+            bind_buf(0x8892, 0)
+            gl.glDisableClientState(0x8074)
+            gl.glDisableClientState(0x8076)
+            gl.glBegin(0x0001)  # LINES
+            for a, b, couleur in lignes:
+                r, g, bl = _uabea_hex_rgb01(couleur)
+                gl.glColor3f(r, g, bl)
+                gl.glVertex3f(*a)
+                gl.glVertex3f(*b)
+            gl.glEnd()
+            gl.glEnableClientState(0x8074)
+            gl.glEnableClientState(0x8076)
+            bind_buf(0x8892, self._vbos[0])
+            gl.glVertexPointer(3, 0x1406, 0, None)
+        if selection_plage and selection_plage[1] > 0:
+            bind_buf(0x8892, self._vbos[0])
+            gl.glVertexPointer(3, 0x1406, 0, None)
+            gl.glDisableClientState(0x8076)
+            r, g, bl = _uabea_hex_rgb01(accent)
+            gl.glColor3f(r, g, bl)
+            gl.glPolygonMode(0x0408, 0x1B01)  # FRONT_AND_BACK, LINE
+            bind_buf(0x8893, self._vbos[4])
+            gl.glDrawElements(
+                0x0004, selection_plage[1], 0x1405,
+                ctypes.c_void_p(selection_plage[0] * 4))
+            gl.glPolygonMode(0x0408, 0x1B02)  # FILL
+        gl.glDisableClientState(0x8074)
+        gl.glDisableClientState(0x8076)
+        bind_buf(0x8892, 0)
+
+    def rendre(self, geo, mvp, largeur, hauteur, lignes,
+               selection_plage, accent, msaa,
+               camera_pos=(0.0, 0.0, 0.0), ombre_cle=None):
+        ctypes = self._ct
+        largeur = max(1, min(8192, int(largeur)))
+        hauteur = max(1, min(8192, int(hauteur)))
+        mvp = tuple(-v if i % 4 == 1 else v
+                    for i, v in enumerate(mvp))
+        try:
+            self._dessiner(geo, mvp, largeur, hauteur, lignes,
+                           selection_plage, accent,
+                           camera_pos=camera_pos,
+                           ombre_cle=ombre_cle)
+            gl = self._gl
+            gl.glPixelStorei(0x0CF5, 1)  # PACK_ALIGNMENT
+            taille = largeur * hauteur * 3
+            tampon = getattr(self, "_tampon_lecture", None)
+            if tampon is None or len(tampon) != taille:
+                tampon = self._tampon_lecture = \
+                    ctypes.create_string_buffer(taille)
+            gl.glReadPixels(0, 0, largeur, hauteur, 0x1907,
+                            0x1401, tampon)
+            from PIL import Image as _Image
+            return _Image.frombytes(
+                "RGB", (largeur, hauteur), tampon.raw)
+        finally:
+            # Ne pas laisser ce contexte courant sur le thread UI
+            # (moderngl/natif ont leurs propres contextes).
+            try:
+                self._gl.wglMakeCurrent(None, None)
+            except Exception:
+                pass
+
+    def pick(self, geo, mvp, largeur, hauteur, x, y):
+        ctypes = self._ct
+        mvp = tuple(-v if i % 4 == 1 else v
+                    for i, v in enumerate(mvp))
+        try:
+            self._dessiner(geo, mvp, largeur, hauteur, [], None,
+                           "#ffffff", mode_pick=True)
+            tampon = ctypes.create_string_buffer(3)
+            py = max(0, min(hauteur - 1, int(y)))
+            px = max(0, min(largeur - 1, int(x)))
+            self._gl.glPixelStorei(0x0CF5, 1)
+            self._gl.glReadPixels(px, py, 1, 1, 0x1907, 0x1401,
+                                  tampon)
+            donnees = tampon.raw
+        finally:
+            try:
+                self._gl.wglMakeCurrent(None, None)
+            except Exception:
+                pass
+        code = donnees[0] | (donnees[1] << 8) | (donnees[2] << 16)
+        return code - 1 if code else None
+
+
+
+# ── Scene GPU native directe (Windows, 240 Hz, sans readback) ──
+# Avant : FBO -> glReadPixels -> PIL -> PhotoImage -> canvas Tk
+# a chaque image. Le readback GPU->CPU + la copie PhotoImage +
+# le compositing Tk plafonnaient la Scene bien avant le GPU
+# (bug/freeze chez cola malgre une geometrie triviale pour le
+# GPU). Ici : fenetre enfant Win32 dediee, contexte WGL,
+# SwapBuffers direct (vsync OFF via wglSwapIntervalEXT(0)),
+# thread de rendu dedie cadence a 240 Hz constants, HUD/gizmo/
+# reperes dessines en overlay OpenGL (atlas de glyphes), pick
+# par passe ID dans un FBO (1 pixel lu, au clic seulement).
+# Pleine qualite FIXE : geometrie complete, pleine resolution,
+# ombres Unity, MSAA 4, aucun LOD/budget/adaptation, jamais.
+# Echec natif = repli automatique moderngl/WGL readback/CPU.
+
+_UABEA_SHADER_OVERLAY_VERTEX = (
+    "#version 330\n"
+    "layout(location=0) in vec2 pos;\n"
+    "layout(location=1) in vec2 uv;\n"
+    "layout(location=2) in vec4 couleur;\n"
+    "uniform vec2 viewport;\n"
+    "out vec2 v_uv; out vec4 v_coul;\n"
+    "void main(){ v_uv=uv; v_coul=couleur;\n"
+    " gl_Position=vec4(pos.x/viewport.x*2.0-1.0,\n"
+    "  1.0-pos.y/viewport.y*2.0, 0.0, 1.0); }")
+_UABEA_SHADER_OVERLAY_FRAGMENT = (
+    "#version 330\n"
+    "in vec2 v_uv; in vec4 v_coul; out vec4 sortie;\n"
+    "uniform sampler2D atlas;\n"
+    "void main(){\n"
+    " if(v_uv.x < -0.5){ sortie=v_coul; return; }\n"
+    " float a=texture(atlas, v_uv).a;\n"
+    " sortie=vec4(v_coul.rgb, v_coul.a*a); }")
+_UABEA_SHADER_POINT_VERTEX = (
+    "#version 330\n"
+    "layout(location=0) in vec3 position;\n"
+    "layout(location=1) in vec3 couleur;\n"
+    "layout(location=2) in float taille;\n"
+    "uniform mat4 mvp;\n"
+    "out vec3 v_coul;\n"
+    "void main(){ v_coul=couleur; gl_PointSize=taille;\n"
+    " gl_Position=mvp*vec4(position,1.0); }")
+_UABEA_SHADER_POINT_FRAGMENT = (
+    "#version 330\n"
+    "in vec3 v_coul; out vec4 sortie;\n"
+    "void main(){\n"
+    " vec2 d=gl_PointCoord-vec2(0.5);\n"
+    " float r=length(d)*2.0;\n"
+    " if(r>1.0) discard;\n"
+    " vec3 c = r>0.78 ? vec3(0.06,0.07,0.09) : v_coul;\n"
+    " sortie=vec4(c,1.0); }")
+
+_UABEA_GLYPHES = (
+    "".join(chr(i) for i in range(32, 127))
+    + "àâäéèêëîïôöùûüçÀÂÄÉÈÊËÎÏÔÖÙÛÜÇÿæœÆŒ"
+    + "·•—–-…«»°×÷±≤≥≠←→↑↓↩↪◎⌂✥⟳⤢▭⧉✋✓■▲●⚠⏳")
+
+_UABEA_ATLAS_CACHE = [None]
+
+def _uabea_atlas_glyphes():
+    if _UABEA_ATLAS_CACHE[0] is not None:
+        return _UABEA_ATLAS_CACHE[0]
+    resultat = _uabea_atlas_glyphes_reel()
+    _UABEA_ATLAS_CACHE[0] = resultat
+    return resultat
+
+def _uabea_atlas_glyphes_reel():
+    """Atlas de glyphes HUD/gizmo (PIL, genere une fois).
+
+    Retourne dict {rgba bytes, largeur, hauteur, glyphes:
+    {char: (u0,v0,u1,v1,advance_px)}, hauteur_ligne} ou None.
+    Le texte overlay est dessine en quads textures : aucun
+    item canvas Tk par image, aucun readback.
+    """
+    try:
+        from PIL import Image as _Image, ImageDraw as _Draw, \
+            ImageFont as _Font
+    except Exception:
+        return None
+    police = None
+    for chemin in (
+            r"C:\Windows\Fonts\segoeui.ttf",
+            r"C:\Windows\Fonts\arial.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/"
+            "LiberationSans-Regular.ttf"):
+        try:
+            police = _Font.truetype(chemin, 28)
+            break
+        except Exception:
+            continue
+    if police is None:
+        try:
+            police = _Font.load_default(size=28)
+        except Exception:
+            police = _Font.load_default()
+    cellule_l, cellule_h = 40, 44
+    colonnes = 25
+    lignes = (len(_UABEA_GLYPHES) + colonnes - 1) // colonnes
+    largeur = colonnes * cellule_l
+    hauteur = lignes * cellule_h
+    image = _Image.new("RGBA", (largeur, hauteur), (0, 0, 0, 0))
+    dessin = _Draw.Draw(image)
+    glyphes = {}
+    for rang, caractere in enumerate(_UABEA_GLYPHES):
+        cx = (rang % colonnes) * cellule_l
+        cy = (rang // colonnes) * cellule_h
+        try:
+            avance = float(police.getlength(caractere))
+        except Exception:
+            avance = 16.0
+        avance = max(4.0, min(float(cellule_l), avance))
+        try:
+            dessin.text((cx + 2, cy + 2), caractere,
+                        font=police, fill=(255, 255, 255, 255))
+        except Exception:
+            continue
+        glyphes[caractere] = (
+            (cx + 2) / largeur, (cy + 2) / hauteur,
+            (cx + 2 + avance) / largeur,
+            (cy + 2 + 34) / hauteur, avance)
+    return {"rgba": image.tobytes(), "largeur": largeur,
+            "hauteur": hauteur, "glyphes": glyphes,
+            "hauteur_ligne": 34.0}
+
+def _uabea_overlay_quad(sommets, x, y, largeur, hauteur, couleur):
+    """Quad ecran plein (uv sentinelle -1) dans le buffer overlay."""
+    r, g, b, a = couleur
+    x2, y2 = x + largeur, y + hauteur
+    for px, py in ((x, y), (x2, y), (x, y2),
+                   (x2, y), (x2, y2), (x, y2)):
+        sommets.extend((px, py, -1.0, -1.0, r, g, b, a))
+
+def _uabea_overlay_texte(sommets, atlas, texte, x, y, taille,
+                         couleur, largeur_max=None):
+    """Texte overlay en quads glyphes. Retourne la largeur px."""
+    if not atlas or not texte:
+        return 0.0
+    glyphes = atlas["glyphes"]
+    echelle = float(taille) / atlas["hauteur_ligne"]
+    r, g, b, a = couleur
+    curseur = float(x)
+    for caractere in str(texte):
+        glyphe = glyphes.get(caractere)
+        if glyphe is None:
+            continue  # emoji/symbole absent : ignore, pas de boite
+        u0, v0, u1, v1, avance = glyphe
+        larg = avance * echelle
+        if largeur_max is not None and \
+                curseur + larg > x + largeur_max:
+            break
+        haut = float(taille)
+        for px, py, pu, pv in (
+                (curseur, y, u0, v0), (curseur + larg, y, u1, v0),
+                (curseur, y + haut, u0, v1),
+                (curseur + larg, y, u1, v0),
+                (curseur + larg, y + haut, u1, v1),
+                (curseur, y + haut, u0, v1)):
+            sommets.extend((px, py, pu, pv, r, g, b, a))
+        curseur += larg
+    return curseur - x
+
+def _uabea_overlay_largeur_texte(atlas, texte, taille):
+    if not atlas:
+        return len(str(texte or "")) * taille * 0.55
+    glyphes = atlas["glyphes"]
+    echelle = float(taille) / atlas["hauteur_ligne"]
+    return sum(glyphes[c][4] * echelle
+               for c in str(texte or "") if c in glyphes)
+
+def _uabea_overlay_ligne_epaisse(sommets, a, b, epaisseur, couleur):
+    """Segment ecran epais (gizmo) en quad overlay."""
+    import math as _math
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    norme = _math.hypot(dx, dy)
+    if norme < 0.5:
+        return
+    nx, ny = -dy / norme * epaisseur / 2, dx / norme * epaisseur / 2
+    r, g, bl, al = couleur
+    points = ((a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny),
+              (a[0] - nx, a[1] - ny), (b[0] + nx, b[1] + ny),
+              (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny))
+    for px, py in points:
+        sommets.extend((px, py, -1.0, -1.0, r, g, bl, al))
+
+
+class _SceneNatifWGL:
+    """Fenetre OpenGL native directe, thread de rendu 240 Hz.
+
+    Fenetre enfant Win32 sur le canvas Scene, SwapBuffers sans
+    readback ni PhotoImage, vsync OFF. Le thread de rendu ne
+    touche jamais Tk : l'UI pousse un etat (geometrie en bytes
+    quand elle change, camera partagee, gizmo/HUD), les entrees
+    souris/clavier arrivent par WndProc sur le thread UI (la
+    fenetre est creee par l'UI, Tk pompe ses messages).
+    """
+
+    nom = "GPU natif WGL"
+    _compteur_classe = 0
+    # Fenêtres dont le thread de rendu n'a pas pu être arrêté :
+    # on garde l'objet (donc le callback WndProc ctypes) vivant
+    # pour toujours plutôt que de détruire la fenêtre/DC sous
+    # SwapBuffers ou de laisser un pointeur de callback libéré.
+    _orphelins = []
+
+    def __init__(self, canvas, rappel_evenement):
+        import ctypes
+        import sys as _sys
+        import threading as _threading
+        if not _sys.platform.startswith("win"):
+            raise RuntimeError("natif WGL : Windows uniquement")
+        self._ct = ctypes
+        from ctypes import wintypes as _wintypes
+        self._wintypes = _wintypes
+        self._user = ctypes.windll.user32
+        self._gdi = ctypes.windll.gdi32
+        self._gl = ctypes.windll.opengl32
+        self._kernel = ctypes.windll.kernel32
+        self._rappel = rappel_evenement
+        self._verrou = _threading.Lock()
+        self._etat = {}
+        self._visible = False
+        self._arret = False
+        self._erreur = ""
+        self._pret = _threading.Event()
+        self._pick_demande = None
+        self._stats = {"fps": 0.0, "frame_ms": 0.0,
+                       "frame_ms_p95": 0.0, "images": 0,
+                       "vsync": None, "cible_hz": 240,
+                       "phase": "compilation shaders",
+                       "phases_ms": {}}
+        self._erreur_detail = ""
+        self._hwnd = None
+        self._dc = None
+        self._rc = None
+        self._nom_classe = None
+        self._parent_hwnd = None
+        self._taille_affichee = None
+        self._visible_affiche = None
+        self._fenetre_detruite = False
+        self._thread_createur = _threading.get_ident()
+        self._canvas = canvas
+        self._taille = (max(int(canvas.winfo_width()), 200),
+                        max(int(canvas.winfo_height()), 120))
+        self._creer_fenetre(canvas)
+        try:
+            self._choisir_pixel_format()
+            self._rc = self._gl.wglCreateContext(self._dc)
+            if not self._rc:
+                raise RuntimeError("natif WGL : contexte impossible")
+        except Exception:
+            self._detruire_fenetre()
+            raise
+        self._thread = _threading.Thread(
+            target=self._boucle_rendu, daemon=True,
+            name="ColaNetSceneGPU")
+        self._thread.start()
+        # NON bloquant : la compilation des shaders + atlas se
+        # fait dans le thread de rendu. Avant, l'UI attendait
+        # jusqu'à 4 s ici (freeze au premier rendu). L'erreur
+        # éventuelle est relevée par le poll UI -> repli journalisé.
+
+    # ── Fenetre Win32 (thread UI) ────────────────────────────────
+    def _prototypes_win32(self):
+        ct = self._ct
+        u, g, gl = self._user, self._gdi, self._gl
+        u.CreateWindowExW.restype = ct.c_void_p
+        u.CreateWindowExW.argtypes = [
+            ct.c_uint32, ct.c_wchar_p, ct.c_wchar_p, ct.c_uint32,
+            ct.c_int, ct.c_int, ct.c_int, ct.c_int, ct.c_void_p,
+            ct.c_void_p, ct.c_void_p, ct.c_void_p]
+        u.RegisterClassExW.restype = ct.c_ushort
+        u.DefWindowProcW.restype = ct.c_ssize_t
+        u.DefWindowProcW.argtypes = [
+            ct.c_void_p, ct.c_uint, ct.c_size_t, ct.c_ssize_t]
+        u.GetDC.restype = ct.c_void_p
+        u.GetDC.argtypes = [ct.c_void_p]
+        u.ReleaseDC.restype = ct.c_int
+        u.ReleaseDC.argtypes = [ct.c_void_p, ct.c_void_p]
+        u.SetParent.restype
+        u.ReleaseCapture.restype = ct.c_int
+        u.ReleaseCapture.argtypes = []
+        u.IsWindow.restype = ct.c_int
+        u.IsWindow.argtypes = [ct.c_void_p]
+        u.GetParent.restype = ct.c_void_p
+        u.GetParent.argtypes = [ct.c_void_p]
+        u.UnregisterClassW.restype = ct.c_int
+        u.UnregisterClassW.argtypes = [ct.c_wchar_p, ct.c_void_p] = ct.c_void_p
+        u.SetParent.argtypes = [ct.c_void_p, ct.c_void_p]
+        u.MoveWindow.restype = ct.c_int
+        u.MoveWindow.argtypes = [ct.c_void_p] + [ct.c_int] * 5
+        u.ShowWindow.restype = ct.c_int
+        u.ShowWindow.argtypes = [ct.c_void_p, ct.c_int]
+        u.DestroyWindow.restype = ct.c_int
+        u.DestroyWindow.argtypes = [ct.c_void_p]
+        u.SetFocus.restype = ct.c_void_p
+        u.SetFocus.argtypes = [ct.c_void_p]
+        u.SetCapture.restype = ct.c_void_p
+        u.SetCapture.argtypes = [ct.c_void_p]
+        u.GetKeyState.restype = ct.c_short
+        u.GetKeyState.argtypes = [ct.c_int]
+        u.ValidateRect.restype = ct.c_int
+        u.ValidateRect.argtypes = [ct.c_void_p, ct.c_void_p]
+        u.LoadCursorW.restype = ct.c_void_p
+        u.LoadCursorW.argtypes = [ct.c_void_p, ct.c_int]
+        u.ScreenToClient.argtypes = [ct.c_void_p, ct.c_void_p]
+        g.ChoosePixelFormat.restype = ct.c_int
+        g.ChoosePixelFormat.argtypes = [ct.c_void_p, ct.c_void_p]
+        g.SetPixelFormat.restype = ct.c_int
+        g.SetPixelFormat.argtypes = [
+            ct.c_void_p, ct.c_int, ct.c_void_p]
+        g.SwapBuffers.restype = ct.c_int
+        g.SwapBuffers.argtypes = [ct.c_void_p]
+        gl.wglCreateContext.restype = ct.c_void_p
+        gl.wglCreateContext.argtypes = [ct.c_void_p]
+        gl.wglMakeCurrent.restype = ct.c_int
+        gl.wglMakeCurrent.argtypes = [ct.c_void_p, ct.c_void_p]
+        gl.wglDeleteContext.restype = ct.c_int
+        gl.wglDeleteContext.argtypes = [ct.c_void_p]
+        gl.wglGetProcAddress.restype = ct.c_void_p
+        gl.wglGetProcAddress.argtypes = [ct.c_char_p]
+        self._kernel.GetModuleHandleW.restype = ct.c_void_p
+        self._kernel.GetModuleHandleW.argtypes = [ct.c_wchar_p]
+        self._kernel.GetLastError.restype = ct.c_uint32
+        self._kernel.GetLastError.argtypes = []
+
+    def _creer_fenetre(self, canvas):
+        ct = self._ct
+        self._prototypes_win32()
+        _SceneNatifWGL._compteur_classe += 1
+        nom_classe = "ColaNetSceneGL%d" % self._compteur_classe
+        type_proc = ct.WINFUNCTYPE(
+            ct.c_ssize_t, ct.c_void_p, ct.c_uint,
+            ct.c_size_t, ct.c_ssize_t)
+        self._proc_ref = type_proc(self._wndproc)
+
+        class _WNDCLASSEXW(ct.Structure):
+            _fields_ = [
+                ("cbSize", ct.c_uint), ("style", ct.c_uint),
+                ("lpfnWndProc", type_proc),
+                ("cbClsExtra", ct.c_int), ("cbWndExtra", ct.c_int),
+                ("hInstance", ct.c_void_p), ("hIcon", ct.c_void_p),
+                ("hCursor", ct.c_void_p),
+                ("hbrBackground", ct.c_void_p),
+                ("lpszMenuName", ct.c_wchar_p),
+                ("lpszClassName", ct.c_wchar_p),
+                ("hIconSm", ct.c_void_p)]
+        classe = _WNDCLASSEXW()
+        classe.cbSize = ct.sizeof(_WNDCLASSEXW)
+        # CS_OWNDC | CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW
+        classe.style = 0x0020 | 0x0008 | 0x0002 | 0x0001
+        classe.lpfnWndProc = self._proc_ref
+        classe.hInstance = self._kernel.GetModuleHandleW(None)
+        classe.hCursor = self._user.LoadCursorW(None, 32649)
+        classe.lpszClassName = nom_classe
+        self._nom_classe = nom_classe
+        self._hinstance = classe.hInstance
+        self._user.RegisterClassExW.argtypes = [
+            ct.POINTER(_WNDCLASSEXW)]
+        if not self._user.RegisterClassExW(ct.byref(classe)):
+            raise RuntimeError("natif WGL : RegisterClassEx refuse")
+        parent = int(canvas.winfo_id())
+        self._parent_hwnd = parent
+        largeur, hauteur = self._taille
+        # WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
+        style = 0x40000000 | 0x10000000 | 0x04000000 | 0x02000000
+        self._hwnd = self._user.CreateWindowExW(
+            0, nom_classe, "ColaNet Scene 3D", style,
+            0, 0, largeur, hauteur, parent, None,
+            classe.hInstance, None)
+        if not self._hwnd:
+            raise RuntimeError("natif WGL : CreateWindowEx refuse")
+        self._dc = self._user.GetDC(self._hwnd)
+        if not self._dc:
+            self._detruire_fenetre()
+            raise RuntimeError("natif WGL : GetDC impossible")
+
+    def _choisir_pixel_format(self):
+        ct = self._ct
+
+        class _PFD(ct.Structure):
+            _fields_ = [
+                ("nSize", ct.c_ushort), ("nVersion", ct.c_ushort),
+                ("dwFlags", ct.c_uint32), ("iPixelType", ct.c_ubyte),
+                ("cColorBits", ct.c_ubyte), ("cRedBits", ct.c_ubyte),
+                ("cRedShift", ct.c_ubyte), ("cGreenBits", ct.c_ubyte),
+                ("cGreenShift", ct.c_ubyte),
+                ("cBlueBits", ct.c_ubyte), ("cBlueShift", ct.c_ubyte),
+                ("cAlphaBits", ct.c_ubyte),
+                ("cAlphaShift", ct.c_ubyte),
+                ("cAccumBits", ct.c_ubyte),
+                ("cAccumRedBits", ct.c_ubyte),
+                ("cAccumGreenBits", ct.c_ubyte),
+                ("cAccumBlueBits", ct.c_ubyte),
+                ("cAccumAlphaBits", ct.c_ubyte),
+                ("cDepthBits", ct.c_ubyte),
+                ("cStencilBits", ct.c_ubyte),
+                ("cAuxBuffers", ct.c_ubyte),
+                ("iLayerType", ct.c_ubyte), ("bReserved", ct.c_ubyte),
+                ("dwLayerMask", ct.c_uint32),
+                ("dwVisibleMask", ct.c_uint32),
+                ("dwDamageMask", ct.c_uint32)]
+        pfd = _PFD()
+        pfd.nSize = ct.sizeof(_PFD)
+        pfd.nVersion = 1
+        # DRAW_TO_WINDOW | SUPPORT_OPENGL | DOUBLEBUFFER
+        pfd.dwFlags = 0x04 | 0x20 | 0x01
+        pfd.iPixelType = 0
+        pfd.cColorBits = 32
+        pfd.cAlphaBits = 8
+        pfd.cDepthBits = 24
+        format_px = self._gdi.ChoosePixelFormat(
+            self._dc, ct.byref(pfd))
+        if not format_px or not self._gdi.SetPixelFormat(
+                self._dc, format_px, ct.byref(pfd)):
+            raise RuntimeError("natif WGL : pixel format refuse")
+
+    def _detruire_fenetre(self):
+        # JAMAIS détruire fenêtre/DC pendant que le thread de
+        # rendu peut appeler SwapBuffers dessus : c'est un crash
+        # dur pilote. Thread encore vivant = on cache, on demande
+        # l'arrêt, et l'objet reste en vie (orphelins).
+        if self.thread_vivant():
+            self._arret = True
+            try:
+                self.set_visible(False)
+            except Exception:
+                pass
+            if self not in _SceneNatifWGL._orphelins:
+                _SceneNatifWGL._orphelins.append(self)
+            return False
+        hwnd, dc = self._hwnd, self._dc
+        self._hwnd = None
+        self._dc = None
+        self._visible_affiche = False
+        try:
+            if dc and hwnd and not self._fenetre_detruite:
+                self._user.ReleaseDC(hwnd, dc)
+        except Exception:
+            pass
+        try:
+            if hwnd and not self._fenetre_detruite:
+                self._user.DestroyWindow(hwnd)
+        except Exception:
+            pass
+        self._fenetre_detruite = True
+        try:
+            if self._nom_classe:
+                self._user.UnregisterClassW(
+                    self._nom_classe,
+                    getattr(self, "_hinstance", None))
+        except Exception:
+            pass
+        self._nom_classe = None
+        return True
+
+    def _wndproc(self, hwnd, message, wparam, lparam):
+        # Thread UI (fenetre creee par l'UI, Tk pompe les messages)
+        try:
+            if message == 0x000F:  # WM_PAINT
+                self._user.ValidateRect(hwnd, None)
+                return 0
+            if message == 0x0014:  # WM_ERASEBKGND
+                return 1
+            if message == 0x0005:  # WM_SIZE
+                self._taille = (max(1, lparam & 0xFFFF),
+                                max(1, (lparam >> 16) & 0xFFFF))
+                return 0
+            souris = {
+                0x0201: ("press", 1), 0x0202: ("release", 1),
+                0x0204: ("press", 3), 0x0205: ("release", 3),
+                0x0207: ("press", 2), 0x0208: ("release", 2),
+                0x0203: ("double", 1)}
+            if message in souris or message == 0x0200:
+                x = lparam & 0xFFFF
+                y = (lparam >> 16) & 0xFFFF
+                if x >= 0x8000:
+                    x -= 0x10000
+                if y >= 0x8000:
+                    y -= 0x10000
+                etat = 0
+                if wparam & 0x0004:
+                    etat |= 0x0001  # Shift (convention Tk)
+                if wparam & 0x0008:
+                    etat |= 0x0004  # Ctrl (convention Tk)
+                if message == 0x0200:
+                    genre, num = "drag", 1
+                    if wparam & 0x0002:
+                        num = 3
+                    elif wparam & 0x0010:
+                        num = 2
+                    elif not (wparam & 0x0001):
+                        return 0
+                else:
+                    genre, num = souris[message]
+                    if genre == "press":
+                        self._user.SetFocus(hwnd)
+                        self._user.SetCapture(hwnd)
+                    elif genre == "release":
+                        self._user.ReleaseCapture()
+                self._rappel({"genre": genre, "x": x, "y": y,
+                              "num": num, "state": etat, "delta": 0})
+                return 0
+            if message == 0x020A:  # WM_MOUSEWHEEL (coords ecran)
+                delta = (wparam >> 16) & 0xFFFF
+                if delta >= 0x8000:
+                    delta -= 0x10000
+                point = self._wintypes.POINT(
+                    lparam & 0xFFFF, (lparam >> 16) & 0xFFFF)
+                self._user.ScreenToClient(hwnd, self._ct.byref(point))
+                etat = 0
+                if wparam & 0x0004:
+                    etat |= 0x0001
+                if wparam & 0x0008:
+                    etat |= 0x0004
+                self._rappel({"genre": "wheel", "x": point.x,
+                              "y": point.y, "num": 0,
+                              "state": etat, "delta": delta})
+                return 0
+            if message in (0x0100, 0x0101, 0x0104, 0x0105):
+                # WM_KEYDOWN/UP + SYSKEY (Alt)
+                vk = int(wparam)
+                touches = {
+                    0x1B: "escape", 0x2E: "delete", 0x24: "home",
+                    0x20: "space", 0x25: "gauche", 0x26: "haut",
+                    0x27: "droite", 0x28: "bas", 0x21: "pageup",
+                    0x22: "pagedown", 0xBB: "plus", 0xBD: "minus",
+                    0x6B: "plus", 0x6D: "minus"}
+                touche = touches.get(vk)
+                if touche is None and 0x41 <= vk <= 0x5A:
+                    touche = chr(vk).lower()
+                if touche is None and 0x30 <= vk <= 0x39:
+                    touche = chr(vk)
+                if touche:
+                    ctrl = bool(self._user.GetKeyState(0x11) & 0x8000)
+                    shift = bool(self._user.GetKeyState(0x10) & 0x8000)
+                    alt = bool(self._user.GetKeyState(0x12) & 0x8000)
+                    self._rappel({
+                        "genre": "key_down" if message in
+                        (0x0100, 0x0104) else "key_up",
+                        "touche": touche, "ctrl": ctrl,
+                        "shift": shift, "alt": alt,
+                        "x": 0, "y": 0, "num": 0, "state": 0,
+                        "delta": 0})
+                    return 0
+            if message in (0x0002, 0x0082):
+                # WM_DESTROY / WM_NCDESTROY (parent Tk détruit) :
+                # le DC ne doit plus jamais être présenté.
+                self._fenetre_detruite = True
+                self._visible = False
+                self._arret = True
+                return 0
+        except Exception:
+            pass
+        return self._user.DefWindowProcW(hwnd, message, wparam,
+                                         lparam)
+
+    # ── API thread UI ────────────────────────────────────────────
+    def attacher(self, canvas, largeur, hauteur):
+        """Reparente la fenetre GL sur le canvas actif + taille.
+
+        IDEMPOTENT : SetParent/MoveWindow seulement si le parent
+        ou la taille changent vraiment. Avant, attacher() était
+        appelé à chaque poll (250 ms) et à chaque redessin :
+        re-parenter une fenêtre OpenGL pendant que le thread de
+        rendu fait SwapBuffers dessus est un crash dur connu.
+        """
+        if not self._hwnd or self._fenetre_detruite:
+            return
+        if not self._user.IsWindow(self._hwnd):
+            self._fenetre_detruite = True
+            self._visible = False
+            self._arret = True
+            raise RuntimeError("natif WGL : fenêtre GL détruite")
+        self._canvas = canvas
+        parent = int(canvas.winfo_id())
+        taille = (max(1, min(8192, int(largeur))),
+                  max(1, min(8192, int(hauteur))))
+        parent_change = parent != self._parent_hwnd
+        if parent_change:
+            if not self._user.SetParent(self._hwnd, parent):
+                raise RuntimeError(
+                    "natif WGL : SetParent refusé ("
+                    f"{self._kernel.GetLastError()})")
+            self._parent_hwnd = parent
+        self._taille = taille
+        if parent_change or taille != self._taille_affichee:
+            self._user.MoveWindow(self._hwnd, 0, 0,
+                                  taille[0], taille[1], 0)
+            self._taille_affichee = taille
+        if parent_change:
+            # Outils verticaux Unity au-dessus de la Scene
+            try:
+                canvas.master.lift()
+            except Exception:
+                pass
+
+    def set_visible(self, visible):
+        visible = bool(visible)
+        self._visible = visible
+        if self._hwnd and not self._fenetre_detruite and \
+                visible != self._visible_affiche:
+            self._user.ShowWindow(self._hwnd,
+                                  5 if visible else 0)  # SHOW/HIDE
+            self._visible_affiche = visible
+
+    def maj_etat(self, **champs):
+        # Copies des mutables itérés par le thread de rendu
+        # (touches/angles) : l'UI ne doit pas les muter pendant
+        # l'itération. cible reste partagée (ZQSD écrit dedans).
+        if "touches" in champs:
+            champs["touches"] = set(champs["touches"] or ())
+        if "angles" in champs and champs["angles"] is not None:
+            champs["angles"] = list(champs["angles"])
+        with self._verrou:
+            self._etat.update(champs)
+
+    def stats(self):
+        with self._verrou:
+            return dict(self._stats)
+
+    def pick(self, x, y, timeout=0.25):
+        import threading as _threading
+        evenement = _threading.Event()
+        demande = {"x": int(x), "y": int(y),
+                   "evenement": evenement, "resultat": None}
+        with self._verrou:
+            self._pick_demande = demande
+        if evenement.wait(timeout):
+            return demande["resultat"]
+        return None
+
+    def pret(self):
+        return self._pret.is_set() and not self._erreur
+
+    def demander_arret(self):
+        """Arrêt sans join (thread UI jamais bloqué sur un crash)."""
+        self._arret = True
+        try:
+            self.set_visible(False)
+        except Exception:
+            self._visible = False
+
+    def thread_vivant(self):
+        thread = getattr(self, "_thread", None)
+        return bool(thread is not None and thread.is_alive())
+
+    def fermer(self):
+        self.demander_arret()
+        thread = getattr(self, "_thread", None)
+        if thread is not None and thread.is_alive():
+            thread.join(2.5)
+        if thread is not None and thread.is_alive():
+            # Ne pas détruire sous SwapBuffers : orphelin gardé
+            # vivant, fenêtre cachée, arrêt demandé.
+            self._detruire_fenetre()
+            return False
+        return self._detruire_fenetre()
+
+
+    # ── Thread de rendu (contexte GL proprietaire) ───────────────
+    def _charger_fonctions_gl(self):
+        ct = self._ct
+        gl = self._gl
+        signatures = {
+            "glGenFramebuffers": (None, ct.c_int,
+                                  ct.POINTER(ct.c_uint)),
+            "glBindFramebuffer": (None, ct.c_uint, ct.c_uint),
+            "glFramebufferTexture2D": (None, ct.c_uint, ct.c_uint,
+                                       ct.c_uint, ct.c_uint,
+                                       ct.c_int),
+            "glFramebufferRenderbuffer": (None, ct.c_uint, ct.c_uint,
+                                          ct.c_uint, ct.c_uint),
+            "glGenRenderbuffers": (None, ct.c_int,
+                                   ct.POINTER(ct.c_uint)),
+            "glBindRenderbuffer": (None, ct.c_uint, ct.c_uint),
+            "glRenderbufferStorage": (None, ct.c_uint, ct.c_uint,
+                                      ct.c_int, ct.c_int),
+            "glRenderbufferStorageMultisample": (
+                None, ct.c_uint, ct.c_int, ct.c_uint,
+                ct.c_int, ct.c_int),
+            "glBlitFramebuffer": (None,) + (ct.c_int,) * 8
+                + (ct.c_uint, ct.c_uint),
+            "glCheckFramebufferStatus": (ct.c_uint, ct.c_uint),
+            "glGenBuffers": (None, ct.c_int, ct.POINTER(ct.c_uint)),
+            "glBindBuffer": (None, ct.c_uint, ct.c_uint),
+            "glBufferData": (None, ct.c_uint, ct.c_size_t,
+                             ct.c_void_p, ct.c_uint),
+            "glBufferSubData": (None, ct.c_uint, ct.c_size_t,
+                                ct.c_size_t, ct.c_void_p),
+            "glDeleteBuffers": (None, ct.c_int,
+                                ct.POINTER(ct.c_uint)),
+            "glCreateShader": (ct.c_uint, ct.c_uint),
+            "glShaderSource": (None, ct.c_uint, ct.c_int,
+                               ct.POINTER(ct.c_char_p),
+                               ct.POINTER(ct.c_int)),
+            "glCompileShader": (None, ct.c_uint),
+            "glGetShaderiv": (None, ct.c_uint, ct.c_uint,
+                              ct.POINTER(ct.c_int)),
+            "glGetShaderInfoLog": (None, ct.c_uint, ct.c_int,
+                                   ct.POINTER(ct.c_int),
+                                   ct.c_char_p),
+            "glCreateProgram": (ct.c_uint,),
+            "glAttachShader": (None, ct.c_uint, ct.c_uint),
+            "glBindAttribLocation": (None, ct.c_uint, ct.c_uint,
+                                     ct.c_char_p),
+            "glLinkProgram": (None, ct.c_uint),
+            "glGetProgramiv": (None, ct.c_uint, ct.c_uint,
+                               ct.POINTER(ct.c_int)),
+            "glUseProgram": (None, ct.c_uint),
+            "glGetUniformLocation": (ct.c_int, ct.c_uint,
+                                     ct.c_char_p),
+            "glUniformMatrix4fv": (None, ct.c_int, ct.c_int,
+                                   ct.c_ubyte,
+                                   ct.POINTER(ct.c_float)),
+            "glUniform1i": (None, ct.c_int, ct.c_int),
+            "glUniform2f": (None, ct.c_int, ct.c_float, ct.c_float),
+            "glUniform3f": (None, ct.c_int, ct.c_float,
+                            ct.c_float, ct.c_float),
+            "glEnableVertexAttribArray": (None, ct.c_uint),
+            "glDisableVertexAttribArray": (None, ct.c_uint),
+            "glVertexAttribPointer": (None, ct.c_uint, ct.c_int,
+                                      ct.c_uint, ct.c_ubyte,
+                                      ct.c_int, ct.c_void_p),
+            "glActiveTexture": (None, ct.c_uint),
+            "glDeleteShader": (None, ct.c_uint),
+            "glGetProgramInfoLog": (None, ct.c_uint, ct.c_int,
+                                    ct.POINTER(ct.c_int),
+                                    ct.c_char_p),
+            "wglSwapIntervalEXT": (ct.c_int, ct.c_int),
+            "wglGetSwapIntervalEXT": (ct.c_int,),
+        }
+        fonctions = {}
+        for nom_f, signature in signatures.items():
+            adresse = gl.wglGetProcAddress(nom_f.encode())
+            # Certains pilotes renvoient 1/2/3/-1 au lieu de NULL
+            if not adresse or adresse < 4096:
+                if nom_f.startswith("wglSwap") or \
+                        nom_f.startswith("wglGetSwap"):
+                    continue
+                raise RuntimeError("GL absent : " + nom_f)
+            proto = ct.WINFUNCTYPE(signature[0], *signature[1:])
+            fonctions[nom_f] = proto(adresse)
+        # Fonctions coeur opengl32 : prototypes pointeurs surs
+        gl.glViewport.argtypes = [ct.c_int] * 4
+        gl.glClearColor.argtypes = [ct.c_float] * 4
+        gl.glClear.argtypes = [ct.c_uint]
+        gl.glEnable.argtypes = [ct.c_uint]
+        gl.glDisable.argtypes = [ct.c_uint]
+        gl.glDepthFunc.argtypes = [ct.c_uint]
+        gl.glDrawArrays.argtypes = [ct.c_uint, ct.c_int, ct.c_int]
+        gl.glDrawElements.argtypes = [
+            ct.c_uint, ct.c_int, ct.c_uint, ct.c_void_p]
+        gl.glGenTextures.argtypes = [ct.c_int, ct.POINTER(ct.c_uint)]
+        gl.glBindTexture.argtypes = [ct.c_uint, ct.c_uint]
+        gl.glTexImage2D.argtypes = [
+            ct.c_uint, ct.c_int, ct.c_int, ct.c_int, ct.c_int,
+            ct.c_int, ct.c_uint, ct.c_uint, ct.c_void_p]
+        gl.glTexParameteri.argtypes = [ct.c_uint, ct.c_uint, ct.c_int]
+        gl.glPolygonMode.argtypes = [ct.c_uint, ct.c_uint]
+        gl.glPolygonOffset.argtypes = [ct.c_float, ct.c_float]
+        gl.glLineWidth.argtypes = [ct.c_float]
+        gl.glBlendFunc.argtypes = [ct.c_uint, ct.c_uint]
+        gl.glPixelStorei.argtypes = [ct.c_uint, ct.c_int]
+        gl.glReadPixels.argtypes = [
+            ct.c_int, ct.c_int, ct.c_int, ct.c_int, ct.c_uint,
+            ct.c_uint, ct.c_void_p]
+        gl.glDrawBuffer.argtypes = [ct.c_uint]
+        gl.glReadBuffer.argtypes = [ct.c_uint]
+        gl.glDepthMask.argtypes = [ct.c_ubyte]
+        gl.glClearDepth.argtypes = [ct.c_double]
+        gl.glGetError.restype = ct.c_uint
+        gl.glGetError.argtypes = []
+        return fonctions
+
+    def _compiler(self, fonctions, vertex, fragment, attributs):
+        ct = self._ct
+        shaders = []
+        for genre, texte in ((0x8B31, vertex), (0x8B30, fragment)):
+            sh = fonctions["glCreateShader"](genre)
+            if not sh:
+                raise RuntimeError("shader : glCreateShader refusé")
+            octets = texte.encode()
+            ptr = ct.c_char_p(octets)
+            longueur = ct.c_int(len(octets))
+            fonctions["glShaderSource"](
+                sh, 1, ct.byref(ptr), ct.byref(longueur))
+            fonctions["glCompileShader"](sh)
+            ok = ct.c_int(0)
+            fonctions["glGetShaderiv"](sh, 0x8B81, ct.byref(ok))
+            if not ok.value:
+                journal = ct.create_string_buffer(1024)
+                fonctions["glGetShaderInfoLog"](
+                    sh, 1024, None, journal)
+                raise RuntimeError(
+                    "shader : " + journal.value.decode(
+                        "utf-8", "replace")[:300])
+            shaders.append(sh)
+        prog = fonctions["glCreateProgram"]()
+        if not prog:
+            raise RuntimeError("shader : glCreateProgram refusé")
+        for index_attr, nom_attr in attributs:
+            fonctions["glBindAttribLocation"](
+                prog, index_attr, nom_attr.encode())
+        for sh in shaders:
+            fonctions["glAttachShader"](prog, sh)
+        fonctions["glLinkProgram"](prog)
+        ok = ct.c_int(0)
+        fonctions["glGetProgramiv"](prog, 0x8B82, ct.byref(ok))
+        for sh in shaders:
+            try:
+                fonctions["glDeleteShader"](sh)
+            except Exception:
+                pass
+        if not ok.value:
+            journal = ct.create_string_buffer(1024)
+            try:
+                fonctions["glGetProgramInfoLog"](
+                    prog, 1024, None, journal)
+                detail = journal.value.decode(
+                    "utf-8", "replace")[:300]
+            except Exception:
+                detail = ""
+            raise RuntimeError("shader : link refuse " + detail)
+        return prog
+
+    def _boucle_rendu(self):
+        import time as _temps
+        ct = self._ct
+        gl = self._gl
+        _t_init = _temps.perf_counter()
+        def _phase_ms(nom, depuis):
+            ms = (_temps.perf_counter() - depuis) * 1000.0
+            with self._verrou:
+                self._stats.setdefault("phases_ms", {})[nom] = \
+                    round(ms, 1)
+            _journal_demarrage(
+                f"Scene natif phase {nom} : {ms:.0f} ms")
+            return _temps.perf_counter()
+        try:
+            if not gl.wglMakeCurrent(self._dc, self._rc):
+                raise RuntimeError("contexte perdu a l'init")
+            fonctions = self._charger_fonctions_gl()
+            self._f = fonctions
+            # Vsync OFF : presentation immediate, cadence 240 Hz
+            # par le thread (constante, pas le refresh ecran).
+            vsync = None
+            if "wglSwapIntervalEXT" in fonctions:
+                fonctions["wglSwapIntervalEXT"](0)
+                if "wglGetSwapIntervalEXT" in fonctions:
+                    vsync = int(fonctions["wglGetSwapIntervalEXT"]())
+            with self._verrou:
+                self._stats["vsync"] = vsync
+            self._prog = self._compiler(
+                fonctions, _UABEA_SHADER_VERTEX,
+                _UABEA_SHADER_FRAGMENT,
+                ((0, "position"), (1, "normale"), (2, "couleur"),
+                 (3, "idcol")))
+            self._prog_ombre = self._compiler(
+                fonctions, _UABEA_SHADER_OMBRE_VERTEX,
+                _UABEA_SHADER_OMBRE_FRAGMENT, ((0, "position"),))
+            self._prog_ciel = self._compiler(
+                fonctions, _UABEA_SHADER_CIEL_VERTEX,
+                _UABEA_SHADER_CIEL_FRAGMENT, ((0, "coin"),))
+            self._prog_overlay = self._compiler(
+                fonctions, _UABEA_SHADER_OVERLAY_VERTEX,
+                _UABEA_SHADER_OVERLAY_FRAGMENT,
+                ((0, "pos"), (1, "uv"), (2, "couleur")))
+            self._prog_point = self._compiler(
+                fonctions, _UABEA_SHADER_POINT_VERTEX,
+                _UABEA_SHADER_POINT_FRAGMENT,
+                ((0, "position"), (1, "couleur"), (2, "taille")))
+            _t_phase = _phase_ms("shaders", _t_init)
+            self._uniformes = {}
+            self._geo_id = None
+            self._vbos = None
+            self._geo_meta = {}
+            self._ombre_fbo = 0
+            self._ombre_tex = 0
+            self._ombre_cle = None
+            self._ombre_ok = False
+            self._msaa_fbo = 0
+            self._msaa_cle = None
+            self._pick_fbo = 0
+            self._pick_cle = None
+            self._ligne_vbo = 0
+            self._ligne_version = None
+            self._ligne_nb = 0
+            self._overlay_vbo = 0
+            self._overlay_capacite = 0
+            self._point_vbo = 0
+            self._point_capacite = 0
+            self._ciel_vbo = self._nouveau_buffer(
+                __import__("array").array(
+                    "f", (-1, -1, 1, -1, -1, 1, 1, 1)).tobytes())
+            self._atlas = _uabea_atlas_glyphes()
+            self._atlas_tex = 0
+            if self._atlas:
+                tex = ct.c_uint(0)
+                gl.glGenTextures(1, ct.byref(tex))
+                self._atlas_tex = tex.value
+                gl.glBindTexture(0x0DE1, self._atlas_tex)
+                gl.glTexImage2D(
+                    0x0DE1, 0, 0x1908, self._atlas["largeur"],
+                    self._atlas["hauteur"], 0, 0x1908, 0x1401,
+                    self._atlas["rgba"])
+                gl.glTexParameteri(0x0DE1, 0x2801, 0x2601)
+                gl.glTexParameteri(0x0DE1, 0x2800, 0x2601)
+            gl.glEnable(0x8642)  # PROGRAM_POINT_SIZE
+            _phase_ms("atlas", _t_phase)
+            _phase_ms("init_total", _t_init)
+            with self._verrou:
+                self._stats["phase"] = "pret"
+            self._pret.set()
+        except Exception as e:
+            import traceback as _tb_natif
+            self._erreur = str(e)
+            self._erreur_detail = _tb_natif.format_exc()
+            with self._verrou:
+                self._stats["phase"] = "erreur"
+                self._stats["erreur"] = str(e)
+            self._pret.set()
+            # Libérer le contexte ICI (thread propriétaire) :
+            # avant, un échec d'init le laissait courant sur un
+            # thread mort, puis l'UI libérait le DC/détruisait la
+            # fenêtre dessous.
+            try:
+                gl.wglMakeCurrent(None, None)
+                if self._rc:
+                    gl.wglDeleteContext(self._rc)
+                    self._rc = None
+            except Exception:
+                pass
+            return
+        periode = 1.0 / 240.0
+        prochain = _temps.perf_counter()
+        dernier = prochain
+        durees = []
+        images = 0
+        fps_ema = 0.0
+        try:
+            while not self._arret:
+                if not self._visible:
+                    _temps.sleep(0.01)
+                    prochain = _temps.perf_counter()
+                    dernier = prochain
+                    continue
+                debut = _temps.perf_counter()
+                dt = min(0.1, max(0.0, debut - dernier))
+                dernier = debut
+                with self._verrou:
+                    etat = dict(self._etat)
+                    demande_pick = self._pick_demande
+                    self._pick_demande = None
+                if demande_pick is not None:
+                    try:
+                        demande_pick["resultat"] = self._pick_gl(
+                            etat, demande_pick["x"],
+                            demande_pick["y"])
+                    except Exception:
+                        demande_pick["resultat"] = None
+                    demande_pick["evenement"].set()
+                if self._fenetre_detruite or not self._hwnd or \
+                        not self._user.IsWindow(self._hwnd):
+                    raise RuntimeError(
+                        "fenêtre GL détruite pendant le rendu")
+                self._integrer_zqsd(etat, dt)
+                self._dessiner_image(etat)
+                if not self._gdi.SwapBuffers(self._dc):
+                    raise RuntimeError(
+                        "SwapBuffers refusé ("
+                        f"{self._kernel.GetLastError()})")
+                images += 1
+                if images == 1:
+                    _phase_ms("premiere_image", _t_init)
+                duree = _temps.perf_counter() - debut
+                durees.append(duree)
+                if len(durees) > 480:
+                    durees = durees[-480:]
+                if images % 12 == 0:
+                    triees = sorted(durees)
+                    p95 = triees[min(len(triees) - 1,
+                                     int(len(triees) * 0.95))]
+                    # FPS presente reel (cadence incluse), pas le
+                    # debit brut du rendu avant pacing 240 Hz
+                    fps_inst = 1.0 / max(dt, 1e-6) if dt > 0 \
+                        else 240.0
+                    fps_ema = fps_inst if not fps_ema else \
+                        fps_ema * 0.7 + fps_inst * 0.3
+                    with self._verrou:
+                        self._stats.update({
+                            "fps": min(fps_ema, 999.0),
+                            "frame_ms": duree * 1000.0,
+                            "frame_ms_p95": p95 * 1000.0,
+                            "images": images})
+                # Cadence constante 240 Hz : deadline absolue,
+                # pas d'accumulation si une image depasse.
+                prochain += periode
+                reste = prochain - _temps.perf_counter()
+                if reste < -periode:
+                    prochain = _temps.perf_counter() + periode
+                    reste = periode
+                if reste > 0.0004:
+                    _temps.sleep(reste - 0.0002)
+                while _temps.perf_counter() < prochain:
+                    pass
+        except Exception as e:
+            import traceback as _tb_natif
+            self._erreur = str(e)
+            self._erreur_detail = _tb_natif.format_exc()
+            with self._verrou:
+                self._stats["phase"] = "erreur"
+                self._stats["erreur"] = str(e)
+        finally:
+            try:
+                gl.wglMakeCurrent(None, None)
+                if self._rc:
+                    gl.wglDeleteContext(self._rc)
+                    self._rc = None
+            except Exception:
+                pass
+
+    def _integrer_zqsd(self, etat, dt):
+        """ZQSD a la frequence de rendu (pas de boucle Tk 33 ms)."""
+        touches = etat.get("touches")
+        if not touches or dt <= 0:
+            return
+        import math as _math
+        angles = etat.get("angles") or [0.65, 0.48]
+        cible = etat.get("cible")
+        if cible is None:
+            return
+        yaw, pitch = float(angles[0]), float(angles[1])
+        avant = (-_math.sin(yaw) * _math.cos(pitch),
+                 -_math.sin(pitch),
+                 -_math.cos(yaw) * _math.cos(pitch))
+        avant_sol = [avant[0], 0.0, avant[2]]
+        norme = _math.hypot(avant_sol[0], avant_sol[2]) or 1.0
+        avant_sol = [v / norme for v in avant_sol]
+        droite = (-avant[2], 0.0, avant[0])
+        norme = _math.hypot(droite[0], droite[2]) or 1.0
+        droite = [droite[0] / norme, 0.0, droite[2] / norme]
+        vecteurs = {
+            "z": avant_sol, "haut": avant_sol,
+            "s": [-v for v in avant_sol],
+            "bas": [-v for v in avant_sol],
+            "d": droite, "droite": droite,
+            "q": [-v for v in droite], "a": [-v for v in droite],
+            "gauche": [-v for v in droite],
+            "space": [0.0, 1.0, 0.0], "pageup": [0.0, 1.0, 0.0],
+            "c": [0.0, -1.0, 0.0], "pagedown": [0.0, -1.0, 0.0]}
+        vitesse = max(1.0, float(etat.get("distance") or 10.0)
+                      * 0.9) * dt
+        for touche in list(touches):
+            vecteur = vecteurs.get(touche)
+            if vecteur:
+                for i in range(3):
+                    cible[i] += vecteur[i] * vitesse
+
+    def _camera_mvp(self, etat, largeur, hauteur):
+        import math as _math
+        angles = etat.get("angles") or [0.65, 0.48]
+        cible = etat.get("cible") or [0.0, 0.0, 0.0]
+        distance = max(0.5, float(etat.get("distance") or 10.0))
+        yaw, pitch = float(angles[0]), float(angles[1])
+        direction = (_math.sin(yaw) * _math.cos(pitch),
+                     _math.sin(pitch),
+                     _math.cos(yaw) * _math.cos(pitch))
+        avant = tuple(-v for v in direction)
+        droite = (-avant[2], 0.0, avant[0])
+        norme = _math.hypot(droite[0], droite[2]) or 1.0
+        droite = (droite[0] / norme, 0.0, droite[2] / norme)
+        haut = (droite[1] * avant[2] - droite[2] * avant[1],
+                droite[2] * avant[0] - droite[0] * avant[2],
+                droite[0] * avant[1] - droite[1] * avant[0])
+        focale = max(min(largeur, hauteur) * 0.95,
+                     min(largeur * 0.72, hauteur * 1.45))
+        prof_min = max(0.02, min(0.25, distance * 0.004))
+        camera = {"cible": list(cible), "distance": distance,
+                  "avant": avant, "droite": droite, "haut": haut,
+                  "focale": focale, "prof_min": prof_min}
+        mvp = _uabea_scene_mvp(camera, largeur, hauteur,
+                               etat.get("etendue"))
+        camera_pos = tuple(cible[i] - avant[i] * distance
+                           for i in range(3))
+        return camera, mvp, camera_pos
+
+    def _projeter(self, camera, largeur, hauteur, point):
+        cible = camera["cible"]
+        rel = [point[i] - cible[i] for i in range(3)]
+        z = sum(rel[i] * camera["avant"][i] for i in range(3))
+        profondeur = camera["distance"] + z
+        if profondeur < camera["prof_min"]:
+            return None
+        echelle = camera["focale"] / profondeur
+        return (largeur / 2 + sum(
+                    rel[i] * camera["droite"][i]
+                    for i in range(3)) * echelle,
+                hauteur / 2 - sum(
+                    rel[i] * camera["haut"][i]
+                    for i in range(3)) * echelle)
+
+
+    def _uniforme(self, prog, nom_u):
+        cle = (prog, nom_u)
+        if cle not in self._uniformes:
+            self._uniformes[cle] = self._f["glGetUniformLocation"](
+                prog, nom_u.encode())
+        return self._uniformes[cle]
+
+    def _matrice(self, prog, nom_u, matrice):
+        ct = self._ct
+        valeurs = (ct.c_float * 16)(*matrice)
+        self._f["glUniformMatrix4fv"](
+            self._uniforme(prog, nom_u), 1, 0, valeurs)
+
+    def _nouveau_buffer(self, octets):
+        ct = self._ct
+        buf = ct.c_uint(0)
+        self._f["glGenBuffers"](1, ct.byref(buf))
+        if not buf.value:
+            raise RuntimeError("glGenBuffers refusé")
+        self._f["glBindBuffer"](0x8892, buf.value)
+        self._f["glBufferData"](0x8892, len(octets),
+                                octets if octets else None,
+                                0x88E4)
+        return buf.value
+
+    def _maj_geo(self, etat):
+        import time as _temps_up
+        ct = self._ct
+        geo_id = etat.get("geo_id")
+        if geo_id is not None and geo_id != self._geo_id:
+            _t_up = _temps_up.perf_counter()
+            octets_geo = etat.get("geo_octets") or {}
+            # Validation AVANT tout upload/draw : un indice hors
+            # sommets ou des buffers incohérents peuvent tuer le
+            # pilote (crash dur) au lieu d'une erreur GL propre.
+            _pos = octets_geo.get("positions") or b""
+            _nb_sommets = len(_pos) // 12
+            _indices = octets_geo.get("indices") or b""
+            _meta = etat.get("geo_meta") or {}
+            if len(_pos) % 12 or any(
+                    len(octets_geo.get(cle) or b"") !=
+                    _nb_sommets * 12 for cle in
+                    ("normales", "couleurs", "ids")) or \
+                    len(_indices) % 4 or \
+                    int(_meta.get("nb_indices") or 0) != \
+                    len(_indices) // 4:
+                raise RuntimeError(
+                    "géométrie incohérente (tailles buffers/"
+                    "indices), natif arrêté, repli")
+            if _indices:
+                import array as _array_idx
+                _idx = _array_idx.array("I")
+                _idx.frombytes(_indices)
+                if _idx and max(_idx) >= _nb_sommets:
+                    raise RuntimeError(
+                        "indice hors sommets, natif arrêté, repli")
+            self._geo_tailles = {
+                cle: len(octets_geo.get(cle) or b"") for cle in
+                ("positions", "normales", "couleurs")}
+            anciens = self._vbos or []
+            self._vbos = [
+                self._nouveau_buffer(octets_geo.get(cle) or b"")
+                for cle in ("positions", "normales", "couleurs",
+                            "ids")]
+            # Element buffer
+            buf = ct.c_uint(0)
+            self._f["glGenBuffers"](1, ct.byref(buf))
+            if not buf.value:
+                raise RuntimeError("glGenBuffers indices refusé")
+            self._f["glBindBuffer"](0x8893, buf.value)
+            indices = octets_geo.get("indices") or b""
+            self._f["glBufferData"](0x8893, len(indices),
+                                    indices if indices else None,
+                                    0x88E4)
+            self._vbos.append(buf.value)
+            if anciens:
+                tab = (ct.c_uint * len(anciens))(*anciens)
+                self._f["glDeleteBuffers"](len(anciens), tab)
+            self._geo_id = geo_id
+            self._geo_meta = dict(etat.get("geo_meta") or {})
+            _ms_up = (_temps_up.perf_counter() - _t_up) * 1000.0
+            _octets_up = sum(
+                len(v or b"") for v in octets_geo.values())
+            with self._verrou:
+                self._stats.setdefault("phases_ms", {}).update({
+                    "upload_geo_ms": round(_ms_up, 1),
+                    "upload_geo_octets": _octets_up})
+            _journal_demarrage(
+                f"Scene natif phase upload_geo : {_ms_up:.0f} ms "
+                f"({_octets_up // 1024} Kio)")
+        for debut, pos_octets, nor_octets, coul_octets in \
+                etat.get("sales") or ():
+            if not self._vbos:
+                break
+            for tampon, donnees, taille_sommet, cle_t in (
+                    (self._vbos[0], pos_octets, 12, "positions"),
+                    (self._vbos[1], nor_octets, 12, "normales"),
+                    (self._vbos[2], coul_octets, 12, "couleurs")):
+                if donnees:
+                    _taille_buf = getattr(
+                        self, "_geo_tailles", {}).get(cle_t, 0)
+                    if debut < 0 or debut * taille_sommet + \
+                            len(donnees) > _taille_buf:
+                        raise RuntimeError(
+                            "tranche sale hors buffer, natif "
+                            "arrêté, repli")
+                    self._f["glBindBuffer"](0x8892, tampon)
+                    self._f["glBufferSubData"](
+                        0x8892, debut * taille_sommet,
+                        len(donnees), donnees)
+
+    def _preparer_ombre(self, etat):
+        ct = self._ct
+        gl = self._gl
+        f = self._f
+        cle = etat.get("ombre_cle")
+        if cle is None:
+            self._ombre_ok = False
+            return
+        if cle == self._ombre_cle:
+            return
+        taille = 2048
+        if not self._ombre_fbo:
+            fbo = ct.c_uint(0)
+            f["glGenFramebuffers"](1, ct.byref(fbo))
+            self._ombre_fbo = fbo.value
+            tex = ct.c_uint(0)
+            gl.glGenTextures(1, ct.byref(tex))
+            self._ombre_tex = tex.value
+            gl.glBindTexture(0x0DE1, self._ombre_tex)
+            gl.glTexImage2D(0x0DE1, 0, 0x81A6, taille, taille, 0,
+                            0x1902, 0x1405, None)
+            gl.glTexParameteri(0x0DE1, 0x2801, 0x2601)
+            gl.glTexParameteri(0x0DE1, 0x2800, 0x2601)
+            gl.glTexParameteri(0x0DE1, 0x2802, 0x812F)
+            gl.glTexParameteri(0x0DE1, 0x2803, 0x812F)
+            # Comparaison materielle (PCF hardware)
+            gl.glTexParameteri(0x0DE1, 0x884C, 0x884E)
+            gl.glTexParameteri(0x0DE1, 0x884D, 0x0203)
+            f["glBindFramebuffer"](0x8D40, self._ombre_fbo)
+            f["glFramebufferTexture2D"](
+                0x8D40, 0x8D00, 0x0DE1, self._ombre_tex, 0)
+            gl.glDrawBuffer(0)
+            gl.glReadBuffer(0)
+            if f["glCheckFramebufferStatus"](0x8D40) != 0x8CD5:
+                self._ombre_ok = False
+                self._ombre_cle = cle
+                f["glBindFramebuffer"](0x8D40, 0)
+                return
+        import time as _temps_ombre0
+        _t_ombre = _temps_ombre0.perf_counter()
+        centre = self._geo_meta.get("centre_ombre") or (0, 0, 0)
+        rayon = float(self._geo_meta.get("rayon_ombre") or 10.0)
+        lumiere = _uabea_lumiere_mvp(centre, rayon)
+        self._lumiere_mvp = lumiere
+        f["glBindFramebuffer"](0x8D40, self._ombre_fbo)
+        gl.glViewport(0, 0, taille, taille)
+        gl.glClear(0x0100)
+        gl.glEnable(0x0B71)
+        gl.glEnable(0x8037)  # POLYGON_OFFSET_FILL
+        gl.glPolygonOffset(2.0, 4.0)
+        f["glUseProgram"](self._prog_ombre)
+        self._matrice(self._prog_ombre, "lumiere_mvp", lumiere)
+        self._lier_geo((0,))
+        gl.glDrawElements(
+            0x0004, int(self._geo_meta.get("nb_indices") or 0),
+            0x1405, None)
+        gl.glDisable(0x8037)
+        self._ombre_cle = cle
+        self._ombre_ok = True
+        try:
+            import time as _temps_ombre
+            _ms_ombre = (_temps_ombre.perf_counter()
+                         - _t_ombre) * 1000.0
+            with self._verrou:
+                self._stats.setdefault("phases_ms", {})[
+                    "ombre_ms"] = round(_ms_ombre, 1)
+        except Exception:
+            pass
+
+    def _lier_geo(self, attributs):
+        f = self._f
+        tampons = {0: (self._vbos[0], 3), 1: (self._vbos[1], 3),
+                   2: (self._vbos[2], 3), 3: (self._vbos[3], 3)}
+        for index_attr in range(4):
+            if index_attr in attributs:
+                tampon, composantes = tampons[index_attr]
+                f["glBindBuffer"](0x8892, tampon)
+                f["glEnableVertexAttribArray"](index_attr)
+                f["glVertexAttribPointer"](
+                    index_attr, composantes, 0x1406, 0, 0, None)
+            else:
+                f["glDisableVertexAttribArray"](index_attr)
+        f["glBindBuffer"](0x8893, self._vbos[4])
+
+    def _preparer_cible(self, largeur, hauteur, msaa):
+        ct = self._ct
+        gl = self._gl
+        f = self._f
+        if not msaa:
+            f["glBindFramebuffer"](0x8D40, 0)
+            return 0
+        cle = (largeur, hauteur, msaa)
+        if cle != self._msaa_cle:
+            if not self._msaa_fbo:
+                fbo = ct.c_uint(0)
+                f["glGenFramebuffers"](1, ct.byref(fbo))
+                self._msaa_fbo = fbo.value
+                tampons = (ct.c_uint * 2)()
+                f["glGenRenderbuffers"](2, tampons)
+                self._msaa_coul, self._msaa_prof = \
+                    tampons[0], tampons[1]
+            f["glBindFramebuffer"](0x8D40, self._msaa_fbo)
+            f["glBindRenderbuffer"](0x8D41, self._msaa_coul)
+            f["glRenderbufferStorageMultisample"](
+                0x8D41, msaa, 0x8058, largeur, hauteur)
+            f["glFramebufferRenderbuffer"](
+                0x8D40, 0x8CE0, 0x8D41, self._msaa_coul)
+            f["glBindRenderbuffer"](0x8D41, self._msaa_prof)
+            f["glRenderbufferStorageMultisample"](
+                0x8D41, msaa, 0x81A6, largeur, hauteur)
+            f["glFramebufferRenderbuffer"](
+                0x8D40, 0x8D00, 0x8D41, self._msaa_prof)
+            self._msaa_cle = cle
+            self._msaa_ok = \
+                f["glCheckFramebufferStatus"](0x8D40) == 0x8CD5
+            if not self._msaa_ok:
+                f["glBindFramebuffer"](0x8D40, 0)
+                return 0
+        elif not getattr(self, "_msaa_ok", True):
+            f["glBindFramebuffer"](0x8D40, 0)
+            return 0
+        f["glBindFramebuffer"](0x8D40, self._msaa_fbo)
+        return self._msaa_fbo
+
+    def _dessiner_scene_gl(self, etat, largeur, hauteur, mvp,
+                           camera_pos, fond_seulement=False):
+        gl = self._gl
+        f = self._f
+        # Ciel Unity en plein ecran GPU (aucun rectangle canvas)
+        gl.glDisable(0x0B71)
+        gl.glDepthMask(0)
+        f["glUseProgram"](self._prog_ciel)
+        f["glBindBuffer"](0x8892, self._ciel_vbo)
+        f["glEnableVertexAttribArray"](0)
+        for index_attr in (1, 2, 3):
+            f["glDisableVertexAttribArray"](index_attr)
+        f["glVertexAttribPointer"](0, 2, 0x1406, 0, 0, None)
+        gl.glDrawArrays(0x0005, 0, 4)
+        gl.glDepthMask(1)
+        if fond_seulement or not self._vbos:
+            return
+        gl.glEnable(0x0B71)
+        gl.glDepthFunc(0x0203)
+        f["glUseProgram"](self._prog)
+        self._matrice(self._prog, "mvp", mvp)
+        self._matrice(self._prog, "lumiere_mvp",
+                      getattr(self, "_lumiere_mvp", mvp))
+        f["glUniform3f"](self._uniforme(self._prog, "camera_pos"),
+                         camera_pos[0], camera_pos[1], camera_pos[2])
+        f["glActiveTexture"](0x84C0)
+        gl.glBindTexture(0x0DE1, self._ombre_tex)
+        f["glUniform1i"](self._uniforme(self._prog, "ombre_map"), 0)
+        f["glUniform1i"](self._uniforme(self._prog, "ombre_active"),
+                         1 if getattr(self, "_ombre_ok", False) else 0)
+        f["glUniform1i"](self._uniforme(self._prog, "mode"), 0)
+        # Draw principal : position + normale seulement
+        self._lier_geo((0, 1))
+        gl.glDrawElements(
+            0x0004, int(self._geo_meta.get("nb_indices") or 0),
+            0x1405, None)
+        # Selection wireframe accent par-dessus
+        plage = etat.get("selection_plage")
+        if plage and plage[1] > 0:
+            accent = etat.get("accent") or (1.0, 0.2, 0.2)
+            f["glUniform3f"](
+                self._uniforme(self._prog, "uniforme"), *accent)
+            f["glUniform1i"](
+                self._uniforme(self._prog, "mode"), 2)
+            gl.glPolygonMode(0x0408, 0x1B01)
+            gl.glEnable(0x8037)
+            gl.glPolygonOffset(-2.0, -2.0)
+            gl.glLineWidth(2.0)
+            gl.glDrawElements(0x0004, int(plage[1]), 0x1405,
+                              self._ct.c_void_p(int(plage[0]) * 4))
+            gl.glPolygonMode(0x0408, 0x1B02)
+            gl.glDisable(0x8037)
+            gl.glLineWidth(1.0)
+            f["glUniform1i"](
+                self._uniforme(self._prog, "mode"), 0)
+
+    def _dessiner_lignes(self, etat, mvp):
+        import array as _array
+        gl = self._gl
+        f = self._f
+        version = etat.get("lignes_version")
+        if version is not None and version != self._ligne_version:
+            valeurs = _array.array("f")
+            for a, b, couleur in etat.get("lignes") or ():
+                valeurs.extend((a[0], a[1], a[2], couleur[0],
+                                couleur[1], couleur[2]))
+                valeurs.extend((b[0], b[1], b[2], couleur[0],
+                                couleur[1], couleur[2]))
+            self._ligne_nb = len(valeurs) // 6
+            if not self._ligne_vbo:
+                buf = self._ct.c_uint(0)
+                f["glGenBuffers"](1, self._ct.byref(buf))
+                self._ligne_vbo = buf.value
+            f["glBindBuffer"](0x8892, self._ligne_vbo)
+            f["glBufferData"](0x8892, len(valeurs) * 4,
+                              valeurs.tobytes(), 0x88E8)
+            self._ligne_version = version
+        if not self._ligne_nb:
+            return
+        gl.glDisable(0x0B71)
+        f["glUseProgram"](self._prog)
+        self._matrice(self._prog, "mvp", mvp)
+        f["glUniform1i"](self._uniforme(self._prog, "mode"), 3)
+        f["glBindBuffer"](0x8892, self._ligne_vbo)
+        f["glEnableVertexAttribArray"](0)
+        f["glVertexAttribPointer"](0, 3, 0x1406, 0, 24, None)
+        f["glDisableVertexAttribArray"](1)
+        f["glEnableVertexAttribArray"](2)
+        f["glVertexAttribPointer"](
+            2, 3, 0x1406, 0, 24, self._ct.c_void_p(12))
+        f["glDisableVertexAttribArray"](3)
+        f["glBindBuffer"](0x8893, 0)
+        gl.glLineWidth(1.0)
+        gl.glDrawArrays(0x0001, 0, self._ligne_nb)
+        f["glUniform1i"](self._uniforme(self._prog, "mode"), 0)
+        gl.glEnable(0x0B71)
+
+    def _dessiner_points(self, etat, camera, largeur, hauteur, mvp):
+        import array as _array
+        gl = self._gl
+        f = self._f
+        valeurs = _array.array("f")
+        for pos, nom, choisi, actif, rayon in \
+                etat.get("reperes") or ():
+            if self._projeter(camera, largeur, hauteur, pos) is None:
+                continue
+            if choisi:
+                couleur = etat.get("accent") or (1.0, 0.2, 0.2)
+            elif actif:
+                couleur = (1.0, 0.85, 0.35)
+            else:
+                couleur = (0.62, 0.75, 0.9)
+            valeurs.extend((pos[0], pos[1], pos[2], couleur[0],
+                            couleur[1], couleur[2],
+                            max(8.0, float(rayon or 5) * 2.0)))
+        if not valeurs:
+            return
+        if not self._point_vbo:
+            buf = self._ct.c_uint(0)
+            f["glGenBuffers"](1, self._ct.byref(buf))
+            self._point_vbo = buf.value
+        f["glBindBuffer"](0x8892, self._point_vbo)
+        if len(valeurs) * 4 > self._point_capacite:
+            self._point_capacite = len(valeurs) * 4
+            f["glBufferData"](0x8892, self._point_capacite,
+                              valeurs.tobytes(), 0x88E8)
+        else:
+            f["glBufferData"](0x8892, self._point_capacite, None,
+                              0x88E8)
+            f["glBufferSubData"](0x8892, 0, len(valeurs) * 4,
+                                 valeurs.tobytes())
+        gl.glDisable(0x0B71)
+        f["glUseProgram"](self._prog_point)
+        self._matrice(self._prog_point, "mvp", mvp)
+        f["glEnableVertexAttribArray"](0)
+        f["glVertexAttribPointer"](0, 3, 0x1406, 0, 28, None)
+        f["glEnableVertexAttribArray"](1)
+        f["glVertexAttribPointer"](
+            1, 3, 0x1406, 0, 28, self._ct.c_void_p(12))
+        f["glEnableVertexAttribArray"](2)
+        f["glVertexAttribPointer"](
+            2, 1, 0x1406, 0, 28, self._ct.c_void_p(24))
+        f["glDisableVertexAttribArray"](3)
+        f["glBindBuffer"](0x8893, 0)
+        gl.glDrawArrays(0x0000, 0, len(valeurs) // 7)
+        gl.glEnable(0x0B71)
+
+    def _dessiner_overlay(self, etat, camera, largeur, hauteur):
+        import array as _array
+        import math as _math
+        gl = self._gl
+        f = self._f
+        atlas = self._atlas
+        sommets = _array.array("f")
+        fond = (0.06, 0.075, 0.095, 0.92)
+        blanc = (1.0, 1.0, 1.0, 1.0)
+        jaune = (1.0, 0.84, 0.31, 1.0)
+        bleu = (0.81, 0.94, 1.0, 1.0)
+        # HUD haut + diagnostic + aide bas
+        hud = etat.get("hud") or ""
+        if hud:
+            larg = min(largeur - 16,
+                       _uabea_overlay_largeur_texte(
+                           atlas, hud, 15) + 16)
+            _uabea_overlay_quad(sommets, 8, 8, larg, 24, fond)
+            _uabea_overlay_texte(sommets, atlas, hud, 16, 12, 15,
+                                 blanc, largeur - 32)
+        diagnostic = etat.get("diagnostic") or ""
+        if diagnostic:
+            texte = "! " + diagnostic
+            larg = min(largeur - 16,
+                       _uabea_overlay_largeur_texte(
+                           atlas, texte, 14) + 16)
+            _uabea_overlay_quad(sommets, 8, 34, larg, 22, fond)
+            _uabea_overlay_texte(sommets, atlas, texte, 16, 38, 14,
+                                 jaune, largeur - 32)
+        aide = etat.get("aide") or ""
+        if aide:
+            _uabea_overlay_quad(sommets, 8, hauteur - 30,
+                                largeur - 16, 22, fond)
+            _uabea_overlay_texte(sommets, atlas, aide, 16,
+                                 hauteur - 26, 14, bleu,
+                                 largeur - 32)
+        # Labels reperes (limites : lisible, pas de soupe de texte)
+        reperes = etat.get("reperes") or ()
+        if 0 < len(reperes) <= 35:
+            for pos, nom, choisi, actif, rayon in reperes:
+                ecran = self._projeter(camera, largeur, hauteur, pos)
+                if ecran is None or not nom:
+                    continue
+                _uabea_overlay_texte(
+                    sommets, atlas, str(nom)[:28],
+                    ecran[0] + 9, ecran[1] - 7, 13,
+                    blanc if choisi else (0.85, 0.9, 0.97, 0.95))
+        # Gizmo W/E/R epais + poignees + labels X/Y/Z
+        gizmo = etat.get("gizmo")
+        if gizmo:
+            origine_m = gizmo["origine"]
+            origine = self._projeter(camera, largeur, hauteur,
+                                     origine_m)
+            if origine is not None:
+                # Longueur proportionnelle à l'objet, recalculée
+                # à chaque image du thread de rendu depuis le
+                # rayon de l'objet : bornée écran même pendant
+                # un ZQSD/zoom entre deux poussées UI (250 ms),
+                # pas besoin de dézoomer pour voir les poignées.
+                _rel_gz = [origine_m[i] - camera["cible"][i]
+                           for i in range(3)]
+                _prof_gz = camera["distance"] + sum(
+                    _rel_gz[i] * camera["avant"][i]
+                    for i in range(3))
+                _echelle_gz = (camera["focale"] / _prof_gz
+                               if _prof_gz > 0 else 0.0)
+                longueur = _uabea_gizmo_longueur(
+                    gizmo.get("rayon"), _echelle_gz,
+                    largeur, hauteur)
+                if not longueur > 0:
+                    longueur = float(gizmo.get("longueur") or 0.0)
+                if not longueur > 0:
+                    longueur = max(0.05, float(
+                        etat.get("distance") or 10.0) * 0.2)
+                outil = gizmo.get("outil")
+                for direction, u, v, couleur, label in \
+                        gizmo["axes"]:
+                    bout_m = tuple(origine_m[i]
+                                   + direction[i] * longueur
+                                   for i in range(3))
+                    bout = self._projeter(camera, largeur, hauteur,
+                                          bout_m)
+                    if bout is None:
+                        continue
+                    coul = (couleur[0], couleur[1], couleur[2], 1.0)
+                    if outil == "rotate":
+                        points_cercle = []
+                        for pas in range(37):
+                            angle = pas / 36.0 * 2 * _math.pi
+                            point_m = tuple(
+                                origine_m[i] + (
+                                    u[i] * _math.cos(angle)
+                                    + v[i] * _math.sin(angle))
+                                * longueur for i in range(3))
+                            ecran_p = self._projeter(
+                                camera, largeur, hauteur, point_m)
+                            if ecran_p is not None:
+                                points_cercle.append(ecran_p)
+                        for a_p, b_p in zip(points_cercle,
+                                            points_cercle[1:]):
+                            _uabea_overlay_ligne_epaisse(
+                                sommets, a_p, b_p, 3.0, coul)
+                    else:
+                        _uabea_overlay_ligne_epaisse(
+                            sommets, origine, bout, 3.5, coul)
+                        taille_p = 12 if outil == "scale" else 10
+                        _uabea_overlay_quad(
+                            sommets, bout[0] - taille_p / 2,
+                            bout[1] - taille_p / 2,
+                            taille_p, taille_p, coul)
+                    _uabea_overlay_texte(
+                        sommets, atlas, label,
+                        bout[0] + 8, bout[1] - 8, 15, coul)
+                # Centre blanc/accent
+                accent = etat.get("accent") or (1.0, 0.2, 0.2)
+                _uabea_overlay_quad(sommets, origine[0] - 5,
+                                    origine[1] - 5, 10, 10,
+                                    (1, 1, 1, 1))
+                _uabea_overlay_quad(sommets, origine[0] - 3,
+                                    origine[1] - 3, 6, 6,
+                                    (accent[0], accent[1],
+                                     accent[2], 1.0))
+                nom_sel = gizmo.get("nom")
+                if nom_sel:
+                    _uabea_overlay_texte(
+                        sommets, atlas, str(nom_sel)[:40],
+                        origine[0] + 12, origine[1] + 8, 14, blanc)
+        if not sommets:
+            return
+        if not self._overlay_vbo:
+            buf = self._ct.c_uint(0)
+            f["glGenBuffers"](1, self._ct.byref(buf))
+            self._overlay_vbo = buf.value
+        f["glBindBuffer"](0x8892, self._overlay_vbo)
+        if len(sommets) * 4 > self._overlay_capacite:
+            self._overlay_capacite = len(sommets) * 4
+            f["glBufferData"](0x8892, self._overlay_capacite,
+                              sommets.tobytes(), 0x88E8)
+        else:
+            f["glBufferData"](0x8892, self._overlay_capacite, None,
+                              0x88E8)
+            f["glBufferSubData"](0x8892, 0, len(sommets) * 4,
+                                 sommets.tobytes())
+        gl.glDisable(0x0B71)
+        gl.glEnable(0x0BE2)  # BLEND
+        gl.glBlendFunc(0x0302, 0x0303)
+        f["glUseProgram"](self._prog_overlay)
+        f["glUniform2f"](
+            self._uniforme(self._prog_overlay, "viewport"),
+            float(largeur), float(hauteur))
+        f["glActiveTexture"](0x84C0)
+        gl.glBindTexture(0x0DE1, self._atlas_tex)
+        f["glUniform1i"](
+            self._uniforme(self._prog_overlay, "atlas"), 0)
+        f["glEnableVertexAttribArray"](0)
+        f["glVertexAttribPointer"](0, 2, 0x1406, 0, 32, None)
+        f["glEnableVertexAttribArray"](1)
+        f["glVertexAttribPointer"](
+            1, 2, 0x1406, 0, 32, self._ct.c_void_p(8))
+        f["glEnableVertexAttribArray"](2)
+        f["glVertexAttribPointer"](
+            2, 4, 0x1406, 0, 32, self._ct.c_void_p(16))
+        f["glDisableVertexAttribArray"](3)
+        f["glBindBuffer"](0x8893, 0)
+        gl.glDrawArrays(0x0004, 0, len(sommets) // 8)
+        gl.glDisable(0x0BE2)
+        gl.glEnable(0x0B71)
+
+    def _dessiner_image(self, etat):
+        gl = self._gl
+        f = self._f
+        largeur, hauteur = self._taille
+        largeur = max(1, int(largeur))
+        hauteur = max(1, int(hauteur))
+        self._maj_geo(etat)
+        self._preparer_ombre(etat)
+        camera, mvp, camera_pos = self._camera_mvp(
+            etat, largeur, hauteur)
+        msaa = int(etat.get("msaa") or 0)
+        cible_fbo = self._preparer_cible(largeur, hauteur, msaa)
+        gl.glViewport(0, 0, largeur, hauteur)
+        gl.glClearColor(0.08, 0.62, 0.85, 1.0)
+        gl.glClear(0x4100)
+        self._dessiner_scene_gl(etat, largeur, hauteur, mvp,
+                                camera_pos)
+        self._dessiner_lignes(etat, mvp)
+        self._dessiner_points(etat, camera, largeur, hauteur, mvp)
+        self._dessiner_overlay(etat, camera, largeur, hauteur)
+        if cible_fbo:
+            # Blit GPU MSAA -> fenetre (aucun passage CPU)
+            f["glBindFramebuffer"](0x8CA8, cible_fbo)
+            f["glBindFramebuffer"](0x8CA9, 0)
+            f["glBlitFramebuffer"](
+                0, 0, largeur, hauteur, 0, 0, largeur, hauteur,
+                0x4000, 0x2600)
+            f["glBindFramebuffer"](0x8D40, 0)
+
+    def _pick_gl(self, etat, x, y):
+        ct = self._ct
+        gl = self._gl
+        f = self._f
+        largeur, hauteur = self._taille
+        if not self._vbos or x < 0 or y < 0 or \
+                x >= largeur or y >= hauteur:
+            return None
+        cle = (largeur, hauteur)
+        if cle != self._pick_cle:
+            if not self._pick_fbo:
+                fbo = ct.c_uint(0)
+                f["glGenFramebuffers"](1, ct.byref(fbo))
+                self._pick_fbo = fbo.value
+                tex = ct.c_uint(0)
+                gl.glGenTextures(1, ct.byref(tex))
+                self._pick_tex = tex.value
+                tampon = ct.c_uint(0)
+                f["glGenRenderbuffers"](1, ct.byref(tampon))
+                self._pick_prof = tampon.value
+            gl.glBindTexture(0x0DE1, self._pick_tex)
+            gl.glTexImage2D(0x0DE1, 0, 0x8058, largeur, hauteur, 0,
+                            0x1908, 0x1401, None)
+            gl.glTexParameteri(0x0DE1, 0x2801, 0x2600)
+            gl.glTexParameteri(0x0DE1, 0x2800, 0x2600)
+            f["glBindFramebuffer"](0x8D40, self._pick_fbo)
+            f["glFramebufferTexture2D"](
+                0x8D40, 0x8CE0, 0x0DE1, self._pick_tex, 0)
+            f["glBindRenderbuffer"](0x8D41, self._pick_prof)
+            f["glRenderbufferStorage"](
+                0x8D41, 0x81A6, largeur, hauteur)
+            f["glFramebufferRenderbuffer"](
+                0x8D40, 0x8D00, 0x8D41, self._pick_prof)
+            if f["glCheckFramebufferStatus"](0x8D40) != 0x8CD5:
+                f["glBindFramebuffer"](0x8D40, 0)
+                return None
+            self._pick_cle = cle
+        self._maj_geo(etat)
+        camera, mvp, camera_pos = self._camera_mvp(
+            etat, largeur, hauteur)
+        f["glBindFramebuffer"](0x8D40, self._pick_fbo)
+        gl.glViewport(0, 0, largeur, hauteur)
+        gl.glClearColor(0.0, 0.0, 0.0, 0.0)
+        gl.glClear(0x4100)
+        gl.glEnable(0x0B71)
+        f["glUseProgram"](self._prog)
+        self._matrice(self._prog, "mvp", mvp)
+        f["glUniform1i"](self._uniforme(self._prog, "mode"), 1)
+        self._lier_geo((0, 3))
+        gl.glDrawElements(
+            0x0004, int(self._geo_meta.get("nb_indices") or 0),
+            0x1405, None)
+        f["glUniform1i"](self._uniforme(self._prog, "mode"), 0)
+        pixel = (ct.c_ubyte * 4)()
+        gl.glPixelStorei(0x0CF5, 1)
+        gl.glReadPixels(int(x), int(hauteur - 1 - y), 1, 1,
+                        0x1908, 0x1401, pixel)
+        f["glBindFramebuffer"](0x8D40, 0)
+        identifiant = pixel[0] | (pixel[1] << 8) | (pixel[2] << 16)
+        return identifiant - 1 if identifiant else None
+
+
+def _uabea_lod_clustering(sommets, triangles, uvs, plafond,
+                          couleurs=None, normales=None):
+    """LOD sans trous : regroupe les sommets voisins en cellules.
+
+    Échantillonner 1 triangle sur N laissait des rayures/trous
+    dans le modèle. Ici les sommets d'une même cellule fusionnent
+    (position/UV moyens), les triangles dégénérés tombent, la
+    surface reste couverte. Retourne (sommets, uvs, triangles).
+    """
+    if plafond <= 0 or len(triangles) <= plafond:
+        if normales is not None:
+            return sommets, uvs, triangles, couleurs, normales
+        return sommets, uvs, triangles, couleurs
+    bas = [min(p[i] for p in sommets) for i in range(3)]
+    haut = [max(p[i] for p in sommets) for i in range(3)]
+    etendues = [max(haut[i] - bas[i], 1e-9) for i in range(3)]
+    resolution = max(8, min(128, int(plafond ** 0.5 * 1.6)))
+    meilleur = None
+    # Sous-meshs par sommet : un sommet partagé par deux
+    # sous-meshs (couture matériau/UV) donne UN sommet LOD par
+    # sous-mesh. Avant, la fusion traversait les coutures : UV
+    # moyennés entre deux matériaux, texture baveuse au raccord.
+    usages = {}
+    for tri in triangles:
+        sous_tri = tri[3] if len(tri) > 3 else 0
+        for numero in tri[:3]:
+            usages.setdefault(numero, set()).add(sous_tri)
+    while resolution >= 3:
+        cellules = {}
+        remap = {}
+        for numero, point in enumerate(sommets):
+            cle_cellule = tuple(min(resolution - 1, int(
+                (point[i] - bas[i]) / etendues[i] * resolution))
+                for i in range(3))
+            for sous_tri in usages.get(numero) or (0,):
+                cle = (cle_cellule, sous_tri)
+                entree = cellules.get(cle)
+                if entree is None:
+                    entree = cellules[cle] = [len(cellules),
+                                              [0.0, 0.0, 0.0],
+                                              [0.0, 0.0], 0,
+                                              [0.0, 0.0, 0.0],
+                                              [0.0, 0.0, 0.0]]
+                remap[(numero, sous_tri)] = entree[0]
+                for i in range(3):
+                    entree[1][i] += point[i]
+                if uvs and numero < len(uvs):
+                    entree[2][0] += uvs[numero][0]
+                    entree[2][1] += uvs[numero][1]
+                if couleurs and numero < len(couleurs):
+                    for j in range(3):
+                        entree[4][j] += couleurs[numero][j]
+                if normales and numero < len(normales) \
+                        and normales[numero] is not None \
+                        and len(normales[numero]) >= 3:
+                    for j in range(3):
+                        entree[5][j] += normales[numero][j]
+                entree[3] += 1
+        nouveaux = [None] * len(cellules)
+        nouveaux_uvs = [None] * len(cellules) if uvs else None
+        nouvelles_couleurs = [None] * len(cellules) \
+            if couleurs else None
+        nouvelles_normales = [None] * len(cellules) \
+            if normales else None
+        for entree in cellules.values():
+            nouveaux[entree[0]] = tuple(
+                v / entree[3] for v in entree[1])
+            if nouveaux_uvs is not None:
+                nouveaux_uvs[entree[0]] = (
+                    entree[2][0] / entree[3],
+                    entree[2][1] / entree[3])
+            if nouvelles_couleurs is not None:
+                nouvelles_couleurs[entree[0]] = tuple(
+                    v / entree[3] for v in entree[4])
+            if nouvelles_normales is not None:
+                _nn = sum(v * v for v in entree[5]) ** 0.5
+                nouvelles_normales[entree[0]] = tuple(
+                    v / _nn for v in entree[5]) if _nn > 1e-9 \
+                    else (0.0, 1.0, 0.0)
+        vus = set()
+        nouveaux_tri = []
+        for tri in triangles:
+            sous_tri = tri[3] if len(tri) > 3 else 0
+            a = remap[(tri[0], sous_tri)]
+            b = remap[(tri[1], sous_tri)]
+            c = remap[(tri[2], sous_tri)]
+            if a == b or b == c or a == c:
+                continue
+            cle_tri = (sous_tri, tuple(sorted((a, b, c))))
+            if cle_tri in vus:
+                continue
+            vus.add(cle_tri)
+            nouveaux_tri.append((a, b, c, sous_tri))
+        meilleur = (nouveaux, nouveaux_uvs, nouveaux_tri,
+                    nouvelles_couleurs) + (
+                    (nouvelles_normales,)
+                    if normales is not None else ())
+        if len(nouveaux_tri) <= plafond * 1.15:
+            break
+        resolution = int(resolution * 0.72)
+    return meilleur
+
+def _uabea_cadrage_preview(tournes, rayon, largeur, hauteur,
+                           zoom=1.0, pan=(0.0, 0.0)):
+    """Cadrage Previewer exact, perspective incluse.
+
+    tournes : sommets tournés relatifs au centre du modèle.
+    Projette TOUS les sommets (pas un échantillon) avec le vrai
+    facteur perspective, puis échelle/origine pour que le modèle
+    tienne dans la fenêtre moins les marges et le pied de page.
+    Avant, les bornes ignoraient la perspective : le haut et les
+    côtés du modèle sortaient de la fenêtre (coupés).
+    """
+    if not tournes:
+        return None
+    z_max = max(abs(q[2]) for q in tournes)
+    distance = max(rayon * 6.0, z_max * 2.4, 1e-6)
+    projetes = [(q[0] * distance / (distance - q[2]),
+                 q[1] * distance / (distance - q[2]))
+                for q in tournes]
+    bas_x = min(q[0] for q in projetes)
+    haut_x = max(q[0] for q in projetes)
+    bas_y = min(q[1] for q in projetes)
+    haut_y = max(q[1] for q in projetes)
+    span_x = max(haut_x - bas_x, 1e-9)
+    span_y = max(haut_y - bas_y, 1e-9)
+    echelle = min((largeur - 36) / span_x,
+                  (hauteur - 58) / span_y) * zoom
+    origine_x = largeur / 2 + pan[0] \
+        - (bas_x + haut_x) / 2 * echelle
+    origine_y = (hauteur - 34) / 2 - pan[1] \
+        + (bas_y + haut_y) / 2 * echelle
+    return {"distance": distance, "echelle": echelle,
+            "origine_x": origine_x, "origine_y": origine_y,
+            "bornes_ecran": (
+                origine_x + bas_x * echelle,
+                origine_y - haut_y * echelle,
+                origine_x + haut_x * echelle,
+                origine_y - bas_y * echelle)}
 
 def _uabea_sous_maillages_champs(champs):
     sortie = []
@@ -14315,10 +21352,418 @@ def _uabea_sous_maillages_champs(champs):
             "baseVertex": lire("baseVertex", "m_BaseVertex")})
     return sortie
 
+def _uabea_mesh_raison_erreur(erreur):
+    """Catégorie courte d'un échec de décodage mesh (diagnostic)."""
+    texte = str(erreur or "").lower()
+    if "compress" in texte or "packed" in texte:
+        return "mesh compressé"
+    if ".ress" in texte or "stream" in texte or "ressource" in texte:
+        return "streaming .resS"
+    if "canal" in texte or "vertex buffer" in texte or \
+            "positions" in texte or "sommets" in texte:
+        return "canaux/sommets"
+    if "triangle" in texte or "index" in texte or \
+            "topologie" in texte:
+        return "index/topologie"
+    if "introuvable" in texte or "absent" in texte:
+        return "données introuvables"
+    return "autre format"
+
+def _uabea_mesh_stream_slice(modele, objet, champs=None):
+    """(octets .resS ou None, description, raison si échec).
+
+    StreamingInfo = m_Offset u64, m_Size u32, m_Path string. Le
+    chemin peut être complet (« archive:/CAB-…/sharedassets0.
+    assets.resS ») : on cherche la chaîne préfixée par sa longueur
+    qui contient le nom de la ressource, pas seulement les 8 octets
+    avant le nom (ancien bug : chemin long = slice introuvable).
+    """
+    payload = objet["payload"]
+    endian = objet["sf"]["endian"]
+    champs = champs or {}
+    info = champs.get("m_StreamData") or {}
+    if isinstance(info, dict) and info:
+        chemin = str(info.get("m_Path") or info.get("path") or "")
+        offset = int(info.get("m_Offset") or info.get("offset") or 0)
+        taille = int(info.get("m_Size") or info.get("size") or 0)
+        if chemin and taille > 0:
+            ressource = _uabea_ressource_par_nom(modele, chemin)
+            if ressource is None:
+                return None, chemin, \
+                    f"ressource streaming absente : {chemin}"
+            data = _uabea_ressource_data(modele, ressource)
+            if offset + taille <= len(data):
+                return data[offset:offset + taille], chemin, ""
+            return None, chemin, (
+                f"streaming .resS tronqué : offset {offset} + "
+                f"{taille} > {len(data)} octets ({chemin})")
+    meilleur = None
+    for ressource in modele.get("ressources", []):
+        nom_res = os.path.basename(
+            str(ressource.get("nom") or "").replace("\\", "/"))
+        if not nom_res.lower().endswith((".ress", ".resource")):
+            continue
+        bas = payload.lower()
+        cible = nom_res.lower().encode()
+        depart = 0
+        while True:
+            pos_nom = bas.find(cible, depart)
+            if pos_nom < 0:
+                break
+            depart = pos_nom + 1
+            # Chaîne préfixée longueur contenant ce nom
+            for debut_chaine in range(max(0, pos_nom - 512),
+                                      pos_nom + 1):
+                if debut_chaine + 4 > len(payload):
+                    continue
+                longueur = struct.unpack(
+                    endian + "i",
+                    payload[debut_chaine:debut_chaine + 4])[0]
+                debut_texte = debut_chaine + 4
+                if longueur < len(nom_res) or longueur > 1024 or \
+                        debut_texte > pos_nom or \
+                        debut_texte + longueur < pos_nom + len(nom_res) or \
+                        debut_texte + longueur > len(payload):
+                    continue
+                texte = payload[debut_texte:debut_texte + longueur]
+                if any(b < 32 or b > 126 for b in texte):
+                    continue
+                for taille_offset in (8, 4):
+                    debut_info = debut_chaine - 4 - taille_offset
+                    if debut_info < 0:
+                        continue
+                    if taille_offset == 8:
+                        offset = struct.unpack(
+                            endian + "Q",
+                            payload[debut_info:debut_info + 8])[0]
+                    else:
+                        offset = struct.unpack(
+                            endian + "I",
+                            payload[debut_info:debut_info + 4])[0]
+                    taille = struct.unpack(
+                        endian + "I",
+                        payload[debut_info + taille_offset:
+                                debut_info + taille_offset + 4])[0]
+                    if not 0 < taille <= 512 * 1024 * 1024 or \
+                            offset > 512 * 1024 * 1024:
+                        continue
+                    data = _uabea_ressource_data(modele, ressource)
+                    if offset + taille > len(data):
+                        continue
+                    score = longueur + (1000 if taille_offset == 8
+                                        else 0)
+                    if meilleur is None or score > meilleur[0]:
+                        meilleur = (score,
+                                    data[offset:offset + taille],
+                                    texte.decode("utf-8", "replace"))
+    if meilleur is not None:
+        return meilleur[1], meilleur[2], ""
+    # Chemin .resS lisible mais ressource absente du bundle ouvert
+    for motif in re.findall(rb"[ -~]{4,200}\.(?:resS|resource)",
+                            payload):
+        chemin = motif.decode("utf-8", "replace")
+        if _uabea_ressource_par_nom(modele, chemin) is None:
+            return None, chemin, \
+                f"ressource streaming absente : {chemin}"
+    return None, "", ""
+
+def _uabea_packed_lire(payload, pos, endian, flottant):
+    """PackedFloatVector/PackedIntVector à pos, ou None si invalide."""
+    debut = pos
+    if pos + 4 > len(payload):
+        return None
+    num = struct.unpack(endian + "I", payload[pos:pos + 4])[0]
+    pos += 4
+    if num > 20_000_000:
+        return None
+    plage = depart = 0.0
+    if flottant:
+        if pos + 8 > len(payload):
+            return None
+        plage, depart = struct.unpack(
+            endian + "ff", payload[pos:pos + 8])
+        pos += 8
+        import math as _math
+        if not (_math.isfinite(plage) and _math.isfinite(depart)) or \
+                abs(plage) > 1e9 or abs(depart) > 1e9:
+            return None
+    if pos + 4 > len(payload):
+        return None
+    taille_data = struct.unpack(endian + "i", payload[pos:pos + 4])[0]
+    pos += 4
+    if taille_data < 0 or taille_data > len(payload) or \
+            pos + taille_data > len(payload):
+        return None
+    data = payload[pos:pos + taille_data]
+    pos = (pos + taille_data + 3) // 4 * 4
+    if pos >= len(payload):
+        return None
+    bits = payload[pos]
+    pos = (pos + 1 + 3) // 4 * 4
+    if bits > 32:
+        return None
+    if num == 0:
+        if taille_data > 8:
+            return None
+    else:
+        if bits == 0:
+            return None
+        attendu = (num * bits + 7) // 8
+        if taille_data < attendu or taille_data > attendu + 8:
+            return None
+    return {"num": num, "range": plage, "start": depart,
+            "data": data, "bits": bits, "fin": pos, "debut": debut}
+
+def _uabea_packed_ints(packed):
+    num = int(packed.get("num") or 0)
+    bits = int(packed.get("bits") or 0)
+    data = packed.get("data") or b""
+    if num <= 0 or bits <= 0:
+        return [0] * max(0, num)
+    masque = (1 << bits) - 1
+    sortie = []
+    accumulateur = 0
+    bits_acc = 0
+    index = 0
+    for _ in range(num):
+        while bits_acc < bits:
+            if index >= len(data):
+                accumulateur |= 0 << bits_acc
+                bits_acc += 8
+            else:
+                accumulateur |= data[index] << bits_acc
+                index += 1
+                bits_acc += 8
+        sortie.append(accumulateur & masque)
+        accumulateur >>= bits
+        bits_acc -= bits
+    return sortie
+
+def _uabea_packed_floats(packed):
+    ints = _uabea_packed_ints(packed)
+    bits = int(packed.get("bits") or 0)
+    if bits <= 0:
+        return [float(packed.get("start") or 0.0)] * len(ints)
+    maximum = float((1 << bits) - 1)
+    plage = float(packed.get("range") or 0.0)
+    depart = float(packed.get("start") or 0.0)
+    return [depart + v * plage / maximum for v in ints]
+
+def _uabea_mesh_compressed_resultat(objet, packed, sous_maillages,
+                                    index_format, source):
+    """Mesh depuis CompressedMesh (vertices/UV/normals/triangles)."""
+    import math as _math
+    verts = packed.get("m_Vertices") or {}
+    tris = packed.get("m_Triangles") or {}
+    if not verts.get("num") or verts["num"] % 3 or \
+            not tris.get("num") or tris["num"] % 3:
+        raise _UabeaErreur(
+            "mesh compressé : PackedBitVector vertices/triangles "
+            f"invalides ({verts.get('num')}/{tris.get('num')})")
+    compte = verts["num"] // 3
+    if compte > 2_000_000:
+        raise _UabeaErreur(f"mesh compressé : {compte} sommets")
+    valeurs = _uabea_packed_floats(verts)
+    positions = [tuple(valeurs[i * 3:i * 3 + 3])
+                 for i in range(compte)]
+    if any(not _math.isfinite(v) for p in positions for v in p):
+        raise _UabeaErreur("mesh compressé : sommets non finis")
+    indices = _uabea_packed_ints(tris)
+    if indices and (min(indices) < 0 or max(indices) >= compte):
+        raise _UabeaErreur(
+            "mesh compressé : indices hors sommets "
+            f"({min(indices)}..{max(indices)} pour {compte})")
+    uvs = None
+    uv_packed = packed.get("m_UV") or {}
+    if uv_packed.get("num"):
+        uv_info = int(packed.get("m_UVInfo") or 0)
+        dimension = 2
+        if uv_info:
+            bits_uv = uv_info & 0xF
+            if bits_uv & 4:
+                dimension = 1 + (bits_uv & 3)
+        if uv_packed["num"] >= compte * dimension:
+            uv_valeurs = _uabea_packed_floats(uv_packed)
+            uvs = [tuple(uv_valeurs[i * dimension:
+                                     i * dimension + 2])
+                   for i in range(compte)]
+    normales = None
+    norm_packed = packed.get("m_Normals") or {}
+    if norm_packed.get("num", 0) >= compte * 2:
+        xy = _uabea_packed_floats(norm_packed)
+        signes = _uabea_packed_ints(packed.get("m_NormalSigns") or {})
+        normales = []
+        for i in range(compte):
+            x, y = xy[i * 2], xy[i * 2 + 1]
+            z2 = 1.0 - x * x - y * y
+            z = _math.sqrt(z2) if z2 > 0 else 0.0
+            if i < len(signes) and signes[i] == 0:
+                z = -z
+            normales.append((x, y, z))
+        if not any(sum(v * v for v in n) > 1e-12
+                   for n in normales):
+            normales = None
+    couleurs = None
+    couleurs_packed = packed.get("m_FloatColors") or \
+        packed.get("m_Colors") or {}
+    if couleurs_packed.get("num", 0) >= compte * 3:
+        valeurs_c = _uabea_packed_floats(couleurs_packed)
+        pas_c = 4 if couleurs_packed["num"] >= compte * 4 else 3
+        couleurs = [tuple(max(0.0, min(1.0, valeurs_c[i * pas_c + j]))
+                          for j in range(3)) for i in range(compte)]
+        if all(v > 0.995 for c in couleurs for v in c):
+            couleurs = None
+    sous = []
+    for s in sous_maillages or []:
+        copie = dict(s)
+        copie["firstByte"] = int(copie.get("firstByte", 0) or 0) // \
+            (4 if index_format == 1 else 2)
+        copie["_en_indices"] = True
+        sous.append(copie)
+    triangles, avertissements = _uabea_triangles_mesh(
+        indices, sous, compte)
+    if not triangles:
+        raise _UabeaErreur(
+            "mesh compressé : aucun triangle valide "
+            f"({len(indices)} indices, {compte} sommets)")
+    centre, rayon = _uabea_mesh_bornes(positions)
+    return {"nom": objet.get("nom") or f"Mesh #{objet['path_id']}",
+            "sommets": positions, "uvs": uvs, "normales": normales,
+            "couleurs": couleurs,
+            "triangles": triangles, "indices": len(indices),
+            "centre_local": centre, "rayon_local": rayon,
+            "bornes_local": _uabea_mesh_bornes_local(positions),
+            "sous_maillages": len(sous) or 1, "source": source,
+            "avertissements": avertissements}
+
+def _uabea_mesh_compressed_champs(objet, champs, sous_maillages,
+                                  index_format):
+    """CompressedMesh via arbre de types (spans m_Data), ou None."""
+    comp = champs.get("m_CompressedMesh") or {}
+    if not isinstance(comp, dict) or not comp:
+        return None
+    spans = objet.get("_spans") or {}
+    packed = {}
+    for nom in ("m_Vertices", "m_UV", "m_Normals", "m_Tangents",
+                "m_Weights", "m_NormalSigns", "m_TangentSigns",
+                "m_FloatColors", "m_BoneIndices", "m_Triangles"):
+        valeur = comp.get(nom) or {}
+        if not isinstance(valeur, dict):
+            continue
+        span = spans.get((("m_CompressedMesh", None),
+                          (nom, None), ("m_Data", None))) or {}
+        data = b""
+        if "data_offset" in span:
+            debut = span["data_offset"]
+            data = objet["payload"][debut:debut
+                                    + span.get("data_taille", 0)]
+        packed[nom] = {
+            "num": int(valeur.get("m_NumItems") or 0),
+            "range": float(valeur.get("m_Range") or 0.0),
+            "start": float(valeur.get("m_Start") or 0.0),
+            "data": data,
+            "bits": int(valeur.get("m_BitSize") or 0)}
+    if not (packed.get("m_Vertices") or {}).get("num"):
+        return None
+    packed["m_UVInfo"] = int(comp.get("m_UVInfo") or 0)
+    return _uabea_mesh_compressed_resultat(
+        objet, packed, sous_maillages, index_format,
+        "CompressedMesh (arbre de types)")
+
+def _uabea_mesh_compressed_scan(objet, sous_maillages, index_format):
+    """Cherche la séquence PackedBitVector du CompressedMesh.
+
+    Sans arbre de types, le CompressedMesh suit le VertexData
+    (souvent vide quand le mesh est compressé). Séquence moderne
+    (>= Unity 5) validée de bout en bout : vertices %3, triangles
+    %3, indices < sommets, tailles de données cohérentes.
+    """
+    payload = objet["payload"]
+    endian = objet["sf"]["endian"]
+    version = _uabea_version_unity_tuple(objet["sf"])
+    if version and version < (5,):
+        sequence = [("m_Vertices", True), ("m_UV", True),
+                    ("m_BindPoses", True), ("m_Normals", True),
+                    ("m_Tangents", True), ("m_Weights", False),
+                    ("m_NormalSigns", False),
+                    ("m_TangentSigns", False),
+                    ("m_BoneIndices", False), ("m_Triangles", False),
+                    ("m_Colors", False)]
+    else:
+        sequence = [("m_Vertices", True), ("m_UV", True),
+                    ("m_Normals", True), ("m_Tangents", True),
+                    ("m_Weights", False), ("m_NormalSigns", False),
+                    ("m_TangentSigns", False),
+                    ("m_FloatColors", True),
+                    ("m_BoneIndices", False), ("m_Triangles", False)]
+    candidats = []
+    for pos in range(0, max(0, len(payload) - 32), 4):
+        # Pré-filtre rapide : m_Vertices num %3, range/start finis
+        premier = _uabea_packed_lire(payload, pos, endian, True)
+        if not premier or not premier["num"] or \
+                premier["num"] % 3 or premier["num"] > 6_000_000:
+            continue
+        packed = {"m_Vertices": premier}
+        curseur = premier["fin"]
+        valide = True
+        for nom, flottant in sequence[1:]:
+            lu = _uabea_packed_lire(payload, curseur, endian, flottant)
+            if lu is None:
+                valide = False
+                break
+            packed[nom] = lu
+            curseur = lu["fin"]
+        if not valide:
+            continue
+        if not (version and version < (5,)):
+            if curseur + 4 > len(payload):
+                continue
+            packed["m_UVInfo"] = struct.unpack(
+                endian + "I", payload[curseur:curseur + 4])[0]
+            curseur += 4
+        compte = premier["num"] // 3
+        tris = packed.get("m_Triangles") or {}
+        if not tris.get("num") or tris["num"] % 3:
+            continue
+        # Cohérences de comptes (normales/UV par sommet)
+        for nom, multiple in (("m_Normals", 2), ("m_Tangents", 2)):
+            num = (packed.get(nom) or {}).get("num", 0)
+            if num and num != compte * multiple:
+                valide = False
+        if not valide:
+            continue
+        try:
+            resultat = _uabea_mesh_compressed_resultat(
+                objet, packed, sous_maillages, index_format,
+                "CompressedMesh PackedBitVector (sans arbre)")
+        except Exception:
+            continue
+        score = compte + len(resultat["triangles"]) * 3
+        candidats.append((score, resultat))
+        if len(candidats) >= 4:
+            break
+    if not candidats:
+        return None
+    candidats.sort(key=lambda c: -c[0])
+    return candidats[0][1]
+
 def _uabea_parser_mesh(modele, objet):
     """Mesh décodé pour le Previewer (cache par payload)."""
+    if not isinstance(objet, dict):
+        raise _UabeaErreur("mesh absent (None)")
+    if objet.get("_builtin_mesh"):
+        cache = objet.get("_mesh_preview_cache")
+        if cache and cache[1] is not None:
+            return cache[1]
+        resultat = _uabea_mesh_builtin_geometrie(
+            objet.get("_builtin_nom") or objet.get("nom"))
+        payload_b = objet.get("payload") or b""
+        objet["_mesh_preview_cache"] = (
+            (id(payload_b), len(payload_b)), resultat, "")
+        return resultat
     cache = objet.get("_mesh_preview_cache")
-    cle_cache = (id(objet["payload"]), len(objet["payload"]))
+    payload_o = objet.get("payload") or b""
+    cle_cache = (id(payload_o), len(payload_o))
     if cache and cache[0] == cle_cache:
         if cache[1] is None:
             raise _UabeaErreur(cache[2])
@@ -14336,12 +21781,12 @@ def _uabea_parser_mesh_reel(modele, objet):
     endian = sf["endian"]
     _uabea_decoder_objet(sf, objet, complet=True)
     champs = objet.get("champs") or {}
-    if champs.get("m_MeshCompression"):
-        raise _UabeaErreur(
-            "mesh compressé (m_MeshCompression) : sommets non "
-            "décodés par ColaNet")
     sous_maillages = _uabea_sous_maillages_champs(champs)
     index_format = int(champs.get("m_IndexFormat") or 0)
+    payload = objet["payload"]
+    erreurs = []
+    stream_slice, stream_chemin, stream_erreur = \
+        _uabea_mesh_stream_slice(modele, objet, champs)
     # ── Avec arbre de types ────────────────────────────────────────
     vertex_data = champs.get("m_VertexData") or {}
     if isinstance(vertex_data, dict) and vertex_data.get("m_VertexCount"):
@@ -14363,21 +21808,44 @@ def _uabea_parser_mesh_reel(modele, objet):
             span = spans.get(chemin) or {}
             if "data_offset" in span:
                 debut = span["data_offset"]
-                return objet["payload"][debut:debut
-                                       + span.get("data_taille", 0)]
+                return payload[debut:debut + span.get("data_taille", 0)]
             return b""
         index_buffer = octets_span((("m_IndexBuffer", None),))
         vertex_buffer = octets_span(
             (("m_VertexData", None), ("m_DataSize", None))) or \
             octets_span((("m_VertexData", None), ("m_Data", None)))
+        source = "arbre de types"
+        canaux_norm = _uabea_canaux_normalises(canaux, sf)
+        besoin, _streams = _uabea_vertex_buffer_min(compte, canaux_norm)
+        if (not vertex_buffer or len(vertex_buffer) < besoin) and \
+                stream_slice and len(stream_slice) >= besoin:
+            vertex_buffer = stream_slice
+            source = "vertex buffer .resS (m_StreamData)"
         if index_buffer and vertex_buffer and canaux:
-            return _uabea_mesh_depuis_buffers(
-                objet, index_buffer, vertex_buffer, compte, canaux,
-                index_format, [dict(s) for s in sous_maillages],
-                "arbre de types")
-    # ── Sans arbre : recherche validée index + vertex data ─────────
-    payload = objet["payload"]
-    # Sous-maillages heuristiques : après m_Name
+            # m_IndexFormat connu d'abord, autre format en secours
+            for fmt in (index_format, 1 - index_format):
+                try:
+                    return _uabea_mesh_depuis_buffers(
+                        objet, index_buffer, vertex_buffer, compte,
+                        canaux, fmt,
+                        [dict(s) for s in sous_maillages], source)
+                except Exception as e:
+                    erreurs.append(str(e))
+        elif compte and canaux and not index_buffer:
+            erreurs.append(
+                "index buffer vide (mesh compressé probable)")
+        elif compte and canaux and not vertex_buffer:
+            erreurs.append(stream_erreur or
+                           "vertex buffer vide (streaming .resS ?)")
+    # ── CompressedMesh via arbre de types ──────────────────────────
+    try:
+        resultat = _uabea_mesh_compressed_champs(
+            objet, champs, sous_maillages, index_format)
+        if resultat is not None:
+            return resultat
+    except Exception as e:
+        erreurs.append(str(e))
+    # Sous-maillages heuristiques : après m_Name (48 octets chacun)
     if not sous_maillages:
         _nom, pos = _uabea_lire_chaine(payload, 0, endian)
         if pos and pos + 4 <= len(payload):
@@ -14394,7 +21862,71 @@ def _uabea_parser_mesh_reel(modele, objet):
                         "indexCount": valeurs[1],
                         "topology": valeurs[2],
                         "baseVertex": valeurs[3]})
-    meilleur = None
+    total_indices_sous = sum(
+        int(sous.get("indexCount", 0) or 0) for sous in sous_maillages)
+    base_max = max([int(sous.get("baseVertex", 0) or 0)
+                    for sous in sous_maillages] or [0])
+
+    def _format_index_score(index_buffer, compte):
+        """(score, format) du meilleur décodage index, ou None.
+
+        Ne rejette plus un total de sous-maillages différent :
+        score la correspondance exacte, puis la proportion
+        d'indices dans les sommets (+ baseVertex).
+        """
+        meilleur_fmt = None
+        ordre = (1, 0) if compte > 65535 or index_format == 1 \
+            else (0, 1)
+        for fmt in ordre:
+            taille_idx = 4 if fmt == 1 else 2
+            if len(index_buffer) < taille_idx * 3 or \
+                    len(index_buffer) % taille_idx:
+                continue
+            nb = len(index_buffer) // taille_idx
+            code = "I" if fmt == 1 else "H"
+            indices = struct.unpack(
+                endian + f"{nb}{code}", index_buffer[:nb * taille_idx])
+            if not indices:
+                continue
+            valides = sum(1 for v in indices
+                          if 0 <= v < compte + base_max)
+            ratio = valides / len(indices)
+            if ratio < 0.9:
+                continue
+            score = ratio * 1000
+            if total_indices_sous:
+                if nb == total_indices_sous:
+                    score += 5000
+                elif nb > total_indices_sous:
+                    score += 1000
+                else:
+                    score -= 500
+            if fmt == index_format and champs:
+                score += 300
+            if meilleur_fmt is None or score > meilleur_fmt[0]:
+                meilleur_fmt = (score, fmt)
+        return meilleur_fmt
+
+    def _canaux_a(pos_canaux, nb_canaux):
+        canaux = []
+        for i in range(nb_canaux):
+            stream, offset, format_id, dimension = payload[
+                pos_canaux + i * 4:pos_canaux + i * 4 + 4]
+            dimension &= 0xF
+            format_reel = _uabea_format_vertex_reel(format_id, sf)
+            if stream > 7 or offset > 255 or \
+                    format_reel not in _UABEA_FORMATS_VERTEX or \
+                    dimension > 4:
+                return None
+            canaux.append({"stream": stream, "offset": offset,
+                           "format": format_reel,
+                           "dimension": dimension})
+        if not canaux or canaux[0]["dimension"] != 3:
+            return None
+        return canaux
+
+    candidats = []
+    # ── Sans arbre : couple adjacent index buffer + VertexData ────
     for pos in range(0, len(payload) - 16, 4):
         index_taille = struct.unpack(endian + "i", payload[pos:pos + 4])[0]
         if index_taille < 6 or index_taille > len(payload):
@@ -14409,173 +21941,516 @@ def _uabea_parser_mesh_reel(modele, objet):
         debut_canaux = debut_vertex + 8
         if debut_canaux + nb_canaux * 4 + 4 > len(payload):
             continue
-        canaux = []
-        valide = True
-        for i in range(nb_canaux):
-            stream, offset, format_id, dimension = payload[
-                debut_canaux + i * 4:debut_canaux + i * 4 + 4]
-            if stream > 3 or offset > 128 or format_id > 11 \
-                    or dimension > 4:
-                valide = False
-                break
-            canaux.append({"stream": stream, "offset": offset,
-                           "format": format_id, "dimension": dimension})
-        if not valide or not canaux or canaux[0]["dimension"] != 3:
+        canaux = _canaux_a(debut_canaux, nb_canaux)
+        if canaux is None:
             continue
         debut_data = debut_canaux + nb_canaux * 4
         data_taille = struct.unpack(
             endian + "i", payload[debut_data:debut_data + 4])[0]
-        if data_taille < compte * 12 or \
-                debut_data + 4 + data_taille > len(payload) + 16:
-            continue
-        # Taille attendue depuis les canaux
-        streams = {}
-        for canal in canaux:
-            if canal["dimension"]:
-                taille, _c = _UABEA_FORMATS_VERTEX.get(
-                    canal["format"], (4, "f"))
-                streams[canal["stream"]] = max(
-                    streams.get(canal["stream"], 0),
-                    canal["offset"] + canal["dimension"] * taille)
-        attendu = sum(compte * s for s in streams.values())
+        besoin, streams = _uabea_vertex_buffer_min(compte, canaux)
         attendu_aligne = sum(
-            (compte * s + 15) // 16 * 16 for s in streams.values())
-        if data_taille not in (attendu, attendu_aligne) and \
-                abs(data_taille - attendu) > 64:
+            (compte * s_ + 15) // 16 * 16 for s_ in streams.values())
+        vertex_buffer = None
+        source_buffer = "payload Mesh (sans arbre de types)"
+        if data_taille >= besoin and \
+                debut_data + 4 + data_taille <= len(payload) + 16:
+            vertex_buffer = payload[debut_data + 4:
+                                    debut_data + 4 + data_taille]
+        elif stream_slice and len(stream_slice) >= besoin:
+            # Slice .resS plus grande que le besoin : acceptée, le
+            # début correspond aux streams (streaming Unity).
+            vertex_buffer = stream_slice
+            source_buffer = "vertex buffer .resS (m_StreamData)"
+        elif data_taille > 0 and debut_data + 4 + data_taille \
+                <= len(payload) and data_taille >= besoin * 0.9:
+            vertex_buffer = payload[debut_data + 4:
+                                    debut_data + 4 + data_taille]
+        if vertex_buffer is None or len(vertex_buffer) < besoin:
             continue
         index_buffer = payload[pos + 4:pos + 4 + index_taille]
-        # Format d'index déduit : indices < nombre de sommets
-        format_trouve = None
-        for fmt, taille_idx in ((0, 2), (1, 4)):
-            if index_taille % taille_idx:
-                continue
-            nb = index_taille // taille_idx
-            code = "H" if fmt == 0 else "I"
-            indices = struct.unpack(
-                endian + f"{nb}{code}", index_buffer[:nb * taille_idx])
-            if indices and max(indices) < compte + 65536:
-                format_trouve = fmt
-                break
-        if format_trouve is None:
+        fmt_score = _format_index_score(index_buffer, compte)
+        if fmt_score is None:
             continue
-        score = compte + len(canaux) * 1000
-        if meilleur is None or score > meilleur[0]:
-            meilleur = (score, index_buffer,
-                        payload[debut_data + 4:
-                                debut_data + 4 + data_taille],
-                        compte, canaux, format_trouve)
-    if meilleur is not None:
-        _score, index_buffer, vertex_buffer, compte, canaux, fmt = \
-            meilleur
-        return _uabea_mesh_depuis_buffers(
-            objet, index_buffer, vertex_buffer, compte, canaux, fmt,
-            [dict(s) for s in sous_maillages],
-            "payload Mesh (sans arbre de types)")
-    # Données en .resS (m_StreamData) ?
-    for ressource in modele.get("ressources", []):
-        nom_res = ressource["nom"].lower()
-        if nom_res.endswith(".ress") or ".ress" in nom_res:
-            raise _UabeaErreur(
-                "mesh en streaming (.resS) ou compressé : sommets "
-                "non retrouvés dans le payload")
+        score = compte + len(canaux) * 1000 + fmt_score[0] * 10
+        if data_taille in (besoin, attendu_aligne) or \
+                abs(data_taille - attendu_aligne) <= 64:
+            score += 10_000_000
+        if total_indices_sous and \
+                index_taille // (4 if fmt_score[1] == 1 else 2) == \
+                total_indices_sous:
+            score += 5_000_000
+        candidats.append((score, index_buffer, vertex_buffer, compte,
+                          canaux, fmt_score[1], source_buffer))
+    # ── Secours : VertexData et index buffer non adjacents ────────
+    if not candidats:
+        vertex_candidats = []
+        for pos in range(0, len(payload) - 16, 4):
+            compte, nb_canaux = struct.unpack(
+                endian + "Ii", payload[pos:pos + 8])
+            if not 3 <= compte <= 2_000_000 or \
+                    not 1 <= nb_canaux <= 14:
+                continue
+            debut_canaux = pos + 8
+            if debut_canaux + nb_canaux * 4 + 4 > len(payload):
+                continue
+            canaux = _canaux_a(debut_canaux, nb_canaux)
+            if canaux is None:
+                continue
+            debut_data = debut_canaux + nb_canaux * 4
+            data_taille = struct.unpack(
+                endian + "i", payload[debut_data:debut_data + 4])[0]
+            besoin, _s = _uabea_vertex_buffer_min(compte, canaux)
+            if data_taille >= besoin and \
+                    debut_data + 4 + data_taille <= len(payload) + 16:
+                vertex_candidats.append(
+                    (compte, canaux,
+                     payload[debut_data + 4:
+                             debut_data + 4 + data_taille],
+                     "payload Mesh (buffers séparés)"))
+            elif stream_slice and len(stream_slice) >= besoin:
+                vertex_candidats.append(
+                    (compte, canaux, stream_slice,
+                     "vertex buffer .resS (buffers séparés)"))
+            if len(vertex_candidats) >= 6:
+                break
+        for compte, canaux, vertex_buffer, source_buffer in \
+                vertex_candidats:
+            for pos in range(0, len(payload) - 8, 4):
+                index_taille = struct.unpack(
+                    endian + "i", payload[pos:pos + 4])[0]
+                if index_taille < 6 or \
+                        pos + 4 + index_taille > len(payload):
+                    continue
+                index_buffer = payload[pos + 4:pos + 4 + index_taille]
+                fmt_score = _format_index_score(index_buffer, compte)
+                if fmt_score is None:
+                    continue
+                nb = index_taille // (4 if fmt_score[1] == 1 else 2)
+                if total_indices_sous and nb != total_indices_sous:
+                    continue
+                candidats.append(
+                    (compte + fmt_score[0], index_buffer,
+                     vertex_buffer, compte, canaux, fmt_score[1],
+                     source_buffer))
+                break
+    candidats.sort(key=lambda c: -c[0])
+    vus = set()
+    for _score, index_buffer, vertex_buffer, compte, canaux, fmt, \
+            source_buffer in candidats[:10]:
+        cle = (compte, len(index_buffer), len(vertex_buffer), fmt,
+               tuple((c["stream"], c["offset"], c["format"],
+                      c["dimension"]) for c in canaux))
+        if cle in vus:
+            continue
+        vus.add(cle)
+        try:
+            return _uabea_mesh_depuis_buffers(
+                objet, index_buffer, vertex_buffer, compte, canaux,
+                fmt, [dict(s_) for s_ in sous_maillages],
+                source_buffer)
+        except Exception as e:
+            erreurs.append(str(e))
+    # ── CompressedMesh sans arbre (PackedBitVector) ───────────────
+    try:
+        resultat = _uabea_mesh_compressed_scan(
+            objet, sous_maillages, index_format)
+        if resultat is not None:
+            return resultat
+    except Exception as e:
+        erreurs.append(str(e))
+    # ── Diagnostic précis ──────────────────────────────────────────
+    details = []
+    if champs.get("m_MeshCompression"):
+        details.append(
+            f"m_MeshCompression={champs.get('m_MeshCompression')} "
+            "mais CompressedMesh illisible")
+    if stream_erreur:
+        details.append(stream_erreur)
+    elif stream_chemin:
+        details.append(f"streaming {stream_chemin} lu mais "
+                       "canaux/index non validés")
+    if erreurs:
+        details.append(erreurs[-1])
     raise _UabeaErreur(
-        "mesh non décodé : sommets/triangles introuvables "
-        "(mesh compressé, streaming .resS, ou format inconnu)")
+        "mesh non décodé : " + (" ; ".join(details) if details else
+        "sommets/triangles introuvables (format inconnu)"))
 
-def _uabea_materiau_apercu(modele, renderer):
-    """(nom, couleur RGB 0-1, objet texture ou None) du renderer."""
-    if renderer is None:
-        return "", (0.85, 0.85, 0.85), None
-    _uabea_decoder_objet(renderer["sf"], renderer, complet=True)
-    champs = renderer.get("champs") or {}
-    materiaux = []
-    for valeur in champs.get("m_Materials") or []:
-        if isinstance(valeur, dict) and "$pptr" in valeur:
-            cible = _uabea_resoudre_pptr_modele(
-                modele, renderer, valeur.get("file", 0),
-                valeur["$pptr"], charger=True)
-            if cible is not None and cible["class_id"] == 21:
-                materiaux.append(cible)
-    if not materiaux:
-        # Sans arbre : PPtr du payload qui résolvent en Material
-        payload = renderer["payload"]
-        for pos in range(12, len(payload) - 11, 4):
-            lu = _uabea_pptr_brut(payload, pos, renderer["sf"]["endian"])
-            if lu and lu[1] and 0 <= lu[0] <= 64:
-                cible = _uabea_resoudre_pptr_modele(
-                    modele, renderer, lu[0], lu[1], charger=True)
-                if cible is not None and cible["class_id"] == 21 \
-                        and cible not in materiaux:
-                    materiaux.append(cible)
-    if not materiaux:
-        return "", (0.85, 0.85, 0.85), None
-    materiau = materiaux[0]
-    _uabea_decoder_objet(materiau["sf"], materiau, complet=True)
+# Matériaux builtin de « Library/unity default resources » :
+# PathID fixes, pas de texture principale (gris Unity). Sans cette
+# table, le scan de secours trouvait un matériau au hasard du
+# level et comptait sa texture en échec (« textures 0/1 »).
+_UABEA_MATERIAUX_BUILTIN = {
+    10301: "Default-Diffuse", 10302: "Default-Material",
+    10303: "Default-Material", 10304: "Default-Particle",
+    10305: "Default-Line", 10306: "Default-Terrain-Standard",
+    10307: "Default-Terrain-Diffuse", 10308: "Default-Skybox",
+    10309: "Default-UI", 10310: "Default-UI-ETC1",
+    10311: "Default-UI-Overdraw", 10312: "Default-UI-PixelPerfect",
+}
+
+def _uabea_materiau_un_apercu(modele, materiau):
+    """(nom, couleur, None, scale_offset) d'UN matériau.
+
+    Rendu Scene/Previewer sans textures : on ne résout ni ne
+    décode aucune texture du matériau, seule sa couleur shader
+    est lue (cache partagé). Le tuple garde sa forme historique
+    pour les appelants, avec texture toujours None.
+    """
+    if not isinstance(materiau, dict):
+        return "Material", (0.85, 0.85, 0.85), None, (1.0, 1.0, 0.0, 0.0)
+    cache = modele.setdefault("_materiaux_apercu_cache", {}) \
+        if isinstance(modele, dict) else {}
+    cle = id(materiau)
+    if cle in cache:
+        return cache[cle]
+    if isinstance(materiau.get("sf"), dict):
+        try:
+            _uabea_decoder_objet(materiau["sf"], materiau, complet=True)
+        except Exception:
+            pass
     couleur = (0.85, 0.85, 0.85)
-    texture = None
-    # Arbre de types : m_SavedProperties m_Colors / m_TexEnvs
+    _prio_couleurs = {"_Color": 0, "_BaseColor": 0, "_TintColor": 1,
+                      "_MainColor": 1, "_AlbedoColor": 1,
+                      "_DiffuseColor": 2, "_PrimaryColor": 2,
+                      "_PaintColor": 2, "_BodyColor": 2,
+                      "_Color1": 3, "_BaseColor1": 3}
+    couleurs_props = []
+    def _ajouter_couleur(nom, rgb):
+        if nom not in _prio_couleurs:
+            return
+        try:
+            rgb = tuple(max(0.0, min(1.0, float(v))) for v in rgb[:3])
+        except Exception:
+            return
+        if len(rgb) == 3 and not any(
+                n == nom for _p, n, _c in couleurs_props):
+            couleurs_props.append((_prio_couleurs[nom], nom, rgb))
     def parcourir(valeur):
-        nonlocal couleur, texture
         if isinstance(valeur, dict):
             premier = valeur.get("first")
             second = valeur.get("second")
-            if premier in ("_Color", "_BaseColor") and \
-                    isinstance(second, dict):
-                couleur = tuple(
-                    max(0.0, min(1.0, float(second.get(cle, 0.85))))
-                    for cle in ("r", "g", "b"))
-            if premier in ("_MainTex", "_BaseMap") and \
-                    isinstance(second, dict):
-                ptr = second.get("m_Texture") or {}
-                if isinstance(ptr, dict) and ptr.get("$pptr"):
-                    texture = _uabea_resoudre_pptr_modele(
-                        modele, materiau, ptr.get("file", 0),
-                        ptr["$pptr"], charger=True)
+            if premier in _prio_couleurs and isinstance(second, dict):
+                _ajouter_couleur(premier, tuple(
+                    0.85 if second.get(c) is None else second.get(c)
+                    for c in ("r", "g", "b")))
             for sous in valeur.values():
                 parcourir(sous)
         elif isinstance(valeur, list):
             for sous in valeur:
                 parcourir(sous)
     parcourir(materiau.get("champs") or {})
-    if texture is None:
-        # Sans arbre : PPtr du payload qui résolvent en Texture2D,
-        # couleur après la chaîne "_Color"/"_BaseColor"
-        payload = materiau["payload"]
-        for pos in range(0, len(payload) - 11, 4):
-            lu = _uabea_pptr_brut(payload, pos, materiau["sf"]["endian"])
-            if lu and lu[1] and 0 <= lu[0] <= 64:
-                cible = _uabea_resoudre_pptr_modele(
-                    modele, materiau, lu[0], lu[1], charger=True)
-                if cible is not None and cible["class_id"] in (28, 213):
-                    texture = cible
+    payload = materiau.get("payload") or b""
+    endian = (materiau.get("sf") or {}).get("endian") or "<"
+    # Sans arbre : pair<string, Color> dans m_Colors.
+    for nom_prop in _prio_couleurs:
+        marqueur = nom_prop.encode()
+        pos = payload.find(marqueur)
+        while pos >= 0:
+            apres = payload[pos + len(marqueur):pos + len(marqueur) + 1]
+            if apres and (apres.isalnum() or apres == b"_"):
+                pos = payload.find(marqueur, pos + 1)
+                continue
+            debut = (pos + len(marqueur) + 3) // 4 * 4
+            if debut + 16 <= len(payload):
+                valeurs = struct.unpack(
+                    endian + "4f", payload[debut:debut + 16])
+                if all(0.0 <= v <= 4.0 for v in valeurs) and \
+                        valeurs[3] <= 1.0:
+                    _ajouter_couleur(nom_prop, valeurs[:3])
                     break
-        for marqueur in (b"_Color", b"_BaseColor"):
-            pos = payload.find(marqueur)
-            if pos >= 0:
-                # pair<string, Color> : chaîne alignée puis RGBA float
-                debut = (pos + len(marqueur) + 3) // 4 * 4
-                if debut + 16 <= len(payload):
-                    valeurs = struct.unpack(
-                        materiau["sf"]["endian"] + "4f",
-                        payload[debut:debut + 16])
-                    if all(0.0 <= v <= 4.0 for v in valeurs):
-                        couleur = tuple(
-                            max(0.0, min(1.0, v)) for v in valeurs[:3])
+            pos = payload.find(marqueur, pos + 1)
+    if couleurs_props:
+        couleurs_props.sort(key=lambda item: item[0])
+        couleur = couleurs_props[0][2]
+        if max(couleur) - min(couleur) < 0.02:
+            for _prio, _nom, _rgb in couleurs_props[1:]:
+                if max(_rgb) - min(_rgb) > 0.15:
+                    couleur = _rgb
+                    break
+    materiau["_scene_couleurs_props"] = [
+        (nom, tuple(round(c, 3) for c in rgb))
+        for _p, nom, rgb in couleurs_props]
+    resultat = (materiau.get("nom") or "Material", couleur, None,
+                (1.0, 1.0, 0.0, 0.0))
+    cache[cle] = resultat
+    return resultat
+
+def _uabea_renderer_materiaux_ptrs(modele, renderer):
+    """PPtr m_Materials lus à leur vrai offset, ou None.
+
+    Sans arbre de types, l'ancien scan aveugle du payload (tous
+    les PPtr Material, ordre de scan, doublons retirés) pouvait
+    préfixer un matériau parasite avant le vrai array — cas
+    cola : « Unity Atlas Material » en position 0 de presque
+    tous les renderers, le vrai matériau (roche/herbe/bois) en
+    position 1, donc sous-mesh 0 peint avec le masque Alpha de
+    l'atlas = Scene noire, alors que le mesh n'a qu'un
+    sous-mesh. Ici on lit l'array à l'offset Renderer connu
+    (m_GameObject, en-tête booléens/ray-tracing selon version,
+    m_RenderingLayerMask, m_RendererPriority, puis vector) et on
+    VALIDE : count plausible, chaque entrée PPtr Material (ou
+    builtin, ou null), m_StaticBatchInfo + PPtr suivants
+    plausibles. Le meilleur candidat gagne ; aucun candidat
+    validé -> None (l'appelant retombe sur le scan, en dernier
+    recours seulement).
+    Retourne [(fileID, pathID), ...] dans l'ordre réel.
+    """
+    if not isinstance(renderer, dict):
+        return None
+    payload = renderer.get("payload") or b""
+    if len(payload) < 44:
+        return None
+    endian = (renderer.get("sf") or {}).get("endian") \
+        or renderer.get("sf_end") or "<"
+    externals = (renderer.get("sf") or {}).get("externals") or []
+    nb_externes = len(externals)
+    def _i32(pos):
+        if pos < 0 or pos + 4 > len(payload):
+            return None
+        return struct.unpack(endian + "i", payload[pos:pos + 4])[0]
+    def _u32(pos):
+        if pos < 0 or pos + 4 > len(payload):
+            return None
+        return struct.unpack(endian + "I", payload[pos:pos + 4])[0]
+    def _pptr_ok(pos, classe=None):
+        lu = _uabea_pptr_brut(payload, pos, endian)
+        if not lu:
+            return None
+        fichier_id, path_id = lu
+        if not (0 <= fichier_id <= max(nb_externes, 64)):
+            return None
+        if not path_id:
+            return (fichier_id, 0, 0)  # slot null, alignement gardé
+        if fichier_id and nb_externes and fichier_id > nb_externes:
+            return None
+        chemin = _uabea_chemin_external(renderer, fichier_id)
+        if _uabea_est_external_builtin(chemin):
+            return (fichier_id, path_id, 2)
+        cible = _uabea_resoudre_pptr_modele(
+            modele, renderer, fichier_id, path_id,
+            charger=True, classe_id=classe) if classe else None
+        if classe and not (isinstance(cible, dict)
+                           and cible.get("class_id") == classe):
+            return None
+        return (fichier_id, path_id, 3 if cible else 1)
+    meilleur = None  # (score, offset, [(fileID, pathID), ...])
+    # Offsets du count selon version Unity (en-tête Renderer
+    # plus ou moins long : ray-tracing 2020+, accel/small-mesh
+    # Unity 6…). On essaie la plage alignée et on score.
+    for offset in range(24, 57, 4):
+        compte = _i32(offset)
+        if compte is None or not (1 <= compte <= 32):
+            continue
+        debut = offset + 4
+        fin = debut + compte * 12
+        if fin + 4 > len(payload):
+            continue
+        entrees = []
+        score = 0
+        valide = True
+        for i in range(compte):
+            lu = _pptr_ok(debut + i * 12, classe=21)
+            if lu is None:
+                valide = False
                 break
-    return materiau.get("nom") or "Material", couleur, texture
+            entrees.append((lu[0], lu[1]))
+            score += lu[2] * 4
+            if not lu[1]:
+                score -= 3
+        if not valide or not any(pid for _f, pid in entrees):
+            continue
+        # En-tête juste avant : RenderingLayerMask (souvent 1,
+        # 257, 0xFFFFFFFF) puis RendererPriority (souvent 0).
+        masque_couches = _u32(offset - 8)
+        priorite = _i32(offset - 4)
+        if priorite is not None and -1000 <= priorite <= 1000:
+            score += 6 if priorite == 0 else 2
+        else:
+            continue
+        if masque_couches in (0, 1, 257, 0xFFFFFFFF):
+            score += 4
+        elif masque_couches is not None and masque_couches < 0x10000:
+            score += 1
+        # Juste après l'array : m_StaticBatchInfo
+        # (firstSubMesh/subMeshCount UInt16, petits) puis
+        # m_StaticBatchRoot / m_ProbeAnchor /
+        # m_LightProbeVolumeOverride (PPtr, souvent nulls).
+        if fin + 4 <= len(payload):
+            premier, nb_sous = struct.unpack(
+                endian + "HH", payload[fin:fin + 4])
+            if premier <= 64 and nb_sous <= 64:
+                score += 6
+                if nb_sous and nb_sous <= compte:
+                    score += 2
+            else:
+                score -= 8
+        for k in range(3):
+            pos = fin + 4 + k * 12
+            if pos + 12 > len(payload):
+                break
+            lu = _uabea_pptr_brut(payload, pos, endian)
+            if lu and 0 <= lu[0] <= max(nb_externes, 64) and \
+                    (not lu[1] or abs(lu[1]) < 2 ** 62):
+                score += 2
+            else:
+                score -= 4
+        # L'offset le plus tôt à score égal : l'en-tête réel
+        # précède les faux arrays formés dans les données.
+        if meilleur is None or score > meilleur[0]:
+            meilleur = (score, offset, entrees)
+    if meilleur is None or meilleur[0] < 10:
+        return None
+    renderer["_scene_materiaux_source"] = (
+        f"m_Materials array offset {meilleur[1]} "
+        f"({len(meilleur[2])} entrée(s), score {meilleur[0]})")
+    return meilleur[2]
+
+def _uabea_materiaux_apercu(modele, renderer):
+    """[(nom, couleur, None, scale_offset), ...] du renderer.
+
+    UNE entrée par matériau de m_Materials, DANS L'ORDRE : le
+    sous-mesh i prend la couleur de l'entrée i (règle Unity).
+    Rendu sans textures : aucune texture n'est résolue/décodée.
+    Doublons et matériaux builtin gardent leur place. Sans arbre,
+    m_Materials est lu à son vrai offset Renderer validé
+    (_uabea_renderer_materiaux_ptrs) ; le scan aveugle du
+    payload ne sert plus qu'en dernier recours.
+    """
+    defaut = ("", (0.85, 0.85, 0.85), None, (1.0, 1.0, 0.0, 0.0))
+    if not isinstance(renderer, dict):
+        return [defaut]
+    _mats_avant = (renderer.get("champs") or {}).get("m_Materials") \
+        if isinstance(renderer.get("champs"), dict) else None
+    if isinstance(renderer.get("sf"), dict):
+        try:
+            _uabea_decoder_objet(renderer["sf"], renderer, complet=True)
+        except Exception:
+            pass
+    champs = renderer.get("champs")
+    if _mats_avant and isinstance(champs, dict) and \
+            not champs.get("m_Materials"):
+        champs = dict(champs); champs["m_Materials"] = _mats_avant
+        renderer["champs"] = champs
+    if not isinstance(champs, dict):
+        champs = {}
+    ptrs = []
+    for valeur in champs.get("m_Materials") or []:
+        if isinstance(valeur, dict) and "$pptr" in valeur:
+            ptrs.append((valeur.get("file", 0), valeur["$pptr"]))
+        elif valeur is None:
+            ptrs.append((0, 0))  # trou : garder l'alignement
+    if ptrs:
+        renderer["_scene_materiaux_source"] = (
+            f"m_Materials arbre de types ({len(ptrs)} entrée(s))")
+    else:
+        # Ordre réel sans arbre : array validé à l'offset
+        # Renderer, pas le scan qui préfixait l'atlas parasite.
+        try:
+            ptrs = _uabea_renderer_materiaux_ptrs(
+                modele, renderer) or []
+        except Exception:
+            ptrs = []
+    # Entrées ordonnées : (objet matériau | None, nom builtin | None)
+    entrees_mat = []
+    for fichier_id, path_id in ptrs:
+        if not path_id:
+            entrees_mat.append((None, None))
+            continue
+        chemin = _uabea_chemin_external(renderer, fichier_id)
+        if _uabea_est_external_builtin(chemin):
+            entrees_mat.append((None, _UABEA_MATERIAUX_BUILTIN.get(
+                int(path_id or 0), "Default-Material")))
+            continue
+        cible = _uabea_resoudre_pptr_modele(
+            modele, renderer, fichier_id, path_id,
+            charger=True, classe_id=21)
+        if isinstance(cible, dict) and cible.get("class_id") == 21:
+            entrees_mat.append((cible, None))
+        else:
+            entrees_mat.append((None, None))
+    if not entrees_mat:
+        renderer["_scene_materiaux_source"] = (
+            "scan payload (dernier recours, ordre non garanti)")
+        # Dernier recours : PPtr du payload qui résolvent en
+        # Material, dans l'ordre, doublons retirés.
+        payload = renderer.get("payload") or b""
+        vus = set()
+        for pos in range(12, len(payload) - 11, 4):
+            lu = _uabea_pptr_brut(
+                payload, pos,
+                (renderer.get("sf") or {}).get("endian") or "<")
+            if not lu or not lu[1] or not (0 <= lu[0] <= 64):
+                continue
+            chemin = _uabea_chemin_external(renderer, lu[0])
+            if _uabea_est_external_builtin(chemin) and \
+                    int(lu[1]) in _UABEA_MATERIAUX_BUILTIN:
+                if ("builtin", int(lu[1])) not in vus:
+                    vus.add(("builtin", int(lu[1])))
+                    entrees_mat.append(
+                        (None, _UABEA_MATERIAUX_BUILTIN[int(lu[1])]))
+                continue
+            cible = _uabea_resoudre_pptr_modele(
+                modele, renderer, lu[0], lu[1],
+                charger=True, classe_id=21)
+            if isinstance(cible, dict) and cible.get("class_id") == 21 \
+                    and id(cible) not in vus:
+                vus.add(id(cible))
+                entrees_mat.append((cible, None))
+    resultats = []
+    for materiau, builtin_nom in entrees_mat:
+        if materiau is not None:
+            resultat = _uabea_materiau_un_apercu(modele, materiau) or \
+                ("Material", (0.85, 0.85, 0.85), None,
+                 (1.0, 1.0, 0.0, 0.0))
+        elif builtin_nom:
+            resultat = (builtin_nom, (0.82, 0.82, 0.85), None,
+                        (1.0, 1.0, 0.0, 0.0))
+        else:
+            resultat = defaut
+        resultats.append((materiau, resultat))
+    renderer["_scene_materiaux_diag"] = [
+        f"source: {renderer.get('_scene_materiaux_source') or '?'}"
+    ] + [
+        (f"[{_i}] {mat.get('nom') or '?'} "
+         f"({mat.get('fichier') or '?'} "
+         f"PathID={mat.get('path_id')}) couleur={res[1]}")
+        if mat is not None else
+        f"[{_i}] {res[0] or '(matériau absent)'} (builtin)"
+        for _i, (mat, res) in enumerate(resultats)]
+    renderer["_scene_materiaux_objets"] = [
+        mat for mat, _res in resultats]
+    if not resultats:
+        return [defaut]
+    return [res for _mat, res in resultats]
+
+def _uabea_materiau_apercu(modele, renderer):
+    """Premier matériau du renderer (diagnostic/legacy, sans texture)."""
+    resultats = _uabea_materiaux_apercu(modele, renderer)
+    objets = renderer.get("_scene_materiaux_objets") or [] \
+        if isinstance(renderer, dict) else []
+    if isinstance(renderer, dict) and objets:
+        renderer["_scene_materiau_obj"] = objets[0]
+    return resultats[0]
 
 def _uabea_matrice_transform(transform):
     """Matrice 3x4 locale (position, quaternion, échelle)."""
-    champs = (transform.get("champs") or {}) if transform else {}
-    pos = champs.get("m_LocalPosition") or {}
-    rot = champs.get("m_LocalRotation") or {}
-    ech = champs.get("m_LocalScale") or {}
-    if not pos and transform is not None and \
-            len(transform["payload"]) >= 52:
-        endian = transform["sf"]["endian"]
-        q = struct.unpack(endian + "4f", transform["payload"][12:28])
-        p = struct.unpack(endian + "3f", transform["payload"][28:40])
-        s = struct.unpack(endian + "3f", transform["payload"][40:52])
+    if not isinstance(transform, dict):
+        transform = {}
+    champs = transform.get("champs")
+    if not isinstance(champs, dict):
+        champs = {}
+    pos = champs.get("m_LocalPosition")
+    rot = champs.get("m_LocalRotation")
+    ech = champs.get("m_LocalScale")
+    pos = pos if isinstance(pos, dict) else {}
+    rot = rot if isinstance(rot, dict) else {}
+    ech = ech if isinstance(ech, dict) else {}
+    payload_t = transform.get("payload") or b""
+    if not pos and len(payload_t) >= 52:
+        endian = (transform.get("sf") or {}).get("endian") or "<"
+        q = struct.unpack(endian + "4f", payload_t[12:28])
+        p = struct.unpack(endian + "3f", payload_t[28:40])
+        s = struct.unpack(endian + "3f", payload_t[40:52])
         rot = dict(zip("xyzw", q)); pos = dict(zip("xyz", p))
         ech = dict(zip("xyz", s))
     x, y, z = (float(pos.get(cle, 0) or 0) for cle in "xyz")
@@ -14609,8 +22484,9 @@ def _uabea_matrice_produit(a, b):
 def _uabea_modele_3d_selection(modele, index):
     """Modèle 3D de l'objet cliqué (+ enfants), ou None.
 
-    Retourne {nom, parties:[{sommets, uvs, triangles, couleur,
-    texture, materiau, mesh}], sommets, triangles, avertissements}
+    Retourne {nom, parties:[{sommets, triangles, couleur,
+    materiau, mesh}], sommets, triangles, avertissements}.
+    Sans textures : ni UV ni texture dans les parties.
     """
     objet = modele["objets"][index]
     hierarchie = modele.get("hierarchie") or \
@@ -14625,13 +22501,44 @@ def _uabea_modele_3d_selection(modele, index):
                 matrice[i][0] * p[0] + matrice[i][1] * p[1]
                 + matrice[i][2] * p[2] + matrice[i][3]
                 for i in range(3)))
-        nom_mat, couleur, texture = _uabea_materiau_apercu(
-            modele, renderer)
+        # Normales monde (cofacteurs = inverse-transposée à un
+        # facteur près) pour un éclairage lissé par sommet.
+        normales_monde = None
+        if mesh.get("normales"):
+            _m = matrice
+            _cof = (
+                (_m[1][1] * _m[2][2] - _m[1][2] * _m[2][1],
+                 _m[1][2] * _m[2][0] - _m[1][0] * _m[2][2],
+                 _m[1][0] * _m[2][1] - _m[1][1] * _m[2][0]),
+                (_m[0][2] * _m[2][1] - _m[0][1] * _m[2][2],
+                 _m[0][0] * _m[2][2] - _m[0][2] * _m[2][0],
+                 _m[0][1] * _m[2][0] - _m[0][0] * _m[2][1]),
+                (_m[0][1] * _m[1][2] - _m[0][2] * _m[1][1],
+                 _m[0][2] * _m[1][0] - _m[0][0] * _m[1][2],
+                 _m[0][0] * _m[1][1] - _m[0][1] * _m[1][0]))
+            normales_monde = []
+            for _n in mesh["normales"]:
+                if _n is None or len(_n) < 3:
+                    normales_monde.append(None); continue
+                _v = tuple(sum(_cof[i][j] * _n[j] for j in range(3))
+                           for i in range(3))
+                _nn = sum(v * v for v in _v) ** 0.5
+                normales_monde.append(
+                    tuple(v / _nn for v in _v) if _nn > 1e-9
+                    else None)
+        # Un matériau par sous-mesh, dans l'ordre m_Materials :
+        # le triangle porte son numéro de sous-mesh (tri[3]).
+        materiaux = _uabea_materiaux_apercu(modele, renderer)
+        nom_mat, couleur = materiaux[0][0], materiaux[0][1]
         parties.append({
             "nom": nom_go, "mesh": mesh["nom"], "sommets": sommets,
-            "uvs": mesh.get("uvs"), "triangles": mesh["triangles"],
-            "couleur": couleur, "texture": texture,
-            "materiau": nom_mat, "source": mesh["source"]})
+            "triangles": mesh["triangles"],
+            "uvs": mesh.get("uvs"),
+            "couleurs": mesh.get("couleurs"),
+            "normales": normales_monde,
+            "couleur": couleur,
+            "materiau": nom_mat, "materiaux": materiaux,
+            "source": mesh["source"]})
         avertissements.extend(mesh.get("avertissements") or [])
     if objet["class_id"] == 43:
         identite = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0))
@@ -14676,19 +22583,13 @@ def _uabea_modele_3d_selection(modele, index):
                     renderer = comp
                 if comp["class_id"] in (33, 137):
                     _uabea_decoder_objet(comp["sf"], comp, complet=True)
-                    ptr = (comp.get("champs") or {}).get("m_Mesh") or {}
-                    if isinstance(ptr, dict) and ptr.get("$pptr"):
+                    for fichier_id, mesh_path in \
+                            _uabea_scene_mesh_ptrs(comp):
                         mesh_objet = _uabea_resoudre_pptr_modele(
-                            modele, comp, ptr.get("file", 0),
-                            ptr["$pptr"], charger=True)
-                    if mesh_objet is None and \
-                            len(comp["payload"]) >= 24:
-                        lu = _uabea_pptr_brut(
-                            comp["payload"], 12, comp["sf"]["endian"])
-                        if lu and lu[1]:
-                            mesh_objet = _uabea_resoudre_pptr_modele(
-                                modele, comp, lu[0], lu[1],
-                                charger=True)
+                            modele, comp, fichier_id, mesh_path,
+                            charger=True, classe_id=43)
+                        if mesh_objet is not None:
+                            break
             if mesh_objet is not None and mesh_objet["class_id"] == 43:
                 try:
                     ajouter_partie(mesh_objet, renderer, matrice,
@@ -14913,8 +22814,11 @@ def _uabea_encoder_defaut_typetree(noeud, endian, profondeur=0):
         valeur += b"\x00" * ((-len(valeur)) % 4)
     return valeur
 
-def _uabea_go_layout_composants(modele, go):
+def _uabea_go_layout_composants(modele, go, _visites=None):
     """(pas, compte, chemins) de m_Component d'un GameObject."""
+    if _visites is None:
+        _visites = set()
+    _visites.add(id(go))
     sf = go["sf"]; endian = sf["endian"]
     _uabea_decoder_objet(sf, go, complet=True)
     payload = go["payload"]
@@ -14940,10 +22844,11 @@ def _uabea_go_layout_composants(modele, go):
         # Pas déduit d'un autre GameObject du même fichier, sinon 12
         # (ComponentPair moderne = PPtr seul).
         for autre in sf["objets"]:
-            if autre["class_id"] == 1 and autre is not go:
+            if autre["class_id"] == 1 and id(autre) not in _visites:
                 try:
                     pas, autre_compte, _lus = \
-                        _uabea_go_layout_composants(modele, autre)
+                        _uabea_go_layout_composants(
+                            modele, autre, _visites)
                 except Exception:
                     continue
                 if autre_compte:
@@ -14953,14 +22858,14 @@ def _uabea_go_layout_composants(modele, go):
         "m_Component du GameObject non reconnu : ajout refusé "
         "plutôt que risquer de corrompre la scène")
 
-def _uabea_go_ajouter_composant(modele, go, path_id):
+def _uabea_go_ajouter_composant(modele, go, path_id, class_id=114):
     pas, compte, chemins = _uabea_go_layout_composants(modele, go)
     if path_id in chemins:
         return
     endian = go["sf"]["endian"]
     entree = b""
     if pas == 16:
-        entree += struct.pack(endian + "i", 114)
+        entree += struct.pack(endian + "i", class_id)
     entree += struct.pack(endian + "iq", 0, path_id)
     payload = bytearray(go["payload"])
     position = 4 + compte * pas
@@ -15899,7 +23804,7 @@ def _uabea_ajouter_script(modele, index, choix):
     """Ajoute un MonoBehaviour au GameObject sélectionné.
 
     choix : entrée du catalogue _uabea_classes_script_disponibles.
-    Retourne (index du nouveau script, détails). Save copy… écrit.
+    Retourne (index du nouveau script, détails). Ctrl+S écrit.
     """
     index_go, go = _uabea_trouver_go(modele, index)
     sf = go["sf"]; endian = sf["endian"]
@@ -16621,7 +24526,7 @@ def _uabea_plan_suppression(modele, index):
 def _uabea_supprimer_objet(modele, index, plan=None):
     """Supprime comme Unity : sous-arbre entier, parent nettoyé,
     références PPtr connues mises à null. Retourne le résumé
-    (avec instantané pour Ctrl+Z). Save copy… écrit la copie."""
+    (avec instantané pour Ctrl+Z). Ctrl+S écrit l'original."""
     if plan is None:
         plan = _uabea_plan_suppression(modele, index)
     sf = plan["sf"]; cibles = plan["cibles"]
@@ -16833,6 +24738,12 @@ def _uabea_template_composant(modele, sf, class_id):
 
 def _uabea_trouver_mesh(modele, sf, noms):
     voulus = {n.lower() for n in noms}
+    # Primitive Unity : TOUJOURS le mesh builtin (PathID fixe),
+    # comme un Cube créé dans Unity. Avant, un mesh du jeu nommé
+    # « Cube » dans sharedassets gagnait : modèle bizarre/déformé.
+    for path_id, nom_builtin in _UABEA_MESHES_BUILTIN.items():
+        if nom_builtin.lower() in voulus:
+            return _uabea_mesh_builtin_objet(modele, path_id)
     candidats = []
     for candidat_sf in modele.get("serialized", []):
         if candidat_sf.get("lazy"):
@@ -16856,6 +24767,12 @@ def _uabea_trouver_mesh(modele, sf, noms):
                     score += 2
                 candidats.append((score, objet))
     if not candidats:
+        # Primitive Unity jamais chargée (default resources absent
+        # du bundle) : le MeshFilter créé pointera sur l'external
+        # builtin, exactement comme un Cube créé dans Unity.
+        for path_id, nom_builtin in _UABEA_MESHES_BUILTIN.items():
+            if nom_builtin.lower() in voulus:
+                return _uabea_mesh_builtin_objet(modele, path_id)
         return None
     candidats.sort(key=lambda t: -t[0])
     return candidats[0][1]
@@ -16927,7 +24844,7 @@ def _uabea_payload_go(modele, sf, nom, composants, template_go=None):
                 modele, template_go)
         except Exception:
             pas = 12
-        layer = (template_go.get("champs") or {}).get("m_Layer") or 0
+        layer = 0  # nouvel objet Unity : layer Default, pas celui du modèle
     payload = struct.pack(endian + "i", len(composants))
     for comp in composants:
         if pas == 16:
@@ -17048,12 +24965,250 @@ def _uabea_parenter(sf, parent_go, enfant_transform):
     parent_transform["_decode_complet"] = False
     return parent_transform
 
+def _uabea_external_builtin_file_id(sf):
+    """fileID de « Library/unity default resources » (créé si absent)."""
+    for i, externe in enumerate(sf["externals"]):
+        if _uabea_est_external_builtin(externe.get("chemin")):
+            externe["chemin"] = "Library/unity default resources"
+            return i + 1
+    sf["externals"].append({
+        "guid": "00" * 16, "type": 0,
+        "chemin": "Library/unity default resources", "_raw": b""})
+    return len(sf["externals"])
+
+def _uabea_patch_span(payload, span, valeur, endian):
+    """Écrit une valeur scalaire à l'offset d'un span décodé."""
+    if not span:
+        return payload
+    formats = {"bool": "B", "UInt8": "B", "SInt8": "b", "char": "b",
+               "UInt16": "H", "SInt16": "h", "UInt32": "I",
+               "SInt32": "i", "int": "i", "UInt64": "Q",
+               "SInt64": "q", "float": "f", "double": "d"}
+    code = formats.get(span.get("type"))
+    if code is None:
+        # Taille seule connue (heuristique) : entier signé
+        code = {1: "B", 2: "h", 4: "i", 8: "q"}.get(span.get("taille"))
+    if code is None:
+        return payload
+    taille = struct.calcsize(code)
+    if span["offset"] + taille > len(payload):
+        return payload
+    brut = bytearray(payload)
+    try:
+        struct.pack_into(endian + code, brut, span["offset"], valeur)
+    except (struct.error, OverflowError):
+        return payload
+    return bytes(brut)
+
+def _uabea_nettoyer_renderer_primitive(modele, sf, renderer, template):
+    """Renderer de primitive propre : Default-Material builtin,
+    static batching/lightmap/sorting du modèle cloné remis à zéro
+    (sinon le cube héritait du matériau atlas/texture, du batch
+    statique ou du lightmap d'un objet de la scène : bizarre)."""
+    if renderer is None or template is None:
+        return renderer
+    endian = sf["endian"]
+    spans_avant = dict(template.get("_spans") or {})
+    try:
+        _uabea_decoder_objet(template["sf"], template, complet=True)
+    except Exception:
+        pass
+    spans = {**spans_avant, **(template.get("_spans") or {})}
+    payload = renderer["payload"]
+    fichier_builtin = _uabea_external_builtin_file_id(sf)
+    # Matériaux : tous -> Default-Material (10303)
+    offsets_mat = [span["offset"] for chemin, span in spans.items()
+                   if chemin and chemin[0][0] == "m_Materials"
+                   and span.get("type") == "PPtr"]
+    if not offsets_mat:
+        # Sans arbre : PPtr du payload qui résolvent en Material
+        for pos in range(12, len(payload) - 11, 4):
+            lu = _uabea_pptr_brut(payload, pos, endian)
+            if not lu or not lu[1] or not (0 <= lu[0] <= 64):
+                continue
+            chemin = _uabea_chemin_external(renderer, lu[0])
+            if _uabea_est_external_builtin(chemin) and \
+                    int(lu[1]) in _UABEA_MATERIAUX_BUILTIN:
+                offsets_mat.append(pos)
+                continue
+            cible = _uabea_resoudre_pptr_modele(
+                modele, renderer, lu[0], lu[1],
+                charger=False, classe_id=21)
+            if isinstance(cible, dict) and cible.get("class_id") == 21:
+                offsets_mat.append(pos)
+    for offset in offsets_mat:
+        payload = _uabea_patch_pptr(
+            payload, offset, endian, fichier_builtin, 10303)
+    # Champs connus remis aux valeurs Unity par défaut (spans)
+    defaut = {
+        "m_Enabled": 1, "m_CastShadows": 1, "m_ReceiveShadows": 1,
+        "m_DynamicOccludee": 1, "m_StaticShadowCaster": 0,
+        "m_MotionVectors": 1, "m_LightProbeUsage": 1,
+        "m_ReflectionProbeUsage": 1, "m_RenderingLayerMask": 1,
+        "m_RendererPriority": 0, "m_SortingLayerID": 0,
+        "m_SortingOrder": 0, "m_LightmapIndex": 65535,
+        "m_LightmapIndexDynamic": 65535}
+    for chemin, span in spans.items():
+        if not chemin:
+            continue
+        nom = chemin[0][0]
+        if len(chemin) == 1 and nom in defaut:
+            payload = _uabea_patch_span(
+                payload, span, defaut[nom], endian)
+        elif nom == "m_StaticBatchInfo" and len(chemin) == 2:
+            payload = _uabea_patch_span(payload, span, 0, endian)
+        elif nom == "m_ProbeAnchor" and span.get("type") == "PPtr":
+            payload = _uabea_patch_pptr(
+                payload, span["offset"], endian, 0, 0)
+        elif nom in ("m_LightmapScaleOffset",
+                     "m_LightmapScaleOffsetDynamic") \
+                and len(chemin) == 2:
+            axe = chemin[1][0]
+            valeur = 1.0 if axe in ("x", "y") else 0.0
+            payload = _uabea_patch_span(
+                payload, span, valeur, endian)
+    renderer["payload"] = payload
+    renderer["byte_size"] = len(payload)
+    return renderer
+
+def _uabea_nettoyer_collider_primitive(sf, collider, template, genre):
+    """Collider aux dimensions Unity (le clone héritait de la
+    taille/centre/trigger d'un objet quelconque de la scène)."""
+    if collider is None or template is None:
+        return collider
+    endian = sf["endian"]
+    spans_avant = dict(template.get("_spans") or {})
+    try:
+        _uabea_decoder_objet(template["sf"], template, complet=True)
+    except Exception:
+        pass
+    spans = {**spans_avant, **(template.get("_spans") or {})}
+    payload = collider["payload"]
+    tailles = {"cube": (1.0, 1.0, 1.0), "sphere": (1.0, 1.0, 1.0),
+               "capsule": (1.0, 2.0, 1.0), "cylinder": (1.0, 2.0, 1.0),
+               "plane": (10.0, 0.0, 10.0), "quad": (1.0, 1.0, 0.0)}
+    taille = tailles.get(genre, (1.0, 1.0, 1.0))
+    for chemin, span in spans.items():
+        if not chemin:
+            continue
+        nom = chemin[0][0]
+        if len(chemin) == 1 and nom == "m_IsTrigger":
+            payload = _uabea_patch_span(payload, span, 0, endian)
+        elif len(chemin) == 1 and nom == "m_Enabled":
+            payload = _uabea_patch_span(payload, span, 1, endian)
+        elif len(chemin) == 1 and nom == "m_Convex":
+            payload = _uabea_patch_span(payload, span, 0, endian)
+        elif nom == "m_Material" and span.get("type") == "PPtr":
+            payload = _uabea_patch_pptr(
+                payload, span["offset"], endian, 0, 0)
+        elif nom == "m_Center" and len(chemin) == 2:
+            payload = _uabea_patch_span(payload, span, 0.0, endian)
+        elif nom == "m_Size" and len(chemin) == 2:
+            axe = "xyz".index(chemin[1][0]) \
+                if chemin[1][0] in "xyz" else 0
+            payload = _uabea_patch_span(
+                payload, span, taille[axe], endian)
+        elif len(chemin) == 1 and nom == "m_Radius":
+            payload = _uabea_patch_span(payload, span, 0.5, endian)
+        elif len(chemin) == 1 and nom == "m_Height":
+            payload = _uabea_patch_span(payload, span, 2.0, endian)
+        elif len(chemin) == 1 and nom == "m_Direction":
+            payload = _uabea_patch_span(payload, span, 1, endian)
+    if not any(chemin and chemin[0][0] in ("m_Center", "m_Size",
+                                           "m_Radius")
+               for chemin in spans) \
+            and collider["class_id"] in (65, 135, 136) \
+            and len(payload) >= 52:
+        # Sans arbre : layout Collider Unity connu
+        # m_GameObject(12) + isTrigger/provides/enabled/pad(4)
+        # + m_Material PPtr(12) + m_Center(12) + taille…
+        import math as _math_col
+        centre = struct.unpack(endian + "3f", payload[28:40])
+        if all(_math_col.isfinite(v) and abs(v) < 1e6
+               for v in centre):
+            brut = bytearray(payload)
+            brut[12] = 0   # isTrigger
+            brut[14] = 1   # enabled
+            struct.pack_into(endian + "iq", brut, 16, 0, 0)
+            struct.pack_into(endian + "3f", brut, 28, 0.0, 0.0, 0.0)
+            if collider["class_id"] == 65:
+                struct.pack_into(endian + "3f", brut, 40, *taille)
+            elif collider["class_id"] == 135:
+                struct.pack_into(endian + "f", brut, 40, 0.5)
+            else:
+                struct.pack_into(endian + "ffi", brut, 40,
+                                 0.5, 2.0, 1)
+            payload = bytes(brut)
+    collider["payload"] = payload
+    collider["byte_size"] = len(payload)
+    return collider
+
+def _uabea_template_renderer(modele, sf):
+    """Renderer modèle le plus propre : matériau builtin/default
+    et un seul matériau d'abord (pas un renderer de texte/atlas)."""
+    meilleur = None
+    for candidat_sf in [sf] + [x for x in modele.get("serialized", [])
+                               if x is not sf and not x.get("lazy")]:
+        for objet in candidat_sf.get("objets", []):
+            if objet["class_id"] != 23:
+                continue
+            score = 4 if candidat_sf is sf else 0
+            try:
+                nom_mat, _coul, texture, _so = \
+                    _uabea_materiau_apercu(
+                    modele, objet)
+            except Exception:
+                nom_mat, texture = "", None
+            if nom_mat.startswith("Default-"):
+                score += 8
+            if texture is None:
+                score += 2
+            champs = objet.get("champs") or {}
+            if len(champs.get("m_Materials") or []) == 1:
+                score += 2
+            if meilleur is None or score > meilleur[0]:
+                meilleur = (score, objet)
+    return meilleur[1] if meilleur else None
+
+def _uabea_compenser_parent(modele, sf, parent_go, transform_objet):
+    """Échelle locale compensant le parent : primitive de taille
+    monde 1×1×1 non déformée même sous un parent étiré. La
+    rotation du parent est gardée (un TRS local ne peut pas
+    annuler exactement rotation+échelle non uniforme sans
+    cisaillement ; compenser l'échelle garde le cube propre)."""
+    import math
+    try:
+        entrees = _uabea_scene_entrees(modele, sf.get("nom") or "")
+        matrices = _uabea_matrices_monde_scene(entrees)
+        matrice_parent = matrices[parent_go["path_id"]]
+    except Exception:
+        return False
+    echelle = []
+    for j in range(3):
+        norme = math.sqrt(sum(matrice_parent[i][j] ** 2
+                              for i in range(3)))
+        if norme < 1e-9:
+            return False
+        echelle.append(1.0 / norme)
+    payload = transform_objet["payload"]
+    if len(payload) < 52:
+        return False
+    brut = bytearray(payload)
+    struct.pack_into(sf["endian"] + "4f", brut, 12,
+                     0.0, 0.0, 0.0, 1.0)
+    struct.pack_into(sf["endian"] + "3f", brut, 28, 0.0, 0.0, 0.0)
+    struct.pack_into(sf["endian"] + "3f", brut, 40, *echelle)
+    transform_objet["payload"] = bytes(brut)
+    transform_objet["modifie"] = True
+    transform_objet["_decode_complet"] = False
+    return True
+
 def _uabea_creer_objet_unity(modele, genre, parent_index=None,
                              texte="", fichier_cible=""):
     """Crée un objet comme Unity dans le level cible.
 
     parent_index : GameObject (ou composant) parent, sinon racine.
-    Retourne (index du nouveau GameObject, détails). Save copy…
+    Retourne (index du nouveau GameObject, détails). Ctrl+S
     écrit la copie ; l'original n'est jamais touché.
     """
     genre = _UABEA_ALIAS_OBJETS.get((genre or "").strip().lower())
@@ -17165,7 +25320,7 @@ def _uabea_creer_objet_unity(modele, genre, parent_index=None,
                             if go_id == parent_go["path_id"]:
                                 surveiller(objet)
                     _uabea_parenter(sf, parent_go, transform_clone)
-                    _uabea_regler_transform_local(
+                    _uabea_regler_transform_defaut(
                         sf, transform_clone, genre, parent=True)
                 sf["_structure_dirty"] = True
                 sf.pop("_path_ids", None)
@@ -17221,8 +25376,11 @@ def _uabea_creer_objet_unity(modele, genre, parent_index=None,
         composants.append(transform_objet)
         mesh_nom = ""
         source = "composants clonés d'un modèle de la scène"
-        def ajouter_composant(class_id, type_nom, obligatoire=True):
-            template = _uabea_template_composant(modele, sf, class_id)
+        def ajouter_composant(class_id, type_nom, obligatoire=True,
+                              template=None):
+            if template is None:
+                template = _uabea_template_composant(
+                    modele, sf, class_id)
             if template is None:
                 if obligatoire:
                     raise _UabeaErreur(
@@ -17239,13 +25397,23 @@ def _uabea_creer_objet_unity(modele, genre, parent_index=None,
             return clone
         if spec["mesh"]:
             mesh_filter = ajouter_composant(33, "MeshFilter")
-            renderer = ajouter_composant(23, "MeshRenderer")
+            template_renderer = _uabea_template_renderer(modele, sf)
+            renderer = ajouter_composant(
+                23, "MeshRenderer", template=template_renderer)
+            _uabea_nettoyer_renderer_primitive(
+                modele, sf, renderer, template_renderer)
             mesh = _uabea_trouver_mesh(modele, sf, spec["mesh"])
             if mesh is not None:
-                mesh_nom = mesh.get("nom") or spec["nom"]
-                fichier_id = 0 if mesh["sf"] is sf else \
-                    _uabea_external_file_id(
-                        sf, mesh["sf"].get("nom") or mesh["fichier"])
+                mesh_nom = (mesh.get("nom") or spec["nom"]) \
+                    + " (builtin Unity)"
+                if _uabea_est_external_builtin(
+                        mesh["sf"].get("nom") or mesh["fichier"]):
+                    fichier_id = _uabea_external_builtin_file_id(sf)
+                else:
+                    fichier_id = 0 if mesh["sf"] is sf else \
+                        _uabea_external_file_id(
+                            sf, mesh["sf"].get("nom")
+                            or mesh["fichier"])
                 for clone in (mesh_filter,):
                     template = _uabea_template_composant(modele, sf, 33)
                     offset = _uabea_span_offset(template, "m_Mesh") \
@@ -17257,12 +25425,13 @@ def _uabea_creer_objet_unity(modele, genre, parent_index=None,
             else:
                 avertissements.append(
                     f"mesh {spec['nom']} introuvable dans les "
-                    "fichiers chargés : mesh du modèle conservé "
-                    "(charge resources/unity_builtin_extra pour le "
-                    "vrai mesh primitif)")
+                    "fichiers chargés : mesh du modèle conservé")
             collider_id, collider_nom = spec["collider"]
+            template_collider = _uabea_template_composant(
+                modele, sf, collider_id)
             collider = ajouter_composant(
-                collider_id, collider_nom, obligatoire=False)
+                collider_id, collider_nom, obligatoire=False,
+                template=template_collider)
             if collider is not None and mesh is not None and \
                     collider_id == 64:
                 template = _uabea_template_composant(modele, sf, 64)
@@ -17301,9 +25470,12 @@ def _uabea_creer_objet_unity(modele, genre, parent_index=None,
                         avertissements.append(
                             "MeshCollider cloné sans repointer son "
                             "mesh (m_Mesh introuvable dans le payload)")
+            _uabea_nettoyer_collider_primitive(
+                sf, collider, template_collider, genre)
             if renderer is not None:
-                source = ("MeshFilter/MeshRenderer/collider clonés "
-                          "d'un modèle, matériau du modèle conservé")
+                source = ("primitive Unity propre : mesh builtin, "
+                          "Default-Material, renderer/collider "
+                          "nettoyés, échelle parent compensée")
         elif genre == "light":
             ajouter_composant(108, "Light")
         elif genre == "camera":
@@ -17358,6 +25530,9 @@ def _uabea_creer_objet_unity(modele, genre, parent_index=None,
                         surveiller(objet)
             surveiller(transform_objet)
             _uabea_parenter(sf, parent_go, transform_objet)
+            if spec["mesh"]:
+                _uabea_compenser_parent(
+                    modele, sf, parent_go, transform_objet)
         sf["_structure_dirty"] = True
         sf.pop("_path_ids", None)
         sf["_hierarchie_dirty"] = True
@@ -17394,7 +25569,7 @@ def _uabea_creer_objet_unity(modele, genre, parent_index=None,
             pass
         raise
 
-def _uabea_regler_transform_local(sf, transform, genre, parent=False):
+def _uabea_regler_transform_defaut(sf, transform, genre, parent=False):
     """Position/rotation/échelle par défaut façon Unity."""
     if len(transform["payload"]) < 52:
         return
@@ -17503,7 +25678,975 @@ def _uabea_positions_scene(modele, fichier=""):
     return positions
 
 
+# ── Scene 3D complète (mini-onglet façon Unity Scene) ────────────────
+def _uabea_scene_mesh_ptrs(comp):
+    """PPtr candidats vers le Mesh d'un MeshFilter/SkinnedMeshRenderer.
 
+    MeshFilter : m_GameObject (12) puis m_Mesh PPtr à l'offset 12.
+    SkinnedMeshRenderer : m_Mesh est après les champs Renderer,
+    offset variable sans arbre de types -> tous les PPtr plausibles
+    du payload sont candidats, la résolution par classe 43 tranche.
+    """
+    ptrs = []
+    ptr = (comp.get("champs") or {}).get("m_Mesh") or {}
+    if isinstance(ptr, dict) and ptr.get("$pptr"):
+        ptrs.append((int(ptr.get("file", 0) or 0), int(ptr["$pptr"])))
+    payload = comp["payload"]
+    endian = comp["sf"]["endian"]
+    nb_externes = len(comp["sf"].get("externals") or [])
+    positions = [12] if comp["class_id"] == 33 else \
+        list(range(12, max(12, len(payload) - 11), 4))
+    # MeshCollider : m_Mesh après les champs Collider, offset
+    # variable sans arbre -> scan PPtr, classe 43 tranche.
+    for pos in positions:
+        lu = _uabea_pptr_brut(payload, pos, endian)
+        if lu and lu[1] and 0 <= lu[0] <= nb_externes \
+                and abs(lu[1]) < 2 ** 48:
+            if lu not in ptrs:
+                ptrs.append(lu)
+        if comp["class_id"] == 33:
+            break
+    return ptrs
+
+# Renderers sans MeshFilter : dessinés en boîte repère visible
+# (Sprite/Terrain/Line/Trail/Particules/Canvas/TextMesh/Tilemap)
+_UABEA_RENDERERS_SANS_MESH = {212, 201, 218, 206, 120, 96, 199,
+                              222, 102, 259, 266, 24, 26}
+
+def _uabea_scene_bilan_complet(modele, entrees, stats_dessin=None):
+    """Compteurs + raisons de TOUS les objets non dessinés.
+
+    Sépare : sans mesh (par type de renderer), mesh non résolu,
+    mesh non décodé/vide, échelle nulle ou position invalide,
+    inactifs, hors champ et omis budget (stats du dernier dessin).
+    """
+    bilan = {"total": len(entrees), "avec_mesh": 0, "dessinables": 0,
+             "sans_mesh": {}, "non_resolus": 0, "non_decodes": 0,
+             "echelle_nulle": 0, "inactifs": 0, "exemples": []}
+    for e in entrees:
+        if not e.get("actif", True):
+            bilan["inactifs"] += 1
+        if e.get("mesh_ptrs"):
+            bilan["avec_mesh"] += 1
+            if e.get("mesh") is None:
+                bilan["non_resolus"] += 1
+                if len(bilan["exemples"]) < 15:
+                    bilan["exemples"].append(
+                        f"{e.get('nom')} : mesh non résolu "
+                        f"{e.get('mesh_ptrs')}")
+            else:
+                cache = e["mesh"].get("_mesh_preview_cache")
+                if cache and cache[1] and cache[1].get("triangles"):
+                    bilan["dessinables"] += 1
+                else:
+                    bilan["non_decodes"] += 1
+                    if len(bilan["exemples"]) < 15:
+                        bilan["exemples"].append(
+                            f"{e.get('nom')} : mesh "
+                            f"{e['mesh'].get('nom') or e['mesh'].get('path_id')}"
+                            " non décodé ou vide")
+        else:
+            types = e.get("types") or set()
+            rendus = sorted(types & _UABEA_RENDERERS_SANS_MESH)
+            if rendus:
+                for cid in rendus:
+                    nom_t = _UABEA_CLASSES.get(cid, str(cid))
+                    bilan["sans_mesh"][nom_t] = \
+                        bilan["sans_mesh"].get(nom_t, 0) + 1
+                if len(bilan["exemples"]) < 15:
+                    bilan["exemples"].append(
+                        f"{e.get('nom')} : renderer sans MeshFilter "
+                        f"({', '.join(_UABEA_CLASSES.get(c, str(c)) for c in rendus)})"
+                        " -> boîte repère")
+            elif 23 in types or 22 in types:
+                bilan["sans_mesh"]["MeshRenderer sans MeshFilter"] = \
+                    bilan["sans_mesh"].get(
+                        "MeshRenderer sans MeshFilter", 0) + 1
+        tr = e.get("transform")
+        if tr is not None:
+            try:
+                vals = _uabea_transform_valeurs(tr)
+                if any(abs(v) < 1e-9 for v in vals["scale"]) or \
+                        any(v != v or abs(v) == float("inf")
+                            for v in vals["position"]):
+                    bilan["echelle_nulle"] += 1
+            except Exception:
+                pass
+    if stats_dessin:
+        bilan.update(stats_dessin)
+    return bilan
+
+def _uabea_scene_bilan_complet_texte(bilan):
+    lignes = [
+        f"Objets level : {bilan.get('total', 0)} · avec mesh "
+        f"{bilan.get('avec_mesh', 0)} · dessinables "
+        f"{bilan.get('dessinables', 0)} · inactifs "
+        f"{bilan.get('inactifs', 0)}",
+        f"Non résolus : {bilan.get('non_resolus', 0)} · non "
+        f"décodés/vides : {bilan.get('non_decodes', 0)} · échelle "
+        f"nulle/position invalide : {bilan.get('echelle_nulle', 0)}"]
+    if bilan.get("sans_mesh"):
+        lignes.append("Renderers sans MeshFilter (boîte repère) : "
+                      + ", ".join(f"{k} ×{v}" for k, v in sorted(
+                          bilan["sans_mesh"].items(),
+                          key=lambda kv: -kv[1])))
+    if "dessines" in bilan:
+        lignes.append(
+            f"Dernier dessin : {bilan.get('dessines', 0)} mesh "
+            f"dessinés / {bilan.get('visibles', 0)} visibles · "
+            f"{bilan.get('hors_champ', 0)} hors champ · "
+            f"{bilan.get('omis_budget', 0)} omis budget · "
+            f"{bilan.get('boites', 0)} boîtes repère · rendu "
+            f"{bilan.get('rendu', '?')}")
+    if bilan.get("gpu_erreur"):
+        lignes.append("GPU indisponible (repli CPU) : "
+                      + str(bilan["gpu_erreur"])[:300])
+    if bilan.get("exemples"):
+        lignes.append("Exemples d'objets manquants :")
+        lignes += ["- " + ex for ex in bilan["exemples"]]
+    return "\n".join(lignes)
+
+def _uabea_scene_entrees(modele, fichier=""):
+    """Tous les GameObjects du level actif, prêts pour la Scene 3D.
+
+    Aucun chargement synchrone ici : les meshes vivent souvent dans
+    sharedassets*.assets encore lazy, leur chargement + décodage se
+    fait progressivement en thread (voir
+    _uabea_scene_charger_meshes_async), sinon le premier dessin de
+    la scène gelait l'interface — ou affichait 0 mesh quand le nom
+    d'external ne correspondait pas exactement au nœud du bundle.
+    Chaque entrée garde ses mesh_ptrs non résolus pour ce chargeur.
+    """
+    hierarchie = (modele or {}).get("hierarchie") or \
+        _uabea_construire_hierarchie(modele) or {}
+    fichiers = [f for f in (hierarchie.get("fichiers") or [])
+                if isinstance(f, dict)]
+    choisis = [f for f in fichiers if not fichier or f["nom"] == fichier]
+    # Onglet sharedassets/resources sélectionné : la Scene doit
+    # montrer le level, pas le conteneur (objets « manquants »).
+    def _est_level(f):
+        cle = _uabea_cle_nom_fichier(f["nom"])
+        return cle.startswith("level") and f["nb_go"]
+    if choisis and not _est_level(choisis[0]):
+        niveaux = [f for f in fichiers if _est_level(f)]
+        if niveaux and (not choisis[0]["nb_go"] or
+                        _uabea_cle_nom_fichier(choisis[0]["nom"])
+                        .startswith(("sharedassets", "resources",
+                                     "globalgamemanagers"))):
+            choisis = [max(niveaux, key=lambda f: f["nb_go"])]
+    if not choisis and fichiers:
+        choisis = [next((f for f in fichiers if f["nb_go"]), fichiers[0])]
+    entrees = []
+    for fichier_h in choisis:
+        for path_id, entree in fichier_h["info"].items():
+            go = entree["objet"]
+            mesh_objet = None
+            mesh_ptrs = []
+            mesh_ptr_sources = []
+            mesh_comp = None
+            renderer = None
+            for comp in entree["composants"]:
+                if comp["class_id"] in (23, 137, 212, 201, 218, 206,
+                                        120, 96, 199, 222, 102,
+                                        259, 266):
+                    renderer = comp
+                # MeshCollider (64) en secours : beaucoup d'objets
+                # n'ont que lui (collider visible, mesh combiné
+                # statique) et disparaissaient du Viewer.
+                if comp["class_id"] in (33, 137, 64):
+                    for fichier_id, mesh_path in \
+                            _uabea_scene_mesh_ptrs(comp):
+                        if (fichier_id, mesh_path) not in mesh_ptrs:
+                            mesh_ptrs.append((fichier_id, mesh_path))
+                            mesh_ptr_sources.append(
+                                (comp, fichier_id, mesh_path))
+                        if mesh_objet is None:
+                            candidat = _uabea_resoudre_pptr_modele(
+                                modele, comp, fichier_id, mesh_path,
+                                charger=False, classe_id=43)
+                            if candidat is not None:
+                                mesh_objet = candidat
+                                mesh_comp = comp
+                    if mesh_comp is None and mesh_ptrs:
+                        mesh_comp = comp
+            champs_go = go.get("champs")
+            if not isinstance(champs_go, dict):
+                champs_go = {}
+            entrees.append({
+                "index": entree["index"], "path_id": path_id,
+                "nom": go.get("nom") or "(sans nom)",
+                "fichier": fichier_h["nom"], "parent": entree["parent"],
+                "transform": entree.get("transform"),
+                "composants": list(entree["composants"]),
+                "mesh": mesh_objet,
+                "mesh_ptrs": mesh_ptrs,
+                "mesh_ptr_sources": mesh_ptr_sources,
+                "mesh_comp": mesh_comp,
+                "renderer": renderer,
+                "actif": bool(champs_go.get("m_IsActive", True)),
+                "types": {c["class_id"] for c in entree["composants"]},
+            })
+    return entrees
+
+def _uabea_scene_bilan_texte(bilan):
+    """Résumé diagnostic court : compteurs + principales raisons."""
+    bilan = bilan or {}
+    if not bilan:
+        return ""
+    texte = (f"{bilan.get('resolus', 0)}/{bilan.get('objets_mesh', 0)}"
+             f" objets résolus · {bilan.get('decodes', 0)}/"
+             f"{bilan.get('uniques', 0)} modèles décodés")
+    if bilan.get("non_resolus"):
+        texte += f" · {bilan['non_resolus']} non résolu(s)"
+    if bilan.get("echecs"):
+        texte += f" · {bilan['echecs']} échec(s)"
+    raisons = bilan.get("raisons") or {}
+    if raisons:
+        principales = sorted(raisons.items(), key=lambda kv: -kv[1])[:3]
+        texte += " (" + ", ".join(
+            f"{raison} ×{nb}" for raison, nb in principales) + ")"
+    return texte
+
+
+def _uabea_scene_dossiers_voisins(modele):
+    """Racines bornées autour du fichier ouvert (dossier APK inclus).
+
+    data.unity3d vit dans assets/bin/Data : les meshes Addressables
+    sont dans assets/aa/Android/*.bundle, hors du bundle ouvert.
+    On remonte bin/Data -> assets sans balayer tout le disque.
+    """
+    chemin = modele.get("chemin") or ""
+    dossier = chemin if os.path.isdir(chemin) else os.path.dirname(chemin)
+    if not dossier:
+        return []
+    racines = [(dossier, 2)]
+    courant = dossier
+    for _ in range(4):
+        parent = os.path.dirname(courant)
+        if not parent or parent == courant:
+            break
+        base = os.path.basename(courant).lower()
+        if base in ("data", "bin", "aa", "android") or \
+                base.endswith("_data"):
+            racines.append((parent, 4))
+            courant = parent
+            if os.path.basename(parent).lower() == "assets":
+                break  # ne pas balayer au-delà du dossier APK
+        else:
+            break
+    vus, sortie = set(), []
+    for racine, profondeur in racines:
+        cle = os.path.normcase(os.path.abspath(racine))
+        if cle not in vus and os.path.isdir(racine):
+            vus.add(cle)
+            sortie.append((racine, profondeur))
+    return sortie
+
+def _uabea_scene_fichiers_voisins(modele, limite=250):
+    """Bundles/.assets voisins candidats (borné, sans le fichier ouvert)."""
+    ouvert = os.path.normcase(os.path.abspath(modele.get("chemin") or ""))
+    trouves, dossiers_vus = [], set()
+    for racine, profondeur_max in _uabea_scene_dossiers_voisins(modele):
+        pile = [(racine, 0)]
+        while pile and len(dossiers_vus) < 600:
+            dossier, profondeur = pile.pop()
+            cle = os.path.normcase(os.path.abspath(dossier))
+            if cle in dossiers_vus:
+                continue
+            dossiers_vus.add(cle)
+            try:
+                noms = os.listdir(dossier)[:2000]
+            except OSError:
+                continue
+            for nom in noms:
+                complet = os.path.join(dossier, nom)
+                bas = nom.lower()
+                if os.path.isdir(complet):
+                    if profondeur < profondeur_max and bas not in (
+                            "managed", "il2cpp_data", "__pycache__"):
+                        pile.append((complet, profondeur + 1))
+                    continue
+                if os.path.normcase(os.path.abspath(complet)) == ouvert:
+                    continue
+                if bas.endswith((".bundle", ".unity3d", ".assetbundle",
+                                 ".assets")) or re.match(
+                        r"^(sharedassets\d+|resources|"
+                        r"globalgamemanagers(\.assets)?)$", bas):
+                    try:
+                        taille = os.path.getsize(complet)
+                    except OSError:
+                        continue
+                    if 0 < taille <= 512 * 1024 * 1024:
+                        trouves.append((complet, taille))
+    # Petits bundles d'abord (Addressables), doublons retirés
+    uniques = {}
+    for complet, taille in trouves:
+        uniques[os.path.normcase(os.path.abspath(complet))] = (complet, taille)
+    return sorted(uniques.values(), key=lambda p: p[1])[:limite]
+
+def _uabea_scene_index_voisins(modele, progress=None):
+    """Index Mesh (classe 43) des bundles voisins, en cache sur le modèle.
+
+    Chaque mesh garde son sf et son fichier source ; les .resS du
+    bundle voisin sont ajoutés aux ressources du modèle (avec leur
+    propre bundle) pour le streaming vertex buffer.
+    Retourne (par_segment, par_path, bilan_voisins).
+    """
+    cache = modele.get("_scene_voisins_index")
+    if cache is not None:
+        return cache
+    par_segment, par_path = {}, {}
+    bilan = {"fichiers": 0, "meshes": 0, "erreurs": 0, "octets": 0,
+             "exemples": []}
+    fichiers = _uabea_scene_fichiers_voisins(modele)
+    for numero, (chemin, taille) in enumerate(fichiers, 1):
+        if bilan["octets"] > 1536 * 1024 * 1024:
+            break
+        if progress:
+            progress({"phase": "voisin", "nom": os.path.basename(chemin),
+                      "fait": numero, "total": len(fichiers)})
+        try:
+            with open(chemin, "rb") as f:
+                data = f.read()
+        except OSError:
+            bilan["erreurs"] += 1
+            continue
+        bilan["octets"] += len(data)
+        noeuds = []
+        try:
+            if data[:8] == b"UnityFS\x00":
+                bundle = _uabea_lire_bundle(data, lazy=True)
+                for index, noeud in enumerate(bundle["noeuds"]):
+                    if _uabea_est_ressource(noeud["nom"]):
+                        modele.setdefault("ressources", []).append(
+                            {"index": index, "nom": noeud["nom"],
+                             "data": None, "taille": noeud["taille"],
+                             "modifie": False, "bundle": bundle})
+                        continue
+                    noeuds.append((noeud["nom"],
+                                   lambda i=index, b=bundle:
+                                   _uabea_noeud_data(b, i)))
+            elif not data.startswith((b"UnityWeb\x00", b"UnityRaw\x00")):
+                noeuds.append((os.path.basename(chemin), lambda: data))
+        except Exception:
+            bilan["erreurs"] += 1
+            continue
+        lus = 0
+        for nom_noeud, lire in noeuds:
+            try:
+                sf = _uabea_lire_serialized(lire(), nom_noeud,
+                                            decoder="structurel")
+            except Exception:
+                continue
+            sf["nom"] = nom_noeud
+            sf["lazy"] = False
+            for objet in sf["objets"]:
+                if objet["class_id"] != 43:
+                    continue
+                objet["sf"] = sf
+                objet["fichier"] = nom_noeud
+                objet["_voisin_fichier"] = chemin
+                par_path.setdefault(objet["path_id"], []).append(objet)
+                for segment in {nom_noeud.lower(),
+                                _uabea_cle_nom_fichier(nom_noeud)}:
+                    par_segment.setdefault(
+                        (segment, objet["path_id"]), []).append(objet)
+                lus += 1
+        if lus:
+            bilan["fichiers"] += 1
+            bilan["meshes"] += lus
+            if len(bilan["exemples"]) < 6:
+                bilan["exemples"].append(
+                    f"{os.path.basename(chemin)} : {lus} mesh(es)")
+    resultat = (par_segment, par_path, bilan)
+    modele["_scene_voisins_index"] = resultat
+    return resultat
+
+def _uabea_scene_mesh_voisin(modele, comp, fichier_id, path_id,
+                             progress=None):
+    """Mesh dans un bundle voisin : segment CAB/nom exact, sinon unique."""
+    par_segment, par_path, _bilan = _uabea_scene_index_voisins(
+        modele, progress=progress)
+    chemin = _uabea_chemin_external(comp, fichier_id) if comp else ""
+    segments = [seg.lower() for seg in
+                chemin.replace("\\", "/").split("/") if seg]
+    for segment in segments:
+        for cle in (segment, _uabea_cle_nom_fichier(segment)):
+            trouves = par_segment.get((cle, path_id)) or []
+            if trouves:
+                return trouves[0]
+    trouves = par_path.get(path_id) or []
+    return trouves[0] if len(trouves) == 1 else None
+
+def _uabea_scene_diagnostic_mesh(modele, entrees, bilan):
+    """Diagnostic copiable : exemples fileID/PathID/external non résolus."""
+    lignes = ["Diagnostic Scene 3D ColaNet",
+              f"Fichier ouvert : {modele.get('chemin') or '?'}",
+              _uabea_scene_bilan_texte(bilan)]
+    voisins = bilan.get("voisins") or {}
+    if voisins:
+        lignes.append(
+            f"Bundles voisins scannés : {voisins.get('fichiers', 0)} "
+            f"avec meshes ({voisins.get('meshes', 0)} meshes, "
+            f"{voisins.get('erreurs', 0)} erreur(s))")
+        lignes += ["  " + ex for ex in voisins.get("exemples") or []]
+    lignes.append("Fichiers internes chargés : " + ", ".join(
+        sf.get("nom") or "?" for sf in modele.get("serialized", [])
+        if not sf.get("lazy")))
+    lignes.append("Fichiers internes lazy : " + (", ".join(
+        sf.get("nom") or "?" for sf in modele.get("serialized", [])
+        if sf.get("lazy")) or "aucun"))
+    lignes.append("")
+    lignes.append("Exemples de meshes non résolus "
+                  "(objet · composant · fileID · PathID · external) :")
+    compte = 0
+    for entree in entrees:
+        if not entree.get("mesh_ptrs") or entree.get("mesh") is not None:
+            continue
+        sources_diag = sorted(
+            entree.get("mesh_ptr_sources") or [],
+            key=lambda src: 0 if src[1] else 1)
+        for comp, fichier_id, mesh_path in sources_diag[:3]:
+            externe = _uabea_chemin_external(comp, fichier_id) \
+                if comp else ""
+            lignes.append(
+                f"- {entree.get('nom')} · "
+                f"{(comp or {}).get('type', '?')} · fileID={fichier_id} "
+                f"· PathID={mesh_path} · external="
+                f"{externe or '(même fichier)'}")
+            compte += 1
+        if compte >= 20:
+            break
+    if not compte:
+        lignes.append("- aucun")
+    if bilan.get("erreurs"):
+        lignes += ["", "Erreurs :"] + ["- " + e
+                                       for e in bilan["erreurs"][:12]]
+    try:
+        lignes += ["", "Bilan complet des objets :",
+                   _uabea_scene_bilan_complet_texte(
+                       _uabea_scene_bilan_complet(modele, entrees))]
+    except Exception:
+        pass
+    return "\n".join(lignes)
+
+def _uabea_scene_resoudre_meshes(modele, entrees, progress=None):
+    """Charge TOUS les sharedassets puis résout + décode les meshes.
+
+    Travail de thread de fond : charge progressivement chaque
+    sharedassets*/resources* encore lazy (les meshes y vivent, pas
+    seulement ceux déduits des externals), puis les autres fichiers
+    externes demandés, résout chaque mesh_ptr par classe 43 et par
+    fichier, décode chaque mesh unique une fois. Le bilan sépare
+    objets résolus/non résolus et modèles uniques décodés/échecs,
+    avec les raisons catégorisées (diagnostic HUD/statut).
+    """
+    bilan = {"objets_mesh": 0, "resolus": 0, "non_resolus": 0,
+             "uniques": 0, "decodes": 0, "echecs": 0,
+             "fichiers": [], "fichiers_erreur": 0, "erreurs": [],
+             "raisons": {}, "voisins": {}, "diagnostic": ""}
+    a_resoudre = [e for e in entrees if e.get("mesh_ptrs")]
+    bilan["objets_mesh"] = len(a_resoudre)
+    if not a_resoudre:
+        return bilan
+
+    def _copie_bilan():
+        copie = dict(bilan)
+        copie["raisons"] = dict(bilan["raisons"])
+        copie["erreurs"] = list(bilan["erreurs"])
+        copie["fichiers"] = list(bilan["fichiers"])
+        copie["voisins"] = dict(bilan.get("voisins") or {})
+        return copie
+
+    def _raison(raison, exemple=""):
+        bilan["raisons"][raison] = bilan["raisons"].get(raison, 0) + 1
+        if exemple and len(bilan["erreurs"]) < 8:
+            bilan["erreurs"].append(exemple)
+
+    # 1) Tous les sharedassets/resources lazy, puis externals demandés
+    demandes = {}
+    for entree in a_resoudre:
+        for comp, fichier_id, _path in entree.get(
+                "mesh_ptr_sources") or []:
+            if not fichier_id:
+                continue
+            for sf in _uabea_sf_candidats_external(
+                    modele, comp, fichier_id, classe_id=43):
+                demandes[sf["nom"]] = demandes.get(sf["nom"], 0) + 1
+    a_charger = []
+    for sf in modele.get("serialized", []):
+        cle = _uabea_cle_nom_fichier(sf.get("nom"))
+        if cle.startswith(("sharedassets", "resources")) or cle in (
+                "globalgamemanagers", "unity_builtin_extra") or \
+                sf.get("nom") in demandes:
+            a_charger.append(sf)
+    a_charger.sort(key=lambda sf: (
+        0 if _uabea_cle_nom_fichier(sf.get("nom")).startswith(
+            ("sharedassets", "resources")) else 1,
+        -demandes.get(sf.get("nom"), 0), str(sf.get("nom"))))
+    for sf in a_charger:
+        nom = sf.get("nom")
+        if not sf.get("lazy"):
+            continue
+        if sf.get("erreur"):
+            bilan["fichiers_erreur"] += 1
+            _raison("fichier illisible", f"{nom} : {sf['erreur']}")
+            continue
+        if progress:
+            progress({"phase": "fichier", "nom": nom,
+                      "bilan": _copie_bilan()})
+        try:
+            _uabea_assurer_level(modele, nom)
+            bilan["fichiers"].append(nom)
+        except Exception as e:
+            bilan["fichiers_erreur"] += 1
+            _raison("fichier illisible", f"{nom} : {e}")
+    # 2) Résolution par classe Mesh et par fichier source
+    meshes_uniques = {}
+    usages = {}
+    for entree in a_resoudre:
+        if entree.get("mesh") is None:
+            sources = entree.get("mesh_ptr_sources") or [
+                (entree.get("mesh_comp"), fid, pid)
+                for fid, pid in entree["mesh_ptrs"]]
+            for comp, fichier_id, mesh_path in sources:
+                if comp is None:
+                    continue
+                candidat = _uabea_resoudre_pptr_modele(
+                    modele, comp, fichier_id, mesh_path,
+                    charger=False, classe_id=43)
+                if candidat is not None:
+                    entree["mesh"] = candidat
+                    break
+            if entree.get("mesh") is None:
+                # Dernier recours : chargement à la demande (conteneur
+                # non listé, external opaque) — borné aux ptrs réels
+                for comp, fichier_id, mesh_path in sources:
+                    if comp is None:
+                        continue
+                    try:
+                        candidat = _uabea_resoudre_pptr_modele(
+                            modele, comp, fichier_id, mesh_path,
+                            charger=True, classe_id=43)
+                    except Exception:
+                        candidat = None
+                    if candidat is not None:
+                        entree["mesh"] = candidat
+                        break
+        if entree.get("mesh") is None:
+            # Hors du bundle ouvert : bundles voisins du dossier
+            # APK (Addressables aa/Android, CAB-…), résolution par
+            # segment external puis PathID unique classe Mesh.
+            for comp, fichier_id, mesh_path in sources:
+                if comp is None:
+                    continue
+                try:
+                    candidat = _uabea_scene_mesh_voisin(
+                        modele, comp, fichier_id, mesh_path,
+                        progress=progress)
+                except Exception:
+                    candidat = None
+                if candidat is not None:
+                    entree["mesh"] = candidat
+                    break
+            if modele.get("_scene_voisins_index") is not None:
+                bilan["voisins"] = modele["_scene_voisins_index"][2]
+        if entree.get("mesh") is not None:
+            bilan["resolus"] += 1
+            cle_mesh = id(entree["mesh"])
+            meshes_uniques[cle_mesh] = entree["mesh"]
+            usages[cle_mesh] = usages.get(cle_mesh, 0) + 1
+        else:
+            bilan["non_resolus"] += 1
+            _comp, _fid, _pid = next(
+                (src for src in sources if src[1]),
+                sources[0] if sources else (None, 0, 0))
+            _raison("mesh introuvable (sharedassets/external)",
+                    f"{entree.get('nom')} : fileID={_fid} "
+                    f"PathID={_pid} external="
+                    f"{_uabea_chemin_external(_comp, _fid) or '?'}")
+    bilan["uniques"] = len(meshes_uniques)
+    # 3) Décodage progressif, meshes les plus utilisés d'abord.
+    # Un échec en cache d'avant le chargement des sharedassets ne
+    # doit pas masquer le .resS maintenant disponible : on réessaie.
+    ordonnes = sorted(meshes_uniques.values(),
+                      key=lambda m: -usages.get(id(m), 0))
+    total = len(ordonnes)
+    for numero, mesh_objet in enumerate(ordonnes, 1):
+        cache = mesh_objet.get("_mesh_preview_cache")
+        if cache and cache[1] is None:
+            mesh_objet.pop("_mesh_preview_cache", None)
+        try:
+            _uabea_parser_mesh(modele, mesh_objet)
+            bilan["decodes"] += 1
+        except Exception as e:
+            bilan["echecs"] += 1
+            _raison(_uabea_mesh_raison_erreur(e),
+                    f"{mesh_objet.get('nom') or mesh_objet['path_id']}"
+                    f" : {e}")
+        if progress and (numero % 10 == 0 or numero == total):
+            progress({"phase": "mesh", "fait": numero, "total": total,
+                      "bilan": _copie_bilan()})
+    bilan["diagnostic"] = _uabea_scene_diagnostic_mesh(
+        modele, entrees, bilan)
+    modele["_scene_diagnostic"] = bilan["diagnostic"]
+    # 4) Couleurs des matériaux par sous-mesh (une fois par
+    # renderer, en fond). Rendu sans textures : aucune texture
+    # n'est résolue ni décodée pour la Scene/Previewer.
+    materiaux = {}
+    for entree in a_resoudre:
+        renderer = entree.get("renderer")
+        if renderer is None or entree.get("mesh") is None:
+            continue
+        if id(renderer) not in materiaux:
+            try:
+                materiaux[id(renderer)] = _uabea_materiaux_apercu(
+                    modele, renderer)
+            except Exception:
+                materiaux[id(renderer)] = [
+                    ("", (0.82, 0.82, 0.85), None,
+                     (1.0, 1.0, 0.0, 0.0))]
+        liste_mat = materiaux.get(id(renderer)) or [
+            ("", (0.82, 0.82, 0.85), None, (1.0, 1.0, 0.0, 0.0))]
+        materiaux_scene = []
+        for _resultat_mat in liste_mat:
+            _nom_mat = _resultat_mat[0] if len(_resultat_mat) > 0 else ""
+            couleur = _resultat_mat[1] \
+                if len(_resultat_mat) > 1 else None
+            if not (isinstance(couleur, (tuple, list))
+                    and len(couleur) >= 3):
+                couleur = (0.82, 0.82, 0.85)
+            couleur = tuple(float(c or 0) for c in couleur[:3])
+            materiaux_scene.append({
+                "nom": _nom_mat, "couleur": couleur})
+        entree["materiaux_scene"] = materiaux_scene
+        renderer["_scene_materiaux"] = materiaux_scene
+        premier = materiaux_scene[0]
+        entree["couleur_mesh"] = premier["couleur"]
+        renderer["_scene_couleur"] = premier["couleur"]
+        entree["materiau_mesh"] = premier["nom"]
+    bilan["diagnostic"] = _uabea_scene_diagnostic_mesh(
+        modele, entrees, bilan)
+    modele["_scene_diagnostic"] = bilan["diagnostic"]
+    return bilan
+
+
+def _uabea_scene_rayon(camera, largeur, hauteur, x, y):
+    """Rayon caméra (origine, direction normalisée) pour un pixel."""
+    import math as _m
+    cible = camera["cible"]; distance = camera["distance"]
+    avant = camera["avant"]; droite = camera["droite"]
+    haut = camera["haut"]; focale = camera["focale"] or 1.0
+    origine = tuple(cible[i] - avant[i] * distance for i in range(3))
+    a = (x - largeur / 2.0) / focale
+    b = (hauteur / 2.0 - y) / focale
+    direction = tuple(avant[i] + droite[i] * a + haut[i] * b
+                      for i in range(3))
+    norme = _m.sqrt(sum(v * v for v in direction)) or 1.0
+    return origine, tuple(v / norme for v in direction)
+
+def _uabea_gizmo_longueur(rayon_objet, px_par_unite, largeur, hauteur):
+    """Longueur monde du gizmo W/E/R, proportionnelle à l'objet.
+
+    Demande cola : les poignées déplacer / pivoter / agrandir
+    doivent suivre la taille de l'objet sélectionné, sans avoir
+    à dézoomer. Avant : longueur = 20 % de la distance caméra,
+    donc énorme sur un petit objet vu de loin (elle cachait
+    l'objet) et trop courte sur un gros objet approché.
+
+    Ici la longueur vise le rayon réel de l'objet à l'écran
+    (+ marge pour que la poignée dépasse l'objet), bornée en
+    pixels : jamais sous ~64 px (attrapable sur un objet
+    minuscule ou lointain), jamais au-dessus d'un plafond
+    écran (~30 % du petit côté, max 230 px) pour que les
+    poignées restent visibles sans dézoomer quand l'objet
+    remplit l'écran. Entre les deux bornes, elle grandit et
+    rétrécit avec l'objet et le zoom ; aux bornes, elle est
+    constante à l'écran comme le gizmo Unity.
+    """
+    import math as _m
+    try:
+        rayon = float(rayon_objet or 0.0)
+    except (TypeError, ValueError):
+        rayon = 0.0
+    if not _m.isfinite(rayon) or rayon < 0:
+        rayon = 0.0
+    try:
+        echelle = float(px_par_unite or 0.0)
+    except (TypeError, ValueError):
+        echelle = 0.0
+    if not _m.isfinite(echelle) or echelle <= 1e-9:
+        # Échelle écran inconnue : repli proportionnel à l'objet.
+        return max(0.05, rayon * 1.25) if rayon else 1.0
+    petit_cote = max(80.0, min(float(largeur or 0) or 800.0,
+                               float(hauteur or 0) or 600.0))
+    plafond_px = max(72.0, min(230.0, petit_cote * 0.30))
+    plancher_px = min(64.0, plafond_px * 0.8)
+    vise_px = rayon * echelle * 1.18 + 16.0
+    longueur_px = max(plancher_px, min(plafond_px, vise_px))
+    return longueur_px / echelle
+
+
+def _uabea_gizmo_parametre_axe(origine, axe_dir, rayon):
+    """Paramètre t du point de l'axe le plus proche du rayon souris.
+
+    Exact en perspective et pour un axe raccourci à l'écran : tirer
+    vers la pointe donne t croissant, tirer en arrière t décroissant,
+    quelle que soit la vue. None si l'axe vise la caméra (parallèle
+    au rayon, paramètre indéterminé : repli écran côté appelant).
+    """
+    cam, direction = rayon
+    ar = sum(axe_dir[i] * direction[i] for i in range(3))
+    denom = 1.0 - ar * ar
+    if denom < 1e-4:
+        return None
+    oc = [origine[i] - cam[i] for i in range(3)]
+    return (-sum(oc[i] * axe_dir[i] for i in range(3))
+            + ar * sum(oc[i] * direction[i] for i in range(3))) / denom
+
+def _uabea_gizmo_angle_plan(origine, axe_dir, u_dir, v_dir, rayon):
+    """Angle du rayon souris dans le plan du cercle de rotation.
+
+    Intersection rayon/plan perpendiculaire à l'axe : la poignée suit
+    la souris exactement, et le signe est correct que l'axe pointe
+    vers la caméra ou à l'opposé. None si le plan est vu par la
+    tranche (rayon parallèle au plan).
+    """
+    import math as _m
+    cam, direction = rayon
+    denom = sum(direction[i] * axe_dir[i] for i in range(3))
+    if abs(denom) < 1e-4:
+        return None
+    t = sum((origine[i] - cam[i]) * axe_dir[i]
+            for i in range(3)) / denom
+    if t < 0:
+        return None
+    vec = [cam[i] + direction[i] * t - origine[i] for i in range(3)]
+    if sum(v * v for v in vec) < 1e-12:
+        return None
+    return _m.atan2(sum(vec[i] * v_dir[i] for i in range(3)),
+                    sum(vec[i] * u_dir[i] for i in range(3)))
+
+def _uabea_direction_colonne(matrice, axe):
+    """Direction monde normalisée de l'axe LOCAL d'un objet.
+
+    Colonne de la matrice monde : rotation du parent + rotation de
+    l'objet + signe d'échelle. C'est l'axe que Unity dessine en mode
+    Local ; avant, le gizmo dessinait les axes du monde pendant que
+    rotation/échelle s'appliquaient en local : sous un parent tourné
+    l'objet partait dans un autre sens que la poignée tirée.
+    """
+    import math as _m
+    colonne = [float(matrice[i][axe]) for i in range(3)]
+    norme = _m.sqrt(sum(v * v for v in colonne))
+    if norme < 1e-12:
+        sortie = [0.0, 0.0, 0.0]; sortie[axe] = 1.0
+        return tuple(sortie)
+    return tuple(v / norme for v in colonne)
+
+def _uabea_base_rotation_locale(matrice, axe):
+    """(axe, u, v) monde : rotation positive envoie u vers v.
+
+    Ordre cyclique Unity : X : Y->Z, Y : Z->X, Z : X->Y. u/v sont
+    orthogonalisés (parent à échelle non uniforme = cisaillement).
+    """
+    import math as _m
+    axe_dir = _uabea_direction_colonne(matrice, axe)
+    u = list(_uabea_direction_colonne(matrice, (axe + 1) % 3))
+    d = sum(u[i] * axe_dir[i] for i in range(3))
+    u = [u[i] - d * axe_dir[i] for i in range(3)]
+    norme = _m.sqrt(sum(v * v for v in u))
+    if norme < 1e-9:
+        # axe local dégénéré : base monde perpendiculaire
+        ref = (0.0, 1.0, 0.0) if abs(axe_dir[1]) < 0.9 else (1.0, 0.0, 0.0)
+        d = sum(ref[i] * axe_dir[i] for i in range(3))
+        u = [ref[i] - d * axe_dir[i] for i in range(3)]
+        norme = _m.sqrt(sum(v * v for v in u)) or 1.0
+    u = tuple(v / norme for v in u)
+    v = list(_uabea_direction_colonne(matrice, (axe + 2) % 3))
+    for base in (axe_dir, u):
+        d = sum(v[i] * base[i] for i in range(3))
+        v = [v[i] - d * base[i] for i in range(3)]
+    norme = _m.sqrt(sum(x * x for x in v))
+    if norme < 1e-9:
+        v = [axe_dir[1] * u[2] - axe_dir[2] * u[1],
+             axe_dir[2] * u[0] - axe_dir[0] * u[2],
+             axe_dir[0] * u[1] - axe_dir[1] * u[0]]
+        norme = _m.sqrt(sum(x * x for x in v)) or 1.0
+    return axe_dir, u, tuple(x / norme for x in v)
+
+def _uabea_matrice_inverse_lineaire(m):
+    """Inverse 3x3 de la partie linéaire d'une matrice 3x4, ou None."""
+    a, b, c = m[0][0], m[0][1], m[0][2]
+    d, e, f = m[1][0], m[1][1], m[1][2]
+    g, h, i = m[2][0], m[2][1], m[2][2]
+    A = e * i - f * h; B = -(d * i - f * g); C = d * h - e * g
+    det = a * A + b * B + c * C
+    if abs(det) < 1e-12:
+        return None
+    return ((A / det, -(b * i - c * h) / det, (b * f - c * e) / det),
+            (B / det, (a * i - c * g) / det, -(a * f - c * d) / det),
+            (C / det, -(a * h - b * g) / det, (a * e - b * d) / det))
+
+def _uabea_matrices_monde_scene(entrees):
+    """{path_id: matrice monde 3x4} en composant les parents."""
+    par_path = {e["path_id"]: e for e in entrees}
+    matrices = {}
+    def calculer(entree, vus):
+        path_id = entree["path_id"]
+        if path_id in matrices:
+            return matrices[path_id]
+        locale = _uabea_matrice_transform(entree.get("transform"))
+        parent = par_path.get(entree.get("parent"))
+        if parent is None or parent["path_id"] in vus:
+            matrice = locale
+        else:
+            matrice = _uabea_matrice_produit(
+                calculer(parent, vus | {path_id}), locale)
+        matrices[path_id] = matrice
+        return matrice
+    for entree in entrees:
+        calculer(entree, set())
+    return matrices
+
+def _uabea_position_locale_transform(transform):
+    matrice = _uabea_matrice_transform(transform)
+    return tuple(matrice[i][3] for i in range(3))
+
+def _uabea_regler_position_monde(modele, index, position_monde):
+    """Déplace un GameObject à une position monde (gizmo Scene 3D).
+
+    Convertit en position locale via l'inverse du parent, patche le
+    payload Transform (spans si connus, sinon offsets Unity fixes),
+    met à jour les champs décodés. Retourne (ancien, nouveau local).
+    """
+    hierarchie = modele.get("hierarchie") or _uabea_construire_hierarchie(modele)
+    entree = (hierarchie.get("par_index") or {}).get(index)
+    if entree is None:
+        for candidate in (hierarchie.get("par_index") or {}).values():
+            if index in candidate.get("composants_index", []):
+                entree = candidate
+                break
+    if entree is None or entree.get("transform") is None:
+        raise _UabeaErreur("cet objet n'a pas de Transform à déplacer")
+    transform = entree["transform"]
+    fichier = next((f for f in hierarchie.get("fichiers", [])
+                    if entree["objet"]["path_id"] in f["info"]), None)
+    if fichier is None:
+        raise _UabeaErreur("level de l'objet introuvable")
+    entrees = _uabea_scene_entrees(modele, fichier["nom"])
+    par_path = {e["path_id"]: e for e in entrees}
+    cible = par_path[entree["objet"]["path_id"]]
+    matrices = _uabea_matrices_monde_scene(entrees)
+    parent = par_path.get(cible.get("parent"))
+    if parent is None:
+        locale = tuple(float(v) for v in position_monde)
+    else:
+        matrice_parent = matrices[parent["path_id"]]
+        inverse = _uabea_matrice_inverse_lineaire(matrice_parent)
+        if inverse is None:
+            raise _UabeaErreur(
+                "parent à échelle nulle : déplacement impossible")
+        delta = [float(position_monde[i]) - matrice_parent[i][3]
+                 for i in range(3)]
+        locale = tuple(sum(inverse[i][k] * delta[k] for k in range(3))
+                       for i in range(3))
+    ancienne = _uabea_position_locale_transform(transform)
+    endian = transform["sf"]["endian"]
+    payload = bytearray(transform["payload"])
+    if len(payload) < 40:
+        raise _UabeaErreur("Transform trop court pour déplacer l'objet")
+    spans = transform.get("_spans") or {}
+    for axe, valeur in zip("xyz", locale):
+        span = spans.get((("m_LocalPosition", None), (axe, None)))
+        offset = span["offset"] if span else 28 + 4 * "xyz".index(axe)
+        struct.pack_into(endian + "f", payload, offset, float(valeur))
+    transform["payload"] = bytes(payload)
+    transform["modifie"] = True
+    champs = transform.get("champs")
+    if isinstance(champs, dict):
+        champs["m_LocalPosition"] = dict(zip("xyz", locale))
+    return ancienne, locale
+
+
+
+
+def _uabea_transform_objet(modele, index):
+    hierarchie = modele.get("hierarchie") or _uabea_construire_hierarchie(modele)
+    entree = (hierarchie.get("par_index") or {}).get(index)
+    if entree is None:
+        for candidate in (hierarchie.get("par_index") or {}).values():
+            if index in candidate.get("composants_index", []):
+                entree = candidate; break
+    return entree.get("transform") if entree else None
+
+def _uabea_transform_valeurs(transform):
+    if not isinstance(transform, dict):
+        transform = {}
+    champs = transform.get("champs")
+    if not isinstance(champs, dict):
+        champs = {}
+    def vec(cle, axes, defaut):
+        valeur = champs.get(cle)
+        if isinstance(valeur, dict) and valeur:
+            return tuple(
+                float(d if valeur.get(a) is None else valeur.get(a))
+                for a, d in zip(axes, defaut))
+        payload = transform.get("payload") or b""
+        endian = (transform.get("sf") or {}).get("endian") or "<"
+        pos = {"m_LocalRotation": 12, "m_LocalPosition": 28,
+               "m_LocalScale": 40}[cle]
+        if len(payload) < pos + 4 * len(axes):
+            return tuple(float(d) for d in defaut)
+        return struct.unpack(endian + f"{len(axes)}f",
+                             payload[pos:pos + 4 * len(axes)])
+    return {"position": vec("m_LocalPosition", "xyz", (0, 0, 0)),
+            "rotation": vec("m_LocalRotation", "xyzw", (0, 0, 0, 1)),
+            "scale": vec("m_LocalScale", "xyz", (1, 1, 1))}
+
+def _uabea_regler_transform_local(modele, index, position=None,
+                                  rotation=None, scale=None):
+    """Patche position/rotation/échelle locales du Transform."""
+    transform = _uabea_transform_objet(modele, index)
+    if transform is None:
+        raise _UabeaErreur("cet objet n'a pas de Transform")
+    if len(transform["payload"]) < 52:
+        raise _UabeaErreur("Transform trop court")
+    anciennes = _uabea_transform_valeurs(transform)
+    endian = transform["sf"]["endian"]
+    payload = bytearray(transform["payload"])
+    spans = transform.get("_spans") or {}
+    for cle, axes, base, valeurs in (
+            ("m_LocalRotation", "xyzw", 12, rotation),
+            ("m_LocalPosition", "xyz", 28, position),
+            ("m_LocalScale", "xyz", 40, scale)):
+        if valeurs is None:
+            continue
+        for j, (axe, valeur) in enumerate(zip(axes, valeurs)):
+            span = spans.get(((cle, None), (axe, None)))
+            offset = span["offset"] if span else base + 4 * j
+            struct.pack_into(endian + "f", payload, offset,
+                             float(valeur))
+        champs = transform.get("champs")
+        if isinstance(champs, dict):
+            champs[cle] = dict(zip(axes, valeurs))
+    transform["payload"] = bytes(payload)
+    transform["modifie"] = True
+    return anciennes, _uabea_transform_valeurs(transform)
+
+def _uabea_quaternion_axe_angle(axe, angle):
+    import math as _m
+    demi = angle / 2.0
+    q = [0.0, 0.0, 0.0, _m.cos(demi)]
+    q[axe] = _m.sin(demi)
+    return tuple(q)
+
+def _uabea_quaternion_produit(a, b):
+    ax, ay, az, aw = a; bx, by, bz, bw = b
+    return (aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw,
+            aw * bw - ax * bx - ay * by - az * bz)
 
 # Fenêtres multiples façon Windows : chaque page peut s'ouvrir dans sa
 # propre fenêtre (processus séparé, comme une application Windows :
@@ -17716,6 +26859,58 @@ class App(ctk.CTk):
         except (RuntimeError, tk.TclError):
             return None
 
+    def report_callback_exception(self, exc, val, tb):
+        # Crash dans un callback Tk : enregistré + fenêtre
+        # copiable (1 fois par erreur), l'app reste ouverte.
+        detail = "".join(traceback.format_exception(exc, val, tb))
+        if detail == getattr(self, "_crash_callback_vu", ""):
+            _enregistrer_crash(f"Callback Tk : {exc.__name__}: "
+                               f"{val}", detail)
+            return
+        self._crash_callback_vu = detail
+        _signaler_crash(f"Crash interface : {exc.__name__}: {val}",
+                        detail)
+
+    def _verifier_crash_precedent(self):
+        mortes = _sessions_mortes()
+        signature = _crash_signature()
+        ack = ""
+        try:
+            with open(_CHEMIN_CRASH_ACK, encoding="utf-8") as f:
+                ack = f.read().strip()
+        except OSError:
+            pass
+        if not mortes and (not signature or signature == ack):
+            return
+        contexte = ""
+        if mortes:
+            m = mortes[-1]
+            contexte = (f"Session précédente morte sans fermeture "
+                        f"propre (pid {m.get('pid')}, début "
+                        f"{m.get('debut')}, page "
+                        f"{m.get('page') or 'principale'}).\n"
+                        f"Dernière action connue : "
+                        f"{m.get('contexte') or '(inconnue)'}\n")
+        _dialogue_crash(
+            self, "ColaNet a crashé la dernière fois",
+            contexte,
+            rapport=_rapport_crash(
+                "Crash de la session précédente", contexte))
+
+    def _copier_dernier_crash(self):
+        texte = _rapport_crash()
+        self.clipboard_clear()
+        self.clipboard_append(texte)
+        self.update_idletasks()
+        self._toast("Rapport crash copié — colle-le dans le chat",
+                    "⛔")
+        if hasattr(self, "uabea_statut"):
+            try:
+                self.uabea_statut.set(
+                    "⛔ Rapport crash copié (Ctrl+V dans le chat)")
+            except Exception:
+                pass
+
     def __init__(self, page_fenetre=None, fenetre_jeton=None):
         self._page_fenetre = page_fenetre if page_fenetre in FENETRES_PAGES else None
         self._fenetre_jeton = fenetre_jeton
@@ -17852,6 +27047,8 @@ class App(ctk.CTk):
         _journal_demarrage("construction Dashboard…")
         self._build()
         _journal_demarrage("Dashboard construit, splash affiché")
+        _APP_CRASH_REF[0] = self
+        self.after(900, self._verifier_crash_precedent)
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.after(80, self._poll)
         self.after(150, self._capture_poll)
@@ -19288,6 +28485,29 @@ class App(ctk.CTk):
         self._uabea_recherche_apres = None
         self._uabea_preview_angles = [0.6, 0.45]
         self._uabea_preview_zoom = 1.0
+        # Mini-onglets Previewer / Scene 3D (scène complète navigable)
+        self._uabea_preview_mode = "scene"
+        self._uabea_scene_angles = [0.65, 0.48]
+        self._uabea_scene_cible = None
+        self._uabea_scene_distance = None
+        self._uabea_scene_fichier = ""
+        self._uabea_scene_revision = 0
+        self._uabea_scene_cache = None
+        self._uabea_scene_hits = []
+        self._uabea_scene_gizmo = []
+        self._uabea_scene_drag = None
+        self._uabea_scene_materiaux = {}
+        self._uabea_scene_mesh_etats = {}
+        self._uabea_scene_plein_ecran = False
+        self._uabea_scene_transform_version = 0
+        self._uabea_scene_matrices_cache = None
+        self._uabea_scene_fps = 0.0
+        self._uabea_scene_dernier_dessin = 0.0
+        self._uabea_scene_dessin_planifie = None
+        self._uabea_scene_outil = "move"  # W move / E rotate / R scale
+        self._uabea_scene_undo = []
+        self._uabea_scene_redo = []
+        self._uabea_preview_pour = None
         self._uabea_fichier = prefs.get("dernier_fichier") or ""
         if self._uabea_fichier and not os.path.isfile(self._uabea_fichier):
             self._uabea_fichier = ""
@@ -19313,6 +28533,9 @@ class App(ctk.CTk):
                           highlightbackground=BORD, height=hauteur)
         racine.pack(fill="both", expand=True, padx=2, pady=2)
         racine.pack_propagate(False)
+        racine.grid_propagate(False)
+        self._uabea_racine = racine
+        self._uabea_racine_hauteur = hauteur
         racine.grid_rowconfigure(1, weight=1)
         racine.grid_columnconfigure(0, weight=1)
 
@@ -19339,13 +28562,14 @@ class App(ctk.CTk):
 
         # ── Menus File / View / Tools ─────────────────────────────────
         menus = tk.Frame(racine, bg=NOIR)
+        self._uabea_menus = menus
         menus.grid(row=0, column=0, sticky="ew", padx=6, pady=(4, 2))
         self.uabea_statut = tk.StringVar(
             value="● Prêt — File > Open… un fichier Unity")
         self.uabea_fichier_txt = tk.StringVar(
             value=self._uabea_fichier or "Aucun fichier ouvert")
         self.uabea_btn_sauver = bouton(
-            menus, "💾 Save copy…", self._uabea_sauver_copie)
+            menus, "💾 Enregistrer", self._uabea_sauver_copie)
         self.uabea_btn_sauver.configure(state="disabled")
         self.uabea_btn_backup = bouton(menus, "🛟 .bak", self._uabea_backup)
         self.uabea_btn_backup.configure(state="disabled")
@@ -19384,8 +28608,8 @@ class App(ctk.CTk):
             ("Open", self._uabea_choisir_fichier, "Ctrl+O"),
             ("Open Folder", self._uabea_choisir_dossier, "Ctrl+Shift+O"),
             ("-", None),
-            ("Save Selected", lambda: self._uabea_sauver_copie(False),
-             "Ctrl+S"),
+            ("Save Selected (remplace l'original)",
+             lambda: self._uabea_sauver_copie(False), "Ctrl+S"),
             ("Save Selected As...",
              lambda: self._uabea_sauver_copie(True), "Ctrl+Shift+S"),
             ("Save All", self._uabea_save_all, "Ctrl+Alt+S"),
@@ -19420,8 +28644,10 @@ class App(ctk.CTk):
              lambda: self._uabea_changer_vue("assets")),
             ("Expand all", lambda: self._uabea_deplier(True)),
             ("Collapse all", lambda: self._uabea_deplier(False)),
-            ("View Scene (Previewer)",
-             lambda: self._uabea_action("scene")),
+            ("🎮 Scene 3D plein écran (nouvel onglet)",
+             lambda: self._uabea_preview_mode_change("scene")),
+            ("Previewer (objet / texture)",
+             lambda: self._uabea_preview_mode_change("previewer")),
             ("Reset layout (tailles panneaux)",
              self._uabea_reset_layout),
         ])
@@ -19447,7 +28673,7 @@ class App(ctk.CTk):
             ("🎥 Camera",
              lambda: self._uabea_creer_objet_scene("camera")),
             ("🔤 Text",
-             lambda: self._uabea_creer_objet_scene("text")),
+             self._uabea_creer_tmp_dialogue),
             ("-", None),
             ("🗑 Delete (Supprimer l'objet)",
              self._uabea_supprimer_selection, "Suppr"),
@@ -19457,6 +28683,14 @@ class App(ctk.CTk):
         menu_bouton("Tools", [
             ("Asset Info", self._uabea_asset_info),
             ("Search Bytes", self._uabea_search_bytes_dialogue),
+            ("🎮 Diagnostic Scene 3D (copier)",
+             self._uabea_copier_diagnostic_scene),
+            ("🎮 GPU natif 240 Hz : activer/désactiver (sécurité)",
+             self._uabea_scene_natif_basculer),
+            ("⚡ Activer GPU Scene (installer moderngl+numpy)",
+             self._uabea_scene_gpu_activer),
+            ("⛔ Copier le dernier crash",
+             self._copier_dernier_crash),
             ("-", None),
             ("Options", self._uabea_options_dialogue),
             ("-", None),
@@ -19478,6 +28712,36 @@ class App(ctk.CTk):
              "Suppr"),
             ("🔍 Recherche tous les levels",
              lambda: self._uabea_recherche_tous_levels()),
+            ("🔍 Recherche globale (valeurs, scripts…)",
+             self._uabea_recherche_globale_dialogue, "Ctrl+Shift+F"),
+            ("🧊 Export OBJ (modèle 3D sélectionné)",
+             self._uabea_exporter_obj),
+            ("{ } Export JSON en lot (tous assets)…",
+             self._uabea_export_json_lot_dialogue),
+            ("{ } Import JSON en lot…",
+             self._uabea_import_json_lot_dialogue),
+            ("🔊 Sons (écouter / exporter)…",
+             self._uabea_sons_dialogue),
+            ("🖼 Galerie textures (remplacer PNG)…",
+             self._uabea_textures_dialogue),
+            ("🧊 Import OBJ multi-objets…",
+             self._uabea_importer_obj_dialogue),
+            ("🧩 Copier un composant…",
+             self._uabea_copier_composant_dialogue),
+            ("🎨 Couleurs des matériaux…",
+             self._uabea_couleurs_materiaux_dialogue),
+            ("📜 Code du script (.cs)…",
+             self._uabea_code_script_dialogue),
+            ("🔤 Créer un TextMeshPro…",
+             self._uabea_creer_tmp_dialogue),
+            ("🧊 Import OBJ multi-objets…",
+             self._uabea_importer_obj_dialogue),
+            ("🧩 Copier un composant vers un objet…",
+             self._uabea_copier_composant_dialogue),
+            ("🎨 Couleurs des matériaux…",
+             self._uabea_couleurs_materiaux_dialogue),
+            ("📜 Code du script (.cs)…",
+             self._uabea_code_script_dialogue),
             ("⚖ Comparer deux levels…", self._uabea_comparer_levels),
             ("Plugins", lambda: self._uabea_action("plugins")),
             ("Playfab", lambda: self._uabea_action("playfab")),
@@ -19504,7 +28768,11 @@ class App(ctk.CTk):
                  lambda: self._uabea_sauver_copie(True)),
                 ("<Control-Alt-s>", self._uabea_save_all),
                 ("<Control-Alt-S>", self._uabea_save_all),
-                ("<Control-Shift-W>", self._uabea_close_all)):
+                ("<Control-Shift-W>", self._uabea_close_all),
+                ("<Control-Shift-F>",
+                 self._uabea_recherche_globale_dialogue),
+                ("<Control-Shift-f>",
+                 self._uabea_recherche_globale_dialogue)):
             self.bind_all(sequence, _raccourci_uabea(action), add="+")
         def _raccourci_suppr(_evenement=None):
             if getattr(self, "_page_current", None) != "uabea" and \
@@ -19525,12 +28793,31 @@ class App(ctk.CTk):
             if focus is not None and focus.winfo_class() in (
                     "Entry", "Text", "Spinbox", "TEntry", "TCombobox"):
                 return None
+            if getattr(self, "_uabea_scene_undo", None):
+                self._uabea_scene_undo_redo(False)
+                return "break"
             if getattr(self, "_uabea_derniere_suppression", None):
                 self._uabea_annuler_suppression()
                 return "break"
             return None
         self.bind_all("<Control-z>", _raccourci_undo, add="+")
         self.bind_all("<Control-Z>", _raccourci_undo, add="+")
+        def _raccourci_redo(_evenement=None):
+            if getattr(self, "_page_current", None) != "uabea" and \
+                    getattr(self, "_page_fenetre", None) != "uabea":
+                return None
+            focus = self.focus_get()
+            if focus is not None and focus.winfo_class() in (
+                    "Entry", "Text", "Spinbox", "TEntry", "TCombobox"):
+                return None
+            if getattr(self, "_uabea_scene_redo", None):
+                self._uabea_scene_undo_redo(True)
+                return "break"
+            return None
+        self.bind_all("<Control-y>", _raccourci_redo, add="+")
+        self.bind_all("<Control-Y>", _raccourci_redo, add="+")
+        self.bind_all("<Control-Shift-Z>", _raccourci_redo, add="+")
+        self.bind_all("<Control-Shift-z>", _raccourci_redo, add="+")
         self.uabea_backup_auto = tk.BooleanVar(
             value=bool(prefs.get("backup_auto", True)))
         tk.Checkbutton(menus, text="🛟 Backup auto",
@@ -19878,22 +29165,62 @@ class App(ctk.CTk):
         paned_centre.add(prev, minsize=110, stretch="always")
         tete_p = tk.Frame(prev, bg=PAN)
         tete_p.pack(fill="x", padx=6, pady=(4, 2))
-        texte(tete_p, "Previewer", 9, FG, True).pack(side="left")
-        texte(tete_p, "⋯  ⇅  ✕", 9, MUTED).pack(side="right")
+        # Mini-onglets : Previewer (objet cliqué) / Scene 3D (level)
+        self.uabea_btn_tab_previewer = bouton(
+            tete_p, "Previewer",
+            lambda: self._uabea_preview_mode_change("previewer"))
+        self.uabea_btn_tab_previewer.pack(side="left", padx=(0, 3))
+        self.uabea_btn_tab_scene = bouton(
+            tete_p, "🎮 Scene 3D ⛶",
+            lambda: self._uabea_preview_mode_change(
+                "scene", plein_ecran=True), accent=True)
+        self.uabea_btn_tab_scene.configure(font=(FONT, 9, "bold"))
+        self.uabea_btn_tab_scene.pack(side="left")
+        bouton(tete_p, "⌂ Reset vue",
+               self._uabea_scene_reset_vue).pack(side="right", padx=(3, 0))
+        bouton(tete_p, "◎ Focus",
+               self._uabea_scene_focus).pack(side="right", padx=(3, 0))
+        texte(tete_p, "⋯  ⇅  ✕", 9, MUTED).pack(side="right", padx=(0, 4))
         self.uabea_preview = tk.Canvas(prev, bg="#159cd8", height=100,
                                        highlightthickness=0, cursor="fleur")
         self.uabea_preview.pack(fill="both", expand=True, padx=2)
         self.uabea_preview.bind("<ButtonPress-1>", self._uabea_preview_press)
         self.uabea_preview.bind("<B1-Motion>", self._uabea_preview_drag)
+        self.uabea_preview.bind("<ButtonRelease-1>",
+                                self._uabea_preview_release)
+        for bouton_souris in (2, 3):
+            self.uabea_preview.bind(
+                f"<ButtonPress-{bouton_souris}>",
+                self._uabea_preview_press)
+            self.uabea_preview.bind(
+                f"<B{bouton_souris}-Motion>", self._uabea_preview_drag)
+            self.uabea_preview.bind(
+                f"<ButtonRelease-{bouton_souris}>",
+                self._uabea_preview_release)
         self.uabea_preview.bind("<MouseWheel>", self._uabea_preview_wheel)
         self.uabea_preview.bind("<Button-4>", self._uabea_preview_wheel)
         self.uabea_preview.bind("<Button-5>", self._uabea_preview_wheel)
         self.uabea_preview.bind("<Configure>",
                                 lambda e: self._uabea_preview_draw())
-        for touche in ("w", "a", "s", "d", "q", "e"):
+        for touche in ("w", "a", "s", "d", "q", "e", "f", "r", "z", "c",
+                       "space", "plus", "minus", "equal", "underscore"):
             self.uabea_preview.bind(
                 f"<KeyPress-{touche}>",
                 lambda _e, t=touche: self._uabea_preview_touche(t))
+            self.uabea_preview.bind(
+                f"<KeyRelease-{touche}>",
+                lambda _e, t=touche: self._uabea_scene_touche_relachee(t))
+        for touche, nom in (("Up", "haut"), ("Down", "bas"),
+                            ("Left", "gauche"), ("Right", "droite"),
+                            ("Prior", "pageup"), ("Next", "pagedown")):
+            self.uabea_preview.bind(
+                f"<KeyPress-{touche}>",
+                lambda _e, t=nom: self._uabea_preview_touche(t))
+        self.uabea_preview.bind(
+            "<Double-Button-1>",
+            lambda _e: self._uabea_preview_recentrer())
+        self.uabea_preview.bind(
+            "<Home>", lambda _e: self._uabea_scene_reset_vue())
         bas_p = tk.Frame(prev, bg=PAN)
         bas_p.pack(fill="x", padx=6, pady=4)
         self.uabea_btn_creer_objet = bouton(
@@ -19989,7 +29316,7 @@ class App(ctk.CTk):
         self._uabea_paned_insp = paned_insp
         edit_cadre = tk.Frame(paned_insp, bg=PAN, highlightthickness=1,
                               highlightbackground=BORD)
-        texte(edit_cadre, "✏️ Modifier (puis Appliquer → Save copy…)",
+        texte(edit_cadre, "✏️ Modifier (puis Appliquer → Ctrl+S)",
               9, FG, True).pack(anchor="w", padx=6, pady=(4, 2))
         self.uabea_edit_titre = tk.StringVar(
             value="Clique un GameObject ou un script 📜")
@@ -20095,12 +29422,532 @@ class App(ctk.CTk):
 
         # Pied : statut + fichier, comme la barre du bas de la capture
         pied = tk.Frame(racine, bg=NOIR)
+        self._uabea_pied = pied
         pied.grid(row=2, column=0, sticky="ew", padx=6, pady=(3, 5))
         tk.Label(pied, textvariable=self.uabea_statut, bg=NOIR, fg=ACCENT,
                  font=(FONT, 9, "bold")).pack(side="left")
         tk.Label(pied, textvariable=self.uabea_fichier_txt, bg=NOIR,
                  fg=MUTED, font=(MONO, 8)).pack(side="right")
         texte(pied, "UABEA · ColaNet   ", 8, MUTED, bg=NOIR).pack(side="right")
+
+        # ── Scene Viewer façon Unity (capture de cola) ─────────────
+        # Hierarchy à gauche, Scene au centre, Inspector à
+        # droite, Project + Console en bas, menus File/Edit/Assets/
+        # GameObject/Component/Tools/Window/Help en haut. Toutes les
+        # fonctions ColaNet existantes sont branchées dedans : gizmo
+        # W/E/R, création/suppression, scripts, Edit Data, export/
+        # import, diagnostic, Ctrl+S sur l'original.
+        U_BG, U_PAN, U_PAN2 = "#383838", "#2e2e2e", "#3f3f3f"
+        U_TXT, U_MUT, U_BORD = "#d6d6d6", "#9a9a9a", "#222222"
+        onglet_scene = tk.Frame(racine, bg=U_BG, highlightthickness=1,
+                                highlightbackground=U_BORD)
+        onglet_scene.grid(row=0, column=0, sticky="nsew", padx=2, pady=2)
+        onglet_scene.grid_remove()
+        self._uabea_onglet_scene = onglet_scene
+        self._uabea_scene_pivot_mode = "pivot"
+        self._uabea_scene_axes_mode = "local"
+        for _nom_b, _btn_b in getattr(
+                self, "_uabea_scene_boutons_pivot", {}).items():
+            if _nom_b == "pivot":
+                _btn_b.configure(bg=ACCENT,
+                                 fg=texte_sur_couleur(ACCENT))
+        for _nom_b, _btn_b in getattr(
+                self, "_uabea_scene_boutons_axes", {}).items():
+            if _nom_b == "local":
+                _btn_b.configure(bg=ACCENT,
+                                 fg=texte_sur_couleur(ACCENT))
+        onglet_scene.grid_columnconfigure(0, weight=1)
+        onglet_scene.grid_rowconfigure(2, weight=1)
+        onglet_scene.grid_rowconfigure(3, minsize=118)
+
+        def ubtn(parent, txt, cmd, accent=False, taille=9, **kw):
+            b = tk.Button(parent, text=txt, command=cmd, relief="flat",
+                          bd=0, cursor="hand2", padx=7, pady=3,
+                          bg=ACCENT if accent else U_PAN2,
+                          fg=texte_sur_couleur(ACCENT) if accent else U_TXT,
+                          activebackground=ACCENT_DIM,
+                          activeforeground="#ffffff",
+                          font=(FONT, taille, "bold" if accent else "normal"),
+                          **kw)
+            return b
+
+        def ulab(parent, txt, taille=9, couleur=None, gras=False, **kw):
+            return tk.Label(parent, text=txt, bg=kw.pop("bg", U_PAN),
+                            fg=couleur or U_TXT,
+                            font=(FONT, taille,
+                                  "bold" if gras else "normal"), **kw)
+
+        def upanel(parent):
+            return tk.Frame(parent, bg=U_PAN, highlightthickness=1,
+                            highlightbackground=U_BORD)
+
+        def utete(parent, txt):
+            tete = tk.Frame(parent, bg=U_PAN2)
+            tete.pack(fill="x")
+            ulab(tete, txt, 9, U_TXT, True, bg=U_PAN2).pack(
+                side="left", padx=8, pady=4)
+            ulab(tete, "⋮", 10, U_MUT, bg=U_PAN2).pack(
+                side="right", padx=6)
+            return tete
+
+        # ── Barre de menus Unity ─────────────────────────────────────
+        barre_menus_u = tk.Frame(onglet_scene, bg="#3c3c3c")
+        barre_menus_u.grid(row=0, column=0, sticky="ew")
+        def umenu(libelle, entrees):
+            mb = tk.Menubutton(barre_menus_u, text=libelle, bg="#3c3c3c",
+                               fg=U_TXT, activebackground=ACCENT_DIM,
+                               activeforeground="#ffffff", relief="flat",
+                               font=(FONT, 9), padx=8, pady=3)
+            menu = tk.Menu(mb, tearoff=0, bg=U_PAN2, fg=U_TXT,
+                           activebackground=ACCENT_DIM,
+                           activeforeground="#ffffff", font=(FONT, 9))
+            for entree in entrees:
+                if entree[0] == "-":
+                    menu.add_separator()
+                else:
+                    menu.add_command(
+                        label=entree[0], command=entree[1],
+                        accelerator=entree[2] if len(entree) > 2 else "")
+            mb.configure(menu=menu)
+            mb.pack(side="left")
+            return mb
+        umenu("File", [
+            ("Open…", self._uabea_choisir_fichier, "Ctrl+O"),
+            ("Open Folder…", self._uabea_choisir_dossier, "Ctrl+Shift+O"),
+            ("-", None),
+            ("Save (remplace l'original)",
+             lambda: self._uabea_sauver_copie(False), "Ctrl+S"),
+            ("Save As…", lambda: self._uabea_sauver_copie(True),
+             "Ctrl+Shift+S"),
+            ("Save All", self._uabea_save_all, "Ctrl+Alt+S"),
+            ("-", None),
+            ("Load all", self._uabea_load_all),
+            ("Backup original (.bak)", self._uabea_backup),
+            ("-", None),
+            ("← Retour UABEA", self._uabea_scene_fermer_plein_ecran,
+             "Échap"),
+        ])
+        umenu("Edit", [
+            ("Undo", lambda: self._uabea_scene_undo_redo(False),
+             "Ctrl+Z"),
+            ("Redo", lambda: self._uabea_scene_undo_redo(True), "Ctrl+Y"),
+            ("-", None),
+            ("Duplicate", self._uabea_dupliquer_selection),
+            ("Delete", self._uabea_supprimer_selection, "Suppr"),
+            ("-", None),
+            ("Edit Data…", lambda: self._uabea_action("edit")),
+            ("Focus Selected", self._uabea_scene_focus, "F"),
+            ("Reset View", self._uabea_scene_reset_vue),
+        ])
+        umenu("Assets", [
+            ("Export raw (.bin)", self._uabea_exporter_brut),
+            ("Export text/JSON", self._uabea_exporter_texte),
+            ("Import raw…", self._uabea_importer_brut),
+            ("-", None),
+            ("Export PNG (texture/sprite)", self._uabea_exporter_png),
+            ("Export son (AudioClip)", self._uabea_exporter_son),
+            ("-", None),
+            ("Recherche tous les levels",
+             lambda: self._uabea_recherche_tous_levels()),
+            ("🔍 Recherche globale (valeurs, scripts…)",
+             self._uabea_recherche_globale_dialogue),
+            ("🧊 Export OBJ (modèle 3D)",
+             self._uabea_exporter_obj),
+            ("{ } Export JSON en lot…",
+             self._uabea_export_json_lot_dialogue),
+            ("{ } Import JSON en lot…",
+             self._uabea_import_json_lot_dialogue),
+            ("🔊 Sons (écouter / exporter)…",
+             self._uabea_sons_dialogue),
+            ("🖼 Galerie textures (remplacer PNG)…",
+             self._uabea_textures_dialogue),
+            ("Comparer deux levels…", self._uabea_comparer_levels),
+            ("Choisir dossier Managed…", self._uabea_choisir_managed),
+        ])
+        umenu("GameObject", [
+            ("Create Empty",
+             lambda: self._uabea_creer_objet_scene("empty")),
+            ("-", None),
+            ("3D Object / Cube",
+             lambda: self._uabea_creer_objet_scene("cube")),
+            ("3D Object / Sphere",
+             lambda: self._uabea_creer_objet_scene("sphere")),
+            ("3D Object / Capsule",
+             lambda: self._uabea_creer_objet_scene("capsule")),
+            ("3D Object / Cylinder",
+             lambda: self._uabea_creer_objet_scene("cylinder")),
+            ("3D Object / Plane",
+             lambda: self._uabea_creer_objet_scene("plane")),
+            ("3D Object / Quad",
+             lambda: self._uabea_creer_objet_scene("quad")),
+            ("-", None),
+            ("Light / Directional Light",
+             lambda: self._uabea_creer_objet_scene("light")),
+            ("Camera", lambda: self._uabea_creer_objet_scene("camera")),
+            ("UI / TextMeshPro…", self._uabea_creer_tmp_dialogue),
+            ("-", None),
+            ("Delete", self._uabea_supprimer_selection, "Suppr"),
+        ])
+        umenu("Component", [
+            ("Ajouter un script…", self._uabea_ajouter_script_dialogue),
+            ("Ajouter mon script .cs…", self._uabea_ajouter_cs_dialogue),
+            ("Retirer un script", self._uabea_retirer_script_selection),
+            ("-", None),
+            ("Scripts / Methods", lambda: self._uabea_action("methods")),
+        ])
+        umenu("Tools", [
+            ("Diagnostic Scene 3D (copier)",
+             self._uabea_copier_diagnostic_scene),
+            ("GPU natif 240 Hz : activer/désactiver (sécurité)",
+             self._uabea_scene_natif_basculer),
+            ("⚡ Activer GPU (installer moderngl+numpy)",
+             self._uabea_scene_gpu_activer),
+            ("⛔ Copier le dernier crash",
+             self._copier_dernier_crash),
+            ("Asset Info", self._uabea_asset_info),
+            ("Search Bytes", self._uabea_search_bytes_dialogue),
+            ("-", None),
+            ("Options", self._uabea_options_dialogue),
+        ])
+        umenu("Window", [
+            ("Scene", lambda: self._uabea_preview_mode_change("scene")),
+            ("-", None),
+            ("UABEA (retour)", self._uabea_scene_fermer_plein_ecran),
+            ("Reset layout", self._uabea_reset_layout),
+        ])
+        umenu("Help", [
+            ("Raccourcis Scene", self._uabea_scene_aide),
+            ("Diagnostic Scene 3D (copier)",
+             self._uabea_copier_diagnostic_scene),
+            ("⛔ Copier le dernier crash",
+             self._copier_dernier_crash),
+        ])
+        ubtn(barre_menus_u, "← UABEA",
+             self._uabea_scene_fermer_plein_ecran).pack(
+                 side="right", padx=4, pady=2)
+        ubtn(barre_menus_u, "💾 Save",
+             lambda: self._uabea_sauver_copie(False),
+             accent=True).pack(side="right", padx=2, pady=2)
+        self._uabea_scene_fps_txt = tk.StringVar(value="")
+        tk.Label(barre_menus_u, textvariable=self._uabea_scene_fps_txt,
+                 bg="#3c3c3c", fg=ACCENT,
+                 font=(MONO, 9, "bold")).pack(side="right", padx=8)
+
+        # ── Toolbar Unity : outils ─────────────────────────────────
+        barre_outils_u = tk.Frame(onglet_scene, bg="#3c3c3c",
+                                  highlightthickness=1,
+                                  highlightbackground=U_BORD)
+        barre_outils_u.grid(row=1, column=0, sticky="ew")
+        self._uabea_scene_boutons_outils = {}
+        for outil, libelle in (("view", "✋ View"),
+                               ("move", "✥ Move W"),
+                               ("rotate", "⟳ Rotate E"),
+                               ("scale", "⤢ Scale R"),
+                               ("rect", "▭ Rect T"),
+                               ("transform", "⧉ Transform Y")):
+            btn_outil = ubtn(
+                barre_outils_u, libelle,
+                lambda o=outil: self._uabea_scene_outil_change(o))
+            btn_outil.pack(side="left", padx=2, pady=3)
+            self._uabea_scene_boutons_outils.setdefault(
+                outil, []).append(btn_outil)
+        ubtn(barre_outils_u, "◎ Focus",
+             self._uabea_scene_focus).pack(side="left", padx=2, pady=3)
+        ubtn(barre_outils_u, "⌂ Reset",
+             self._uabea_scene_reset_vue).pack(side="left", padx=2, pady=3)
+        ubtn(barre_outils_u, "↩ Undo",
+             lambda: self._uabea_scene_undo_redo(False)).pack(
+                 side="left", padx=2, pady=3)
+        ubtn(barre_outils_u, "↪ Redo",
+             lambda: self._uabea_scene_undo_redo(True)).pack(
+                 side="left", padx=2, pady=3)
+        ubtn(barre_outils_u, "⛔ Crash",
+             self._copier_dernier_crash).pack(
+                 side="left", padx=2, pady=3)
+        ubtn(barre_outils_u, "⚡ GPU",
+             self._uabea_scene_gpu_activer).pack(
+                 side="left", padx=2, pady=3)
+        btn_sym = ubtn(barre_outils_u, "🪞 Symétrie ▾",
+                       self._uabea_scene_symetrie_menu)
+        btn_sym.pack(side="left", padx=2, pady=3)
+        btn_sym.bind("<Button-1>",
+                     lambda e: self._uabea_scene_symetrie_menu(e))
+        btn_etiq = ubtn(barre_outils_u, "🏷 Étiquettes",
+                        self._uabea_scene_etiquettes_basculer)
+        btn_etiq.pack(side="left", padx=2, pady=3)
+        self._uabea_scene_boutons_etiquettes = [btn_etiq]
+
+        # ── Corps : Hierarchy | Scene | Inspector ────────────────────
+        corps_u = tk.PanedWindow(
+            onglet_scene, orient="horizontal", bg=U_BORD, sashwidth=5,
+            sashrelief="flat", showhandle=False, opaqueresize=True,
+            bd=0, relief="flat")
+        corps_u.grid(row=2, column=0, sticky="nsew")
+        self._uabea_scene_paned_unity = corps_u
+
+        # Hierarchy (gauche, comme la capture)
+        pan_hier_u = upanel(corps_u)
+        utete(pan_hier_u, "Hierarchy")
+        self._uabea_scene_recherche_u = tk.StringVar(value="")
+        entree_h_u = tk.Entry(
+            pan_hier_u, textvariable=self._uabea_scene_recherche_u,
+            bg="#242424", fg=U_TXT, insertbackground=U_TXT,
+            relief="flat", font=(FONT, 9))
+        entree_h_u.pack(fill="x", padx=6, pady=4, ipady=3)
+        entree_h_u.bind("<KeyRelease>", lambda _e: self.after(
+            200, self._uabea_scene_unity_rafraichir))
+        cadre_h_u = tk.Frame(pan_hier_u, bg=U_PAN)
+        cadre_h_u.pack(fill="both", expand=True, padx=2)
+        self.uabea_scene_hierarchie_u = ttk.Treeview(
+            cadre_h_u, show="tree", selectmode="browse",
+            style="Uabea.Treeview", height=6)
+        self.uabea_scene_hierarchie_u.column(
+            "#0", width=230, minwidth=140, stretch=True)
+        self.uabea_scene_hierarchie_u.tag_configure(
+            "scene", foreground=U_TXT)
+        self.uabea_scene_hierarchie_u.tag_configure(
+            "go", foreground=U_TXT)
+        self.uabea_scene_hierarchie_u.tag_configure(
+            "composant", foreground=U_MUT)
+        sb_h_u = ttk.Scrollbar(
+            cadre_h_u, orient="vertical",
+            command=self.uabea_scene_hierarchie_u.yview)
+        self.uabea_scene_hierarchie_u.configure(
+            yscrollcommand=sb_h_u.set)
+        self.uabea_scene_hierarchie_u.pack(
+            side="left", fill="both", expand=True)
+        sb_h_u.pack(side="right", fill="y")
+        self.uabea_scene_hierarchie_u.bind(
+            "<<TreeviewSelect>>", self._uabea_scene_hier_u_selection)
+        self.uabea_scene_hierarchie_u.bind(
+            "<Button-3>", self._uabea_menu_objet)
+        self.uabea_scene_hierarchie_u.bind(
+            "<Double-Button-1>", lambda _e: self._uabea_scene_focus())
+        barre_h_u = tk.Frame(pan_hier_u, bg=U_PAN)
+        barre_h_u.pack(fill="x", padx=6, pady=4)
+        ubtn(barre_h_u, "＋ Create ▾", self._uabea_menu_creer_objet,
+             accent=True).pack(side="left", fill="x", expand=True)
+        ubtn(barre_h_u, "🗑", self._uabea_supprimer_selection).pack(
+            side="left", padx=(4, 0))
+
+        # Scene (centre) — onglet Game retiré à la demande de cola
+        pan_scene_u = upanel(corps_u)
+        tete_scene_u = tk.Frame(pan_scene_u, bg=U_PAN2)
+        tete_scene_u.pack(fill="x")
+        self._uabea_scene_onglets_unity = {}
+        for mode_u, libelle_u in (("scene", "▦ Scene"),):
+            btn_onglet_u = ubtn(
+                tete_scene_u, libelle_u,
+                lambda m=mode_u: self._uabea_preview_mode_change(m))
+            btn_onglet_u.pack(side="left", padx=2, pady=3)
+            self._uabea_scene_onglets_unity[mode_u] = btn_onglet_u
+        self._uabea_scene_boutons_pivot = {}
+        for _pivot, _lib_p in (("center", "Center"),
+                               ("pivot", "Pivot")):
+            _btn_p = ubtn(
+                tete_scene_u, _lib_p,
+                lambda v=_pivot: self._uabea_scene_pivot_change(v),
+                taille=8)
+            _btn_p.pack(side="left", padx=1, pady=3)
+            self._uabea_scene_boutons_pivot[_pivot] = _btn_p
+        self._uabea_scene_boutons_axes = {}
+        for _axes, _lib_a in (("global", "Global"),
+                              ("local", "Local")):
+            _btn_a = ubtn(
+                tete_scene_u, _lib_a,
+                lambda v=_axes: self._uabea_scene_axes_change(v),
+                taille=8)
+            _btn_a.pack(side="left", padx=1, pady=3)
+            self._uabea_scene_boutons_axes[_axes] = _btn_a
+        ubtn(tete_scene_u, "2D", lambda: self._uabea_scene_reset_vue(),
+             taille=8).pack(side="right", padx=2, pady=3)
+        ubtn(tete_scene_u, "◎", self._uabea_scene_focus,
+             taille=10).pack(side="right", padx=2, pady=3)
+        cadre_canvas_u = tk.Frame(pan_scene_u, bg="#20242a")
+        cadre_canvas_u.pack(fill="both", expand=True)
+        self.uabea_scene_canvas = tk.Canvas(
+            cadre_canvas_u, bg="#20242a", highlightthickness=0,
+            cursor="fleur")
+        self.uabea_scene_canvas.pack(fill="both", expand=True)
+        # Outils verticaux dans la Scene, comme la capture Unity
+        outils_vert_u = tk.Frame(cadre_canvas_u, bg="#2b2b2b",
+                                 highlightthickness=1,
+                                 highlightbackground=U_BORD)
+        outils_vert_u.place(x=8, y=36)
+        for outil, icone in (("view", "✋"), ("move", "✥"),
+                             ("rotate", "⟳"), ("scale", "⤢"),
+                             ("rect", "▭"), ("transform", "⧉")):
+            btn_v = ubtn(
+                outils_vert_u, icone,
+                lambda o=outil: self._uabea_scene_outil_change(o),
+                taille=12)
+            btn_v.configure(width=2, padx=2, pady=4)
+            btn_v.pack(fill="x", padx=2, pady=2)
+            self._uabea_scene_boutons_outils.setdefault(
+                outil, []).append(btn_v)
+        btn_focus_v = ubtn(outils_vert_u, "◎", self._uabea_scene_focus,
+                           taille=12)
+        btn_focus_v.configure(width=2, padx=2, pady=4)
+        btn_focus_v.pack(fill="x", padx=2, pady=2)
+        btn_reset_v = ubtn(outils_vert_u, "⌂",
+                           self._uabea_scene_reset_vue, taille=12)
+        btn_reset_v.configure(width=2, padx=2, pady=4)
+        btn_reset_v.pack(fill="x", padx=2, pady=(2, 4))
+        for _ev, _fn in (
+                ("<ButtonPress-1>", self._uabea_preview_press),
+                ("<B1-Motion>", self._uabea_preview_drag),
+                ("<ButtonRelease-1>", self._uabea_preview_release),
+                ("<MouseWheel>", self._uabea_preview_wheel),
+                ("<Button-4>", self._uabea_preview_wheel),
+                ("<Button-5>", self._uabea_preview_wheel),
+                ("<Configure>", lambda _e: self._uabea_preview_draw()),
+                ("<Escape>",
+                 lambda _e: self._uabea_scene_fermer_plein_ecran()),
+                ("<Home>", lambda _e: self._uabea_scene_reset_vue())):
+            self.uabea_scene_canvas.bind(_ev, _fn)
+        for _bs in (2, 3):
+            self.uabea_scene_canvas.bind(
+                f"<ButtonPress-{_bs}>", self._uabea_preview_press)
+            self.uabea_scene_canvas.bind(
+                f"<B{_bs}-Motion>", self._uabea_preview_drag)
+            self.uabea_scene_canvas.bind(
+                f"<ButtonRelease-{_bs}>", self._uabea_preview_release)
+        for _touche in ("w", "a", "s", "d", "q", "e", "f", "r", "z", "c",
+                        "space", "plus", "minus", "equal", "underscore"):
+            self.uabea_scene_canvas.bind(
+                f"<KeyPress-{_touche}>",
+                lambda _e, t=_touche: self._uabea_preview_touche(t))
+            self.uabea_scene_canvas.bind(
+                f"<KeyRelease-{_touche}>",
+                lambda _e, t=_touche: self._uabea_scene_touche_relachee(t))
+        for _touche, _nom in (("Up", "haut"), ("Down", "bas"),
+                              ("Left", "gauche"), ("Right", "droite"),
+                              ("Prior", "pageup"), ("Next", "pagedown")):
+            self.uabea_scene_canvas.bind(
+                f"<KeyPress-{_touche}>",
+                lambda _e, t=_nom: self._uabea_preview_touche(t))
+
+        # Inspector (droite, comme la capture)
+        pan_insp_u = upanel(corps_u)
+        utete(pan_insp_u, "Inspector")
+        self._uabea_scene_insp_nom = tk.StringVar(
+            value="Aucun objet sélectionné")
+        tk.Label(pan_insp_u, textvariable=self._uabea_scene_insp_nom,
+                 bg=U_PAN, fg=U_TXT, font=(FONT, 11, "bold"),
+                 wraplength=280, justify="left").pack(
+                     anchor="w", padx=8, pady=(6, 0))
+        self._uabea_scene_insp_info = tk.StringVar(
+            value="Clique un objet dans la Hierarchy ou la Scene.")
+        tk.Label(pan_insp_u, textvariable=self._uabea_scene_insp_info,
+                 bg=U_PAN, fg=U_MUT, font=(FONT, 8),
+                 wraplength=280, justify="left").pack(
+                     anchor="w", padx=8, pady=(0, 4))
+        ulab(pan_insp_u, "▾ Transform", 9, U_TXT, True).pack(
+            anchor="w", padx=8, pady=(4, 0))
+        self._uabea_scene_insp_transform = tk.StringVar(value="—")
+        tk.Label(pan_insp_u,
+                 textvariable=self._uabea_scene_insp_transform,
+                 bg=U_PAN, fg=U_TXT, font=(MONO, 8),
+                 justify="left").pack(anchor="w", padx=8)
+        ulab(pan_insp_u, "▾ Components", 9, U_TXT, True).pack(
+            anchor="w", padx=8, pady=(6, 0))
+        self.uabea_scene_insp_composants = tk.Text(
+            pan_insp_u, bg="#242424", fg=U_TXT, font=(FONT, 8),
+            height=3, wrap="none", relief="flat",
+            highlightthickness=0)
+        self.uabea_scene_insp_composants.pack(
+            fill="x", padx=8, pady=2)
+        self.uabea_scene_insp_composants.insert(
+            "1.0", "(aucun objet sélectionné)")
+        self.uabea_scene_insp_composants.configure(state="disabled")
+        grille_insp_u = tk.Frame(pan_insp_u, bg=U_PAN)
+        grille_insp_u.pack(fill="x", padx=6, pady=4)
+        grille_insp_u.grid_columnconfigure(0, weight=1)
+        grille_insp_u.grid_columnconfigure(1, weight=1)
+        for rang, (lib1, cmd1, lib2, cmd2) in enumerate((
+                ("📜 Ajouter script",
+                 self._uabea_ajouter_script_dialogue,
+                 "📜 Mon .cs…", self._uabea_ajouter_cs_dialogue),
+                ("🗑 Retirer script",
+                 self._uabea_retirer_script_selection,
+                 "✎ Edit Data", lambda: self._uabea_action("edit")),
+                ("⧉ Dupliquer", self._uabea_dupliquer_selection,
+                 "🗑 Supprimer", self._uabea_supprimer_selection),
+                ("⬇ Export", self._uabea_exporter_brut,
+                 "⬆ Import", self._uabea_importer_brut))):
+            ubtn(grille_insp_u, lib1, cmd1, taille=8).grid(
+                row=rang, column=0, sticky="ew", padx=2, pady=2)
+            ubtn(grille_insp_u, lib2, cmd2, taille=8).grid(
+                row=rang, column=1, sticky="ew", padx=2, pady=2)
+        ubtn(pan_insp_u, "Add Component ▾",
+             self._uabea_ajouter_script_dialogue, accent=True).pack(
+                 fill="x", padx=8, pady=(2, 4), ipady=2)
+
+        _petit_ecran_u = self.winfo_screenwidth() < 1600
+        corps_u.add(pan_hier_u, minsize=175,
+                    width=212 if _petit_ecran_u else 255,
+                    stretch="never")
+        corps_u.add(pan_scene_u, minsize=360, stretch="always")
+        corps_u.add(pan_insp_u, minsize=220,
+                    width=252 if _petit_ecran_u else 300,
+                    stretch="never")
+
+        # ── Bas : Project + Console, comme la capture ────────────────
+        bas_u = tk.PanedWindow(
+            onglet_scene, orient="horizontal", bg=U_BORD, sashwidth=5,
+            sashrelief="flat", showhandle=False, opaqueresize=True,
+            bd=0, relief="flat")
+        bas_u.grid(row=3, column=0, sticky="nsew")
+        pan_proj_u = upanel(bas_u)
+        tete_proj_u = utete(pan_proj_u, "Project")
+        ulab(tete_proj_u, "Console", 9, U_MUT, bg=U_PAN2).pack(
+            side="left", padx=6)
+        cadre_proj_u = tk.Frame(pan_proj_u, bg=U_PAN)
+        cadre_proj_u.pack(fill="both", expand=True, padx=2)
+        self.uabea_scene_project_u = ttk.Treeview(
+            cadre_proj_u, show="tree", selectmode="browse",
+            style="Uabea.Treeview", height=4)
+        self.uabea_scene_project_u.column(
+            "#0", width=420, minwidth=180, stretch=True)
+        sb_proj_u = ttk.Scrollbar(
+            cadre_proj_u, orient="vertical",
+            command=self.uabea_scene_project_u.yview)
+        self.uabea_scene_project_u.configure(yscrollcommand=sb_proj_u.set)
+        self.uabea_scene_project_u.pack(
+            side="left", fill="both", expand=True)
+        sb_proj_u.pack(side="right", fill="y")
+        self.uabea_scene_project_u.bind(
+            "<Double-Button-1>", self._uabea_scene_project_u_double)
+        self.uabea_scene_project_u.bind(
+            "<<TreeviewSelect>>", self._uabea_scene_project_u_selection)
+        pan_console_u = upanel(bas_u)
+        utete(pan_console_u, "Console")
+        tk.Label(pan_console_u, textvariable=self.uabea_statut,
+                 bg=U_PAN, fg=ACCENT, font=(FONT, 9, "bold"),
+                 wraplength=520, justify="left").pack(
+                     anchor="w", padx=8, pady=4)
+        tk.Label(pan_console_u, textvariable=self.uabea_fichier_txt,
+                 bg=U_PAN, fg=U_MUT, font=(MONO, 8),
+                 wraplength=520, justify="left").pack(
+                     anchor="w", padx=8)
+        barre_console_u = tk.Frame(pan_console_u, bg=U_PAN)
+        barre_console_u.pack(fill="x", padx=6, pady=4)
+        ubtn(barre_console_u, "🎮 Diagnostic (copier)",
+             self._uabea_copier_diagnostic_scene, taille=8).pack(
+                 side="left", padx=2)
+        ubtn(barre_console_u, "Effacer",
+             lambda: self.uabea_statut.set("● Prêt"), taille=8).pack(
+                 side="left", padx=2)
+        bas_u.add(pan_proj_u, minsize=320, stretch="always")
+        bas_u.add(pan_console_u, minsize=300, width=560, stretch="never")
+
+        # Barre de statut bas, comme Unity
+        pied_u = tk.Frame(onglet_scene, bg="#3c3c3c")
+        pied_u.grid(row=4, column=0, sticky="ew")
+        ulab(pied_u, "Scene Viewer ColaNet · W déplacer · E pivoter · "
+                     "R agrandir · Ctrl+Z annuler · Ctrl+S enregistrer "
+                     "dans l'original · Échap retour UABEA",
+             8, U_MUT, bg="#3c3c3c").pack(side="left", padx=8, pady=3)
 
         for paned in (corps, gauche, paned_centre, paned_insp):
             paned.bind("<ButtonRelease-1>",
@@ -20110,8 +29957,30 @@ class App(ctk.CTk):
                 bg=ACCENT), add="+")
             paned.bind("<Leave>", lambda _e, pw=paned: pw.configure(
                 bg=BORD), add="+")
+        # États initiaux barre Unity : Move + Pivot + Local actifs
+        self._uabea_scene_outil_change(
+            getattr(self, "_uabea_scene_outil", "move"))
+        self._uabea_scene_pivot_change(
+            getattr(self, "_uabea_scene_pivot_mode", "pivot"))
+        self._uabea_scene_axes_change(
+            getattr(self, "_uabea_scene_axes_mode", "local"))
         self.after(80, lambda: self._uabea_layout_restaurer(prefs))
         self.after(60, self._uabea_preview_draw)
+        self.after(140, self._uabea_scene_ajuster_hauteur)
+        self.after_idle(self._uabea_layout_pleine_fenetre)
+        # Resize / maximiser : recalculer la hauteur UABEA sur le
+        # viewport réel et redessiner, sinon l'ancien layout reste
+        # superposé à la nouvelle taille de fenêtre.
+        if not getattr(self, "_uabea_resize_lie", False):
+            self._uabea_resize_lie = True
+            self.bind("<Configure>", self._uabea_fenetre_configure,
+                      add="+")
+            try:
+                self.pages.bind(
+                    "<Configure>", self._uabea_fenetre_configure,
+                    add="+")
+            except Exception:
+                pass
         # JAMAIS d'ouverture automatique au démarrage / à la
         # construction de la page, même si Auto Load est coché dans
         # les préférences : l'Auto Load ne concerne que les voisins
@@ -20125,6 +29994,96 @@ class App(ctk.CTk):
                   "(aucun chargement automatique)")
             _journal_demarrage(
                 "UABEA : dernier fichier NON chargé (manuel uniquement)")
+    def _uabea_fenetre_configure(self, evenement=None):
+        """Resize fenêtre : terminer les transitions, recaler UABEA."""
+        if evenement is not None and evenement.widget not in (
+                self, getattr(self, "pages", None)):
+            return
+        pages = getattr(self, "pages", None)
+        taille = (self.winfo_width(), self.winfo_height(),
+                  pages.winfo_width() if pages else 0,
+                  pages.winfo_height() if pages else 0)
+        if taille == getattr(self, "_uabea_derniere_taille_fenetre", None):
+            return
+        self._uabea_derniere_taille_fenetre = taille
+        # Une transition de page interrompue par un resize laissait
+        # l'ancienne page placée par-dessus la nouvelle.
+        self._terminer_transition_page()
+        ancien = getattr(self, "_uabea_resize_apres", None)
+        if ancien is not None:
+            try:
+                self.after_cancel(ancien)
+            except Exception:
+                pass
+        self._uabea_resize_apres = self.after(
+            70, self._uabea_layout_pleine_fenetre)
+
+    def _uabea_layout_pleine_fenetre(self):
+        """Hauteur UABEA = viewport visible, sashes bornés, redraw."""
+        self._uabea_resize_apres = None
+        racine = getattr(self, "_uabea_racine", None)
+        if racine is None or not racine.winfo_exists():
+            return
+        try:
+            viewport = 0
+            pages = getattr(self, "pages", None)
+            if pages is not None:
+                viewport = pages.winfo_height()
+            if viewport < 200:
+                canvas_page = getattr(
+                    getattr(self, "page_uabea", None),
+                    "_parent_canvas", None)
+                if canvas_page is not None:
+                    viewport = canvas_page.winfo_height()
+            if viewport < 200:
+                viewport = max(560, self.winfo_height() - 190)
+            if getattr(self, "_uabea_scene_plein_ecran", False):
+                hauteur = max(300, viewport - 6)
+            else:
+                hauteur = max(540, viewport - 6)
+            if abs(racine.winfo_height() - hauteur) > 2:
+                racine.configure(height=hauteur)
+            self._uabea_racine_hauteur = hauteur
+            self.update_idletasks()
+            self._uabea_borner_sashes()
+            if getattr(self, "_page_current", None) == "uabea" or \
+                    getattr(self, "_page_fenetre", None) == "uabea":
+                canvas_page = getattr(
+                    getattr(self, "page_uabea", None),
+                    "_parent_canvas", None)
+                if canvas_page is not None:
+                    canvas_page.yview_moveto(0.0)
+                self._uabea_preview_draw(force=True)
+        except Exception:
+            pass
+
+    def _uabea_borner_sashes(self):
+        """Aucun séparateur hors fenêtre après resize/restauration."""
+        try:
+            corps = getattr(self, "_uabea_paned_corps", None)
+            if corps is not None and corps.winfo_ismapped():
+                total = corps.winfo_width()
+                if total > 760:
+                    x0 = corps.sash_coord(0)[0]
+                    x1 = corps.sash_coord(1)[0]
+                    x0 = max(210, min(x0, total - 640))
+                    x1 = max(x0 + 380, min(x1, total - 240))
+                    corps.sash_place(0, x0, 0)
+                    corps.sash_place(1, x1, 0)
+            for paned, mini, reste in (
+                    (getattr(self, "_uabea_paned_gauche", None), 140, 130),
+                    (getattr(self, "_uabea_paned_centre", None), 210, 110),
+                    (getattr(self, "_uabea_paned_insp", None), 140, 140)):
+                if paned is None or not paned.winfo_ismapped():
+                    continue
+                total_h = paned.winfo_height()
+                if total_h > mini + reste + 20:
+                    y = paned.sash_coord(0)[1]
+                    y = max(mini, min(y, total_h - reste))
+                    paned.sash_place(0, 0, y)
+        except Exception:
+            pass
+
     def _uabea_layout_sauver(self):
         try:
             layout = {
@@ -20162,6 +30121,7 @@ class App(ctk.CTk):
                                   paned.winfo_height() - 140)))
         except Exception:
             pass
+        self._uabea_borner_sashes()
 
     def _uabea_reset_layout(self):
         try:
@@ -20657,6 +30617,7 @@ class App(ctk.CTk):
             (x for x in onglet["modele"].get("serialized", [])
              if x.get("nom") == filtre_onglet and x.get("lazy")), None)
         if sf_lazy is not None and not sf_lazy.get("erreur"):
+            self._uabea_scene_invalider_cache()
             self._uabea_modele = onglet["modele"]
             self._uabea_fichier = onglet["chemin"]
             self._uabea_filtre_fichier = filtre_onglet
@@ -20665,6 +30626,7 @@ class App(ctk.CTk):
                 filtre_onglet,
                 apres=lambda: self._uabea_activer_onglet(index))
             return
+        self._uabea_scene_invalider_cache()
         self._uabea_modele = onglet["modele"]
         self._uabea_fichier = onglet["chemin"]
         self._uabea_filtre_fichier = onglet["filtre"]
@@ -20773,6 +30735,16 @@ class App(ctk.CTk):
         self._uabea_remplir_workspace(modele)
         self._uabea_remplir_hierarchie(modele)
         self._uabea_remplir_assets(modele)
+        if hasattr(self, "uabea_scene_hierarchie_u"):
+            self._uabea_scene_unity_rafraichir()
+        # Temps réel Scene 3D : création, suppression, modification,
+        # import et changement de level passent tous par ici.
+        self._uabea_scene_revision = getattr(
+            self, "_uabea_scene_revision", 0) + 1
+        self._uabea_scene_transform_version = getattr(
+            self, "_uabea_scene_transform_version", 0) + 1
+        if hasattr(self, "uabea_preview"):
+            self.after_idle(self._uabea_preview_draw)
 
     def _uabea_fichiers_internes(self, modele):
         """Entrées Workspace : internes, erreurs, voisins du dossier."""
@@ -20874,8 +30846,8 @@ class App(ctk.CTk):
             return
         if iid == "ws-root":
             self._uabea_filtre_fichier = ""
-            self._uabea_remplir_hierarchie(modele)
-            self._uabea_remplir_assets(modele)
+            self._uabea_scene_invalider_cache()
+            self._uabea_remplir_liste()
             self.uabea_statut.set(
                 "● Workspace : tout afficher — double-clic sur un "
                 "level pour l'ouvrir dans son onglet")
@@ -20903,8 +30875,8 @@ class App(ctk.CTk):
         self._uabea_filtre_fichier = entree["nom"]
         self._uabea_page_assets = 500
         self._uabea_page_racines = 200
-        self._uabea_remplir_hierarchie(modele)
-        self._uabea_remplir_assets(modele)
+        self._uabea_scene_invalider_cache()
+        self._uabea_remplir_liste()
         nb = sum(1 for o in modele["objets"]
                  if o["fichier"] == entree["nom"])
         self.uabea_statut.set(
@@ -21210,11 +31182,8 @@ class App(ctk.CTk):
     def _uabea_action(self, action):
         """Actions du rail : réelles quand c'est possible, honnêtes sinon."""
         if action == "scene":
-            self._uabea_preview_draw()
+            self._uabea_preview_mode_change("scene")
             self.uabea_preview.focus_set()
-            self.uabea_statut.set(
-                "● Previewer : glisse = orbite, molette = zoom, "
-                "Q/E = bas/haut (repère 3D, pas un rendu Unity)")
             return
         if action == "edit":
             if self._uabea_index_selection() is None:
@@ -21278,21 +31247,3857 @@ class App(ctk.CTk):
         titre, texte_msg = messages.get(action, (action, "Non recréé."))
         messagebox.showinfo(titre, texte_msg)
 
-    # ── Previewer : repère 3D orbital de l'objet sélectionné ──────────
+
+    # ── Scene Viewer façon Unity : Hierarchy/Project/Inspector ──────
+    def _uabea_scene_aide(self):
+        messagebox.showinfo(
+            "Raccourcis Scene Viewer",
+            "W déplacer · E pivoter · R agrandir (gizmo XYZ local)\n"
+            "Clic objet = sélectionner · glisser = orbite\n"
+            "Clic droit / Shift+glisser = déplacer la vue · molette = zoom\n"
+            "Flèches/A/D/S = caméra · Q/PageDown descendre · "
+            "PageUp monter\n"
+            "F = focus sur l'objet · Home = reset vue\n"
+            "Ctrl pendant gizmo = snap · + / − = échelle uniforme\n"
+            "Ctrl+Z / Ctrl+Y = annuler / refaire · Suppr = supprimer\n"
+            "Ctrl+S = enregistrer dans l'original (backup .bak)\n"
+            "Échap = retour UABEA\n\n"
+            "Scene = scène complète du level.")
+
+    def _uabea_scene_unity_rafraichir(self):
+        """Hierarchy + Project de l'éditeur Unity, synchronisés."""
+        arbre = getattr(self, "uabea_scene_hierarchie_u", None)
+        projet = getattr(self, "uabea_scene_project_u", None)
+        if arbre is None:
+            return
+        modele = getattr(self, "_uabea_modele", None)
+        for item in arbre.get_children():
+            arbre.delete(item)
+        if projet is not None:
+            for item in projet.get_children():
+                projet.delete(item)
+        if not modele:
+            arbre.insert("", "end", iid="su-vide",
+                         text="▸  (File > Open… un fichier Unity)",
+                         tags=("scene",))
+            if projet is not None:
+                projet.insert("", "end", iid="pu-vide",
+                              text="▸  Assets", tags=("scene",))
+            self._uabea_scene_unity_inspector()
+            return
+        filtre = ""
+        var_rech = getattr(self, "_uabea_scene_recherche_u", None)
+        if var_rech is not None:
+            filtre = var_rech.get().strip().lower()
+        filtre_fichier = getattr(self, "_uabea_filtre_fichier", "")
+        hierarchie = modele.get("hierarchie") or {}
+        compteur = [0]
+        def inserer(fichier, path_id, parent, profondeur):
+            if compteur[0] >= 1800 or profondeur > 24:
+                return
+            entree = fichier["info"].get(path_id)
+            if entree is None:
+                return
+            go = entree["objet"]
+            nom = go["nom"] or "(sans nom)"
+            if filtre and filtre not in nom.lower() and not any(
+                    filtre in (c["nom"] or "").lower()
+                    for c in entree["composants"]):
+                # garder les ancêtres des correspondances enfants
+                for enfant_id in entree["enfants"]:
+                    inserer(fichier, enfant_id, parent, profondeur + 1)
+                return
+            iid = f"su-objet-{entree['index']}"
+            if arbre.exists(iid):
+                return
+            arbre.insert(parent, "end", iid=iid,
+                         open=profondeur < 1, text=nom, tags=("go",))
+            compteur[0] += 1
+            for enfant_id in entree["enfants"]:
+                inserer(fichier, enfant_id, iid, profondeur + 1)
+        for f_index, fichier in enumerate(
+                hierarchie.get("fichiers", [])):
+            if not fichier.get("nb_go"):
+                continue
+            if filtre_fichier and fichier["nom"] != filtre_fichier:
+                continue
+            parent_scene = arbre.insert(
+                "", "end", iid=f"su-scene-{f_index}", open=True,
+                text=f"▾  {fichier['nom']}",
+                tags=("scene",))
+            for racine_id in fichier["racines"]:
+                inserer(fichier, racine_id, parent_scene, 0)
+            if compteur[0] >= 1800:
+                arbre.insert(parent_scene, "end", iid="su-plus",
+                             text="▼ 1800 affichés — utilise la "
+                                  "recherche Hierarchy",
+                             tags=("composant",))
+                break
+        if projet is not None:
+            racine_p = projet.insert(
+                "", "end", iid="pu-root", open=True,
+                text="▾  Assets  ·  "
+                     + os.path.basename(modele.get("chemin") or ""),
+                tags=("scene",))
+            for i, entree in enumerate(
+                    self._uabea_fichiers_internes(modele)):
+                suffixe = ""
+                if entree["erreur"]:
+                    suffixe = "  ■ illisible"
+                elif entree.get("lazy"):
+                    suffixe = "  ⏳ non chargé (double-clic)"
+                elif entree["externe"]:
+                    suffixe = "  ↗ voisin"
+                icone = "▣" if entree["ressource"] else "🎮"
+                projet.insert(racine_p, "end", iid=f"pu-file-{i}",
+                              text=f"{icone} {entree['nom']}{suffixe}")
+            if filtre_fichier:
+                for i, entree in enumerate(
+                        self._uabea_fichiers_internes(modele)):
+                    if entree["nom"] == filtre_fichier \
+                            and not entree["externe"]:
+                        self._uabea_scene_project_muet = True
+                        try:
+                            projet.selection_set(f"pu-file-{i}")
+                            projet.see(f"pu-file-{i}")
+                        finally:
+                            self.after(80, lambda: setattr(
+                                self, "_uabea_scene_project_muet",
+                                False))
+                        break
+        self._uabea_scene_unity_inspector()
+
+    def _uabea_scene_hier_u_selection(self, _evenement=None):
+        if getattr(self, "_uabea_scene_hier_muet", False):
+            return
+        arbre = getattr(self, "uabea_scene_hierarchie_u", None)
+        selection = arbre.selection() if arbre else ()
+        if not selection:
+            return
+        iid = selection[0]
+        if iid.startswith("su-objet-"):
+            self._uabea_afficher_selection(
+                "objet-" + iid.split("-")[-1], source="scene")
+
+    def _uabea_scene_project_u_entree(self):
+        projet = getattr(self, "uabea_scene_project_u", None)
+        modele = getattr(self, "_uabea_modele", None)
+        selection = projet.selection() if projet else ()
+        if not selection or not modele:
+            return None
+        iid = selection[0]
+        if not iid.startswith("pu-file-"):
+            return None
+        entrees = self._uabea_fichiers_internes(modele)
+        index = int(iid.split("-")[-1])
+        return entrees[index] if 0 <= index < len(entrees) else None
+
+    def _uabea_scene_project_u_selection(self, _evenement=None):
+        if getattr(self, "_uabea_scene_project_muet", False):
+            return
+        entree = self._uabea_scene_project_u_entree()
+        modele = getattr(self, "_uabea_modele", None)
+        if not entree or not modele:
+            return
+        if entree["erreur"]:
+            self.uabea_statut.set(
+                f"■ {entree['nom']} illisible : {entree['erreur']}")
+            return
+        if entree["externe"] or entree.get("lazy"):
+            self.uabea_statut.set(
+                f"● {entree['nom']} — double-clic pour l'ouvrir")
+            return
+        self._uabea_filtre_fichier = entree["nom"]
+        self._uabea_page_assets = 500
+        self._uabea_page_racines = 200
+        self._uabea_scene_invalider_cache()
+        self._uabea_remplir_liste()
+        self.uabea_statut.set(
+            f"● Project : {entree['nom']} — Hierarchy filtrée sur "
+            "ce level")
+
+    def _uabea_scene_project_u_double(self, _evenement=None):
+        entree = self._uabea_scene_project_u_entree()
+        if not entree:
+            return "break"
+        if entree["externe"]:
+            self._uabea_ouvrir(entree["externe"])
+        elif not entree["erreur"]:
+            self._uabea_onglet_interne(entree["nom"], activer=True)
+            self._uabea_scene_unity_rafraichir()
+            self.uabea_statut.set(
+                f"✅ Onglet {entree['nom']} ouvert dans le "
+                "Scene Viewer")
+        return "break"
+
+    def _uabea_scene_unity_inspector(self):
+        """Inspector Unity : nom, Transform, composants, sélection."""
+        nom_var = getattr(self, "_uabea_scene_insp_nom", None)
+        if nom_var is None:
+            return
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        arbre = getattr(self, "uabea_scene_hierarchie_u", None)
+        if arbre is not None and index is not None:
+            cible = f"su-objet-{index}"
+            if arbre.exists(cible) and arbre.selection() != (cible,):
+                self._uabea_scene_hier_muet = True
+                try:
+                    arbre.selection_set(cible)
+                    arbre.see(cible)
+                finally:
+                    self.after(80, lambda: setattr(
+                        self, "_uabea_scene_hier_muet", False))
+        if not modele or index is None:
+            nom_var.set("Aucun objet sélectionné")
+            self._uabea_scene_insp_info.set(
+                "Clique un objet dans la Hierarchy ou la Scene.")
+            self._uabea_scene_insp_transform.set("—")
+            texte_comp = "(aucun objet sélectionné)"
+        else:
+            objet = modele["objets"][index]
+            hierarchie = modele.get("hierarchie") or {}
+            entree = (hierarchie.get("par_index") or {}).get(index)
+            if entree is None:
+                for cand in (hierarchie.get("par_index")
+                             or {}).values():
+                    if index in cand.get("composants_index", []):
+                        entree = cand
+                        break
+            go_index = entree["index"] if entree else index
+            go = modele["objets"][go_index]
+            nom_var.set("☑ " + (go["nom"] or "(sans nom)"))
+            self._uabea_scene_insp_info.set(
+                f"{objet['type']} · PathID {objet['path_id']} · "
+                f"{objet['fichier']}"
+                + (" · ● modifié" if objet.get("modifie") else ""))
+            valeurs = self._uabea_scene_transform_actuel(go_index)
+            if valeurs:
+                pos, rot, ech = (valeurs["position"],
+                                 valeurs["rotation"], valeurs["scale"])
+                self._uabea_scene_insp_transform.set(
+                    f"Pos ({pos[0]:.2f}, {pos[1]:.2f}, {pos[2]:.2f})\n"
+                    f"Rot ({rot[0]:.2f}, {rot[1]:.2f}, "
+                    f"{rot[2]:.2f}, {rot[3]:.2f})\n"
+                    f"Scale ({ech[0]:.2f}, {ech[1]:.2f}, {ech[2]:.2f})")
+            else:
+                self._uabea_scene_insp_transform.set(
+                    "(pas de Transform décodé)")
+            composants = (entree["composants"] if entree else [objet])
+            lignes = []
+            for comp in composants:
+                icone = "📜" if comp["class_id"] == 114 else "🧩"
+                lignes.append(
+                    f"{icone} {_uabea_libelle_objet(comp)}"
+                    f"  [{comp['type']}]")
+            texte_comp = "\n".join(lignes) or "(aucun composant)"
+        zone = getattr(self, "uabea_scene_insp_composants", None)
+        if zone is not None:
+            zone.configure(state="normal")
+            zone.delete("1.0", "end")
+            zone.insert("1.0", texte_comp)
+            zone.configure(state="disabled")
+
+    # ── Onglet Scene 3D plein écran + mini-onglet Previewer ─────────
+    def _uabea_scene_canvas_actif(self):
+        if getattr(self, "_uabea_scene_plein_ecran", False) and \
+                hasattr(self, "uabea_scene_canvas"):
+            return self.uabea_scene_canvas
+        return getattr(self, "uabea_preview", None)
+
+    def _uabea_scene_ouvrir_plein_ecran(self):
+        """Nouvel onglet Scene 3D : toute la zone UABEA, pas le mini."""
+        onglet = getattr(self, "_uabea_onglet_scene", None)
+        if onglet is None:
+            return
+        self._uabea_preview_mode = "scene"
+        self._uabea_scene_plein_ecran = True
+        racine = getattr(self, "_uabea_racine", None)
+        # Exclusif : menus/corps/pied retirés de la grille. Avant,
+        # l'onglet Scene partageait la cellule du corps UABEA :
+        # superposition visible au resize / en plein écran.
+        for widget in (getattr(self, "_uabea_menus", None),
+                       getattr(self, "_uabea_paned_corps", None),
+                       getattr(self, "_uabea_pied", None)):
+            if widget is not None:
+                widget.grid_remove()
+        if racine is not None:
+            racine.grid_rowconfigure(0, weight=1)
+            racine.grid_rowconfigure(1, weight=0)
+            racine.grid_rowconfigure(2, weight=0)
+        onglet.grid(row=0, column=0, sticky="nsew", padx=2, pady=2)
+        onglet.lift()
+        self._uabea_layout_pleine_fenetre()
+        try:
+            canvas_page = getattr(self.page_uabea, "_parent_canvas", None)
+            if canvas_page is not None:
+                canvas_page.yview_moveto(0.0)
+        except Exception:
+            pass
+        self.uabea_statut.set(
+            "🎮 Scene 3D plein écran : clic = sélectionner · "
+            "glisser = orbite · molette = zoom · gizmo X/Y/Z · "
+            "Échap = retour UABEA")
+        self._uabea_scene_unity_rafraichir()
+        self._uabea_scene_clavier_global()
+        self.after_idle(lambda: self._uabea_preview_draw(force=True))
+        try:
+            self.uabea_scene_canvas.focus_set()
+        except Exception:
+            pass
+
+    def _uabea_scene_fermer_plein_ecran(self):
+        onglet = getattr(self, "_uabea_onglet_scene", None)
+        self._uabea_scene_plein_ecran = False
+        if onglet is not None:
+            onglet.grid_remove()
+        racine = getattr(self, "_uabea_racine", None)
+        if racine is not None:
+            racine.grid_rowconfigure(0, weight=0)
+            racine.grid_rowconfigure(1, weight=1)
+            racine.grid_rowconfigure(2, weight=0)
+        for widget in (getattr(self, "_uabea_menus", None),
+                       getattr(self, "_uabea_paned_corps", None),
+                       getattr(self, "_uabea_pied", None)):
+            if widget is not None:
+                widget.grid()
+        self._uabea_layout_pleine_fenetre()
+        self.after_idle(lambda: self._uabea_preview_draw(force=True))
+        if hasattr(self, "uabea_preview"):
+            self.uabea_preview.focus_set()
+
+    def _uabea_preview_mode_change(self, mode, plein_ecran=False):
+        self._uabea_preview_mode = "scene" if mode == "scene" else "previewer"
+        if self._uabea_preview_mode != "scene":
+            self._uabea_scene_natif_cacher()
+        for bouton_tab, actif in (
+                (getattr(self, "uabea_btn_tab_scene", None),
+                 self._uabea_preview_mode == "scene"),
+                (getattr(self, "uabea_btn_tab_previewer", None),
+                 self._uabea_preview_mode == "previewer")):
+            if bouton_tab is not None:
+                bouton_tab.configure(
+                    bg=ACCENT if actif else "#141416",
+                    fg=texte_sur_couleur(ACCENT) if actif else FG,
+                    font=(FONT, 9, "bold" if actif else "normal"))
+        for mode_u, bouton_u in getattr(
+                self, "_uabea_scene_onglets_unity", {}).items():
+            try:
+                actif_u = mode_u == self._uabea_preview_mode
+                bouton_u.configure(
+                    bg=ACCENT if actif_u else "#3f3f3f",
+                    fg=texte_sur_couleur(ACCENT) if actif_u else FG)
+            except Exception:
+                pass
+        if self._uabea_preview_mode == "scene":
+            self.uabea_statut.set(
+                "🎮 Scene 3D : clic = sélectionner · glisser = orbite · "
+                "clic droit = déplacer la vue · molette = zoom · "
+                "gizmo X/Y/Z = déplacer l'objet · F = focus")
+        if self._uabea_preview_mode == "scene":
+            self._uabea_scene_clavier_global()
+        if plein_ecran and self._uabea_preview_mode == "scene":
+            self._uabea_scene_ouvrir_plein_ecran()
+            return
+        if self._uabea_preview_mode == "scene" and not getattr(
+                self, "_uabea_scene_plein_ecran", False):
+            self.after_idle(self._uabea_scene_ajuster_hauteur)
+            self.after(60, self._uabea_scene_defiler_page)
+        self._uabea_preview_draw(force=True)
+        canvas_actif = self._uabea_scene_canvas_actif()
+        if canvas_actif is not None:
+            canvas_actif.focus_set()
+
+    def _uabea_scene_ajuster_hauteur(self):
+        """Scene 3D lisible : agrandit le mini-onglet s'il est écrasé."""
+        paned = getattr(self, "_uabea_paned_centre", None)
+        canvas = getattr(self, "uabea_preview", None)
+        if paned is None or canvas is None:
+            return
+        try:
+            if canvas.winfo_height() >= 180:
+                return
+            hauteur = paned.winfo_height()
+            if hauteur > 420:
+                paned.sash_place(0, 0, max(240, hauteur - 255))
+                self.after_idle(self._uabea_preview_draw)
+        except Exception:
+            pass
+
+    def _uabea_scene_defiler_page(self):
+        """Petite fenêtre : amène le mini-onglet Scene 3D à l'écran."""
+        try:
+            page = self.page_uabea
+            canvas_page = getattr(page, "_parent_canvas", None)
+            preview = getattr(self, "uabea_preview", None)
+            if canvas_page is None or preview is None:
+                return
+            # page = contenu complet défilant ; le viewport visible est
+            # le canvas parent, pas la hauteur totale du contenu.
+            bas_page = canvas_page.winfo_rooty() \
+                + canvas_page.winfo_height()
+            if preview.winfo_rooty() + min(160, preview.winfo_height()) \
+                    > bas_page:
+                canvas_page.yview_moveto(1.0)
+                self.after_idle(self._uabea_preview_draw)
+        except Exception:
+            pass
+
+    def _uabea_scene_reset_vue(self):
+        self._uabea_scene_cible = None
+        self._uabea_scene_distance = None
+        self._uabea_scene_camera_auto = True
+        self._uabea_scene_angles = [0.65, 0.48]
+        if getattr(self, "_uabea_preview_mode", "scene") != "scene":
+            self._uabea_preview_mode_change("scene")
+        else:
+            self._uabea_preview_draw()
+
+    def _uabea_scene_focus(self):
+        """F / ◎ Focus : caméra centrée sur l'objet sélectionné."""
+        donnees = self._uabea_scene_donnees()
+        index = self._uabea_index_selection()
+        if not donnees or index is None:
+            self._toast("Clique d'abord un objet dans la scène", "🎮")
+            return
+        entree = next((e for e in donnees["entrees"]
+                       if e["index"] == index), None)
+        if entree is None:
+            # Composant sélectionné : retrouver son GameObject
+            modele = getattr(self, "_uabea_modele", None)
+            try:
+                index_go, _go = _uabea_trouver_go(modele, index)
+            except Exception:
+                index_go = None
+            entree = next((e for e in donnees["entrees"]
+                           if e["index"] == index_go), None)
+        if entree is None:
+            return
+        # Cadrage sur les bornes réelles : objet + descendants,
+        # centre/rayon des meshes transformés par la matrice monde
+        # (échelle des parents incluse). Avant : origine + distance
+        # arbitraire, un gros objet remplissait l'écran et était
+        # coupé, un petit restait minuscule.
+        import math
+        modele = getattr(self, "_uabea_modele", None)
+        enfants = {}
+        for e in donnees["entrees"]:
+            enfants.setdefault(e.get("parent"), []).append(e)
+        pile = [entree]
+        vus = set()
+        bas = [float("inf")] * 3
+        haut = [float("-inf")] * 3
+        while pile:
+            courant = pile.pop()
+            if courant["path_id"] in vus:
+                continue
+            vus.add(courant["path_id"])
+            pile.extend(enfants.get(courant["path_id"]) or [])
+            matrice = donnees["matrices"][courant["path_id"]]
+            centre_m = [matrice[i][3] for i in range(3)]
+            rayon_m = 0.5
+            if courant.get("mesh") is not None:
+                try:
+                    mesh_f = _uabea_parser_mesh(
+                        modele, courant["mesh"])
+                    centre_local = mesh_f.get("centre_local") \
+                        or (0, 0, 0)
+                    centre_m = [
+                        matrice[i][0] * centre_local[0]
+                        + matrice[i][1] * centre_local[1]
+                        + matrice[i][2] * centre_local[2]
+                        + matrice[i][3] for i in range(3)]
+                    echelle_m = max(
+                        math.sqrt(sum(matrice[i][j] ** 2
+                                      for i in range(3)))
+                        for j in range(3)) or 1.0
+                    rayon_m = float(
+                        mesh_f.get("rayon_local") or 0.5) * echelle_m
+                except Exception:
+                    pass
+            for i in range(3):
+                bas[i] = min(bas[i], centre_m[i] - rayon_m)
+                haut[i] = max(haut[i], centre_m[i] + rayon_m)
+        self._uabea_scene_cible = [
+            (bas[i] + haut[i]) / 2 for i in range(3)]
+        rayon = max(0.25, 0.5 * sum(
+            (haut[i] - bas[i]) ** 2 for i in range(3)) ** 0.5)
+        canvas = self._uabea_scene_canvas_actif()
+        largeur = max(canvas.winfo_width(), 200) if canvas else 1200
+        hauteur = max(canvas.winfo_height(), 120) if canvas else 700
+        focale = max(min(largeur, hauteur) * 0.95,
+                     min(largeur * 0.72, hauteur * 1.45))
+        # rayon projeté = 42 % du petit côté : modèle entier visible
+        self._uabea_scene_distance = max(
+            rayon * 1.2,
+            rayon * focale / (0.42 * min(largeur, hauteur)))
+        self._uabea_scene_camera_auto = False
+        if getattr(self, "_uabea_preview_mode", "scene") != "scene":
+            self._uabea_preview_mode_change("scene")
+        else:
+            self._uabea_preview_draw()
+
+    def _uabea_scene_modele_token(self, modele):
+        """Jeton unique par modèle ouvert.
+
+        id(modele) est réutilisé par Python après fermeture d'un
+        data : un autre data pouvait hériter du cache Scene/GPU/
+        meshes de l'ancien (objets manquants). Le jeton est stocké
+        sur le modèle lui-même, jamais réutilisé.
+        """
+        if not modele:
+            return 0
+        token = modele.get("_scene_token")
+        if not token:
+            compteur = getattr(self, "_uabea_scene_token_compteur", 0) + 1
+            self._uabea_scene_token_compteur = compteur
+            token = modele["_scene_token"] = compteur
+        return token
+
+    def _uabea_scene_invalider_cache(self):
+        """Changement de fichier/level : aucun cache Scene ne survit.
+
+        Données, matrices, géométrie GPU, image statique, hits de
+        clic et Previewer sont jetés ; la caméra est recentrée sur
+        la nouvelle scène. Les états de chargement meshes restent
+        keyés par jeton+fichier (relance si signature différente).
+        """
+        self._uabea_scene_cache = None
+        self._uabea_scene_matrices_cache = None
+        self._uabea_scene_gpu_geo_cache = None
+        self._uabea_scene_gpu_geo_rapide = None
+        # Construction géométrie en cours : résultat jeté à
+        # l'arrivée (génération), jamais l'ancienne scène affichée
+        # sur un nouveau fichier/level.
+        self._uabea_scene_geo_generation = getattr(
+            self, "_uabea_scene_geo_generation", 0) + 1
+        self._uabea_scene_geo_etat = None
+        self._uabea_scene_image_cle = None
+        self._uabea_scene_hits = []
+        self._uabea_scene_reperes = []
+        self._uabea_scene_gizmo = []
+        self._uabea_preview_3d_cache = None
+        self._uabea_scene_fichier = ""
+        self._uabea_scene_cible = None
+        self._uabea_scene_distance = None
+        self._uabea_scene_camera_auto = True
+        self._uabea_scene_revision = getattr(
+            self, "_uabea_scene_revision", 0) + 1
+        self._uabea_scene_transform_version = getattr(
+            self, "_uabea_scene_transform_version", 0) + 1
+
+    def _uabea_scene_donnees(self):
+        """Entrées + matrices monde du level actif (cache révision)."""
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            return None
+        fichier = getattr(self, "_uabea_filtre_fichier", "") or ""
+        cle = (self._uabea_scene_modele_token(modele),
+               modele.get("chemin", ""), fichier,
+               len(modele.get("objets", [])),
+               getattr(self, "_uabea_scene_revision", 0))
+        cache = getattr(self, "_uabea_scene_cache", None)
+        if cache and cache[0] == cle:
+            donnees = cache[1]
+        else:
+            try:
+                entrees = _uabea_scene_entrees(modele, fichier)
+            except Exception:
+                return None
+            if not entrees:
+                return None
+            donnees = {"entrees": entrees,
+                       "fichier": entrees[0]["fichier"]}
+            self._uabea_scene_cache = (cle, donnees)
+            if getattr(self, "_uabea_scene_fichier", "") != donnees["fichier"]:
+                self._uabea_scene_fichier = donnees["fichier"]
+                self._uabea_scene_cible = None
+                self._uabea_scene_distance = None
+                self._uabea_scene_camera_auto = True
+        # Matrices + bornes en cache : recalculées seulement quand
+        # la scène change (révision / Transform), pas à chaque image
+        # d'orbite — c'était un gros coût sur 1330 objets.
+        cle_mat = (cle, getattr(
+            self, "_uabea_scene_transform_version", 0))
+        cache_mat = getattr(self, "_uabea_scene_matrices_cache", None)
+        if cache_mat and cache_mat[0] == cle_mat:
+            return cache_mat[1]
+        donnees = dict(donnees)
+        donnees["matrices"] = _uabea_matrices_monde_scene(donnees["entrees"])
+        positions = [[m[i][3] for i in range(3)]
+                     for m in donnees["matrices"].values()]
+        # Bornes réelles : un gros mesh (sol, mur) centré près de
+        # l'origine dépasse largement les positions des objets ;
+        # sans son rayon, la caméra par défaut était dedans et le
+        # modèle paraissait coupé. Meshes déjà décodés seulement
+        # (cache), aucun décodage forcé ici.
+        import math as _math_bornes
+        bas_mesh = []
+        haut_mesh = []
+        for entree_b in donnees["entrees"]:
+            objet_mesh = entree_b.get("mesh")
+            if objet_mesh is None or not objet_mesh.get(
+                    "_mesh_preview_cache"):
+                continue
+            try:
+                mesh_b = _uabea_parser_mesh(modele, objet_mesh)
+            except Exception:
+                continue
+            matrice_b = donnees["matrices"][entree_b["path_id"]]
+            centre_local = mesh_b.get("centre_local") or (0, 0, 0)
+            centre_m = [matrice_b[i][0] * centre_local[0]
+                        + matrice_b[i][1] * centre_local[1]
+                        + matrice_b[i][2] * centre_local[2]
+                        + matrice_b[i][3] for i in range(3)]
+            echelle_b = max(
+                _math_bornes.sqrt(sum(matrice_b[i][j] ** 2
+                                      for i in range(3)))
+                for j in range(3)) or 1.0
+            rayon_b = float(mesh_b.get("rayon_local") or 0.5) \
+                * echelle_b
+            _bornes_l = mesh_b.get("bornes_local")
+            if _bornes_l:
+                # AABB monde exacte (8 coins transformés) :
+                # la sphère centre±rayon éloignait trop la
+                # caméra sur les gros Combined Mesh.
+                _coins = []
+                for _sx in (_bornes_l[0][0], _bornes_l[1][0]):
+                    for _sy in (_bornes_l[0][1], _bornes_l[1][1]):
+                        for _sz in (_bornes_l[0][2],
+                                    _bornes_l[1][2]):
+                            _coins.append([
+                                matrice_b[i][0] * _sx
+                                + matrice_b[i][1] * _sy
+                                + matrice_b[i][2] * _sz
+                                + matrice_b[i][3] for i in range(3)])
+                bas_mesh.append([min(c[i] for c in _coins)
+                                 for i in range(3)])
+                haut_mesh.append([max(c[i] for c in _coins)
+                                  for i in range(3)])
+            else:
+                bas_mesh.append([centre_m[i] - rayon_b
+                                 for i in range(3)])
+                haut_mesh.append([centre_m[i] + rayon_b
+                                  for i in range(3)])
+        if positions:
+            def percentile(valeurs, fraction):
+                triees = sorted(valeurs)
+                return triees[min(len(triees) - 1,
+                                  max(0, int(fraction * len(triees))))]
+            bas = [percentile([p[i] for p in positions], 0.02)
+                   for i in range(3)]
+            haut = [percentile([p[i] for p in positions], 0.98)
+                    for i in range(3)]
+            if bas_mesh:
+                # Gros Combined Mesh (level entier) : quelques
+                # meshes seulement, le percentile 98 % les
+                # excluait -> caméra DEDANS, intérieur noir plein
+                # écran (capture level1). Un mesh centré sur la
+                # scène compte en entier ; un mesh aberrant loin
+                # de la scène (canal mal lu) reste écarté.
+                _centre_pos = [(bas[i] + haut[i]) / 2
+                               for i in range(3)]
+                _etendue_pos = max(
+                    [haut[i] - bas[i] for i in range(3)] + [4.0])
+                for _bm, _hm in zip(bas_mesh, haut_mesh):
+                    _cm = [(_bm[i] + _hm[i]) / 2 for i in range(3)]
+                    if all(abs(_cm[i] - _centre_pos[i])
+                           <= _etendue_pos * 1.5 + 10.0
+                           for i in range(3)):
+                        for i in range(3):
+                            bas[i] = min(bas[i], _bm[i])
+                            haut[i] = max(haut[i], _hm[i])
+            # Centre = milieu des bornes réelles (objets + meshes),
+            # pas la médiane des positions : la scène entière doit
+            # tenir dans le cadre, visible d'un coup.
+            donnees["centre"] = [(bas[i] + haut[i]) / 2
+                                 for i in range(3)]
+            donnees["bornes_bas"] = bas
+            donnees["bornes_haut"] = haut
+            donnees["etendue"] = max(
+                [haut[i] - bas[i] for i in range(3)] + [4.0])
+        else:
+            donnees["centre"] = [0.0, 0.0, 0.0]
+            donnees["bornes_bas"] = [-2.0, -2.0, -2.0]
+            donnees["bornes_haut"] = [2.0, 2.0, 2.0]
+            donnees["etendue"] = 4.0
+        donnees["rayon"] = max(0.5, 0.5 * sum(
+            (donnees["bornes_haut"][i] - donnees["bornes_bas"][i]) ** 2
+            for i in range(3)) ** 0.5)
+        donnees["distance_defaut"] = max(
+            5.0, donnees["rayon"] * 2.2)
+        self._uabea_scene_matrices_cache = (cle_mat, donnees)
+        return donnees
+
+    def _uabea_scene_camera(self, donnees, largeur, hauteur):
+        import math
+        angles = getattr(self, "_uabea_scene_angles", None)
+        if not (isinstance(angles, (list, tuple)) and len(angles) >= 2
+                and angles[0] is not None and angles[1] is not None):
+            angles = self._uabea_scene_angles = [0.65, 0.48]
+        yaw, pitch = float(angles[0]), float(angles[1])
+        direction = (math.sin(yaw) * math.cos(pitch), math.sin(pitch),
+                     math.cos(yaw) * math.cos(pitch))
+        avant = tuple(-v for v in direction)
+        droite = (-avant[2], 0.0, avant[0])
+        norme = math.sqrt(droite[0] ** 2 + droite[2] ** 2) or 1.0
+        droite = (droite[0] / norme, 0.0, droite[2] / norme)
+        haut = (droite[1] * avant[2] - droite[2] * avant[1],
+                droite[2] * avant[0] - droite[0] * avant[2],
+                droite[0] * avant[1] - droite[1] * avant[0])
+        focale = max(min(largeur, hauteur) * 0.95,
+                     min(largeur * 0.72, hauteur * 1.45))
+        # Auto-cadrage : tant que cola n'a pas bougé la caméra à
+        # la main (orbite/pan/zoom/ZQSD/Focus), la cible est le
+        # centre des bornes de la scène et la distance est
+        # calculée pour que les 8 coins des bornes tiennent dans
+        # la fenêtre avec 8 % de marge — recadré automatiquement
+        # quand les meshes finissent de charger (bornes qui
+        # grandissent) ou quand la fenêtre change de taille.
+        auto = getattr(self, "_uabea_scene_camera_auto", True)
+        cible = getattr(self, "_uabea_scene_cible", None)
+        distance = getattr(self, "_uabea_scene_distance", None)
+        if auto or not (isinstance(cible, (list, tuple))
+                        and len(cible) >= 3
+                        and all(v is not None for v in cible[:3])) \
+                or not distance:
+            centre = donnees.get("centre") or (0, 0, 0)
+            cible = [float(centre[i]) if i < len(centre) else 0.0
+                     for i in range(3)]
+            bas = donnees.get("bornes_bas") or [
+                cible[i] - 2.0 for i in range(3)]
+            haut_b = donnees.get("bornes_haut") or [
+                cible[i] + 2.0 for i in range(3)]
+            rayon = float(donnees.get("rayon") or 2.0)
+            distance = rayon * 1.15 + 0.5
+            demi_l, demi_h = largeur / 2, hauteur / 2
+            for coin_x in (bas[0], haut_b[0]):
+                for coin_y in (bas[1], haut_b[1]):
+                    for coin_z in (bas[2], haut_b[2]):
+                        rel = (coin_x - cible[0], coin_y - cible[1],
+                               coin_z - cible[2])
+                        x_cam = sum(rel[i] * droite[i]
+                                    for i in range(3))
+                        y_cam = sum(rel[i] * haut[i]
+                                    for i in range(3))
+                        z_cam = sum(rel[i] * avant[i]
+                                    for i in range(3))
+                        # |x|*focale/(d+z) <= 0,92*demi_l, idem y
+                        distance = max(
+                            distance,
+                            abs(x_cam) * focale
+                            / (0.92 * max(demi_l, 1.0)) - z_cam,
+                            abs(y_cam) * focale
+                            / (0.92 * max(demi_h, 1.0)) - z_cam)
+            self._uabea_scene_cible = cible
+            self._uabea_scene_distance = distance
+            self._uabea_scene_camera_auto = True
+        distance = max(0.5, min(float(distance),
+                                donnees["distance_defaut"] * 8 + 100))
+        self._uabea_scene_distance = distance
+        cx, cy, cz = cible
+        dx_, dy_, dz_ = droite; hx, hy, hz = haut; ax, ay, az = avant
+        demi_l, demi_h = largeur / 2, hauteur / 2
+        prof_min = max(0.02, min(0.25, distance * 0.004))  # proche : ne pas couper les objets approchés
+        def projeter(point):
+            rx = point[0] - cx; ry = point[1] - cy; rz = point[2] - cz
+            z = rx * ax + ry * ay + rz * az
+            profondeur = distance + z
+            if profondeur < prof_min:
+                return None
+            echelle = focale / profondeur
+            return (demi_l + (rx * dx_ + ry * dy_ + rz * dz_) * echelle,
+                    demi_h - (rx * hx + ry * hy + rz * hz) * echelle,
+                    z, echelle)
+        return {"cible": cible, "distance": distance, "avant": avant,
+                "droite": droite, "haut": haut, "focale": focale,
+                "prof_min": prof_min, "projeter": projeter}
+
+    @staticmethod
+    def _uabea_distance_segment(px, py, ax, ay, bx, by):
+        dx, dy = bx - ax, by - ay
+        longueur2 = dx * dx + dy * dy or 1.0
+        t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy)
+                         / longueur2))
+        return ((px - (ax + t * dx)) ** 2
+                + (py - (ay + t * dy)) ** 2) ** 0.5
+
+    def _uabea_scene_pick(self, x, y):
+        """Index GameObject sous le curseur (face avant, sinon repère).
+
+        Format unique d'une face Scene (7 valeurs) :
+        (profondeur, points, couleur, choisi, index, est_ligne,
+        sans_contour). Le pick ne lit que les 5 premières et tolère
+        les anciens tuples plus courts/longs : un format inattendu ne
+        doit jamais planter le clic (ValueError too many values).
+        """
+        if not getattr(self, "_uabea_scene_hits", None):
+            index_gpu = self._uabea_scene_gpu_pick(x, y)
+            if index_gpu is not None:
+                return index_gpu
+        meilleur = None
+        for face in getattr(self, "_uabea_scene_hits", []) or []:
+            if not face or len(face) < 5:
+                continue
+            profondeur, points, _coul, _choisi, index = face[:5]
+            if not points or len(points) < 6:
+                continue
+            dedans = False
+            nb = len(points) // 2
+            j = nb - 1
+            for i in range(nb):
+                xi, yi = points[2 * i], points[2 * i + 1]
+                xj, yj = points[2 * j], points[2 * j + 1]
+                if (yi > y) != (yj > y) and x < \
+                        (xj - xi) * (y - yi) / ((yj - yi) or 1e-9) + xi:
+                    dedans = not dedans
+                j = i
+            if dedans and (meilleur is None
+                           or profondeur < meilleur[0]):
+                meilleur = (profondeur, index)
+        if meilleur is not None:
+            return meilleur[1]
+        proche = None
+        for repere in getattr(self, "_uabea_scene_reperes", []) or []:
+            if not repere or len(repere) < 5:
+                continue
+            profondeur, index, sx, sy, rayon = repere[:5]
+            distance = ((x - sx) ** 2 + (y - sy) ** 2) ** 0.5
+            if distance <= max(12, rayon + 5) and (
+                    proche is None or distance < proche[0]):
+                proche = (distance, index)
+        return proche[1] if proche else None
+
+    def _uabea_scene_mesh_cle(self, donnees):
+        modele = getattr(self, "_uabea_modele", None)
+        return (self._uabea_scene_modele_token(modele),
+                (modele or {}).get("chemin", ""),
+                (modele or {}).get("taille", 0),
+                donnees.get("fichier", ""))
+
+    def _uabea_scene_charger_meshes_async(self, donnees):
+        """Charge sharedassets + décode les meshes en thread.
+
+        Le dessin ne bloque jamais : il ne rend que les meshes déjà
+        décodés, le HUD montre l'avancement, et chaque lot terminé
+        redessine la scène (les vrais modèles apparaissent au fur
+        et à mesure au lieu des boîtes).
+        """
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele or not donnees:
+            return None
+        cle = self._uabea_scene_mesh_cle(donnees)
+        etats = getattr(self, "_uabea_scene_mesh_etats", None)
+        if etats is None:
+            etats = self._uabea_scene_mesh_etats = {}
+        entrees = donnees["entrees"]
+        signature = (len(entrees), tuple(
+            (e.get("index"), tuple(e.get("mesh_ptrs") or ()))
+            for e in entrees if e.get("mesh_ptrs")))
+        etat = etats.get(cle)
+        if etat is not None:
+            # État périmé (autre level/fichier, chargement interrompu
+            # par un changement de modèle, ou meshes encore non
+            # résolus alors que l'état dit terminé) : relancer,
+            # sinon les meshes externes ne se chargent jamais.
+            manquants = any(
+                e.get("mesh_ptrs") and (
+                    e.get("mesh") is None
+                    or not e["mesh"].get("_mesh_preview_cache"))
+                for e in entrees)
+            if etat.get("phase") == "chargement" and \
+                    etat.get("signature") == signature:
+                return etat
+            if etat.get("phase") == "termine" and \
+                    etat.get("signature") == signature and \
+                    not manquants:
+                return etat
+            if etat.get("phase") == "termine" and \
+                    etat.get("signature") == signature and \
+                    etat.get("relances", 0) >= 2:
+                return etat
+            relances = etat.get("relances", 0) + 1 \
+                if etat.get("signature") == signature else 0
+            del etats[cle]
+        else:
+            relances = 0
+        a_charger = [e for e in entrees if e.get("mesh_ptrs") and (
+            e.get("mesh") is None
+            or not e["mesh"].get("_mesh_preview_cache")
+            or (e.get("renderer") is not None
+                and "materiaux_scene" not in e))]
+        etat = {"phase": "termine" if not a_charger else "chargement",
+                "fait": 0, "total": 0, "bilan": None, "message": "",
+                "signature": signature, "relances": relances}
+        etats[cle] = etat
+        if not a_charger:
+            return etat
+        resultats = queue.Queue()
+        def travail():
+            try:
+                bilan = _uabea_scene_resoudre_meshes(
+                    modele, entrees,
+                    progress=lambda info: resultats.put(
+                        ("progress", info)))
+                resultats.put(("ok", bilan))
+            except Exception as e:
+                resultats.put(("erreur", e))
+        threading.Thread(target=travail, daemon=True).start()
+        if hasattr(self, "uabea_statut"):
+            self.uabea_statut.set(
+                "⏳ Scene 3D : chargement des vrais modèles "
+                "(sharedassets + meshes)…")
+        _dernier_redessin = [0.0]
+        def relever():
+            termine = False
+            try:
+                while True:
+                    genre, valeur = resultats.get_nowait()
+                    if genre == "progress":
+                        bilan = valeur.get("bilan") or {}
+                        etat["bilan"] = bilan
+                        if valeur.get("phase") == "fichier":
+                            etat["message"] = \
+                                f"chargement {valeur.get('nom')}…"
+                        elif valeur.get("phase") == "voisin":
+                            etat["message"] = (
+                                f"bundles voisins "
+                                f"{valeur.get('fait')}/"
+                                f"{valeur.get('total')} "
+                                f"{valeur.get('nom')}…")
+                        else:
+                            etat["fait"] = valeur.get("fait", 0)
+                            etat["total"] = valeur.get("total", 0)
+                            etat["message"] = (
+                                f"meshes {etat['fait']}/"
+                                f"{etat['total']}")
+                    elif genre == "ok":
+                        etat["phase"] = "termine"
+                        etat["bilan"] = valeur
+                        termine = True
+                    else:
+                        etat["phase"] = "erreur"
+                        etat["message"] = str(valeur)
+                        termine = True
+            except queue.Empty:
+                pass
+            if getattr(self, "_uabea_modele", None) is not modele:
+                # Interrompu par un changement de fichier : marqué
+                # pour relance au retour sur ce modèle/level.
+                if etat.get("phase") == "chargement":
+                    etat["phase"] = "interrompu"
+                return
+            self._uabea_scene_revision = getattr(
+                self, "_uabea_scene_revision", 0) + 1
+            # Un Previewer tenté avant la fin du chargement async
+            # ne doit pas garder son échec en cache.
+            self._uabea_preview_3d_cache = None
+            if termine:
+                bilan = etat.get("bilan") or {}
+                if not hasattr(self, "uabea_statut"):
+                    pass
+                elif etat["phase"] == "erreur":
+                    self.uabea_statut.set(
+                        f"■ Scene 3D meshes : {etat['message']}")
+                else:
+                    self.uabea_statut.set(
+                        "🎮 Scene 3D : "
+                        + _uabea_scene_bilan_texte(bilan)
+                        + (" · fichiers chargés : "
+                           + ", ".join(bilan.get("fichiers") or [])
+                           if bilan.get("fichiers") else "")
+                        + (" · ex. " + bilan["erreurs"][0][:160]
+                           if bilan.get("erreurs") else ""))
+                try:
+                    self._uabea_remplir_workspace(modele)
+                except Exception:
+                    pass
+            # Redessin coalescé : le thread charge, l'UI ne
+            # redessine pas la Scene à chaque relevé (freeze).
+            import time as _temps_releve
+            _maintenant = _temps_releve.monotonic()
+            if termine or _maintenant - _dernier_redessin[0] >= 0.45:
+                _dernier_redessin[0] = _maintenant
+                if hasattr(self, "uabea_preview"):
+                    self._uabea_preview_draw()
+            if not termine:
+                self.after(150, relever)
+        self.after(150, relever)
+        return etat
+
+    def _uabea_scene_gpu_geo(self, modele, donnees, selection):
+        """Géométrie GPU construite en THREAD, jamais sur l'UI.
+
+        Avant : construction complète synchrone dans le dessin
+        (~700 ms mesurés sur scène synthétique 2015 objets),
+        répétée à chaque lot de meshes décodés = freeze en
+        cascade au premier rendu. Maintenant : l'ancienne
+        géométrie reste affichée pendant la reconstruction, les
+        lots intermédiaires sont coalescés (seul le dernier état
+        est construit), progression relevée par l'UI.
+        Retourne la géométrie prête (éventuellement précédente),
+        ou None si rien n'est encore prêt (placeholder).
+        """
+        cle_rapide = (self._uabea_scene_modele_token(modele),
+                      donnees.get("fichier", ""),
+                      getattr(self, "_uabea_scene_revision", 0),
+                      getattr(self,
+                              "_uabea_scene_transform_version", 0),
+                      selection)
+        cache_rapide = getattr(
+            self, "_uabea_scene_gpu_geo_rapide", None)
+        if cache_rapide and cache_rapide[0] == cle_rapide:
+            return cache_rapide[1]
+        _cle_sig = (self._uabea_scene_modele_token(modele),
+                    donnees.get("fichier", ""),
+                    getattr(self, "_uabea_scene_revision", 0),
+                    len(donnees["entrees"]))
+        _cache_sig = getattr(
+            self, "_uabea_scene_signature_cache", None)
+        if _cache_sig and _cache_sig[0] == _cle_sig:
+            signature = _cache_sig[1]
+        else:
+            signature = tuple(
+                (e["index"], id(e["mesh"]))
+                for e in donnees["entrees"]
+                if e.get("mesh") is not None
+                and e["mesh"].get("_mesh_preview_cache"))
+            self._uabea_scene_signature_cache = (_cle_sig, signature)
+        # Objet sélectionné sans cache preview : ajouté à la volée
+        if selection is not None and not any(
+                idx == selection for idx, _mid in signature):
+            for e in donnees["entrees"]:
+                if e["index"] == selection and \
+                        e.get("mesh") is not None:
+                    signature = signature + (
+                        (selection, id(e["mesh"])),)
+                    break
+        cle = (self._uabea_scene_modele_token(modele),
+               donnees.get("fichier", ""),
+               len(donnees["entrees"]), signature)
+        cache = getattr(self, "_uabea_scene_gpu_geo_cache", None)
+        if cache and cache[0] == cle:
+            geo = cache[1]
+            _tv = getattr(self,
+                          "_uabea_scene_transform_version", 0)
+            if geo.get("_transform_version_vue") != _tv:
+                _uabea_scene_geo_maj_transforms(geo, donnees)
+                geo["_transform_version_vue"] = _tv
+            self._uabea_scene_gpu_geo_rapide = (cle_rapide, geo)
+            return geo
+        etat = getattr(self, "_uabea_scene_geo_etat", None)
+        precedente = cache[1] if cache else None
+        if etat is not None and etat.get("phase") == "chargement":
+            if etat.get("cle") != cle:
+                # Coalescence : seul le dernier lot compte
+                etat["en_attente"] = (modele, donnees, selection,
+                                      cle, cle_rapide)
+            return precedente
+        if etat is not None and etat.get("phase") == "erreur" \
+                and etat.get("cle") == cle:
+            return precedente
+        self._uabea_scene_geo_lancer(modele, donnees, selection,
+                                     cle, cle_rapide)
+        return precedente
+
+    def _uabea_scene_geo_lancer(self, modele, donnees, selection,
+                                cle, cle_rapide):
+        import time as _temps_geo
+        generation = getattr(self, "_uabea_scene_geo_generation", 0)
+        resultats = queue.Queue()
+        etat = {"phase": "chargement", "cle": cle, "fait": 0,
+                "total": 0, "en_attente": None,
+                "debut": _temps_geo.monotonic(), "duree_ms": None,
+                "generation": generation}
+        self._uabea_scene_geo_etat = etat
+        def travail():
+            debut_t = _temps_geo.monotonic()
+            dernier = [0.0]
+            def progress(fait, total):
+                maintenant = _temps_geo.monotonic()
+                if maintenant - dernier[0] >= 0.1:
+                    dernier[0] = maintenant
+                    resultats.put(("progress", fait, total))
+            try:
+                geo = _uabea_scene_geo_construire(
+                    modele, donnees, selection, progress=progress)
+                resultats.put(("ok", geo,
+                               (_temps_geo.monotonic() - debut_t)
+                               * 1000.0))
+            except Exception as e:
+                resultats.put(("erreur", e, None))
+        threading.Thread(target=travail, daemon=True,
+                         name="ColaNetSceneGeo").start()
+        def relever():
+            if getattr(self, "_uabea_scene_geo_etat", None) \
+                    is not etat:
+                return  # invalidé (autre fichier/level)
+            termine = False
+            try:
+                while True:
+                    genre, valeur, extra = resultats.get_nowait()
+                    if genre == "progress":
+                        etat["fait"] = valeur
+                        etat["total"] = extra
+                    elif genre == "ok":
+                        termine = True
+                        etat["duree_ms"] = extra
+                        if valeur is not None and generation == \
+                                getattr(self,
+                                        "_uabea_scene_geo_generation",
+                                        0):
+                            _uabea_scene_geo_maj_transforms(
+                                valeur, donnees)
+                            self._uabea_scene_gpu_geo_cache = \
+                                (cle, valeur)
+                            self._uabea_scene_gpu_geo_rapide = \
+                                (cle_rapide, valeur)
+                            _journal_demarrage(
+                                "Scene géométrie construite en "
+                                f"thread : {valeur['meshes']} "
+                                f"objets, {valeur['triangles']} "
+                                f"triangles, {extra:.0f} ms · "
+                                "phases "
+                                + str(valeur.get("phases_ms")))
+                        etat["phase"] = "termine"
+                    else:
+                        termine = True
+                        etat["phase"] = "erreur"
+                        etat["message"] = str(valeur)
+                        _journal_demarrage(
+                            "Scene géométrie erreur (ancienne "
+                            f"géométrie gardée) : {valeur}")
+            except queue.Empty:
+                pass
+            if not termine:
+                # Progression visible sans redessin complet en boucle
+                if hasattr(self, "uabea_preview"):
+                    self._uabea_preview_draw()
+                self.after(120, relever)
+                return
+            en_attente = etat.get("en_attente")
+            etat["en_attente"] = None
+            if hasattr(self, "uabea_preview"):
+                self._uabea_preview_draw(force=True)
+            if en_attente is not None and generation == getattr(
+                    self, "_uabea_scene_geo_generation", 0):
+                self._uabea_scene_geo_lancer(*en_attente)
+        self.after(60, relever)
+
+    def _uabea_scene_geo_chargement(self):
+        """(fait, total) si une géométrie se construit, sinon None."""
+        etat = getattr(self, "_uabea_scene_geo_etat", None)
+        if etat and etat.get("phase") == "chargement":
+            return (etat.get("fait", 0), etat.get("total", 0))
+        return None
+
+
+    def _uabea_scene_natif_essayer(self, canvas, largeur, hauteur,
+                                   donnees, camera, selection,
+                                   lignes_monde, geo):
+        """Pousse l'etat Scene au renderer natif 240 Hz.
+
+        Retourne le meme dict que le chemin GPU readback, plus
+        natif=True et les reperes monde pour l'overlay GL.
+        Aucun readback, aucune PhotoImage, aucun item canvas.
+        """
+        import sys as _sys_natif
+        if not _sys_natif.platform.startswith("win"):
+            return None
+        renderer = getattr(self, "_uabea_scene_natif_renderer", None)
+        if renderer is None:
+            if _SCENE_NATIF_QUARANTAINE.get("actif"):
+                raise RuntimeError(
+                    _SCENE_NATIF_QUARANTAINE.get("raison")
+                    or "GPU natif en quarantaine")
+            # Marqueur suspect AVANT création fenêtre/contexte :
+            # si le processus meurt dur, le prochain lancement
+            # démarrera en repli au lieu de re-crasher en boucle.
+            _scene_natif_marquer_suspect(
+                "Scene 3D GPU natif WGL, fichier "
+                + str(getattr(self, "_uabea_fichier", "") or "?"))
+            renderer = _SceneNatifWGL(
+                canvas, self._uabea_scene_natif_evenement)
+            self._uabea_scene_natif_renderer = renderer
+            _journal_demarrage(
+                "Scene GPU natif WGL actif : fenetre OpenGL "
+                "directe, vsync off, cadence 240 Hz")
+            _session_contexte(
+                "Scene 3D GPU natif WGL, fichier "
+                + str(getattr(self, "_uabea_fichier", "") or "?"))
+            self._uabea_scene_natif_poll()
+        if getattr(renderer, "_erreur", ""):
+            raise RuntimeError(renderer._erreur)
+        renderer.attacher(canvas, largeur, hauteur)
+        renderer.set_visible(True)
+        # Lignes monde : grille/axes + boites Light/Camera/selection
+        lignes = [(a, b, _uabea_hex_rgb01(c) if isinstance(c, str)
+                   else c) for a, b, c in lignes_monde]
+        reperes = []
+        reperes_monde = []
+        projeter = camera["projeter"]
+        afficher_tous = len(donnees["entrees"]) <= 220
+        for entree in donnees["entrees"]:
+            choisi = entree["index"] == selection
+            special = 108 in entree["types"] \
+                or 20 in entree["types"] \
+                or bool(entree["types"]
+                        & _UABEA_RENDERERS_SANS_MESH) \
+                or bool(entree.get("mesh_ptrs"))
+            if not (choisi or special or afficher_tous):
+                continue
+            matrice = donnees["matrices"][entree["path_id"]]
+            position = tuple(matrice[i][3] for i in range(3))
+            projete = projeter(position)
+            if projete is not None:
+                reperes.append((
+                    projete[2], entree["index"], projete[0],
+                    projete[1], 8 if choisi else 5, entree["nom"],
+                    choisi, entree["actif"]))
+                reperes_monde.append((
+                    position, entree["nom"], choisi,
+                    entree["actif"], 8 if choisi else 5))
+            if entree["index"] in geo["plages"]:
+                continue
+            if not (choisi or special):
+                continue
+            import math as _math_natif
+            echelle = [_math_natif.sqrt(sum(
+                matrice[i][j] ** 2 for i in range(3)))
+                for j in range(3)]
+            taille = max(0.18, min(2.5, max(echelle) * 0.5))
+            coins = []
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    for sz in (-1, 1):
+                        local = (sx * taille, sy * taille,
+                                 sz * taille)
+                        coins.append(tuple(
+                            matrice[i][0] / (echelle[0] or 1)
+                            * local[0]
+                            + matrice[i][1] / (echelle[1] or 1)
+                            * local[1]
+                            + matrice[i][2] / (echelle[2] or 1)
+                            * local[2]
+                            + matrice[i][3] for i in range(3)))
+            couleur = _uabea_hex_rgb01(
+                ACCENT if choisi else
+                "#ffd54f" if 108 in entree["types"] else "#40c4ff")
+            for a, b in ((0, 1), (0, 2), (0, 4), (1, 3), (1, 5),
+                         (2, 3), (2, 6), (3, 7), (4, 5), (4, 6),
+                         (5, 7), (6, 7)):
+                lignes.append((coins[a], coins[b], couleur))
+        # Pleine qualite fixe : geometrie complete, pleine
+        # resolution, MSAA 4 en permanence.
+        msaa = _UABEA_SCENE_MSAA
+        # Geometrie : bytes seulement quand l'objet geo change ;
+        # tranches sales copiees en bytes (pas de race gizmo).
+        geo_id = id(geo)
+        champs = {}
+        if getattr(self, "_uabea_scene_natif_geo_id", None) != geo_id:
+            champs["geo_id"] = geo_id
+            champs["geo_octets"] = {
+                cle: _uabea_gpu_octets(geo[cle])
+                for cle in ("positions", "normales", "couleurs",
+                            "ids", "indices")}
+            champs["geo_meta"] = {
+                "nb_indices": geo["nb_indices"],
+                "centre_ombre": geo.get("centre_ombre"),
+                "rayon_ombre": geo.get("rayon_ombre")}
+            self._uabea_scene_natif_geo_id = geo_id
+        sales = []
+        for debut, nb in geo.get("sales") or []:
+            if geo.get("numpy"):
+                sales.append((
+                    debut,
+                    _uabea_gpu_octets(
+                        geo["positions"][debut:debut + nb]),
+                    _uabea_gpu_octets(
+                        geo["normales"][debut:debut + nb]),
+                    _uabea_gpu_octets(
+                        geo["couleurs"][debut:debut + nb])))
+            else:
+                sales.append((
+                    debut,
+                    _uabea_gpu_octets(
+                        geo["positions"][debut * 3:(debut + nb) * 3]),
+                    _uabea_gpu_octets(
+                        geo["normales"][debut * 3:(debut + nb) * 3]),
+                    _uabea_gpu_octets(
+                        geo["couleurs"][debut * 3:(debut + nb) * 3])))
+        if sales:
+            geo["sales"] = []
+        lignes_tuple = tuple(lignes)
+        if lignes_tuple != getattr(
+                self, "_uabea_scene_natif_lignes", None):
+            self._uabea_scene_natif_lignes = lignes_tuple
+            self._uabea_scene_natif_lignes_version = getattr(
+                self, "_uabea_scene_natif_lignes_version", 0) + 1
+            champs["lignes"] = lignes_tuple
+            champs["lignes_version"] = \
+                self._uabea_scene_natif_lignes_version
+        if not isinstance(getattr(self, "_uabea_scene_cible", None),
+                          list):
+            self._uabea_scene_cible = list(camera["cible"])
+        champs.update({
+            "sales": sales,
+            "angles": self._uabea_scene_angles,
+            "cible": self._uabea_scene_cible,
+            "distance": float(camera["distance"]),
+            "etendue": donnees.get("etendue"),
+            "selection_plage": geo["plages"].get(selection),
+            "accent": _uabea_hex_rgb01(ACCENT),
+            "msaa": msaa,
+            "ombre_cle": (
+                geo_id,
+                getattr(self, "_uabea_scene_revision", 0),
+                getattr(self, "_uabea_scene_transform_version", 0)),
+            "touches": getattr(
+                self, "_uabea_scene_touches_maintenues", None)
+            or set(),
+        })
+        renderer.maj_etat(**champs)
+        self._uabea_scene_gpu_etat = {
+            "renderer": renderer, "geo": geo, "natif": True,
+            "largeur": largeur, "hauteur": hauteur}
+        self._uabea_scene_gpu_actif = True
+        self._uabea_scene_natif_actif = True
+        _nom_natif = renderer.nom if renderer.pret() else \
+            renderer.nom + " · compilation shaders…"
+        return {"reperes": reperes, "reperes_monde": reperes_monde,
+                "triangles": geo["triangles"],
+                "meshes": geo["meshes"], "nom": _nom_natif,
+                "natif": True}
+
+    def _uabea_scene_gpu_activer(self):
+        """⚡ GPU : installe moderngl+numpy puis réessaie le GPU.
+
+        cola lance le .py (pas l'exe) : moderngl/numpy ne sont
+        pas dans son Python, et après le crash dur le natif est
+        en quarantaine -> repli CPU 3 FPS. Ce bouton fait le
+        pip install à sa place (thread, progression visible),
+        puis vide l'échec GPU collé pour réessayer sans
+        redémarrer. Dans l'exe, tout est déjà embarqué.
+        """
+        import sys as _sys_gpu
+        if getattr(_sys_gpu, "frozen", False):
+            self._uabea_scene_gpu_echec = None
+            self._uabea_scene_gpu_renderer = None
+            self._toast("Exe : GPU déjà embarqué, nouvel essai",
+                        "⚡")
+            self._uabea_preview_draw(force=True)
+            return
+        if getattr(self, "_gpu_install_en_cours", False):
+            self._toast("Installation GPU déjà en cours…", "⚡")
+            return
+        try:
+            import moderngl  # noqa: F401
+            import numpy  # noqa: F401
+            self._uabea_scene_gpu_echec = None
+            self._uabea_scene_gpu_renderer = None
+            self._toast("moderngl+numpy déjà là, GPU réessayé",
+                        "⚡")
+            self._uabea_preview_draw(force=True)
+            return
+        except Exception:
+            pass
+        self._gpu_install_en_cours = True
+        self._toast("⚡ Installation GPU (moderngl+numpy)… "
+                    "1 minute, ne ferme pas ColaNet", "⚡")
+        try:
+            self.uabea_statut.set(
+                "⚡ Installation moderngl+numpy en cours…")
+        except Exception:
+            pass
+        etat = {"fait": False, "ok": False, "log": ""}
+
+        def _installer():
+            import subprocess as _sp
+            try:
+                proc = _sp.run(
+                    [_sys_gpu.executable, "-m", "pip", "install",
+                     "--upgrade", "moderngl", "numpy"],
+                    capture_output=True, text=True, timeout=600)
+                etat["ok"] = proc.returncode == 0
+                etat["log"] = (proc.stdout or "")[-2000:] + \
+                    (proc.stderr or "")[-2000:]
+            except Exception as e:
+                etat["log"] = str(e)
+            etat["fait"] = True
+
+        import threading as _th_gpu
+        _th_gpu.Thread(target=_installer, daemon=True,
+                       name="ColaNetInstallGPU").start()
+
+        def _relever():
+            if not etat["fait"]:
+                self.after(500, _relever)
+                return
+            self._gpu_install_en_cours = False
+            _journal_demarrage(
+                "Installation GPU moderngl+numpy : "
+                + ("OK" if etat["ok"] else "ÉCHEC")
+                + "\n" + etat["log"][-1000:])
+            if etat["ok"]:
+                import importlib as _il
+                _il.invalidate_caches()
+                self._uabea_scene_gpu_echec = None
+                self._uabea_scene_gpu_renderer = None
+                self._toast("⚡ GPU installé ! Scene en GPU, "
+                            "regarde le FPS", "⚡")
+                try:
+                    self.uabea_statut.set(
+                        "⚡ moderngl+numpy installés, GPU actif")
+                except Exception:
+                    pass
+            else:
+                self._toast("Installation GPU échouée, "
+                            "diagnostic copié", "⛔")
+                try:
+                    self.clipboard_clear()
+                    self.clipboard_append(
+                        "pip install moderngl numpy a échoué :\n"
+                        + etat["log"])
+                except Exception:
+                    pass
+            self._uabea_preview_draw(force=True)
+
+        self.after(500, _relever)
+
+    def _uabea_scene_natif_basculer(self):
+        """Tools > GPU natif 240 Hz : activer/désactiver.
+
+        Désactiver = repli immédiat moderngl/WGL/CPU pour la
+        session. Activer après quarantaine/crash = réessai
+        explicite de cola (marqueur suspect réécrit à la
+        création, donc un nouveau crash dur re-quarantainera).
+        """
+        renderer = getattr(self, "_uabea_scene_natif_renderer",
+                           None)
+        if renderer is not None and not getattr(
+                self, "_uabea_scene_natif_echec", None):
+            self._uabea_scene_natif_echec = (
+                "GPU natif désactivé manuellement "
+                "(Tools > GPU natif 240 Hz pour réactiver), "
+                "repli moderngl/WGL/CPU")
+            self._uabea_scene_natif_actif = False
+            self._uabea_scene_natif_renderer = None
+            _scene_natif_effacer_suspect()
+            try:
+                renderer.demander_arret()
+            except Exception:
+                pass
+            def _detruire_manuel(r=renderer, essais=[0]):
+                if r.thread_vivant() and essais[0] < 50:
+                    essais[0] += 1
+                    self.after(100, _detruire_manuel)
+                    return
+                try:
+                    r.fermer()
+                except Exception:
+                    pass
+            self.after(100, _detruire_manuel)
+            self._toast("GPU natif désactivé, repli GPU/CPU", "🎮")
+        else:
+            _scene_natif_reactiver()
+            self._uabea_scene_natif_echec = None
+            self._uabea_scene_natif_echec_detail = ""
+            self._toast("GPU natif 240 Hz réactivé", "🎮")
+        self._uabea_preview_draw(force=True)
+
+    def _uabea_scene_natif_cacher(self):
+        renderer = getattr(self, "_uabea_scene_natif_renderer", None)
+        self._uabea_scene_natif_actif = False
+        if renderer is not None:
+            try:
+                renderer.set_visible(False)
+            except Exception:
+                pass
+
+    def _uabea_scene_natif_poll(self):
+        """Visibilité + FPS + crash natif -> repli sécurisé.
+
+        Crash : traceback journalisée (~/.colanet_startup.log +
+        diagnostic copiable), natif désactivé pour la session
+        (jamais relancé en boucle), fenêtre GL cachée, arrêt sans
+        join sur l'UI, redessin en repli moderngl/WGL/CPU.
+        """
+        renderer = getattr(self, "_uabea_scene_natif_renderer", None)
+        if renderer is None:
+            return
+        try:
+            if getattr(renderer, "_erreur", ""):
+                detail = getattr(renderer, "_erreur_detail", "") \
+                    or renderer._erreur
+                self._uabea_scene_natif_echec = renderer._erreur
+                self._uabea_scene_natif_echec_detail = detail
+                _journal_demarrage(
+                    "Scene GPU natif CRASH, repli moderngl/WGL/CPU "
+                    "(natif désactivé pour la session) :\n" + detail)
+                _signaler_crash(
+                    "Crash Scene GPU natif (repli automatique, "
+                    "ColaNet reste ouvert)", detail)
+                self._uabea_scene_natif_renderer = None
+                self._uabea_scene_natif_actif = False
+                # Processus vivant : pas de quarantaine au prochain
+                # lancement pour une erreur Python déjà gérée.
+                _scene_natif_effacer_suspect()
+                try:
+                    renderer.demander_arret()
+                except Exception:
+                    pass
+                # Destruction fenêtre sur l'UI quand le thread de
+                # rendu est mort (DestroyWindow = thread créateur,
+                # jamais sous SwapBuffers)
+                def _detruire_quand_mort(r=renderer, essais=[0]):
+                    if r.thread_vivant() and essais[0] < 50:
+                        essais[0] += 1
+                        self.after(100, _detruire_quand_mort)
+                        return
+                    try:
+                        r.fermer()
+                    except Exception:
+                        pass
+                self.after(100, _detruire_quand_mort)
+                self._uabea_preview_draw(force=True)
+                return
+            stats = renderer.stats()
+            if stats.get("fps"):
+                self._uabea_scene_fps = stats["fps"]
+            canvas = self._uabea_scene_canvas_actif()
+            visible = (
+                getattr(self, "_uabea_preview_mode", "scene")
+                == "scene" and canvas is not None
+                and canvas.winfo_ismapped()
+                and (getattr(self, "_page_current", None) == "uabea"
+                     or getattr(self, "_page_fenetre", None)
+                     == "uabea"))
+            if visible:
+                renderer.attacher(
+                    canvas, max(canvas.winfo_width(), 200),
+                    max(canvas.winfo_height(), 120))
+                renderer.set_visible(True)
+                if getattr(self, "_uabea_scene_natif_actif", False):
+                    self._uabea_preview_draw()
+            else:
+                renderer.set_visible(False)
+        except Exception:
+            pass
+        try:
+            self.after(250, self._uabea_scene_natif_poll)
+        except Exception:
+            pass
+
+    def _uabea_scene_natif_evenement(self, evt):
+        """Entrees Win32 -> handlers Scene existants (thread UI)."""
+        import types as _types_evt
+        canvas = self._uabea_scene_canvas_actif()
+        evenement = _types_evt.SimpleNamespace(
+            x=evt.get("x", 0), y=evt.get("y", 0),
+            num=evt.get("num", 1), state=evt.get("state", 0),
+            delta=evt.get("delta", 0), widget=canvas)
+        genre = evt.get("genre")
+        if genre == "press":
+            self._uabea_preview_press(evenement)
+        elif genre == "double":
+            self._uabea_preview_recentrer()
+        elif genre == "drag":
+            self._uabea_preview_drag(evenement)
+        elif genre == "release":
+            self._uabea_preview_release(evenement)
+        elif genre == "wheel":
+            self._uabea_preview_wheel(evenement)
+        elif genre == "key_up":
+            self._uabea_scene_touche_relachee(evt.get("touche"))
+        elif genre == "key_down":
+            touche = evt.get("touche")
+            if evt.get("ctrl"):
+                if touche == "z":
+                    if evt.get("shift"):
+                        if getattr(self, "_uabea_scene_redo", None):
+                            self._uabea_scene_undo_redo(True)
+                    elif getattr(self, "_uabea_scene_undo", None):
+                        self._uabea_scene_undo_redo(False)
+                    elif getattr(
+                            self, "_uabea_derniere_suppression", None):
+                        self._uabea_annuler_suppression()
+                elif touche == "y":
+                    if getattr(self, "_uabea_scene_redo", None):
+                        self._uabea_scene_undo_redo(True)
+                elif touche == "s":
+                    self._uabea_sauver_copie(bool(evt.get("shift")))
+                elif touche == "o":
+                    if evt.get("shift"):
+                        self._uabea_choisir_dossier()
+                    else:
+                        self._uabea_choisir_fichier()
+                return
+            if touche == "escape":
+                if getattr(self, "_uabea_scene_plein_ecran", False):
+                    self._uabea_scene_fermer_plein_ecran()
+            elif touche == "delete":
+                self._uabea_supprimer_selection()
+            elif touche == "home":
+                self._uabea_scene_reset_vue()
+            elif touche:
+                self._uabea_preview_touche(touche)
+
+    def _uabea_scene_gpu_essayer(self, canvas, largeur, hauteur,
+                                 donnees, camera, selection,
+                                 lignes_monde):
+        """Dessine la Scene en GPU pleine qualité.
+
+        Retourne dict {reperes, triangles, meshes, nom} ou None
+        (repli CPU). Aucun budget, aucun LOD, pleine résolution,
+        MSAA 4 fixe.
+        """
+        modele = getattr(self, "_uabea_modele", None)
+        geo = self._uabea_scene_gpu_geo(modele, donnees, selection)
+        if geo is None:
+            chargement = self._uabea_scene_geo_chargement()
+            if chargement is not None:
+                # Placeholder progressif : surtout pas le repli CPU
+                # complet pendant que le thread construit.
+                return {"chargement": chargement, "reperes": [],
+                        "triangles": 0, "meshes": 0,
+                        "nom": "chargement géométrie"}
+            return None
+        # 1) Fenetre OpenGL native directe (Windows) : SwapBuffers
+        # sans readback/PhotoImage, vsync off, thread 240 Hz.
+        # C'est le chemin principal ; moderngl/WGL readback et CPU
+        # ne sont que des replis si le natif echoue.
+        if not getattr(self, "_uabea_scene_natif_echec", None):
+            try:
+                resultat_natif = self._uabea_scene_natif_essayer(
+                    canvas, largeur, hauteur, donnees, camera,
+                    selection, lignes_monde, geo)
+                if resultat_natif is not None:
+                    return resultat_natif
+            except Exception as _e_natif:
+                self._uabea_scene_natif_echec = str(_e_natif)
+                natif = getattr(
+                    self, "_uabea_scene_natif_renderer", None)
+                detail = getattr(natif, "_erreur_detail", "") \
+                    if natif is not None else ""
+                self._uabea_scene_natif_echec_detail = detail
+                _journal_demarrage(
+                    "Scene GPU natif indisponible, repli "
+                    "moderngl/WGL (natif désactivé pour la "
+                    f"session) : {_e_natif}"
+                    + ("\n" + detail if detail else ""))
+                _scene_natif_effacer_suspect()
+                if natif is not None:
+                    try:
+                        natif.demander_arret()
+                    except Exception:
+                        pass
+                    self._uabea_scene_natif_renderer = None
+                    # Fenêtre détruite seulement thread mort, objet
+                    # gardé vivant par la closure (callback WndProc)
+                    def _detruire_natif(r=natif, essais=[0]):
+                        if r.thread_vivant() and essais[0] < 50:
+                            essais[0] += 1
+                            self.after(100, _detruire_natif)
+                            return
+                        try:
+                            r.fermer()
+                        except Exception:
+                            pass
+                    self.after(100, _detruire_natif)
+        if getattr(self, "_uabea_scene_gpu_echec", None):
+            return None
+        renderer = getattr(self, "_uabea_scene_gpu_renderer", None)
+        if renderer is None:
+            erreurs = []
+            try:
+                renderer = _SceneGPUModerngl()
+            except Exception as e:
+                erreurs.append(f"moderngl: {e}")
+                try:
+                    renderer = _SceneGPUWGL(canvas)
+                except Exception as e2:
+                    erreurs.append(f"WGL: {e2}")
+                    renderer = None
+            if renderer is None:
+                self._uabea_scene_gpu_echec = " · ".join(erreurs)
+                _journal_demarrage(
+                    "Scene GPU indisponible, repli CPU : "
+                    + self._uabea_scene_gpu_echec)
+                return None
+            self._uabea_scene_gpu_renderer = renderer
+        # Boîtes Light/Camera + sélection sans mesh (lignes monde)
+        lignes = list(lignes_monde)
+        reperes = []
+        projeter = camera["projeter"]
+        afficher_tous = len(donnees["entrees"]) <= 220
+        for entree in donnees["entrees"]:
+            choisi = entree["index"] == selection
+            special = 108 in entree["types"] \
+                or 20 in entree["types"] \
+                or bool(entree["types"]
+                        & _UABEA_RENDERERS_SANS_MESH) \
+                or bool(entree.get("mesh_ptrs"))
+            if not (choisi or special or afficher_tous):
+                continue
+            matrice = donnees["matrices"][entree["path_id"]]
+            position = tuple(matrice[i][3] for i in range(3))
+            projete = projeter(position)
+            if projete is not None:
+                reperes.append((
+                    projete[2], entree["index"], projete[0],
+                    projete[1], 8 if choisi else 5, entree["nom"],
+                    choisi, entree["actif"]))
+            if entree["index"] in geo["plages"]:
+                continue
+            if not (choisi or special):
+                continue
+            import math as _math
+            echelle = [_math.sqrt(sum(
+                matrice[i][j] ** 2 for i in range(3)))
+                for j in range(3)]
+            taille = max(0.18, min(2.5, max(echelle) * 0.5))
+            coins = []
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    for sz in (-1, 1):
+                        local = (sx * taille, sy * taille,
+                                 sz * taille)
+                        coins.append(tuple(
+                            matrice[i][0] / (echelle[0] or 1)
+                            * local[0]
+                            + matrice[i][1] / (echelle[1] or 1)
+                            * local[1]
+                            + matrice[i][2] / (echelle[2] or 1)
+                            * local[2]
+                            + matrice[i][3] for i in range(3)))
+            couleur = (ACCENT if choisi else
+                       "#ffd54f" if 108 in entree["types"]
+                       else "#40c4ff")
+            for a, b in ((0, 1), (0, 2), (0, 4), (1, 3), (1, 5),
+                         (2, 3), (2, 6), (3, 7), (4, 5), (4, 6),
+                         (5, 7), (6, 7)):
+                lignes.append((coins[a], coins[b], couleur))
+        mvp = _uabea_scene_mvp(
+            camera, largeur, hauteur, donnees.get("etendue"))
+        # Pleine qualité fixe, jamais adaptée pendant le
+        # mouvement : géométrie complète, pleine résolution,
+        # MSAA 4 en permanence.
+        msaa = _UABEA_SCENE_MSAA
+        _camera_pos = tuple(
+            camera["cible"][i] - camera["avant"][i]
+            * camera["distance"] for i in range(3))
+        image = renderer.rendre(
+            geo, mvp, largeur, hauteur, lignes,
+            geo["plages"].get(selection), ACCENT, msaa,
+            camera_pos=_camera_pos,
+            ombre_cle=(getattr(self, "_uabea_scene_revision", 0),
+                       getattr(self,
+                               "_uabea_scene_transform_version", 0)))
+        from PIL import ImageTk as _PilTk
+        photo = getattr(self, "_uabea_scene_photo", None)
+        if photo is not None and photo.width() == largeur \
+                and photo.height() == hauteur:
+            photo.paste(image)
+        else:
+            self._uabea_scene_photo = _PilTk.PhotoImage(image)
+        canvas.create_image(
+            0, 0, anchor="nw", image=self._uabea_scene_photo)
+        self._uabea_scene_gpu_etat = {
+            "renderer": renderer, "geo": geo, "mvp": mvp,
+            "largeur": largeur, "hauteur": hauteur}
+        self._uabea_scene_gpu_actif = True
+        return {"reperes": reperes,
+                "triangles": geo["triangles"],
+                "meshes": geo["meshes"], "nom": renderer.nom}
+
+    def _uabea_scene_gpu_pick(self, x, y):
+        """Pick GPU par passe ID (1 pixel), None si indisponible."""
+        etat = getattr(self, "_uabea_scene_gpu_etat", None)
+        if not etat:
+            return None
+        try:
+            if etat.get("natif"):
+                return etat["renderer"].pick(x, y)
+            return etat["renderer"].pick(
+                etat["geo"], etat["mvp"], etat["largeur"],
+                etat["hauteur"], x, y)
+        except Exception:
+            return None
+
+    def _uabea_scene_ombre_cpu(self, donnees, modele):
+        """Depth map lumière CPU (repli sans GPU), échantillonneur
+        PCF 3x3 -> facteur d'ombre douce 0..1 par point monde.
+        Construite une fois par révision/Transform, pas par image.
+        """
+        cle = (self._uabea_scene_modele_token(modele),
+               donnees.get("fichier", ""),
+               getattr(self, "_uabea_scene_revision", 0),
+               getattr(self, "_uabea_scene_transform_version", 0))
+        cache = getattr(self, "_uabea_ombre_cpu_cache", None)
+        if cache and cache[0] == cle:
+            return cache[1]
+        try:
+            from PIL import Image as _PI, ImageDraw as _PD
+            droite, haut, vers_lumiere = _uabea_lumiere_base()
+            # Bornes monde des meshes prêts
+            points_monde = []
+            triangles_monde = []
+            for entree in donnees["entrees"]:
+                if entree.get("mesh") is None:
+                    continue
+                cache_m = entree["mesh"].get("_mesh_preview_cache")
+                if not (cache_m and cache_m[1]):
+                    continue
+                try:
+                    mesh = _uabea_parser_mesh(modele, entree["mesh"])
+                except Exception:
+                    continue
+                if not isinstance(mesh, dict) \
+                        or not mesh.get("sommets"):
+                    continue
+                matrice = donnees["matrices"][entree["path_id"]]
+                mondes = [tuple(
+                    matrice[i][0] * pt[0] + matrice[i][1] * pt[1]
+                    + matrice[i][2] * pt[2] + matrice[i][3]
+                    for i in range(3)) for pt in mesh["sommets"]]
+                points_monde.extend(mondes)
+                triangles_monde.extend(
+                    (mondes[t[0]], mondes[t[1]], mondes[t[2]])
+                    for t in mesh["triangles"]
+                    if max(t[:3]) < len(mondes))
+            if not triangles_monde:
+                self._uabea_ombre_cpu_cache = (cle, None)
+                return None
+            bas = [min(pt[i] for pt in points_monde) for i in range(3)]
+            haut_b = [max(pt[i] for pt in points_monde)
+                      for i in range(3)]
+            centre = tuple((bas[i] + haut_b[i]) / 2 for i in range(3))
+            rayon = max(0.5, sum((haut_b[i] - bas[i]) ** 2
+                                 for i in range(3)) ** 0.5 / 2)
+            taille = 512
+            image = _PI.new("I", (taille, taille), 1000000)
+            dessin = _PD.Draw(image)
+            def proj_lumiere(pt):
+                rel = tuple(pt[i] - centre[i] for i in range(3))
+                u = sum(rel[i] * droite[i] for i in range(3))
+                v = sum(rel[i] * haut[i] for i in range(3))
+                # profondeur : distance le long de -L depuis le centre
+                prof = -sum(rel[i] * vers_lumiere[i] for i in range(3))
+                return ((u / rayon * 0.5 + 0.5) * taille,
+                        (0.5 - v / rayon * 0.5) * taille,
+                        prof)
+            projetes = []
+            pas_tri = max(1, len(triangles_monde) // 40000)
+            for tri in triangles_monde[::pas_tri]:
+                pts = [proj_lumiere(pt) for pt in tri]
+                projetes.append(
+                    (sum(pt[2] for pt in pts) / 3, pts))
+            # Loin -> proche : le plus proche de la lumière écrase
+            projetes.sort(key=lambda e: -e[0])
+            for _prof_moy, pts in projetes:
+                dessin.polygon(
+                    [(pt[0], pt[1]) for pt in pts],
+                    fill=int((sum(pt[2] for pt in pts) / 3 + rayon)
+                             / (2 * rayon) * 100000))
+            pixels = image.load()
+            biais = rayon * 0.01
+            def echantillonner(pt):
+                x, y, prof = proj_lumiere(pt)
+                if not (0 <= x < taille and 0 <= y < taille):
+                    return 1.0
+                prof01 = (prof + rayon) / (2 * rayon) * 100000
+                somme = 0.0
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        px = min(taille - 1, max(0, int(x) + dx))
+                        py = min(taille - 1, max(0, int(y) + dy))
+                        somme += 0.0 if prof01 - biais / (2 * rayon) \
+                            * 100000 > pixels[px, py] else 1.0
+                return somme / 9.0
+            self._uabea_ombre_cpu_cache = (cle, echantillonner)
+            return echantillonner
+        except Exception:
+            self._uabea_ombre_cpu_cache = (cle, None)
+            return None
+
+
+    def _uabea_scene_gizmo_longueur(self, donnees, entree_sel,
+                                    origine_monde, origine_ecran,
+                                    largeur, hauteur):
+        """Longueur du gizmo selon la taille réelle de l'objet.
+
+        Rayon = plus grande distance de l'origine du gizmo aux
+        coins des bornes monde des meshes de l'objet sélectionné
+        et de ses enfants (meshes déjà décodés seulement, aucun
+        décodage forcé) ; sans mesh, positions des enfants +
+        demi-échelle. Converti en longueur par
+        _uabea_gizmo_longueur (proportionnel à l'objet, borné à
+        l'écran pour ne jamais avoir à dézoomer). Rayon mis en
+        cache dans donnees : il est reconstruit quand la scène,
+        les meshes ou un Transform changent.
+        """
+        import math as _math_gz
+        echelle = (origine_ecran[3]
+                   if origine_ecran and len(origine_ecran) > 3
+                   else 0.0)
+        cle_rayon = (entree_sel.get("path_id"),
+                     tuple(round(float(v), 6)
+                           for v in origine_monde))
+        cache_rayons = donnees.setdefault("_gizmo_rayons", {})
+        rayon = cache_rayons.get(cle_rayon)
+        if rayon is None:
+            enfants = donnees.get("_gizmo_enfants")
+            if enfants is None:
+                enfants = {}
+                for _e in donnees["entrees"]:
+                    enfants.setdefault(
+                        _e.get("parent"), []).append(_e)
+                donnees["_gizmo_enfants"] = enfants
+            modele = getattr(self, "_uabea_modele", None)
+            rayon = 0.0
+            pile = [entree_sel]
+            vus = set()
+            while pile:
+                entree = pile.pop()
+                path_id = entree.get("path_id")
+                if path_id in vus:
+                    continue
+                vus.add(path_id)
+                pile.extend(enfants.get(path_id) or ())
+                matrice = donnees["matrices"].get(path_id)
+                if not matrice:
+                    continue
+                position = [matrice[i][3] for i in range(3)]
+                dist_pos = _math_gz.sqrt(sum(
+                    (position[i] - origine_monde[i]) ** 2
+                    for i in range(3)))
+                echelle_obj = max(
+                    _math_gz.sqrt(sum(matrice[i][j] ** 2
+                                      for i in range(3)))
+                    for j in range(3))
+                candidat = dist_pos + 0.5 * echelle_obj
+                objet_mesh = entree.get("mesh")
+                if modele is not None and objet_mesh is not None \
+                        and objet_mesh.get("_mesh_preview_cache"):
+                    try:
+                        mesh = _uabea_parser_mesh(modele, objet_mesh)
+                    except Exception:
+                        mesh = None
+                    bornes = (mesh or {}).get("bornes_local")
+                    if bornes:
+                        candidat = dist_pos
+                        for sx in (bornes[0][0], bornes[1][0]):
+                            for sy in (bornes[0][1],
+                                       bornes[1][1]):
+                                for sz in (bornes[0][2],
+                                           bornes[1][2]):
+                                    coin = [
+                                        matrice[i][0] * sx
+                                        + matrice[i][1] * sy
+                                        + matrice[i][2] * sz
+                                        + matrice[i][3]
+                                        for i in range(3)]
+                                    candidat = max(
+                                        candidat,
+                                        _math_gz.sqrt(sum(
+                                            (coin[i]
+                                             - origine_monde[i]) ** 2
+                                            for i in range(3))))
+                if _math_gz.isfinite(candidat):
+                    rayon = max(rayon, candidat)
+            cache_rayons[cle_rayon] = rayon
+        self._uabea_scene_gizmo_rayon = rayon
+        return _uabea_gizmo_longueur(
+            rayon, echelle, largeur, hauteur)
+
+    def _uabea_scene_natif_overlay(self, donnees, camera, selection,
+                                   gpu_resultat, etat_meshes,
+                                   triangles_dessines,
+                                   meshes_dessines, meshes_visibles,
+                                   largeur=1600, hauteur=900):
+        """Gizmo + HUD + reperes pousses a l'overlay OpenGL.
+
+        Remplace les items canvas Tk (points, gizmo, HUD) du
+        chemin readback : le thread de rendu les dessine en GL
+        a 240 Hz, l'UI ne fait que pousser les textes/positions.
+        La liste gizmo ecran reste calculee pour le clic/drag.
+        """
+        import math as _math_ov
+        renderer = getattr(self, "_uabea_scene_natif_renderer", None)
+        if renderer is None:
+            return False
+        projeter = camera["projeter"]
+        distance = camera["distance"]
+        outil = getattr(self, "_uabea_scene_outil", "move")
+        outil = {"rect": "scale", "transform": "move"}.get(
+            outil, outil)
+        self._uabea_scene_gizmo = []
+        gizmo_overlay = None
+        entree_sel = next((e for e in donnees["entrees"]
+                           if e["index"] == selection), None)
+        if entree_sel is not None and outil != "view":
+            matrice = donnees["matrices"][entree_sel["path_id"]]
+            position_objet = tuple(matrice[i][3] for i in range(3))
+            origine_monde = position_objet
+            if getattr(self, "_uabea_scene_pivot_mode",
+                       "pivot") == "center":
+                _par_path_c = {e["path_id"]: e
+                               for e in donnees["entrees"]}
+                _points_c = []
+                for _e_c in donnees["entrees"]:
+                    _cur_c, _vus_c = _e_c, set()
+                    while _cur_c is not None and \
+                            _cur_c["path_id"] not in _vus_c:
+                        if _cur_c["path_id"] == \
+                                entree_sel["path_id"]:
+                            _m_c = donnees["matrices"].get(
+                                _e_c["path_id"])
+                            if _m_c:
+                                _points_c.append(tuple(
+                                    _m_c[i][3] for i in range(3)))
+                            break
+                        _vus_c.add(_cur_c["path_id"])
+                        _cur_c = _par_path_c.get(_cur_c.get("parent"))
+                if _points_c:
+                    origine_monde = tuple(
+                        sum(pt[i] for pt in _points_c)
+                        / len(_points_c) for i in range(3))
+            origine = projeter(origine_monde)
+            if origine:
+                # Taille selon l'objet (bornée écran) : plus
+                # 20 % de la distance caméra, énorme sur un
+                # petit objet et invisible sur un gros.
+                longueur = self._uabea_scene_gizmo_longueur(
+                    donnees, entree_sel, origine_monde, origine,
+                    largeur, hauteur)
+                axes_overlay = []
+                axe_delta_local = (1.0, 0.0, 0.0)
+                for axe, (libelle, couleur) in enumerate((
+                        ("X", "#ff5252"), ("Y", "#69f0ae"),
+                        ("Z", "#40c4ff"))):
+                    if getattr(self, "_uabea_scene_axes_mode",
+                               "local") == "global":
+                        _ident = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0),
+                                  (0.0, 0.0, 1.0)]
+                        axe_dir = _ident[axe]
+                        u_dir = _ident[(axe + 1) % 3]
+                        v_dir = _ident[(axe + 2) % 3]
+                    else:
+                        axe_dir, u_dir, v_dir = \
+                            _uabea_base_rotation_locale(matrice, axe)
+                    _colonnes = [_uabea_direction_colonne(matrice, k)
+                                 for k in range(3)]
+                    axe_delta_local = tuple(
+                        sum(_colonnes[k][i] * axe_dir[i]
+                            for i in range(3)) for k in range(3))
+                    axes_overlay.append((
+                        axe_dir, u_dir, v_dir,
+                        _uabea_hex_rgb01(couleur), libelle))
+                    if outil == "rotate":
+                        poignee_monde = tuple(
+                            origine_monde[i] + u_dir[i] * longueur
+                            for i in range(3))
+                        poignee = projeter(poignee_monde) or origine
+                        ecran_bout = (poignee[0], poignee[1])
+                    else:
+                        bout_monde = tuple(
+                            origine_monde[i] + axe_dir[i] * longueur
+                            for i in range(3))
+                        bout = projeter(bout_monde)
+                        if not bout:
+                            continue
+                        ecran_bout = (bout[0], bout[1])
+                    self._uabea_scene_gizmo.append({
+                        "axe": axe, "outil": outil,
+                        "origine": origine_monde,
+                        "position_objet": position_objet,
+                        "axe_delta_local": axe_delta_local,
+                        "axe_dir": axe_dir, "u_dir": u_dir,
+                        "v_dir": v_dir,
+                        "ecran_origine": (origine[0], origine[1]),
+                        "ecran_bout": ecran_bout,
+                        "longueur": longueur, "index": selection,
+                        "nom": entree_sel["nom"]})
+                if outil == "scale":
+                    self._uabea_scene_gizmo.append({
+                        "axe": -1, "outil": outil,
+                        "origine": origine_monde,
+                        "position_objet": position_objet,
+                        "axe_delta_local": axe_delta_local,
+                        "ecran_origine": (origine[0], origine[1]),
+                        "ecran_bout": (origine[0], origine[1] - 60),
+                        "longueur": longueur, "index": selection,
+                        "nom": entree_sel["nom"]})
+                gizmo_overlay = {
+                    "outil": outil, "origine": origine_monde,
+                    "longueur": longueur,
+                    "rayon": getattr(
+                        self, "_uabea_scene_gizmo_rayon", 0.0),
+                    "axes": axes_overlay, "nom": entree_sel["nom"]}
+        stats = renderer.stats()
+        fps = stats.get("fps") or getattr(
+            self, "_uabea_scene_fps", 0)
+        self._uabea_scene_stats_dessin = {
+            "dessines": meshes_dessines, "visibles": meshes_visibles,
+            "hors_champ": 0, "omis_budget": 0, "boites": 0,
+            "rendu": "GPU " + gpu_resultat["nom"],
+            "gpu_erreur": "", "fps": fps,
+            "frame_ms_p95": stats.get("frame_ms_p95", 0.0),
+            "vsync": stats.get("vsync")}
+        hud = (f"Scene 3D · {donnees['fichier']} · "
+               f"{len(donnees['entrees'])} objet(s) · "
+               f"{meshes_dessines}/{meshes_visibles} mesh visibles · "
+               f"{triangles_dessines} triangles · "
+               f"{fps:3.0f} FPS")
+        diagnostic = ""
+        if etat_meshes and etat_meshes.get("phase") == "chargement":
+            hud += " · " + (etat_meshes.get("message")
+                            or "chargement des modèles…")
+        elif etat_meshes and etat_meshes.get("bilan"):
+            bilan_hud = etat_meshes["bilan"]
+            hud += (f" · modèles {bilan_hud.get('decodes', 0)}/"
+                    f"{bilan_hud.get('uniques', 0)} · objets "
+                    f"{bilan_hud.get('resolus', 0)}/"
+                    f"{bilan_hud.get('objets_mesh', 0)}")
+            raisons_hud = bilan_hud.get("raisons") or {}
+            if raisons_hud:
+                diagnostic = ", ".join(
+                    f"{raison} ×{nb}" for raison, nb in sorted(
+                        raisons_hud.items(), key=lambda kv: -kv[1])[:3])
+        aide = ("ZQSD avancer caméra (maintenir) · Espace/C "
+                "monter/descendre · W déplacer · E pivoter · "
+                "R agrandir · Ctrl+Z/Y · F focus · molette zoom")
+        renderer.maj_etat(
+            gizmo=gizmo_overlay,
+            reperes=gpu_resultat.get("reperes_monde") or [],
+            hud=hud, diagnostic=diagnostic, aide=aide,
+            distance=float(distance))
+        return True
+
+    def _uabea_scene_draw(self, canvas, largeur, hauteur):
+        """Scène complète du level : meshes, repères, grille, gizmo."""
+        import math
+        # Fond skybox canvas : repli seulement (GPU = ciel shader,
+        # natif = fenetre GL par-dessus). 96 rectangles par image
+        # coutaient cher meme quand le GPU dessinait par-dessus.
+        _natif_possible = not getattr(
+            self, "_uabea_scene_natif_echec", None)
+        for _bande in range(0 if _natif_possible else 96):
+            _t = _bande / 95
+            if _t < 0.48:
+                _f = (_t / 0.48) ** 0.7
+                _coul = tuple(
+                    _UABEA_CIEL_HAUT[i]
+                    + (_UABEA_CIEL_HORIZON[i] - _UABEA_CIEL_HAUT[i])
+                    * _f for i in range(3))
+            else:
+                _f = ((_t - 0.48) / 0.52) ** 1.5
+                _coul = tuple(
+                    _UABEA_CIEL_HORIZON[i]
+                    + (_UABEA_CIEL_SOL[i] - _UABEA_CIEL_HORIZON[i])
+                    * _f for i in range(3))
+            canvas.create_rectangle(
+                0, hauteur * _bande / 96, largeur,
+                hauteur * (_bande + 1) / 96 + 1,
+                fill="#%02x%02x%02x" % tuple(
+                    int(v * 255) for v in _coul), outline="")
+        donnees = self._uabea_scene_donnees()
+        if not donnees:
+            self._uabea_scene_natif_cacher()
+            canvas.create_rectangle(
+                0, 0, largeur, hauteur, fill="#159cd8", outline="")
+            canvas.create_text(
+                largeur / 2, hauteur / 2, width=largeur - 50,
+                text="🎮 Scene 3D\nOuvre un data.unity3d / level0 : "
+                     "toute la scène apparaîtra ici, objets cliquables.",
+                fill="#1c242e", font=(FONT, 11, "bold"), justify="center")
+            self._uabea_scene_hits = []
+            self._uabea_scene_reperes = []
+            self._uabea_scene_gizmo = []
+            return True
+        camera = self._uabea_scene_camera(donnees, largeur, hauteur)
+        # Pleine qualité fixe : rien à adapter, aucun redessin de
+        # stabilisation, l'image ne change jamais de niveau.
+        projeter = camera["projeter"]
+        cible = camera["cible"]; distance = camera["distance"]
+        avant_cam = camera["avant"]
+        seuil_z = camera["prof_min"] - distance
+        _ax, _ay, _az = avant_cam
+        _cx, _cy, _cz = cible
+        def z_cam(point):
+            return ((point[0] - _cx) * _ax + (point[1] - _cy) * _ay
+                    + (point[2] - _cz) * _az)
+        def segment_clip(a, b):
+            """Segment clippé au plan proche -> (pa, pb) écran|None."""
+            clip = _uabea_clip_profondeur(
+                [(a, None, z_cam(a)), (b, None, z_cam(b))], seuil_z)
+            if len(clip) < 2:
+                return None
+            pa, pb = projeter(clip[0][0]), projeter(clip[-1][0])
+            return (pa, pb) if pa and pb else None
+        fond_segments = []
+        fond_segments_monde = []
+        # Grille au sol façon Unity (pas en puissances de 10)
+        sol_y = 0.0
+        if not (donnees["centre"][1] - donnees["etendue"]
+                <= 0 <= donnees["centre"][1] + donnees["etendue"]):
+            sol_y = donnees["centre"][1]
+        pas = 10 ** max(-2, round(math.log10(
+            max(1.0, donnees["etendue"] / 12))))
+        rayon_grille = pas * 14
+        centre_grille = [round(cible[0] / pas) * pas,
+                         round(cible[2] / pas) * pas]
+        for i in range(-14, 15):
+            for a, b in (
+                    ((centre_grille[0] + i * pas, sol_y,
+                      centre_grille[1] - rayon_grille),
+                     (centre_grille[0] + i * pas, sol_y,
+                      centre_grille[1] + rayon_grille)),
+                    ((centre_grille[0] - rayon_grille, sol_y,
+                      centre_grille[1] + i * pas),
+                     (centre_grille[0] + rayon_grille, sol_y,
+                      centre_grille[1] + i * pas))):
+                fond_segments_monde.append(
+                    (a, b, "#8a8a8a" if i else "#6e6e6e"))
+                seg = None if _natif_possible else segment_clip(a, b)
+                if seg:
+                    pa, pb = seg
+                    fond_segments.append(
+                        (pa[0], pa[1], pb[0], pb[1],
+                         "#8a8a8a" if i else "#6e6e6e", 1))
+        # Axes monde à l'origine
+        for axe, couleur in enumerate(("#ff5252", "#69f0ae", "#40c4ff")):
+            bout = [0.0, sol_y, 0.0]
+            bout[axe] += pas * 2
+            fond_segments_monde.append(
+                ((0, sol_y, 0), tuple(bout), couleur))
+            seg = None if _natif_possible else segment_clip(
+                (0, sol_y, 0), bout)
+            if seg:
+                pa, pb = seg
+                fond_segments.append(
+                    (pa[0], pa[1], pb[0], pb[1], couleur, 2))
+        selection = self._uabea_index_selection()
+        modele = getattr(self, "_uabea_modele", None)
+        # Composant sélectionné -> son GameObject dans la scène
+        if selection is not None and modele is not None:
+            try:
+                selection, _go = _uabea_trouver_go(modele, selection)
+            except Exception:
+                pass
+        etat_meshes = self._uabea_scene_charger_meshes_async(donnees)
+        faces = []
+        reperes = []
+        hits = []
+        triangles_dessines = 0
+        meshes_dessines = 0
+        meshes_visibles = 0
+        meshes_hors_champ = 0
+        meshes_omis_budget = 0
+        meshes_boites = 0
+        limite_triangles = _UABEA_SCENE_CPU_TRIANGLES
+        lumiere = _UABEA_LUMIERE_DIR
+        _vue_cam = tuple(-v for v in avant_cam)
+        # ── Rendu GPU pleine qualité d'abord (60 FPS visés,
+        # aucun LOD/budget/résolution réduite) ; repli CPU
+        # historique seulement si aucun backend GPU ne marche.
+        self._uabea_scene_gpu_actif = False
+        _gpu_resultat = None
+        try:
+            _gpu_resultat = self._uabea_scene_gpu_essayer(
+                canvas, largeur, hauteur, donnees, camera,
+                selection, fond_segments_monde)
+        except Exception as _e_gpu:
+            self._uabea_scene_gpu_echec = str(_e_gpu)
+            self._uabea_scene_gpu_renderer = None
+            _journal_demarrage(
+                f"Scene GPU erreur, repli CPU : {_e_gpu}")
+            try:
+                canvas.delete("all")
+            except Exception:
+                pass
+            _gpu_resultat = None
+        if _gpu_resultat is not None and \
+                _gpu_resultat.get("chargement") is not None:
+            # Géométrie en construction (thread) : ciel + grille +
+            # progression, aucun freeze, pas de repli CPU complet.
+            _fait_c, _total_c = _gpu_resultat["chargement"]
+            for _bande_c in range(24):
+                _t_c = _bande_c / 23
+                _c_c = tuple(
+                    _UABEA_CIEL_HAUT[i]
+                    + (_UABEA_CIEL_HORIZON[i] - _UABEA_CIEL_HAUT[i])
+                    * _t_c for i in range(3))
+                canvas.create_rectangle(
+                    0, hauteur * _bande_c / 24, largeur,
+                    hauteur * (_bande_c + 1) / 24 + 1,
+                    fill="#%02x%02x%02x" % tuple(
+                        int(v * 255) for v in _c_c), outline="")
+            _pct_c = (int(100 * _fait_c / _total_c)
+                      if _total_c else 0)
+            canvas.create_text(
+                largeur / 2, hauteur / 2,
+                text=("⏳ Scene 3D : construction de la géométrie…\n"
+                      f"{_pct_c} % · l'interface reste libre, "
+                      "les objets apparaissent dès que c'est prêt"),
+                fill="#ffffff", font=(FONT, 12, "bold"),
+                justify="center")
+            self._uabea_scene_hits = []
+            self._uabea_scene_reperes = []
+            self._uabea_scene_gizmo = []
+            return True
+        if _gpu_resultat is not None:
+            _rendu_pil = True  # image GPU déjà posée sur le canvas
+            reperes = _gpu_resultat["reperes"]
+            triangles_dessines = _gpu_resultat["triangles"]
+            meshes_dessines = _gpu_resultat["meshes"]
+            meshes_visibles = _gpu_resultat["meshes"]
+        else:
+            try:
+                _ombre_cpu = self._uabea_scene_ombre_cpu(
+                    donnees, modele)
+            except Exception:
+                _ombre_cpu = None
+            # ── Budget caméra : frustum + LOD par taille à l'écran ────
+            # Avant : plafond fixe 600 triangles/mesh, le budget de
+            # 30 000 s'épuisait après ~22 objets sur 292. Maintenant
+            # chaque mesh visible reçoit une allocation selon son rayon
+            # projeté (petit/lointain = LOD bas mais dessiné, grand/
+            # proche = détaillé), les hors-champ sont écartés avant de
+            # dépenser le budget, et le reste est redistribué aux plus
+            # grands à l'écran.
+            allocations = {}
+            candidats_budget = []
+            for entree in donnees["entrees"]:
+                if entree.get("mesh") is None:
+                    continue
+                choisi_b = entree["index"] == selection
+                cache_b = entree["mesh"].get("_mesh_preview_cache")
+                if not choisi_b and not (cache_b and cache_b[1]):
+                    continue
+                try:
+                    mesh_b = _uabea_parser_mesh(modele, entree["mesh"])
+                except Exception:
+                    continue
+                if not isinstance(mesh_b, dict) or \
+                        not mesh_b.get("sommets"):
+                    continue
+                matrice_b = donnees["matrices"][entree["path_id"]]
+                centre_local = mesh_b.get("centre_local") or (0, 0, 0)
+                if "centre_local" not in mesh_b:
+                    centre_local, rayon_local = _uabea_mesh_bornes(
+                        mesh_b["sommets"])
+                    mesh_b["centre_local"] = centre_local
+                    mesh_b["rayon_local"] = rayon_local
+                centre_monde = tuple(
+                    matrice_b[i][0] * centre_local[0]
+                    + matrice_b[i][1] * centre_local[1]
+                    + matrice_b[i][2] * centre_local[2]
+                    + matrice_b[i][3] for i in range(3))
+                echelle_b = max(
+                    math.sqrt(sum(matrice_b[i][j] ** 2 for i in range(3)))
+                    for j in range(3)) or 1.0
+                rayon_monde = float(mesh_b.get("rayon_local") or 0.5) \
+                    * echelle_b
+                # Frustum sphère : centre derrière le plan proche mais
+                # sphère qui dépasse devant = objet VISIBLE clippé.
+                # Avant, centre non projetable = objet écarté entier :
+                # les objets disparaissaient en s'approchant.
+                profondeur_centre = distance + z_cam(centre_monde)
+                if profondeur_centre + rayon_monde < camera["prof_min"]:
+                    meshes_hors_champ += 1
+                    continue
+                projete_b = projeter(centre_monde)
+                if projete_b is None:
+                    rayon_px = max(largeur, hauteur)
+                else:
+                    # Rayon écran à la face avant de la sphère
+                    # (conservateur : marge frustum jamais trop petite
+                    # quand l'objet est proche).
+                    rayon_px = rayon_monde * camera["focale"] / max(
+                        camera["prof_min"],
+                        profondeur_centre - rayon_monde)
+                    marge = rayon_px + 24
+                    if not choisi_b and not (
+                            -marge <= projete_b[0] <= largeur + marge
+                            and -marge <= projete_b[1] <= hauteur + marge):
+                        meshes_hors_champ += 1
+                        continue
+                candidats_budget.append(
+                    (entree, len(mesh_b["triangles"]), rayon_px, choisi_b))
+            meshes_visibles = len(candidats_budget)
+            if candidats_budget:
+                # 1er passage : base LOD par taille écran, bornée pour
+                # que tous les visibles tiennent dans le budget
+                # Souhaits LOD par taille écran, puis réduction
+                # proportionnelle si le total dépasse le budget :
+                # avant, les premiers objets consommaient tout et les
+                # derniers recevaient plafond=0 (puis crash NoneType
+                # sur mesh=None). Ici chaque visible garde au moins
+                # 1 triangle tant que le budget le permet.
+                souhaits = {}
+                for entree, nb_tri, rayon_px, choisi_b in candidats_budget:
+                    if choisi_b:
+                        souhait = min(nb_tri, 6000)
+                    else:
+                        souhait = min(nb_tri, max(
+                            4, int(7.0 * max(rayon_px, 0.0) ** 0.92)))
+                        souhait = min(souhait, 2600)
+                    souhaits[id(entree)] = max(0, souhait)
+                budget_alloc = int(limite_triangles * 0.92)
+                # Priorité aux objets PROCHES / grands à l'écran :
+                # avant, le prorata + un LOD au palier 24 dessiné
+                # seulement jusqu'à un plafond de quelques triangles
+                # rendait les objets partiels/invisibles en approchant
+                # (un petit budget partagé entre 292 objets).
+                # Base selon la taille écran, puis le reste va d'abord
+                # aux plus grands rayons projetés.
+                ordre_proche = sorted(
+                    candidats_budget,
+                    key=lambda c: (0 if c[3] else 1, -c[2]))
+                allocations = {}
+                for entree, nb_tri, rayon_px, choisi_b in candidats_budget:
+                    base = 24 if choisi_b or rayon_px >= 120 else \
+                        12 if rayon_px >= 40 else \
+                        6 if rayon_px >= 12 else \
+                        3 if rayon_px >= 4 else 1
+                    allocations[id(entree)] = min(
+                        nb_tri, souhaits[id(entree)], base)
+                total_base = sum(allocations.values())
+                if total_base > budget_alloc:
+                    # Réduire d'abord les plus petits/lointains, jamais
+                    # les proches en premier.
+                    for entree, nb_tri, rayon_px, choisi_b in reversed(
+                            ordre_proche):
+                        if total_base <= budget_alloc:
+                            break
+                        if choisi_b:
+                            continue
+                        actuel = allocations[id(entree)]
+                        plancher = 6 if rayon_px >= 40 else 1
+                        baisse = min(actuel - plancher,
+                                     total_base - budget_alloc)
+                        if baisse > 0:
+                            allocations[id(entree)] -= baisse
+                            total_base -= baisse
+                    for entree, nb_tri, rayon_px, choisi_b in reversed(
+                            ordre_proche):
+                        if total_base <= budget_alloc:
+                            break
+                        actuel = allocations[id(entree)]
+                        baisse = min(actuel - 1, total_base - budget_alloc)
+                        if baisse > 0:
+                            allocations[id(entree)] -= baisse
+                            total_base -= baisse
+                reste = budget_alloc - sum(allocations.values())
+                for entree, nb_tri, rayon_px, choisi_b in ordre_proche:
+                    if reste <= 0:
+                        break
+                    deja = allocations[id(entree)]
+                    plafond_max = min(
+                        nb_tri, 14000 if choisi_b else
+                        max(souhaits[id(entree)],
+                            6000 if rayon_px >= 120 else
+                            1500 if rayon_px >= 40 else 400))
+                    ajout = min(reste, max(0, plafond_max - deja))
+                    allocations[id(entree)] = deja + ajout
+                    reste -= ajout
+                meshes_omis_budget = sum(
+                    1 for entree, _n, _r, _c in candidats_budget
+                    if allocations.get(id(entree), 0) <= 0)
+            # Pas de tri des 1330 entrées par image : les faces sont
+            # triées par profondeur juste après, ça suffit (painter).
+            # Seulement les candidats visibles + sélection/Light/
+            # Camera : avant, les 1330 entrées passaient dans la
+            # boucle complète à chaque image.
+            _ids_candidats = {id(e) for e, _n, _r, _c
+                              in candidats_budget}
+            entrees_ordre = [e for e, _n, _r, _c in sorted(
+                candidats_budget, key=lambda c: -c[2])]
+            for _e in donnees["entrees"]:
+                if id(_e) not in _ids_candidats and (
+                        _e["index"] == selection
+                        or 108 in _e["types"] or 20 in _e["types"]
+                        or _e["types"] & _UABEA_RENDERERS_SANS_MESH
+                        or _e.get("mesh_ptrs")):
+                    entrees_ordre.append(_e)
+            for entree in entrees_ordre:
+                matrice = donnees["matrices"][entree["path_id"]]
+                position = tuple(matrice[i][3] for i in range(3))
+                projete = projeter(position)
+                # Origine derrière le plan proche : le mesh peut quand
+                # même dépasser devant la caméra, on le dessine clippé
+                # (avant : objet entier sauté, modèle coupé).
+                choisi = entree["index"] == selection
+                dessine_mesh = False
+                mesh_pret = entree["mesh"] is not None and (
+                    choisi or entree["mesh"].get("_mesh_preview_cache"))
+                if mesh_pret and (
+                        choisi or triangles_dessines < limite_triangles):
+                    try:
+                        mesh = _uabea_parser_mesh(modele, entree["mesh"])
+                    except Exception:
+                        mesh = None
+                    if mesh:
+                        renderer = entree.get("renderer")
+                        # Matériaux par sous-mesh (ordre m_Materials) :
+                        # le triangle choisit le sien via tri[3]. Repli
+                        # legacy 1 matériau si le chargeur async n'a
+                        # pas encore rempli materiaux_scene.
+                        materiaux_scene = entree.get("materiaux_scene") or \
+                            (renderer.get("_scene_materiaux")
+                             if isinstance(renderer, dict) else None)
+                        if not materiaux_scene:
+                            materiaux_scene = [{
+                                "nom": entree.get("materiau_mesh") or "",
+                                "couleur": entree.get("couleur_mesh") or
+                                (renderer.get("_scene_couleur")
+                                 if isinstance(renderer, dict) else None) or
+                                (0.82, 0.82, 0.85)}]
+                        triangles = mesh["triangles"]
+                        sommets_rendu = mesh["sommets"]
+                        uvs_rendu = None  # sans textures : pas d'UV
+                        # Gris neutre : couleurs de sommets ignorées,
+                        # seul l'éclairage module le gris du modèle.
+                        couleurs_rendu = None
+                        normales_rendu = mesh.get("normales")
+                        if normales_rendu is not None and len(
+                                normales_rendu) < len(sommets_rendu):
+                            normales_rendu = None
+                        plafond = allocations.get(
+                            id(entree), 14000 if choisi else 0)
+                        if plafond <= 0:
+                            mesh = None
+                            triangles = []
+                        elif len(triangles) > plafond:
+                            # LOD par regroupement de sommets (surface
+                            # couverte, pas de trous), en cache par
+                            # palier de plafond. Avant : 1 triangle sur
+                            # N, modèle en rayures coupées.
+                            # Paliers grossiers (×2) : peu de clés,
+                            # cache LOD stable d'une image à l'autre.
+                            # Avant, plafond variable + cache vidé à
+                            # >6 entrées = clustering recalculé en
+                            # permanence (poste n°1 au profil FPS).
+                            # Palier <= plafond, petits paliers
+                            # compris : avant palier minimum 24 puis
+                            # dessin coupé au plafond (quelques
+                            # triangles) = objet quasi invisible.
+                            palier = 4
+                            for _pas_lod in (4, 6, 8, 12, 16, 24, 32,
+                                             48, 64, 96, 128, 192, 256,
+                                             384, 512, 768, 1024, 1536,
+                                             2048, 3072, 4096, 6144):
+                                if _pas_lod <= plafond:
+                                    palier = _pas_lod
+                            cache_lod = mesh.setdefault(
+                                "_scene_lod_cache", {})
+                            lod = cache_lod.get(palier)
+                            if lod is None:
+                                if len(cache_lod) > 24:
+                                    cache_lod.pop(
+                                        next(iter(cache_lod)), None)
+                                lod = _uabea_lod_clustering(
+                                    mesh["sommets"], mesh["triangles"],
+                                    None, palier,
+                                    mesh.get("couleurs"),
+                                    mesh.get("normales"))
+                                cache_lod[palier] = lod
+                            (sommets_rendu, uvs_rendu, triangles,
+                             _couleurs_lod_ignorees) = lod[:4]
+                            couleurs_rendu = None  # gris neutre
+                            # Dessiner TOUT le LOD (<= plafond x1,15),
+                            # pas seulement ses premiers triangles.
+                            plafond = max(plafond, len(triangles))
+                            normales_rendu = lod[4] if len(lod) > 4 \
+                                else None
+                        projetes = [None] * len(sommets_rendu) if mesh else []
+                        m00, m01, m02, m03 = matrice[0]
+                        m10, m11, m12, m13 = matrice[1]
+                        m20, m21, m22, m23 = matrice[2]
+                        # Cofacteurs (inverse-transposée) pour normales
+                        _cof = (
+                            (m11 * m22 - m12 * m21,
+                             m12 * m20 - m10 * m22,
+                             m10 * m21 - m11 * m20),
+                            (m02 * m21 - m01 * m22,
+                             m00 * m22 - m02 * m20,
+                             m01 * m20 - m00 * m21),
+                            (m01 * m12 - m02 * m11,
+                             m02 * m10 - m00 * m12,
+                             m00 * m11 - m01 * m10))
+                        # Gris neutre uniforme pour tous les
+                        # sous-meshs, actif ou non : la couleur du
+                        # matériau n'est pas appliquée (non demandée),
+                        # seul l'éclairage module le gris.
+                        _prep_materiaux = {}
+                        def _prep_materiau(sous_index):
+                            # Albédo gris déjà dans la formule Unity
+                            return (1.0, 1.0, 1.0)
+                        _cle_prep = (id(materiaux_scene),
+                                     entree["actif"])
+                        _prep_cache = entree.get("_scene_prep_cache")
+                        if _prep_cache and _prep_cache[0] == _cle_prep:
+                            _prep_tous = _prep_cache[1]
+                        else:
+                            _prep_tous = [_prep_materiau(_i) for _i in
+                                          range(len(materiaux_scene))]
+                            entree["_scene_prep_cache"] = (
+                                _cle_prep, _prep_tous)
+                        # Mesh fermé (chaque arête partagée 2×) : on peut
+                        # éliminer les faces arrière, moitié de polygones.
+                        ferme = mesh.get("_scene_ferme") if mesh else False
+                        if ferme is None:
+                            # Sommets soudés par position (Cube Unity :
+                            # 24 sommets dupliqués pour 8 coins)
+                            _soudes = {}
+                            _ids = []
+                            for _pos in mesh["sommets"]:
+                                _cle_pos = tuple(round(v, 5) for v in _pos)
+                                _ids.append(_soudes.setdefault(
+                                    _cle_pos, len(_soudes)))
+                            aretes = {}
+                            for _tri in mesh["triangles"]:
+                                for _a, _b in ((_ids[_tri[0]], _ids[_tri[1]]),
+                                               (_ids[_tri[1]], _ids[_tri[2]]),
+                                               (_ids[_tri[2]], _ids[_tri[0]])):
+                                    _cle = (_a, _b) if _a < _b else (_b, _a)
+                                    aretes[_cle] = aretes.get(_cle, 0) + 1
+                            ferme = bool(aretes) and all(
+                                v == 2 for v in aretes.values())
+                            mesh["_scene_ferme"] = ferme
+                        _det_matrice = (
+                            m00 * (m11 * m22 - m12 * m21)
+                            - m01 * (m10 * m22 - m12 * m20)
+                            + m02 * (m10 * m21 - m11 * m20))
+                        camera_dedans = False
+                        if mesh:
+                            _centre_local = mesh.get("centre_local") \
+                                or (0, 0, 0)
+                            _centre_monde = tuple(
+                                matrice[i][0] * _centre_local[0]
+                                + matrice[i][1] * _centre_local[1]
+                                + matrice[i][2] * _centre_local[2]
+                                + matrice[i][3] for i in range(3))
+                            _echelle_m = max(
+                                math.sqrt(sum(matrice[i][j] ** 2
+                                              for i in range(3)))
+                                for j in range(3)) or 1.0
+                            _rayon_monde = float(
+                                mesh.get("rayon_local") or 0.5) \
+                                * _echelle_m
+                            _pos_camera = tuple(
+                                cible[i] - avant_cam[i] * distance
+                                for i in range(3))
+                            camera_dedans = sum(
+                                (_pos_camera[i] - _centre_monde[i]) ** 2
+                                for i in range(3)) < _rayon_monde ** 2
+                        # Triangles préparés + clippés au plan proche :
+                        # un triangle à cheval sur le plan donne un
+                        # polygone 3-4 sommets (éventail), plus un rejet
+                        # entier qui coupait le modèle en tranches.
+                        dessines_objet = 0
+                        def _ajouter_face(tri_clip, clippe, sous_index):
+                            nonlocal triangles_dessines, dessines_objet, \
+                                dessine_mesh
+                            points = []
+                            mondes = []
+                            couleur_base = _prep_tous[min(
+                                max(0, sous_index),
+                                len(_prep_tous) - 1)]
+                            profondeur = 0.0
+                            valide = True
+                            for _q in tri_clip[:3]:
+                                monde = _q[0]
+                                ecran = _q[4] if len(_q) > 4 \
+                                    and not clippe else projeter(monde)
+                                if ecran is None:
+                                    valide = False
+                                    break
+                                mondes.append(monde)
+                                points += [ecran[0], ecran[1]]
+                                profondeur += ecran[2]
+                            if not valide:
+                                return
+                            if ferme and not clippe and not camera_dedans:
+                                aire = ((points[2] - points[0])
+                                        * (points[5] - points[1])
+                                        - (points[4] - points[0])
+                                        * (points[3] - points[1]))
+                                if (aire >= 0) == (_det_matrice >= 0):
+                                    return
+                            _cols_tri = tuple(
+                                _q[3] if len(_q) > 3 else None
+                                for _q in tri_clip[:3])
+                            if all(_cols_tri):
+                                vc = tuple(
+                                    (_cols_tri[0][ch] + _cols_tri[1][ch]
+                                     + _cols_tri[2][ch]) / 3
+                                    for ch in range(3))
+                            elif _cols_tri[0] or _cols_tri[1] or _cols_tri[2]:
+                                vc = next(c for c in _cols_tri if c)
+                            else:
+                                pa, pb, pc = mondes
+                                ux, uy, uz = (pb[0] - pa[0], pb[1] - pa[1],
+                                              pb[2] - pa[2])
+                                vx, vy, vz = (pc[0] - pa[0], pc[1] - pa[1],
+                                              pc[2] - pa[2])
+                                nx = uy * vz - uz * vy
+                                ny = uz * vx - ux * vz
+                                nz = ux * vy - uy * vx
+                                norme = math.sqrt(nx * nx + ny * ny
+                                                  + nz * nz) or 1.0
+                                _n_face = (nx / norme, ny / norme,
+                                           nz / norme)
+                                if sum(_n_face[i] * _vue_cam[i]
+                                       for i in range(3)) < 0:
+                                    _n_face = tuple(
+                                        -v for v in _n_face)
+                                _centre_face = tuple(
+                                    (pa[i] + pb[i] + pc[i]) / 3
+                                    for i in range(3))
+                                vc = _uabea_eclairage_unity(
+                                    _n_face, vue=_vue_cam,
+                                    ombre=_ombre_cpu(_centre_face)
+                                    if _ombre_cpu else 1.0)
+                            couleur = "#%02x%02x%02x" % (
+                                min(255, int(couleur_base[0] * vc[0] * 255)),
+                                min(255, int(couleur_base[1] * vc[1] * 255)),
+                                min(255, int(couleur_base[2] * vc[2] * 255)))
+                            faces.append((profondeur / 3, points, couleur,
+                                          choisi, entree["index"],
+                                          False, False,
+                                          tuple(_q[4][2] if len(_q) > 4
+                                                and _q[4] else
+                                                projeter(_q[0])[2]
+                                                for _q in tri_clip[:3])))
+                            triangles_dessines += 1
+                            dessines_objet += 1
+                            dessine_mesh = True
+                        # Boucle triangles rapide (profil FPS) : pas
+                        # d'appel _ajouter_face ni de tuples clip pour
+                        # le cas normal (triangle devant le plan
+                        # proche), projection inline, couleur en
+                        # cache quantifié. Le clipping garde l'ancien
+                        # chemin, rare.
+                        _dxc, _dyc, _dzc = camera["droite"]
+                        _hxc, _hyc, _hzc = camera["haut"]
+                        _focale = camera["focale"]
+                        _demi_l, _demi_h = largeur / 2, hauteur / 2
+                        _prof_min = camera["prof_min"]
+                        _cache_coul = {}
+                        _index_entree = entree["index"]
+                        _nb_prep = len(_prep_tous)
+                        for tri in triangles:
+                            if not choisi and (triangles_dessines
+                                               >= limite_triangles
+                                               or (plafond and
+                                                   dessines_objet
+                                                   >= plafond)):
+                                break
+                            _verts = []
+                            _clip = False
+                            for numero in tri[:3]:
+                                sommet = projetes[numero]
+                                if sommet is None:
+                                    px, py, pz = sommets_rendu[numero]
+                                    monde = (
+                                        m00 * px + m01 * py + m02 * pz + m03,
+                                        m10 * px + m11 * py + m12 * pz + m13,
+                                        m20 * px + m21 * py + m22 * pz + m23)
+                                    _vc_base = couleurs_rendu[numero] \
+                                        if couleurs_rendu and \
+                                        numero < len(couleurs_rendu) \
+                                        else (1.0, 1.0, 1.0)
+                                    _intensite_s = None
+                                    if normales_rendu and numero < len(
+                                            normales_rendu) and \
+                                            normales_rendu[numero] is not None:
+                                        _nx, _ny, _nz = \
+                                            normales_rendu[numero][:3]
+                                        _nwx = (_cof[0][0] * _nx
+                                                + _cof[0][1] * _ny
+                                                + _cof[0][2] * _nz)
+                                        _nwy = (_cof[1][0] * _nx
+                                                + _cof[1][1] * _ny
+                                                + _cof[1][2] * _nz)
+                                        _nwz = (_cof[2][0] * _nx
+                                                + _cof[2][1] * _ny
+                                                + _cof[2][2] * _nz)
+                                        _nn = (_nwx * _nwx + _nwy * _nwy
+                                               + _nwz * _nwz) ** 0.5
+                                        if _nn > 1e-9:
+                                            _n_sommet = (_nwx / _nn,
+                                                     _nwy / _nn,
+                                                     _nwz / _nn)
+                                        if sum(_n_sommet[i]
+                                               * _vue_cam[i]
+                                               for i in range(3)) < 0:
+                                            _n_sommet = tuple(
+                                                -v for v in _n_sommet)
+                                        _intensite_s = \
+                                            _uabea_eclairage_unity(
+                                                _n_sommet, vue=_vue_cam,
+                                                ombre=_ombre_cpu(monde)
+                                                if _ombre_cpu else 1.0)
+                                    _coul_clip = _intensite_s
+                                    rx = monde[0] - _cx
+                                    ry = monde[1] - _cy
+                                    rz = monde[2] - _cz
+                                    z = rx * _ax + ry * _ay + rz * _az
+                                    profondeur_v = distance + z
+                                    if profondeur_v < _prof_min:
+                                        ecran = None
+                                    else:
+                                        ech = _focale / profondeur_v
+                                        ecran = (
+                                            _demi_l + (rx * _dxc + ry * _dyc
+                                                       + rz * _dzc) * ech,
+                                            _demi_h - (rx * _hxc + ry * _hyc
+                                                       + rz * _hzc) * ech,
+                                            z, ech)
+                                    sommet = (monde, z, ecran, _coul_clip)
+                                    projetes[numero] = sommet
+                                _verts.append(sommet)
+                                if sommet[1] < seuil_z:
+                                    _clip = True
+                            _sous_tri = tri[3] if len(tri) > 3 else 0
+                            if _clip:
+                                if (_verts[0][1] < seuil_z
+                                        and _verts[1][1] < seuil_z
+                                        and _verts[2][1] < seuil_z):
+                                    continue
+                                sommets_clip = [(
+                                    v[0], None, v[1], v[3], v[2])
+                                    for v in _verts]
+                                polygone = _uabea_clip_profondeur(
+                                    sommets_clip, seuil_z)
+                                for k in range(1, len(polygone) - 1):
+                                    _ajouter_face(
+                                        (polygone[0], polygone[k],
+                                         polygone[k + 1]), True,
+                                        _sous_tri)
+                                continue
+                            e0, e1, e2 = _verts[0][2], _verts[1][2], \
+                                _verts[2][2]
+                            if e0 is None or e1 is None or e2 is None:
+                                continue
+                            if ferme and not camera_dedans:
+                                aire = ((e1[0] - e0[0]) * (e2[1] - e0[1])
+                                        - (e2[0] - e0[0])
+                                        * (e1[1] - e0[1]))
+                                if (aire >= 0) == (_det_matrice >= 0):
+                                    continue
+                            c0, c1, c2 = _verts[0][3], _verts[1][3], \
+                                _verts[2][3]
+                            if c0 and c1 and c2:
+                                vc = ((c0[0] + c1[0] + c2[0]) / 3,
+                                      (c0[1] + c1[1] + c2[1]) / 3,
+                                      (c0[2] + c1[2] + c2[2]) / 3)
+                            elif c0 or c1 or c2:
+                                vc = c0 or c1 or c2
+                            else:
+                                pa, pb, pc = _verts[0][0], _verts[1][0], \
+                                    _verts[2][0]
+                                ux, uy, uz = (pb[0] - pa[0],
+                                              pb[1] - pa[1],
+                                              pb[2] - pa[2])
+                                vx, vy, vz = (pc[0] - pa[0],
+                                              pc[1] - pa[1],
+                                              pc[2] - pa[2])
+                                nx = uy * vz - uz * vy
+                                ny = uz * vx - ux * vz
+                                nz = ux * vy - uy * vx
+                                norme = math.sqrt(nx * nx + ny * ny
+                                                  + nz * nz) or 1.0
+                                _n_face = (nx / norme, ny / norme,
+                                           nz / norme)
+                                if sum(_n_face[i] * _vue_cam[i]
+                                       for i in range(3)) < 0:
+                                    _n_face = tuple(
+                                        -v for v in _n_face)
+                                _centre_face = tuple(
+                                    (pa[i] + pb[i] + pc[i]) / 3
+                                    for i in range(3))
+                                vc = _uabea_eclairage_unity(
+                                    _n_face, vue=_vue_cam,
+                                    ombre=_ombre_cpu(_centre_face)
+                                    if _ombre_cpu else 1.0)
+                            _sous_borne = _sous_tri if 0 <= _sous_tri \
+                                < _nb_prep else _nb_prep - 1
+                            _cle_coul = (_sous_borne,
+                                         int(vc[0] * 31), int(vc[1] * 31),
+                                         int(vc[2] * 31))
+                            couleur = _cache_coul.get(_cle_coul)
+                            if couleur is None:
+                                couleur_base = _prep_tous[_sous_borne]
+                                couleur = (
+                                    min(255, int(couleur_base[0]
+                                                 * vc[0] * 255)),
+                                    min(255, int(couleur_base[1]
+                                                 * vc[1] * 255)),
+                                    min(255, int(couleur_base[2]
+                                                 * vc[2] * 255)))
+                                _cache_coul[_cle_coul] = couleur
+                            faces.append(((e0[2] + e1[2] + e2[2]) / 3,
+                                          [e0[0], e0[1], e1[0], e1[1],
+                                           e2[0], e2[1]],
+                                          couleur, choisi, _index_entree,
+                                          False, False,
+                                          (e0[2], e1[2], e2[2])))
+                            triangles_dessines += 1
+                            dessines_objet += 1
+                            dessine_mesh = True
+                        if dessine_mesh:
+                            meshes_dessines += 1
+                if not dessine_mesh and (choisi
+                                         or 108 in entree["types"]
+                                         or 20 in entree["types"]
+                                         or entree["types"]
+                                         & _UABEA_RENDERERS_SANS_MESH
+                                         or entree.get("mesh_ptrs")):
+                    # Boîte repère : sélection, Light/Camera,
+                    # renderers sans MeshFilter (Sprite/Terrain/
+                    # Line/Particules/Canvas…) et meshes non
+                    # résolus/décodés — sinon ces objets sont
+                    # invisibles dans le Viewer sans explication.
+                    meshes_boites += 1
+                    echelle = [math.sqrt(sum(matrice[i][j] ** 2
+                                             for i in range(3)))
+                               for j in range(3)]
+                    taille = max(0.18, min(2.5, max(echelle) * 0.5))
+                    coins = []
+                    for sx in (-1, 1):
+                        for sy in (-1, 1):
+                            for sz in (-1, 1):
+                                local = (sx * taille, sy * taille, sz * taille)
+                                monde = tuple(
+                                    matrice[i][0] / (echelle[0] or 1) * local[0]
+                                    + matrice[i][1] / (echelle[1] or 1) * local[1]
+                                    + matrice[i][2] / (echelle[2] or 1) * local[2]
+                                    + matrice[i][3] for i in range(3))
+                                coins.append(monde)
+                    if coins:
+                        aretes = ((0, 1), (0, 2), (0, 4), (1, 3), (1, 5),
+                                  (2, 3), (2, 6), (3, 7), (4, 5), (4, 6),
+                                  (5, 7), (6, 7))
+                        couleur_repere = (ACCENT if choisi else
+                                          "#ffd54f" if 108 in entree["types"]
+                                          else "#40c4ff" if 20 in entree["types"]
+                                          else "#cfd8dc" if entree["actif"]
+                                          else "#607d8b")
+                        for a, b in aretes:
+                            seg = segment_clip(coins[a], coins[b])
+                            if seg:
+                                faces.append((
+                                    (seg[0][2] + seg[1][2]) / 2,
+                                    [seg[0][0], seg[0][1],
+                                     seg[1][0], seg[1][1]],
+                                    couleur_repere, choisi,
+                                    entree["index"], True, False))
+                if projete is not None:
+                    rayon_repere = 8 if choisi else 5
+                    reperes.append((projete[2], entree["index"],
+                                    projete[0], projete[1], rayon_repere,
+                                    entree["nom"], choisi,
+                                    entree["actif"]))
+            # Clip écran + subdivision des grandes faces : une face
+            # géante (sol/mur) triée par sa profondeur moyenne
+            # recouvrait les petits objets selon la vue (ils
+            # "disparaissaient" en approchant), et ses coordonnées
+            # projetées énormes près du plan proche pouvaient faire
+            # disparaître le polygone PIL. On clippe au viewport
+            # élargi et on subdivise les faces couvrant une grande
+            # partie de l'écran pour un tri de profondeur local.
+            def _clip_ecran(points, profs):
+                poly = [(points[i], points[i + 1], profs[i // 2])
+                        for i in range(0, len(points) - 1, 2)]
+                for axe, borne, sens in (
+                        (0, -80.0, 1), (0, largeur + 80.0, -1),
+                        (1, -80.0, 1), (1, hauteur + 80.0, -1)):
+                    if not poly:
+                        break
+                    sortie = []
+                    prec = poly[-1]
+                    prec_dedans = (prec[axe] - borne) * sens >= 0
+                    for cour in poly:
+                        dedans = (cour[axe] - borne) * sens >= 0
+                        if dedans != prec_dedans:
+                            d = cour[axe] - prec[axe]
+                            t = (borne - prec[axe]) / d if d else 0.0
+                            sortie.append((
+                                prec[0] + (cour[0] - prec[0]) * t,
+                                prec[1] + (cour[1] - prec[1]) * t,
+                                prec[2] + (cour[2] - prec[2]) * t))
+                        if dedans:
+                            sortie.append(cour)
+                        prec, prec_dedans = cour, dedans
+                    poly = sortie
+                return poly
+            _faces_traitees = []
+            for _face in faces:
+                _f7 = tuple(_face) + (False,) * max(0, 7 - len(_face))
+                if _f7[5] or len(_f7[1]) < 6:
+                    _faces_traitees.append(_f7[:7])
+                    continue
+                _profs = _face[7] if len(_face) > 7 and len(_face[7]) >= 3 \
+                    else (_f7[0],) * 3
+                _poly = _clip_ecran(_f7[1], _profs)
+                if len(_poly) < 3:
+                    continue
+                # Subdiviser en éventail, puis chaque grand triangle
+                # en 4 (2 niveaux max) : profondeur locale par morceau.
+                _pile = [(_poly[0], _poly[k], _poly[k + 1], 0)
+                         for k in range(1, len(_poly) - 1)]
+                while _pile:
+                    _a, _b, _c, _niv = _pile.pop()
+                    _xs = (_a[0], _b[0], _c[0]); _ys = (_a[1], _b[1], _c[1])
+                    if _niv < 2 and (max(_xs) - min(_xs) > largeur * 0.45
+                                     or max(_ys) - min(_ys) > hauteur * 0.45):
+                        _ab = ((_a[0] + _b[0]) / 2, (_a[1] + _b[1]) / 2,
+                               (_a[2] + _b[2]) / 2)
+                        _bc = ((_b[0] + _c[0]) / 2, (_b[1] + _c[1]) / 2,
+                               (_b[2] + _c[2]) / 2)
+                        _ca = ((_c[0] + _a[0]) / 2, (_c[1] + _a[1]) / 2,
+                               (_c[2] + _a[2]) / 2)
+                        _pile += [(_a, _ab, _ca, _niv + 1),
+                                  (_ab, _b, _bc, _niv + 1),
+                                  (_ca, _bc, _c, _niv + 1),
+                                  (_ab, _bc, _ca, _niv + 1)]
+                        continue
+                    _faces_traitees.append((
+                        (_a[2] + _b[2] + _c[2]) / 3,
+                        [_a[0], _a[1], _b[0], _b[1], _c[0], _c[1]],
+                        _f7[2], _f7[3], _f7[4], False, _f7[6]))
+            faces = _faces_traitees
+            faces.sort(key=lambda f: f[0], reverse=True)  # loin -> proche
+            # Rendu PIL : toutes les faces colorées rasterisées en C
+            # dans UNE image, un seul item canvas, pleine
+            # résolution fixe (aucune échelle adaptative).
+            _rendu_pil = False
+            try:
+                from PIL import Image as _PilImage, \
+                    ImageDraw as _PilDraw, ImageTk as _PilTk
+                _lw = max(50, int(largeur))
+                _lh = max(50, int(hauteur))
+                _echelle_rendu = 1.0  # pleine résolution fixe
+                _img = _PilImage.new("RGB", (_lw, _lh), (34, 34, 34))
+                _draw = _PilDraw.Draw(_img)
+                for _bande_p in range(48):
+                    _t_p = _bande_p / 47
+                    if _t_p < 0.48:
+                        _f_p = (_t_p / 0.48) ** 0.7
+                        _c_p = tuple(
+                            _UABEA_CIEL_HAUT[i]
+                            + (_UABEA_CIEL_HORIZON[i]
+                               - _UABEA_CIEL_HAUT[i]) * _f_p
+                            for i in range(3))
+                    else:
+                        _f_p = ((_t_p - 0.48) / 0.52) ** 1.5
+                        _c_p = tuple(
+                            _UABEA_CIEL_HORIZON[i]
+                            + (_UABEA_CIEL_SOL[i]
+                               - _UABEA_CIEL_HORIZON[i]) * _f_p
+                            for i in range(3))
+                    _draw.rectangle(
+                        [0, _lh * _bande_p / 48, _lw,
+                         _lh * (_bande_p + 1) / 48 + 1],
+                        fill=tuple(int(v * 255) for v in _c_p))
+                _cache_rgb = {}
+                def _rgb(hexa):
+                    if isinstance(hexa, tuple):
+                        return hexa
+                    valeur = _cache_rgb.get(hexa)
+                    if valeur is None:
+                        texte = str(hexa or "#888888").lstrip("#")
+                        valeur = tuple(int(texte[i:i + 2], 16)
+                                       for i in (0, 2, 4)) \
+                            if len(texte) == 6 else (136, 136, 136)
+                        _cache_rgb[hexa] = valeur
+                    return valeur
+                if _natif_possible and not fond_segments:
+                    for _a_f, _b_f, _c_f in fond_segments_monde:
+                        _seg_f = segment_clip(_a_f, _b_f)
+                        if _seg_f:
+                            fond_segments.append(
+                                (_seg_f[0][0], _seg_f[0][1],
+                                 _seg_f[1][0], _seg_f[1][1], _c_f, 1))
+                for _x1, _y1, _x2, _y2, _coul, _w in fond_segments:
+                    _draw.line(
+                        [_x1 * _echelle_rendu, _y1 * _echelle_rendu,
+                         _x2 * _echelle_rendu, _y2 * _echelle_rendu],
+                        fill=_rgb(_coul), width=max(1, int(_w)))
+                for _face in faces:
+                    _face7 = tuple(_face) + (False,) * max(
+                        0, 7 - len(_face))
+                    (_prof, _points, _coul, _choisi, _index,
+                     _est_ligne, _sans_contour) = _face7[:7]
+                    _pts = [v * _echelle_rendu for v in _points]
+                    if len(_pts) < 4:
+                        continue
+                    if _est_ligne:
+                        _draw.line(_pts, fill=_rgb(_coul),
+                                   width=3 if _choisi else 2)
+                    else:
+                        _draw.polygon(
+                            _pts, fill=_rgb(_coul),
+                            outline=_rgb(ACCENT) if _choisi
+                            and not _sans_contour else None)
+                        hits.append(_face7[:7])
+                if _echelle_rendu < 1.0:
+                    # NEAREST : BILINEAR plein écran coûtait ~16 ms
+                    # par image au profil, pour un flou à peine
+                    # visible en mouvement.
+                    _img = _img.resize(
+                        (largeur, hauteur), _PilImage.NEAREST)
+                _photo = getattr(self, "_uabea_scene_photo", None)
+                if _photo is not None and _photo.width() == largeur \
+                        and _photo.height() == hauteur:
+                    _photo.paste(_img)
+                else:
+                    self._uabea_scene_photo = _PilTk.PhotoImage(_img)
+                canvas.create_image(
+                    0, 0, anchor="nw", image=self._uabea_scene_photo)
+                _rendu_pil = True
+            except Exception:
+                _rendu_pil = False
+                hits = []
+            for face in ([] if _rendu_pil else faces):
+                # Format face 7 valeurs (voir _uabea_scene_pick) :
+                # profondeur, points, couleur, choisi, index, est_ligne,
+                # sans_contour.
+                face = tuple(face) + (False,) * max(0, 7 - len(face))
+                (profondeur, points, couleur, choisi, index,
+                 est_ligne, sans_contour) = face[:7]
+                if isinstance(couleur, tuple):
+                    couleur = "#%02x%02x%02x" % couleur
+                if est_ligne:
+                    canvas.create_line(
+                        *points, fill=couleur, width=3 if choisi else 2)
+                else:
+                    # Contour seulement sur la sélection : un outline par
+                    # face doublait le coût de dessin Tk.
+                    canvas.create_polygon(
+                        *points, fill=couleur,
+                        outline=ACCENT if choisi
+                        and not sans_contour else "",
+                        width=2 if choisi else 1)
+                    hits.append(face[:7])
+        self._uabea_scene_hits = hits
+        self._uabea_scene_reperes = [
+            r[:5] for r in reperes]
+        if _gpu_resultat is not None and _gpu_resultat.get("natif"):
+            # Natif direct : gizmo/HUD/reperes en overlay GL,
+            # aucun item canvas par image.
+            return self._uabea_scene_natif_overlay(
+                donnees, camera, selection, _gpu_resultat,
+                etat_meshes, triangles_dessines,
+                meshes_dessines, meshes_visibles,
+                largeur, hauteur)
+        if not _rendu_pil:
+            for _x1, _y1, _x2, _y2, _coul, _w in fond_segments:
+                canvas.create_line(_x1, _y1, _x2, _y2,
+                                   fill=_coul, width=_w)
+        # Points + étiquettes (sélection toujours, sinon si lisible)
+        afficher_noms = len(reperes) <= 35
+        afficher_points = len(reperes) <= 220
+        for _prof, _index, sx, sy, rayon, nom, choisi, actif in reperes:
+            if not choisi and not afficher_points:
+                continue
+            if not (-30 <= sx <= largeur + 30
+                    and -30 <= sy <= hauteur + 30):
+                continue
+            canvas.create_oval(
+                sx - rayon, sy - rayon, sx + rayon, sy + rayon,
+                fill=ACCENT if choisi else "#ffffff" if actif else "#78909c",
+                outline="#101318", width=2 if choisi else 1)
+            if choisi or afficher_noms:
+                canvas.create_text(
+                    sx, sy - rayon - 8, text=nom,
+                    fill="#ffffff" if choisi else "#d7dee8",
+                    font=(FONT, 9 if choisi else 8,
+                          "bold" if choisi else "normal"))
+        # Gizmo XYZ selon l'outil : W déplacer / E pivoter / R agrandir
+        self._uabea_scene_gizmo = []
+        outil = getattr(self, "_uabea_scene_outil", "move")
+        outil = {"rect": "scale", "transform": "move"}.get(
+            outil, outil)
+        entree_sel = next((e for e in donnees["entrees"]
+                           if e["index"] == selection), None)
+        if entree_sel is not None and outil != "view":
+            matrice = donnees["matrices"][entree_sel["path_id"]]
+            position_objet = tuple(matrice[i][3] for i in range(3))
+            origine_monde = position_objet
+            if getattr(self, "_uabea_scene_pivot_mode",
+                       "pivot") == "center":
+                # Centre = moyenne des positions sélection+enfants
+                _par_path_c = {e["path_id"]: e
+                               for e in donnees["entrees"]}
+                _points_c = []
+                for _e_c in donnees["entrees"]:
+                    _cur_c, _vus_c = _e_c, set()
+                    while _cur_c is not None and \
+                            _cur_c["path_id"] not in _vus_c:
+                        if _cur_c["path_id"] == \
+                                entree_sel["path_id"]:
+                            _m_c = donnees["matrices"].get(
+                                _e_c["path_id"])
+                            if _m_c:
+                                _points_c.append(tuple(
+                                    _m_c[i][3] for i in range(3)))
+                            break
+                        _vus_c.add(_cur_c["path_id"])
+                        _cur_c = _par_path_c.get(
+                            _cur_c.get("parent"))
+                if _points_c:
+                    origine_monde = tuple(
+                        sum(pt[i] for pt in _points_c)
+                        / len(_points_c) for i in range(3))
+            origine = projeter(origine_monde)
+            if origine:
+                # Taille selon l'objet (bornée écran) : plus
+                # 20 % de la distance caméra, énorme sur un
+                # petit objet et invisible sur un gros.
+                longueur = self._uabea_scene_gizmo_longueur(
+                    donnees, entree_sel, origine_monde, origine,
+                    largeur, hauteur)
+                axe_delta_local = (1.0, 0.0, 0.0)
+                for axe, (libelle, couleur) in enumerate((
+                        ("X", "#ff5252"), ("Y", "#69f0ae"),
+                        ("Z", "#40c4ff"))):
+                    # Axes LOCAUX (Unity mode Local) : direction
+                    # monde de l'axe de l'objet, parent tourné et
+                    # échelle négative inclus. Avant axes du monde
+                    # dessinés mais rotation/échelle locales :
+                    # l'objet partait dans un autre sens.
+                    if getattr(self, "_uabea_scene_axes_mode",
+                               "local") == "global":
+                        # Axes du monde (Unity Global)
+                        _ident = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0),
+                                  (0.0, 0.0, 1.0)]
+                        axe_dir = _ident[axe]
+                        u_dir = _ident[(axe + 1) % 3]
+                        v_dir = _ident[(axe + 2) % 3]
+                    else:
+                        axe_dir, u_dir, v_dir = \
+                            _uabea_base_rotation_locale(matrice, axe)
+                    # Axe de rotation en espace local de l'objet :
+                    # en Global, R^T x axe monde
+                    _colonnes = [_uabea_direction_colonne(matrice, k)
+                                 for k in range(3)]
+                    axe_delta_local = tuple(
+                        sum(_colonnes[k][i] * axe_dir[i]
+                            for i in range(3)) for k in range(3))
+                    bout_monde = tuple(
+                        origine_monde[i] + axe_dir[i] * longueur
+                        for i in range(3))
+                    bout = projeter(bout_monde)
+                    if not bout:
+                        continue
+                    if outil == "rotate":
+                        # Cercle local : plan (u, v), rotation
+                        # positive envoie u vers v
+                        precedent_c = None
+                        for pas_c in range(49):
+                            angle_c = pas_c / 48 * 2 * math.pi
+                            point = tuple(
+                                origine_monde[i]
+                                + (u_dir[i] * math.cos(angle_c)
+                                   + v_dir[i] * math.sin(angle_c))
+                                * longueur for i in range(3))
+                            if precedent_c is not None:
+                                seg_c = segment_clip(precedent_c, point)
+                                if seg_c:
+                                    canvas.create_line(
+                                        seg_c[0][0], seg_c[0][1],
+                                        seg_c[1][0], seg_c[1][1],
+                                        fill=couleur, width=3)
+                            precedent_c = point
+                        # poignée sur le cercle (point +u local)
+                        poignee_monde = tuple(
+                            origine_monde[i] + u_dir[i] * longueur
+                            for i in range(3))
+                        poignee = projeter(poignee_monde) or bout
+                        canvas.create_oval(
+                            poignee[0] - 8, poignee[1] - 8,
+                            poignee[0] + 8, poignee[1] + 8,
+                            fill=couleur, outline="#ffffff", width=2)
+                        canvas.create_text(
+                            poignee[0] + 12, poignee[1] - 10,
+                            text=libelle, fill=couleur,
+                            font=(FONT, 11, "bold"))
+                        self._uabea_scene_gizmo.append({
+                            "axe": axe, "outil": outil,
+                            "origine": origine_monde,
+                        "position_objet": position_objet,
+                        "axe_delta_local": axe_delta_local,
+                            "position_objet": position_objet,
+                            "axe_delta_local": axe_delta_local,
+                            "axe_dir": axe_dir, "u_dir": u_dir,
+                            "v_dir": v_dir,
+                            "ecran_origine": (origine[0], origine[1]),
+                            "ecran_bout": (poignee[0], poignee[1]),
+                            "longueur": longueur, "index": selection,
+                            "nom": entree_sel["nom"]})
+                        continue
+                    canvas.create_line(
+                        origine[0], origine[1], bout[0], bout[1],
+                        fill=couleur, width=4,
+                        arrow="last" if outil == "move" else None,
+                        arrowshape=(12, 14, 6))
+                    if outil == "scale":
+                        canvas.create_rectangle(
+                            bout[0] - 8, bout[1] - 8,
+                            bout[0] + 8, bout[1] + 8,
+                            fill=couleur, outline="#ffffff", width=2)
+                    else:
+                        canvas.create_oval(
+                            bout[0] - 7, bout[1] - 7,
+                            bout[0] + 7, bout[1] + 7,
+                            fill=couleur, outline="#ffffff", width=2)
+                    canvas.create_text(
+                        bout[0] + 12, bout[1] - 10, text=libelle,
+                        fill=couleur, font=(FONT, 11, "bold"))
+                    self._uabea_scene_gizmo.append({
+                        "axe": axe, "outil": outil,
+                        "origine": origine_monde,
+                        "position_objet": position_objet,
+                        "axe_delta_local": axe_delta_local,
+                        "axe_dir": axe_dir, "u_dir": u_dir,
+                        "v_dir": v_dir,
+                        "ecran_origine": (origine[0], origine[1]),
+                        "ecran_bout": (bout[0], bout[1]),
+                        "longueur": longueur, "index": selection,
+                        "nom": entree_sel["nom"]})
+                if outil == "scale":
+                    # Centre = échelle uniforme
+                    canvas.create_rectangle(
+                        origine[0] - 10, origine[1] - 10,
+                        origine[0] + 10, origine[1] + 10,
+                        fill="#ffffff", outline=ACCENT, width=3)
+                    self._uabea_scene_gizmo.append({
+                        "axe": -1, "outil": outil,
+                        "origine": origine_monde,
+                        "position_objet": position_objet,
+                        "axe_delta_local": axe_delta_local,
+                        "ecran_origine": (origine[0], origine[1]),
+                        "ecran_bout": (origine[0], origine[1] - 60),
+                        "longueur": longueur, "index": selection,
+                        "nom": entree_sel["nom"]})
+                else:
+                    canvas.create_oval(
+                        origine[0] - 6, origine[1] - 6,
+                        origine[0] + 6, origine[1] + 6,
+                        fill="#ffffff", outline=ACCENT, width=3)
+        self._uabea_scene_stats_dessin = {
+            "dessines": meshes_dessines, "visibles": meshes_visibles,
+            "hors_champ": meshes_hors_champ,
+            "omis_budget": meshes_omis_budget,
+            "boites": meshes_boites,
+            "rendu": ("GPU " + _gpu_resultat["nom"]
+                      if _gpu_resultat else "CPU"),
+            "gpu_erreur": getattr(
+                self, "_uabea_scene_gpu_echec", "") or ""}
+        # HUD
+        hud = (f"🎮 Scene 3D · {donnees['fichier']} · "
+               f"{len(donnees['entrees'])} objet(s) · "
+               f"{meshes_dessines}/{meshes_visibles} mesh visibles · "
+               f"{triangles_dessines} triangles · "
+               f"{getattr(self, '_uabea_scene_fps', 0):3.0f} FPS")
+        diagnostic = ""
+        if not _gpu_resultat:
+            diagnostic = ("rendu CPU (lent) — clique ⚡ GPU "
+                          "en haut, ou Tools > GPU natif")
+        if meshes_hors_champ:
+            diagnostic += (" · " if diagnostic else "") + \
+                f"{meshes_hors_champ} hors champ"
+        if meshes_omis_budget:
+            diagnostic += (" · " if diagnostic else "") + \
+                f"{meshes_omis_budget} omis budget"
+        if meshes_boites:
+            diagnostic += (" · " if diagnostic else "") + \
+                f"{meshes_boites} boîte(s) repère (sans mesh)"
+        if etat_meshes and etat_meshes.get("phase") == "chargement":
+            hud += " · ⏳ " + (etat_meshes.get("message")
+                               or "chargement des modèles…")
+        elif etat_meshes and etat_meshes.get("bilan"):
+            bilan_hud = etat_meshes["bilan"]
+            hud += (f" · modèles {bilan_hud.get('decodes', 0)}/"
+                    f"{bilan_hud.get('uniques', 0)} · objets "
+                    f"{bilan_hud.get('resolus', 0)}/"
+                    f"{bilan_hud.get('objets_mesh', 0)}")
+            raisons_hud = bilan_hud.get("raisons") or {}
+            if raisons_hud:
+                diagnostic += (" · " if diagnostic else "") + ", ".join(
+                    f"{raison} ×{nb}" for raison, nb in sorted(
+                        raisons_hud.items(), key=lambda kv: -kv[1])[:3])
+        canvas.create_rectangle(8, 8, min(largeur - 8, 18 + len(hud) * 6.4),
+                                30, fill="#101318", outline="")
+        canvas.create_text(14, 19, anchor="w", text=hud, fill="#ffffff",
+                           font=(MONO, 8, "bold"))
+        if diagnostic:
+            texte_diag = "⚠ " + diagnostic
+            canvas.create_rectangle(
+                8, 32, min(largeur - 8, 18 + len(texte_diag) * 6.4),
+                52, fill="#101318", outline="")
+            canvas.create_text(14, 42, anchor="w", text=texte_diag,
+                               fill="#ffd54f", font=(MONO, 8))
+        aide = ("ZQSD avancer caméra (maintenir) · Espace/C "
+                "monter/descendre · W déplacer · E pivoter · "
+                "R agrandir · Ctrl+Z/Y · F focus · molette zoom")
+        canvas.create_rectangle(8, hauteur - 30, largeur - 8, hauteur - 8,
+                                fill="#101318", outline="")
+        canvas.create_text(14, hauteur - 19, anchor="w", text=aide,
+                           fill="#cfefff", font=(MONO, 8))
+        return True
+
+    def _uabea_scene_pivot_change(self, pivot):
+        """Center = gizmo au centre sélection+enfants, Pivot = origine."""
+        self._uabea_scene_pivot_mode = pivot
+        for nom, bouton in getattr(
+                self, "_uabea_scene_boutons_pivot", {}).items():
+            try:
+                bouton.configure(
+                    bg=ACCENT if nom == pivot else "#3f3f3f",
+                    fg=texte_sur_couleur(ACCENT)
+                    if nom == pivot else FG)
+            except Exception:
+                pass
+        self._uabea_preview_draw()
+
+    def _uabea_scene_axes_change(self, axes):
+        """Global = axes du monde, Local = axes de l'objet (Unity)."""
+        self._uabea_scene_axes_mode = axes
+        for nom, bouton in getattr(
+                self, "_uabea_scene_boutons_axes", {}).items():
+            try:
+                bouton.configure(
+                    bg=ACCENT if nom == axes else "#3f3f3f",
+                    fg=texte_sur_couleur(ACCENT)
+                    if nom == axes else FG)
+            except Exception:
+                pass
+        self._uabea_preview_draw()
+
+    def _uabea_scene_outil_change(self, outil):
+        self._uabea_scene_outil = outil
+        for nom_outil, boutons_outil in getattr(
+                self, "_uabea_scene_boutons_outils", {}).items():
+            actif = nom_outil == outil
+            if not isinstance(boutons_outil, (list, tuple)):
+                boutons_outil = [boutons_outil]
+            for bouton_outil in boutons_outil:
+                try:
+                    bouton_outil.configure(
+                        bg=ACCENT if actif else "#3f3f3f",
+                        fg=texte_sur_couleur(ACCENT) if actif else FG)
+                except Exception:
+                    pass
+        libelles = {"view": "✋ View : glisser = orbite, "
+                            "clic droit = déplacer la vue",
+                    "rect": "▭ Rect (T) : glisse les carrés XYZ "
+                            "pour agrandir",
+                    "transform": "⧉ Transform (Y) : glisse les "
+                                 "flèches XYZ",
+                    "move": "✥ Déplacer (W) : glisse les flèches XYZ",
+                    "rotate": "⟳ Pivoter (E) : glisse les cercles XYZ "
+                              "(Ctrl = pas de 15°)",
+                    "scale": "⤢ Agrandir (R) : glisse les cubes XYZ, "
+                             "centre = uniforme (Ctrl = snap)"}
+        self.uabea_statut.set("🎮 " + libelles.get(outil, outil))
+        self._uabea_preview_draw()
+
+    def _uabea_scene_transform_actuel(self, index):
+        modele = getattr(self, "_uabea_modele", None)
+        transform = _uabea_transform_objet(modele, index) \
+            if modele else None
+        return _uabea_transform_valeurs(transform) if transform else None
+
+    def _uabea_scene_pousser_undo(self, index, nom, avant, apres):
+        if avant is None or apres is None or avant == apres:
+            return
+        undo = getattr(self, "_uabea_scene_undo", None)
+        if undo is None:
+            undo = self._uabea_scene_undo = []
+        undo.append({"index": index, "nom": nom,
+                     "avant": avant, "apres": apres})
+        del undo[:-60]
+        self._uabea_scene_redo = []
+
+    def _uabea_scene_undo_redo(self, refaire):
+        source = getattr(self, "_uabea_scene_redo" if refaire
+                         else "_uabea_scene_undo", [])
+        if not source:
+            self._toast("Rien à refaire" if refaire
+                        else "Rien à annuler", "↩")
+            return
+        entree = source.pop()
+        valeurs = entree["apres" if refaire else "avant"]
+        modele = getattr(self, "_uabea_modele", None)
+        try:
+            _uabea_regler_transform_local(
+                modele, entree["index"], position=valeurs["position"],
+                rotation=valeurs["rotation"], scale=valeurs["scale"])
+        except Exception as e:
+            self.uabea_statut.set(f"■ Annuler impossible : {e}")
+            return
+        cible = getattr(self, "_uabea_scene_undo" if refaire
+                        else "_uabea_scene_redo", None)
+        if cible is None:
+            cible = []
+            setattr(self, "_uabea_scene_undo" if refaire
+                    else "_uabea_scene_redo", cible)
+        cible.append(entree)
+        self._uabea_scene_transform_version = getattr(
+            self, "_uabea_scene_transform_version", 0) + 1
+        self._uabea_remplir_liste()
+        self._uabea_afficher_selection(
+            f"objet-{entree['index']}", garder_etat=True,
+            source="scene")
+        self.uabea_statut.set(
+            f"{'↪ Refait' if refaire else '↩ Annulé'} : "
+            f"{entree['nom']} — Ctrl+S pour enregistrer dans l'original")
+        self._uabea_preview_draw()
+
+    def _uabea_preview_recentrer(self):
+        self._uabea_preview_pan = [0.0, 0.0]
+        self._uabea_preview_zoom = 1.0
+        self._uabea_preview_angles = [0.6, 0.45]
+        self._uabea_preview_draw()
+
     def _uabea_preview_press(self, evenement):
-        self.uabea_preview.focus_set()
+        try:
+            evenement.widget.focus_set()
+        except Exception:
+            self.uabea_preview.focus_set()
         self._uabea_preview_dernier = (evenement.x, evenement.y)
+        bouton_souris = getattr(evenement, "num", 1)
+        if getattr(self, "_uabea_preview_mode", "scene") != "scene":
+            # Previewer : glisser gauche = orbite, clic droit /
+            # molette bouton / Shift = déplacer le modèle (pan)
+            pan = bouton_souris in (2, 3) or bool(
+                getattr(evenement, "state", 0) & 0x0001)
+            self._uabea_scene_drag = {
+                "type": "preview_pan" if pan else "preview_orbite",
+                "depart": (evenement.x, evenement.y),
+                "dernier": (evenement.x, evenement.y), "bouge": False}
+            return
+        # Gizmo d'abord : flèche / cercle / cube XYZ selon l'outil
+        if bouton_souris == 1:
+            # centre échelle uniforme en priorité
+            gizmos = sorted(getattr(self, "_uabea_scene_gizmo", []),
+                            key=lambda g: 0 if g["axe"] < 0 else 1)
+            for gizmo in gizmos:
+                ax, ay = gizmo["ecran_origine"]
+                bx, by = gizmo["ecran_bout"]
+                if gizmo["axe"] < 0:
+                    touche = ((evenement.x - ax) ** 2
+                              + (evenement.y - ay) ** 2) ** 0.5 <= 14
+                elif gizmo.get("outil") == "rotate":
+                    touche = ((evenement.x - bx) ** 2
+                              + (evenement.y - by) ** 2) ** 0.5 <= 16
+                else:
+                    touche = self._uabea_distance_segment(
+                        evenement.x, evenement.y, ax, ay, bx, by) <= 11
+                if touche:
+                    dx, dy = bx - ax, by - ay
+                    longueur_px = (dx * dx + dy * dy) ** 0.5 or 1.0
+                    self._uabea_assurer_backup()
+                    import math as _math
+                    # Caméra figée au départ : rayon souris exact
+                    _camera_drag = None
+                    _t_depart = None
+                    _angle_plan_depart = None
+                    try:
+                        _donnees_drag = self._uabea_scene_donnees()
+                        _canvas_drag = \
+                            self._uabea_scene_canvas_actif()
+                        if _donnees_drag and _canvas_drag is not None:
+                            _lw = max(_canvas_drag.winfo_width(), 200)
+                            _lh = max(_canvas_drag.winfo_height(), 120)
+                            _camera_drag = (
+                                self._uabea_scene_camera(
+                                    _donnees_drag, _lw, _lh),
+                                _lw, _lh)
+                            _rayon = _uabea_scene_rayon(
+                                _camera_drag[0], _lw, _lh,
+                                evenement.x, evenement.y)
+                            if gizmo.get("axe_dir"):
+                                _t_depart = \
+                                    _uabea_gizmo_parametre_axe(
+                                        gizmo["origine"],
+                                        gizmo["axe_dir"], _rayon)
+                                _angle_plan_depart = \
+                                    _uabea_gizmo_angle_plan(
+                                        gizmo["origine"],
+                                        gizmo["axe_dir"],
+                                        gizmo["u_dir"],
+                                        gizmo["v_dir"], _rayon)
+                    except Exception:
+                        _camera_drag = None
+                    self._uabea_scene_drag = {
+                        "type": "gizmo", "outil": gizmo.get("outil", "move"),
+                        "axe": gizmo["axe"],
+                        "index": gizmo["index"], "nom": gizmo["nom"],
+                        "origine_monde": gizmo["origine"],
+                        "position_objet": gizmo.get(
+                            "position_objet", gizmo["origine"]),
+                        "axe_delta_local": gizmo.get(
+                            "axe_delta_local"),
+                        "ecran_origine": (ax, ay),
+                        "depart": (evenement.x, evenement.y),
+                        "direction_px": (dx / longueur_px,
+                                         dy / longueur_px),
+                        "px_par_unite": longueur_px / gizmo["longueur"],
+                        "angle_depart": _math.atan2(
+                            evenement.y - ay, evenement.x - ax),
+                        "axe_dir": gizmo.get("axe_dir"),
+                        "u_dir": gizmo.get("u_dir"),
+                        "v_dir": gizmo.get("v_dir"),
+                        "longueur": gizmo.get("longueur") or 1.0,
+                        "camera_drag": _camera_drag,
+                        "t_depart": _t_depart,
+                        "angle_plan_depart": _angle_plan_depart,
+                        "avant": self._uabea_scene_transform_actuel(
+                            gizmo["index"]),
+                        "bouge": False}
+                    return
+        pan = bouton_souris in (2, 3) or bool(
+            getattr(evenement, "state", 0) & 0x0001)
+        self._uabea_scene_drag = {
+            "type": "pan" if pan else "orbite",
+            "depart": (evenement.x, evenement.y),
+            "dernier": (evenement.x, evenement.y), "bouge": False}
 
     def _uabea_preview_drag(self, evenement):
-        dernier = getattr(self, "_uabea_preview_dernier", None)
-        if not dernier:
+        drag = getattr(self, "_uabea_scene_drag", None)
+        if getattr(self, "_uabea_preview_mode", "scene") != "scene":
+            if not drag:
+                return
+            dernier = drag["dernier"]
+            dx, dy = evenement.x - dernier[0], evenement.y - dernier[1]
+            drag["dernier"] = (evenement.x, evenement.y)
+            if drag["type"] == "preview_pan":
+                pan = getattr(self, "_uabea_preview_pan", [0.0, 0.0])
+                self._uabea_preview_pan = [pan[0] + dx, pan[1] - dy]
+            else:
+                self._uabea_preview_angles[0] += dx * 0.01
+                self._uabea_preview_angles[1] = max(
+                    -1.4, min(1.4,
+                              self._uabea_preview_angles[1] + dy * 0.01))
+            self._uabea_preview_draw()
             return
+        if not drag:
+            return
+        if drag["type"] == "gizmo":
+            import math as _math
+            dx = evenement.x - drag["depart"][0]
+            dy = evenement.y - drag["depart"][1]
+            ctrl = bool(getattr(evenement, "state", 0) & 0x0004)
+            modele = getattr(self, "_uabea_modele", None)
+            outil = drag.get("outil", "move")
+            # Delta exact : paramètre le long de l'axe local via le
+            # rayon caméra (repli écran si axe vers la caméra)
+            montant_axe = None
+            angle_plan = None
+            _cam_drag = drag.get("camera_drag")
+            if _cam_drag and drag.get("axe_dir"):
+                try:
+                    _rayon = _uabea_scene_rayon(
+                        _cam_drag[0], _cam_drag[1], _cam_drag[2],
+                        evenement.x, evenement.y)
+                    _t = _uabea_gizmo_parametre_axe(
+                        drag["origine_monde"], drag["axe_dir"],
+                        _rayon)
+                    if _t is not None and \
+                            drag.get("t_depart") is not None:
+                        montant_axe = _t - drag["t_depart"]
+                    angle_plan = _uabea_gizmo_angle_plan(
+                        drag["origine_monde"], drag["axe_dir"],
+                        drag["u_dir"], drag["v_dir"], _rayon)
+                except Exception:
+                    montant_axe = None
+                    angle_plan = None
+            try:
+                if outil == "scale":
+                    avant = drag.get("avant") or {}
+                    echelle_avant = avant.get("scale") or (1, 1, 1)
+                    if drag["axe"] < 0:
+                        facteur = _math.exp(-dy / 120.0)
+                    elif montant_axe is not None:
+                        # tirer vers l'extérieur de l'axe local
+                        # agrandit, vers l'origine réduit
+                        facteur = _math.exp(
+                            montant_axe
+                            / max(1e-6, drag.get("longueur") or 1.0))
+                    else:
+                        montant_px = (dx * drag["direction_px"][0]
+                                      + dy * drag["direction_px"][1])
+                        facteur = _math.exp(montant_px / 140.0)
+                    if ctrl:
+                        facteur = max(0.1, round(facteur * 10) / 10)
+                    facteur = max(0.01, min(100.0, facteur))
+                    nouvelle = list(echelle_avant)
+                    if drag["axe"] < 0:
+                        nouvelle = [max(0.001, v * facteur)
+                                    for v in nouvelle]
+                    else:
+                        nouvelle[drag["axe"]] = max(
+                            0.001, nouvelle[drag["axe"]] * facteur)
+                    _uabea_regler_transform_local(
+                        modele, drag["index"], scale=tuple(nouvelle))
+                    message = (
+                        f"⤢ {drag['nom']} · échelle "
+                        f"({nouvelle[0]:.2f}, {nouvelle[1]:.2f}, "
+                        f"{nouvelle[2]:.2f}) ×{facteur:.2f}")
+                elif outil == "rotate":
+                    avant = drag.get("avant") or {}
+                    rotation_avant = avant.get("rotation") or (0, 0, 0, 1)
+                    if angle_plan is not None and \
+                            drag.get("angle_plan_depart") is not None:
+                        # Angle exact dans le plan du cercle :
+                        # signe correct des deux côtés caméra
+                        angle = angle_plan \
+                            - drag["angle_plan_depart"]
+                        angle = (angle + _math.pi) \
+                            % (2 * _math.pi) - _math.pi
+                    else:
+                        ax, ay = drag["ecran_origine"]
+                        angle = _math.atan2(evenement.y - ay,
+                                            evenement.x - ax) \
+                            - drag["angle_depart"]
+                        # Repli écran : inverser si l'axe pointe
+                        # à l'opposé de la caméra
+                        _signe = 1.0
+                        if _cam_drag and drag.get("axe_dir"):
+                            _vers_cam = tuple(
+                                -v for v in _cam_drag[0]["avant"])
+                            if sum(drag["axe_dir"][i] * _vers_cam[i]
+                                   for i in range(3)) < 0:
+                                _signe = -1.0
+                        angle = -angle * _signe
+                    if ctrl:
+                        pas = _math.radians(15)
+                        angle = round(angle / pas) * pas
+                    _axe_delta = drag.get("axe_delta_local")
+                    if _axe_delta:
+                        _n_delta = _math.sqrt(sum(
+                            v * v for v in _axe_delta)) or 1.0
+                        _sin_d = _math.sin(angle / 2)
+                        delta = tuple(
+                            [_axe_delta[k] / _n_delta * _sin_d
+                             for k in range(3)]
+                            + [_math.cos(angle / 2)])
+                    else:
+                        delta = _uabea_quaternion_axe_angle(
+                            drag["axe"], angle)
+                    nouvelle = _uabea_quaternion_produit(
+                        rotation_avant, delta)
+                    norme = _math.sqrt(sum(v * v for v in nouvelle)) or 1
+                    nouvelle = tuple(v / norme for v in nouvelle)
+                    _uabea_regler_transform_local(
+                        modele, drag["index"], rotation=nouvelle)
+                    message = (
+                        f"⟳ {drag['nom']} · rotation "
+                        f"{'XYZ'[drag['axe']]} "
+                        f"{_math.degrees(angle):+.0f}°")
+                else:
+                    if montant_axe is not None:
+                        montant = montant_axe
+                    else:
+                        montant = (dx * drag["direction_px"][0]
+                                   + dy * drag["direction_px"][1]) \
+                            / max(1e-6, drag["px_par_unite"])
+                    if ctrl:
+                        montant = round(montant * 2) / 2
+                    # Déplacement le long de l'axe LOCAL (direction
+                    # monde), converti en local par le parent
+                    _dir = drag.get("axe_dir") or tuple(
+                        1.0 if i == drag["axe"] else 0.0
+                        for i in range(3))
+                    _base_pos = drag.get("position_objet") or \
+                        drag["origine_monde"]
+                    position = [_base_pos[i] + _dir[i] * montant
+                                for i in range(3)]
+                    _ancienne, locale = _uabea_regler_position_monde(
+                        modele, drag["index"], position)
+                    message = (
+                        f"✥ {drag['nom']} · axe local "
+                        f"{'XYZ'[drag['axe']]} {montant:+.2f} · "
+                        f"locale ({locale[0]:.2f}, {locale[1]:.2f}, "
+                        f"{locale[2]:.2f})")
+            except Exception as e:
+                self.uabea_statut.set(f"■ Gizmo impossible : {e}")
+                self._uabea_scene_drag = None
+                return
+            drag["bouge"] = True
+            self._uabea_scene_transform_version = getattr(
+                self, "_uabea_scene_transform_version", 0) + 1
+            self.uabea_statut.set(
+                "🎮 " + message + " — Ctrl+Z annuler · "
+                "Ctrl+S pour enregistrer dans l'original")
+            self._uabea_preview_draw()
+            return
+        dernier = drag["dernier"]
         dx, dy = evenement.x - dernier[0], evenement.y - dernier[1]
-        self._uabea_preview_dernier = (evenement.x, evenement.y)
-        self._uabea_preview_angles[0] += dx * 0.01
-        self._uabea_preview_angles[1] = max(
-            -1.4, min(1.4, self._uabea_preview_angles[1] + dy * 0.01))
+        drag["dernier"] = (evenement.x, evenement.y)
+        if abs(evenement.x - drag["depart"][0]) \
+                + abs(evenement.y - drag["depart"][1]) > 5:
+            drag["bouge"] = True
+        if drag["type"] == "pan":
+            donnees = self._uabea_scene_donnees()
+            if donnees:
+                canvas = self._uabea_scene_canvas_actif()
+                camera = self._uabea_scene_camera(
+                    donnees, max(canvas.winfo_width(), 200),
+                    max(canvas.winfo_height(), 120))
+                echelle = camera["distance"] / camera["focale"]
+                cible = list(camera["cible"])
+                for i in range(3):
+                    cible[i] += (-dx * camera["droite"][i]
+                                 + dy * camera["haut"][i]) * echelle
+                self._uabea_scene_cible = cible
+                self._uabea_scene_camera_auto = False
+        else:
+            self._uabea_scene_camera_auto = False
+            self._uabea_scene_angles[0] -= dx * 0.008
+            self._uabea_scene_angles[1] = max(
+                -1.45, min(1.45,
+                           self._uabea_scene_angles[1] + dy * 0.008))
         self._uabea_preview_draw()
+
+    def _uabea_preview_release(self, evenement):
+        drag = getattr(self, "_uabea_scene_drag", None)
+        self._uabea_scene_drag = None
+        if getattr(self, "_uabea_preview_mode", "scene") != "scene":
+            return
+        if not drag:
+            return
+        if drag["type"] == "gizmo":
+            if drag.get("bouge"):
+                apres = self._uabea_scene_transform_actuel(drag["index"])
+                self._uabea_scene_pousser_undo(
+                    drag["index"], drag["nom"], drag.get("avant"), apres)
+                self._uabea_remplir_liste()
+                self._uabea_afficher_selection(
+                    f"objet-{drag['index']}", garder_etat=True,
+                    source="scene")
+                verbes = {"move": "déplacé", "rotate": "pivoté",
+                          "scale": "agrandi"}
+                self._toast(
+                    f"Objet {verbes.get(drag.get('outil'), 'modifié')} "
+                    "(Ctrl+Z pour annuler)", "🎮")
+            return
+        if drag["type"] == "orbite" and not drag.get("bouge"):
+            index = self._uabea_scene_pick(evenement.x, evenement.y)
+            if index is not None:
+                self._uabea_afficher_selection(
+                    f"objet-{index}", source="scene")
+                objet = self._uabea_modele["objets"][index]
+                self.uabea_statut.set(
+                    f"🎮 Sélectionné : {objet['nom'] or '(sans nom)'} "
+                    f"· PathID {objet['path_id']} · W déplacer · "
+                    "E pivoter · R agrandir")
 
     def _uabea_preview_wheel(self, evenement):
         delta = getattr(evenement, "delta", 0)
@@ -21300,26 +35105,227 @@ class App(ctk.CTk):
             delta = 120
         elif getattr(evenement, "num", None) == 5:
             delta = -120
-        self._uabea_preview_zoom = max(
-            0.3, min(4.0, self._uabea_preview_zoom
-                     * (1.12 if delta > 0 else 0.89)))
+        if getattr(self, "_uabea_preview_mode", "scene") == "scene":
+            donnees = self._uabea_scene_donnees()
+            distance = getattr(self, "_uabea_scene_distance", None) or \
+                (donnees["distance_defaut"] if donnees else 10.0)
+            self._uabea_scene_distance = max(
+                0.5, distance * (0.88 if delta > 0 else 1.14))
+            self._uabea_scene_camera_auto = False
+        else:
+            self._uabea_preview_zoom = max(
+                0.3, min(4.0, self._uabea_preview_zoom
+                         * (1.12 if delta > 0 else 0.89)))
+        self._uabea_preview_draw()
+        return "break"
+
+    def _uabea_scene_echelle_clavier(self, facteur):
+        index = self._uabea_index_selection()
+        modele = getattr(self, "_uabea_modele", None)
+        if index is None or not modele:
+            self._toast("Clique d'abord un objet", "🎮")
+            return
+        try:
+            index_go, _go = _uabea_trouver_go(modele, index)
+        except Exception:
+            index_go = index
+        avant = self._uabea_scene_transform_actuel(index_go)
+        if avant is None:
+            return
+        self._uabea_assurer_backup()
+        nouvelle = tuple(max(0.001, v * facteur)
+                         for v in avant["scale"])
+        _uabea_regler_transform_local(
+            modele, index_go, scale=nouvelle)
+        apres = self._uabea_scene_transform_actuel(index_go)
+        nom = modele["objets"][index_go].get("nom") or "objet"
+        self._uabea_scene_pousser_undo(index_go, nom, avant, apres)
+        self._uabea_scene_transform_version = getattr(
+            self, "_uabea_scene_transform_version", 0) + 1
+        self._uabea_remplir_liste()
+        self._uabea_afficher_selection(
+            f"objet-{index_go}", garder_etat=True, source="scene")
+        self.uabea_statut.set(
+            f"⤢ {nom} · échelle ({nouvelle[0]:.2f}, "
+            f"{nouvelle[1]:.2f}, {nouvelle[2]:.2f}) — "
+            "Ctrl+Z annuler · Ctrl+S pour écrire")
         self._uabea_preview_draw()
 
+    def _uabea_scene_touche_relachee(self, touche):
+        maintenues = getattr(
+            self, "_uabea_scene_touches_maintenues", None)
+        if maintenues:
+            maintenues.discard(touche)
+
+    def _uabea_scene_avancer_camera(self, dt):
+        """Avance caméra selon les touches ZQSD maintenues."""
+        maintenues = getattr(
+            self, "_uabea_scene_touches_maintenues", set())
+        if not maintenues:
+            return False
+        donnees = self._uabea_scene_donnees()
+        canvas = self._uabea_scene_canvas_actif()
+        if not donnees or canvas is None:
+            return False
+        camera = self._uabea_scene_camera(
+            donnees, max(canvas.winfo_width(), 200),
+            max(canvas.winfo_height(), 120))
+        avant_sol = [camera["avant"][0], 0.0, camera["avant"][2]]
+        norme = (avant_sol[0] ** 2 + avant_sol[2] ** 2) ** 0.5 or 1.0
+        avant_sol = [v / norme for v in avant_sol]
+        droite = list(camera["droite"])
+        vecteurs = {
+            "z": avant_sol, "haut": avant_sol,
+            "s": [-v for v in avant_sol],
+            "bas": [-v for v in avant_sol],
+            "d": droite, "droite": droite,
+            "q": [-v for v in droite], "a": [-v for v in droite],
+            "gauche": [-v for v in droite],
+            "space": [0.0, 1.0, 0.0], "pageup": [0.0, 1.0, 0.0],
+            "c": [0.0, -1.0, 0.0], "pagedown": [0.0, -1.0, 0.0]}
+        cible = list(camera["cible"])
+        vitesse = max(1.0, camera["distance"] * 0.9) * dt
+        bouge = False
+        for touche in list(maintenues):
+            vecteur = vecteurs.get(touche)
+            if vecteur:
+                for i in range(3):
+                    cible[i] += vecteur[i] * vitesse
+                bouge = True
+        if bouge:
+            self._uabea_scene_cible = cible
+            self._uabea_scene_camera_auto = False
+            self._uabea_preview_draw()
+        return bouge
+
+    def _uabea_scene_boucle_zqsd(self):
+        if not getattr(self, "_uabea_scene_touches_maintenues",
+                       None):
+            self._uabea_scene_boucle_clavier = False
+            return
+        self._uabea_scene_avancer_camera(0.033)
+        self.after(33, self._uabea_scene_boucle_zqsd)
+
+    def _uabea_scene_clavier_global(self):
+        """ZQSD même après un clic Hierarchy/Inspector.
+
+        bind_all gardé : seulement Scene visible, jamais pendant
+        une saisie (Entry/Text), jamais avec Ctrl/Alt.
+        """
+        if getattr(self, "_uabea_scene_clavier_global_lie", False):
+            return
+        self._uabea_scene_clavier_global_lie = True
+        touches = {"z", "q", "s", "d", "a", "space", "c",
+                   "up", "down", "left", "right", "prior", "next"}
+        noms = {"up": "haut", "down": "bas", "left": "gauche",
+                "right": "droite", "prior": "pageup",
+                "next": "pagedown", "space": "space"}
+        def _garde(evenement):
+            if getattr(self, "_uabea_preview_mode", "") != "scene":
+                return None
+            if evenement.state & 0x0004 or evenement.state & 0x0008:
+                return None
+            canvas = self._uabea_scene_canvas_actif()
+            if canvas is None or evenement.widget is canvas:
+                return None  # le canvas gère déjà
+            try:
+                if not canvas.winfo_ismapped():
+                    return None
+                classe = evenement.widget.winfo_class()
+            except Exception:
+                return None
+            if classe in ("Entry", "TEntry", "Text", "TCombobox",
+                          "Spinbox", "TSpinbox"):
+                return None
+            touche = (evenement.keysym or "").lower()
+            return noms.get(touche, touche) if touche in touches \
+                else None
+        def _presse(evenement):
+            touche = _garde(evenement)
+            if touche:
+                self._uabea_preview_touche(touche)
+                return "break"
+        def _relache(evenement):
+            touche = _garde(evenement)
+            if touche:
+                self._uabea_scene_touche_relachee(touche)
+                return "break"
+        self.bind_all("<KeyPress>", _presse, add="+")
+        self.bind_all("<KeyRelease>", _relache, add="+")
+
     def _uabea_preview_touche(self, touche):
-        pas = 0.5
-        pan = getattr(self, "_uabea_preview_pan", [0.0, 0.0])
-        if touche == "a": pan[0] -= pas
-        elif touche == "d": pan[0] += pas
-        elif touche == "w": pan[1] += pas
-        elif touche == "s": pan[1] -= pas
-        elif touche == "q": self._uabea_preview_zoom *= 0.9
-        elif touche == "e": self._uabea_preview_zoom *= 1.1
+        if getattr(self, "_uabea_preview_mode", "scene") == "scene":
+            # Outils façon Unity
+            if touche == "w":
+                self._uabea_scene_outil_change("move"); return
+            if touche == "e":
+                self._uabea_scene_outil_change("rotate"); return
+            if touche == "r":
+                self._uabea_scene_outil_change("scale"); return
+            if touche == "f":
+                self._uabea_scene_focus(); return
+            if touche in ("plus", "equal"):
+                self._uabea_scene_echelle_clavier(1.1); return
+            if touche in ("minus", "underscore"):
+                self._uabea_scene_echelle_clavier(1 / 1.1); return
+            # ZQSD (AZERTY) : Z avancer, Q gauche, S reculer,
+            # D droite, maintenus = avance continue. A = gauche
+            # aussi (WASD), Espace monter, C descendre. W/E/R
+            # restent les outils Unity déplacer/pivoter/agrandir.
+            if touche in ("z", "q", "s", "d", "a", "space", "c",
+                          "haut", "bas", "gauche", "droite",
+                          "pageup", "pagedown"):
+                maintenues = getattr(
+                    self, "_uabea_scene_touches_maintenues", None)
+                if maintenues is None:
+                    maintenues = \
+                        self._uabea_scene_touches_maintenues = set()
+                maintenues.add(touche)
+                if getattr(self, "_uabea_scene_natif_actif", False):
+                    # Le thread de rendu integre ZQSD a 240 Hz ;
+                    # pas de boucle Tk 33 ms ni de pas initial.
+                    self._uabea_scene_camera_auto = False
+                    renderer_n = getattr(
+                        self, "_uabea_scene_natif_renderer", None)
+                    if renderer_n is not None:
+                        renderer_n.maj_etat(touches=maintenues)
+                else:
+                    self._uabea_scene_avancer_camera(0.05)
+                    if not getattr(
+                            self, "_uabea_scene_boucle_clavier", False):
+                        self._uabea_scene_boucle_clavier = True
+                        self.after(33, self._uabea_scene_boucle_zqsd)
+            return
+        # Previewer : flèches/ZQSD déplacent le modèle, E zoom
+        pan = list(getattr(self, "_uabea_preview_pan", [0.0, 0.0]))
+        pas = 18
+        if touche in ("a", "q", "gauche"): pan[0] -= pas
+        elif touche in ("d", "droite"): pan[0] += pas
+        elif touche in ("w", "z", "haut"): pan[1] += pas
+        elif touche in ("s", "bas"): pan[1] -= pas
+        elif touche == "c":
+            self._uabea_preview_zoom = max(
+                0.3, self._uabea_preview_zoom * 0.9)
+        elif touche == "e":
+            self._uabea_preview_zoom = min(
+                4.0, self._uabea_preview_zoom * 1.1)
+        elif touche in ("plus", "equal"):
+            self._uabea_preview_zoom = min(
+                4.0, self._uabea_preview_zoom * 1.1)
+        elif touche in ("minus", "underscore"):
+            self._uabea_preview_zoom = max(
+                0.3, self._uabea_preview_zoom * 0.9)
+        elif touche == "r":
+            self._uabea_preview_recentrer(); return
+        elif touche == "f":
+            self._uabea_preview_recentrer(); return
         self._uabea_preview_pan = pan
         self._uabea_preview_draw()
 
     def _uabea_preview_3d(self, canvas, largeur, hauteur):
-        """Vrai modèle 3D de l'objet cliqué : faces ombrées,
-        matériau/texture, orbite (glisser) et zoom (molette)."""
+        """Vrai modèle 3D de l'objet cliqué : faces en gris
+        neutre uniforme, éclairage seulement, orbite et zoom.
+        Sans textures ni couleurs de matériau/sommets."""
         import math
         modele = getattr(self, "_uabea_modele", None)
         iid = getattr(self, "_uabea_selection", None)
@@ -21329,8 +35335,11 @@ class App(ctk.CTk):
         index = int(iid.split("-", 1)[1])
         if not 0 <= index < len(modele["objets"]):
             return False
-        cle = (id(modele), index, len(modele["objets"]),
-               len(modele["objets"][index]["payload"]))
+        cle = (self._uabea_scene_modele_token(modele),
+               modele.get("chemin", ""), index, len(modele["objets"]),
+               len(modele["objets"][index]["payload"]),
+               getattr(self, "_uabea_scene_revision", 0),
+               getattr(self, "_uabea_scene_transform_version", 0))
         cache = getattr(self, "_uabea_preview_3d_cache", None)
         if cache and cache[0] == cle:
             modele_3d, erreur = cache[1], cache[2]
@@ -21342,12 +35351,23 @@ class App(ctk.CTk):
                 modele_3d, erreur = None, str(e)
             self._uabea_preview_3d_cache = (cle, modele_3d, erreur)
         if not modele_3d:
-            if erreur:
-                canvas.create_text(
-                    largeur / 2, 24, width=largeur - 40,
-                    text=f"🧊 Modèle 3D non décodé : {erreur}",
-                    fill="#ffffff", font=(FONT, 9, "bold"))
-            return False
+            objet_sel = modele["objets"][index]
+            nom_sel = objet_sel.get("nom") or objet_sel.get("type")
+            canvas.create_rectangle(
+                18, hauteur / 2 - 58, largeur - 18, hauteur / 2 + 58,
+                fill="#1c242e", outline="#ffffff", width=1)
+            canvas.create_text(
+                largeur / 2, hauteur / 2, width=largeur - 70,
+                text=(f"🧊 {nom_sel}\n"
+                      + (f"Modèle 3D non décodé : {erreur}"
+                         if erreur else
+                         "Aucun MeshFilter/Mesh 3D sur cet objet "
+                         "(Empty, Light, Camera, script…)") +
+                      "\nClique un objet avec un mesh, ou ouvre "
+                      "🎮 Scene 3D pour toute la scène."),
+                fill="#ffffff", font=(FONT, 10, "bold"),
+                justify="center")
+            return True  # message clair, pas de faux cube/points
         # Bornes + centre
         tous = [p for partie in modele_3d["parties"]
                 for p in partie["sommets"]]
@@ -21356,59 +35376,111 @@ class App(ctk.CTk):
         mins = [min(p[i] for p in tous) for i in range(3)]
         maxs = [max(p[i] for p in tous) for i in range(3)]
         centre = [(mins[i] + maxs[i]) / 2 for i in range(3)]
-        rayon = max(maxs[i] - mins[i] for i in range(3)) / 2 or 1.0
+        rayon = max(0.05, 0.5 * sum(
+            (maxs[i] - mins[i]) ** 2 for i in range(3)) ** 0.5)
+        # Nouveau modèle cliqué : recentrer (pan/zoom à zéro)
+        if getattr(self, "_uabea_preview_pour", None) != index:
+            self._uabea_preview_pour = index
+            self._uabea_preview_pan = [0.0, 0.0]
+            self._uabea_preview_zoom = 1.0
         ax, ay = self._uabea_preview_angles
         pan = getattr(self, "_uabea_preview_pan", [0.0, 0.0])
-        echelle = min(largeur, hauteur) * 0.42 / rayon \
-            * self._uabea_preview_zoom
         cosx, sinx = math.cos(ax), math.sin(ax)
         cosy, siny = math.cos(ay), math.sin(ay)
-        def projeter(p):
+        def tourner(p):
             x, y, z = p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]
             x1 = x * cosx - z * sinx
             z1 = x * sinx + z * cosx
             y1 = y * cosy - z1 * siny
             z2 = y * siny + z1 * cosy
-            # perspective légère
-            facteur = 1.0 + z2 / (rayon * 6.0)
-            return (largeur / 2 + pan[0] * 12 + x1 * echelle * facteur,
-                    hauteur * 0.52 - pan[1] * 12 - y1 * echelle * facteur,
+            return x1, y1, z2
+        # Cadrage exact : TOUS les sommets tournés, perspective
+        # comprise dans les bornes. Avant, bornes échantillonnées
+        # sans perspective : haut/côtés du modèle coupés par la
+        # fenêtre, surtout les modèles hauts ou échelle parent.
+        cadrage = _uabea_cadrage_preview(
+            [tourner(p) for p in tous], rayon, largeur, hauteur,
+            zoom=self._uabea_preview_zoom, pan=pan)
+        distance_cam = cadrage["distance"]
+        echelle = cadrage["echelle"]
+        origine_x = cadrage["origine_x"]
+        origine_y = cadrage["origine_y"]
+        def projeter(p):
+            x1, y1, z2 = tourner(p)
+            facteur = distance_cam / (distance_cam - z2)
+            return (origine_x + x1 * echelle * facteur,
+                    origine_y - y1 * echelle * facteur,
                     z2)
-        # Textures décodées une fois (cache par objet texture)
-        textures = getattr(self, "_uabea_preview_textures", None)
-        if textures is None:
-            textures = self._uabea_preview_textures = {}
         faces = []
         total_triangles = modele_3d["triangles"]
-        limite = 15000
-        pas = max(1, total_triangles // limite) \
-            if total_triangles > limite else 1
-        compteur = 0
-        lumiere = (-0.45, 0.75, 0.65)
+        limite = 20000
+        lod_actif = total_triangles > limite
+        lumiere = _UABEA_LUMIERE_DIR
         for partie in modele_3d["parties"]:
             sommets = partie["sommets"]
-            uvs = partie.get("uvs")
-            texture_rgba = None
-            texture_objet = partie.get("texture")
-            if texture_objet is not None:
-                cle_tex = (id(texture_objet),
-                           len(texture_objet["payload"]))
-                if cle_tex not in textures:
-                    try:
-                        _uabea_decoder_objet(
-                            texture_objet["sf"], texture_objet,
-                            complet=True)
-                        textures[cle_tex] = _uabea_texture_rgba(
-                            modele, texture_objet)
-                    except Exception:
-                        textures[cle_tex] = None
-                texture_rgba = textures[cle_tex]
+            uvs = None  # sans textures : pas d'UV
+            couleurs_partie = None  # gris neutre, éclairage seul
+            normales_partie = partie.get("normales")
+            triangles_partie = partie["triangles"]
+            if lod_actif and triangles_partie:
+                # LOD par regroupement, part proportionnelle :
+                # surface couverte, plus de rayures 1 triangle/N.
+                plafond = max(200, int(
+                    limite * len(triangles_partie)
+                    / max(1, total_triangles)))
+                if len(triangles_partie) > plafond:
+                    palier = max(200, 1 << plafond.bit_length())
+                    cache_lod = partie.setdefault(
+                        "_lod_preview", {})
+                    lod = cache_lod.get(palier)
+                    if lod is None:
+                        if len(cache_lod) > 4:
+                            cache_lod.clear()
+                        lod = _uabea_lod_clustering(
+                            sommets, triangles_partie, None, palier,
+                            couleurs_partie, normales_partie)
+                        cache_lod[palier] = lod
+                    (sommets, uvs, triangles_partie,
+                     _couleurs_lod_ignorees) = lod[:4]
+                    couleurs_partie = None  # gris neutre
+                    normales_partie = lod[4] if len(lod) > 4 else None
+            # Mesh fermé : faces arrière éliminées (moitié de
+            # polygones, modèle plein au lieu de transparent).
+            ferme = partie.get("_preview_ferme")
+            if ferme is None:
+                _soudes = {}
+                _ids = []
+                _tol = max(rayon, 1e-9) * 1e-5
+                for _pos in partie["sommets"]:
+                    _cle_pos = tuple(round(v / _tol) for v in _pos)
+                    _ids.append(_soudes.setdefault(
+                        _cle_pos, len(_soudes)))
+                _aretes = {}
+                for _tri in partie["triangles"]:
+                    for _a, _b in ((_ids[_tri[0]], _ids[_tri[1]]),
+                                   (_ids[_tri[1]], _ids[_tri[2]]),
+                                   (_ids[_tri[2]], _ids[_tri[0]])):
+                        _cle = (_a, _b) if _a < _b else (_b, _a)
+                        _aretes[_cle] = _aretes.get(_cle, 0) + 1
+                ferme = bool(_aretes) and all(
+                    v == 2 for v in _aretes.values())
+                partie["_preview_ferme"] = ferme
+            # Gris neutre uniforme, tous sous-meshs : la couleur
+            # du matériau n'est pas appliquée (non demandée),
+            # seul l'éclairage module le gris.
+            def _prep_materiau_p(sous_index):
+                return (1.0, 1.0, 1.0)  # albédo dans la formule
             projetes = [projeter(p) for p in sommets]
-            for tri in partie["triangles"]:
-                compteur += 1
-                if pas > 1 and compteur % pas:
-                    continue
+            for tri in triangles_partie:
                 a, b, c = tri[0], tri[1], tri[2]
+                sous_index = tri[3] if len(tri) > 3 else 0
+                if ferme:
+                    _aire = ((projetes[b][0] - projetes[a][0])
+                             * (projetes[c][1] - projetes[a][1])
+                             - (projetes[c][0] - projetes[a][0])
+                             * (projetes[b][1] - projetes[a][1]))
+                    if _aire >= 0:
+                        continue
                 pa, pb, pc = sommets[a], sommets[b], sommets[c]
                 ux, uy, uz = (pb[0] - pa[0], pb[1] - pa[1],
                               pb[2] - pa[2])
@@ -21417,70 +35489,154 @@ class App(ctk.CTk):
                 nx = uy * vz - uz * vy
                 ny = uz * vx - ux * vz
                 nz = ux * vy - uy * vx
-                # normale en espace vue (même rotation que projeter)
                 nx1 = nx * cosx - nz * sinx
                 nz1 = nx * sinx + nz * cosx
                 ny1 = ny * cosy - nz1 * siny
                 nz2 = ny * siny + nz1 * cosy
                 norme = math.sqrt(nx1 * nx1 + ny1 * ny1 + nz2 * nz2) \
                     or 1.0
-                eclairage = abs(
-                    (nx1 * lumiere[0] + ny1 * lumiere[1]
-                     + nz2 * lumiere[2]) / norme)
-                intensite = 0.38 + 0.62 * eclairage
-                rouge, vert, bleu = partie["couleur"]
-                if texture_rgba is not None and uvs:
-                    larg_t, haut_t, rgba_t, _info = texture_rgba
-                    u = (uvs[a][0] + uvs[b][0] + uvs[c][0]) / 3
-                    v = (uvs[a][1] + uvs[b][1] + uvs[c][1]) / 3
-                    tx = min(larg_t - 1, max(0, int(u * larg_t)))
-                    ty = min(haut_t - 1,
-                             max(0, int((1.0 - v) * haut_t)))
-                    pos_t = (ty * larg_t + tx) * 4
-                    rouge *= rgba_t[pos_t] / 255.0
-                    vert *= rgba_t[pos_t + 1] / 255.0
-                    bleu *= rgba_t[pos_t + 2] / 255.0
-                couleur = "#%02x%02x%02x" % (
-                    min(255, int(rouge * intensite * 255)),
-                    min(255, int(vert * intensite * 255)),
-                    min(255, int(bleu * intensite * 255)))
+                _n_face_p = (nx1 / norme, ny1 / norme, nz2 / norme)
+                if _n_face_p[2] < 0:
+                    _n_face_p = tuple(-v for v in _n_face_p)
+                vc_face_p = _uabea_eclairage_unity(
+                    _n_face_p, vue=(0.0, 0.0, 1.0))
+                couleur_mat = _prep_materiau_p(sous_index)
+                _cols_p = []
+                for q in (a, b, c):
+                    _base_c = couleurs_partie[q] \
+                        if couleurs_partie \
+                        and q < len(couleurs_partie) \
+                        else (1.0, 1.0, 1.0)
+                    _int_s = None
+                    if normales_partie and q < len(normales_partie) \
+                            and normales_partie[q] is not None \
+                            and len(normales_partie[q]) >= 3:
+                        _n = normales_partie[q]
+                        _nx = _n[0] * cosx - _n[2] * sinx
+                        _nz = _n[0] * sinx + _n[2] * cosx
+                        _ny = _n[1] * cosy - _nz * siny
+                        _nz2 = _n[1] * siny + _nz * cosy
+                        _nn = (_nx * _nx + _ny * _ny
+                               + _nz2 * _nz2) ** 0.5
+                        if _nn > 1e-9:
+                            _n_s_p = (_nx / _nn, _ny / _nn, _nz2 / _nn)
+                        if _n_s_p[2] < 0:
+                            _n_s_p = tuple(-v for v in _n_s_p)
+                        _int_s = _uabea_eclairage_unity(
+                            _n_s_p, vue=(0.0, 0.0, 1.0))
+                    _cols_p.append(_int_s)
+                if all(_cols_p):
+                    vc_p = tuple(
+                        sum(_cols_p[k][ch] for k in range(3)) / 3
+                        for ch in range(3))
+                else:
+                    vc_p = vc_face_p
                 points = []
                 profondeur = 0.0
                 for sommet in (a, b, c):
                     sx, sy, sz = projetes[sommet]
                     points += [sx, sy]
                     profondeur += sz
+                couleur = "#%02x%02x%02x" % tuple(
+                    min(255, int(couleur_mat[ch] * vc_p[ch] * 255))
+                    for ch in range(3))
                 faces.append((profondeur / 3, points, couleur))
-        faces.sort(key=lambda f: f[0])
-        contour = "#12303f" if len(faces) <= 8000 else ""
-        for _prof, points, couleur in faces:
-            canvas.create_polygon(
-                *points, fill=couleur, outline=contour, width=1)
+        faces.sort(key=lambda f: f[0], reverse=True)  # loin -> proche
+        contour = "#2b2b2b" if len(faces) <= 8000 else ""
+        _pil_ok = False
+        try:
+            from PIL import Image as _PI, ImageDraw as _PD, \
+                ImageTk as _PT
+            _img_p = _PI.new("RGBA", (largeur, hauteur),
+                             (0, 0, 0, 0))
+            _draw_p = _PD.Draw(_img_p)
+            def _rgb_p(hexa):
+                hexa = str(hexa or "#888888").lstrip("#")
+                return tuple(int(hexa[i:i + 2], 16)
+                             for i in (0, 2, 4)) \
+                    if len(hexa) == 6 else (136, 136, 136)
+            for _face_p in faces:
+                _prof, points, couleur = _face_p[:3]
+                _pts_p = [(points[i], points[i + 1])
+                          for i in range(0, len(points) - 1, 2)]
+                if len(_pts_p) < 3:
+                    continue
+                _draw_p.polygon(
+                    _pts_p, fill=_rgb_p(couleur) + (255,),
+                    outline=_rgb_p(contour) + (255,)
+                    if contour else None)
+            self._uabea_preview_photo = _PT.PhotoImage(_img_p)
+            canvas.create_image(
+                0, 0, anchor="nw",
+                image=self._uabea_preview_photo)
+            _pil_ok = True
+        except Exception:
+            _pil_ok = False
+        if not _pil_ok:
+            for _face_p in faces:
+                _prof, points, couleur = _face_p[:3]
+                canvas.create_polygon(
+                    *points, fill=couleur, outline=contour, width=1)
         partie0 = modele_3d["parties"][0]
         details = [f"🧊 {modele_3d['nom']}",
                    f"{modele_3d['sommets']} sommets",
                    f"{total_triangles} triangles"]
         if len(modele_3d["parties"]) > 1:
             details.append(f"{len(modele_3d['parties'])} parties")
-        if partie0.get("materiau"):
-            details.append(f"matériau {partie0['materiau']}")
-        if partie0.get("texture") is not None:
-            details.append(
-                f"texture {partie0['texture'].get('nom') or ''}")
-        if pas > 1:
-            details.append(f"rendu échantillonné 1/{pas}")
+        _noms_mat = [m[0] for m in partie0.get("materiaux") or []
+                     if m and m[0]]
+        if _noms_mat:
+            details.append("matériau(x) " + " + ".join(_noms_mat))
+        if lod_actif:
+            details.append("LOD sans trous")
         canvas.create_rectangle(
             8, hauteur - 30, largeur - 8, hauteur - 8,
-            fill="#0b3a52", outline="")
+            fill="#101318", outline="")
         canvas.create_text(
             14, hauteur - 19, anchor="w",
             text=" · ".join(details)
-            + " · drag = orbit · scroll = zoom",
+            + " · glisser orbite · clic droit déplacer · "
+              "molette zoom · double-clic recentrer",
             fill="#cfefff", font=(MONO, 8))
         return True
 
-    def _uabea_preview_draw(self):
-        canvas = getattr(self, "uabea_preview", None)
+    def _uabea_preview_draw(self, force=False):
+        # Natif direct : pas de coalescence 8 ms, pas de cache
+        # image statique, pas de canvas.delete : on pousse l'etat
+        # au thread de rendu 240 Hz (angles/cible partages).
+        if getattr(self, "_uabea_scene_natif_actif", False) and \
+                getattr(self, "_uabea_preview_mode", "scene") \
+                == "scene":
+            canvas_n = self._uabea_scene_canvas_actif()
+            if canvas_n is not None:
+                try:
+                    self._uabea_scene_draw(
+                        canvas_n,
+                        max(canvas_n.winfo_width(), 200),
+                        max(canvas_n.winfo_height(), 120))
+                except Exception:
+                    pass
+                return
+        # Coalescence ~60 images/s : pendant un glisser, les
+        # événements souris arrivent plus vite que le dessin ; on
+        # ne garde que la dernière image demandée.
+        import time as _temps
+        maintenant = _temps.perf_counter()
+        if not force and maintenant - getattr(
+                self, "_uabea_scene_dernier_dessin", 0.0) < 0.008:
+            if getattr(self, "_uabea_scene_dessin_planifie", None) is None:
+                def _dessin_differe():
+                    self._uabea_scene_dessin_planifie = None
+                    self._uabea_preview_draw(force=True)
+                self._uabea_scene_dessin_planifie = self.after(
+                    8, _dessin_differe)
+            return
+        self._uabea_scene_dernier_dessin = maintenant
+        debut_dessin = maintenant
+        canvas = self._uabea_scene_canvas_actif() \
+            if (getattr(self, "_uabea_preview_mode", "scene") == "scene"
+                or getattr(self, "_uabea_scene_plein_ecran", False)) \
+            else getattr(self, "uabea_preview", None)
         if canvas is None:
             return
         try:
@@ -21488,18 +35644,92 @@ class App(ctk.CTk):
             hauteur = max(canvas.winfo_height(), 120)
         except Exception:
             return
+        if getattr(self, "_uabea_preview_mode", "scene") == "scene":
+            # Image statique en cache : rien n'a changé (caméra,
+            # sélection, révision), on garde l'image affichée au
+            # lieu de tout redessiner.
+            _cle_image = (
+                largeur, hauteur,
+                tuple(round(float(v), 4) for v in
+                      getattr(self, "_uabea_scene_angles",
+                              [0.65, 0.48])),
+                tuple(round(float(v), 3) for v in
+                      (getattr(self, "_uabea_scene_cible", None)
+                       or (0, 0, 0))),
+                round(float(getattr(
+                    self, "_uabea_scene_distance", 0) or 0), 3),
+                getattr(self, "_uabea_selection", None),
+                getattr(self, "_uabea_scene_outil", "move"),
+                getattr(self, "_uabea_scene_etiquettes", False),
+                getattr(self, "_uabea_scene_revision", 0),
+                getattr(self, "_uabea_scene_transform_version", 0),
+                getattr(self, "_uabea_filtre_fichier", ""),
+                self._uabea_scene_modele_token(
+                    getattr(self, "_uabea_modele", None)),
+                getattr(self, "_uabea_fichier", ""))
+            if not force and _cle_image == getattr(
+                    self, "_uabea_scene_image_cle", None) and \
+                    getattr(self, "_uabea_scene_photo", None) \
+                    is not None:
+                return
+            self._uabea_scene_image_cle = _cle_image
         canvas.delete("all")
-        canvas.create_rectangle(0, 0, largeur, hauteur, fill="#159cd8",
+        if getattr(self, "_uabea_preview_mode", "scene") == "scene":
+            try:
+                self._uabea_scene_draw(canvas, largeur, hauteur)
+                self._uabea_scene_dessiner_etiquettes(
+                    canvas, largeur, hauteur)
+                self._uabea_scene_derniere_erreur = ""
+            except Exception as e:
+                # Traceback complète au journal + diagnostic
+                # copiable (une fois par erreur, pas par image) :
+                # « NoneType get » seul ne dit pas quelle ligne.
+                detail_erreur = traceback.format_exc()
+                if detail_erreur != getattr(
+                        self, "_uabea_scene_derniere_erreur", ""):
+                    self._uabea_scene_derniere_erreur = detail_erreur
+                    _journal_demarrage(
+                        "Scene 3D ERREUR\n" + detail_erreur)
+                    _signaler_crash(
+                        f"Erreur dessin Scene 3D : {e}",
+                        detail_erreur)
+                    modele_err = getattr(self, "_uabea_modele", None)
+                    if isinstance(modele_err, dict):
+                        modele_err["_scene_diagnostic"] = (
+                            (modele_err.get("_scene_diagnostic") or "")
+                            + "\n\nDernière erreur Scene 3D :\n"
+                            + detail_erreur)
+                canvas.create_rectangle(
+                    0, 0, largeur, hauteur, fill="#20242a", outline="")
+                canvas.create_text(
+                    largeur / 2, hauteur / 2, width=largeur - 50,
+                    text=(f"🎮 Scene 3D impossible : {e}\n"
+                          "Clique « ⛔ Crash » en haut pour copier "
+                          "pourquoi ça a crashé"),
+                    fill="#ffffff", font=(FONT, 10, "bold"),
+                    justify="center")
+            # FPS mesuré pour le HUD seulement : pleine qualité
+            # fixe, aucune adaptation du rendu selon la durée.
+            duree_ms = (_temps.perf_counter() - debut_dessin) * 1000
+            fps = 1000.0 / max(duree_ms, 1.0)
+            ancien_fps = getattr(self, "_uabea_scene_fps", 0.0)
+            self._uabea_scene_fps = fps if not ancien_fps else \
+                ancien_fps * 0.65 + fps * 0.35
+            fps_txt = getattr(self, "_uabea_scene_fps_txt", None)
+            if fps_txt is not None:
+                fps_txt.set(f"{self._uabea_scene_fps:.0f} FPS")
+            return
+        # Fond propre : sombre uni, léger halo central, pas de
+        # grille bleue bizarre derrière le modèle.
+        canvas.create_rectangle(0, 0, largeur, hauteur, fill="#14181d",
                                 outline="")
-        # sol en grille, horizon comme la capture
-        horizon = hauteur * 0.62
-        for i in range(-8, 9):
-            canvas.create_line(largeur / 2 + i * largeur * 0.06, horizon,
-                               largeur / 2 + i * largeur * 0.22, hauteur,
-                               fill="#0f7fb4")
-        for j in range(5):
-            y = horizon + (hauteur - horizon) * (j / 4) ** 1.6
-            canvas.create_line(0, y, largeur, y, fill="#0f7fb4")
+        for rayon_halo, teinte in ((0.46, "#1a2027"), (0.34, "#1f2731"),
+                                   (0.22, "#242e3a")):
+            r_h = min(largeur, hauteur) * rayon_halo
+            canvas.create_oval(
+                largeur / 2 - r_h, hauteur / 2 - r_h,
+                largeur / 2 + r_h, hauteur / 2 + r_h,
+                fill=teinte, outline="")
         # Texture/Sprite sélectionné : vrai aperçu image
         modele_prev = getattr(self, "_uabea_modele", None)
         iid_prev = getattr(self, "_uabea_selection", None)
@@ -21576,7 +35806,7 @@ class App(ctk.CTk):
                 canvas.create_oval(sx - rayon, sy - rayon, sx + rayon,
                                    sy + rayon,
                                    fill=ACCENT if choisi else "#ffffff",
-                                   outline="#0b3a52")
+                                   outline="#101318")
                 if choisi or len(positions) <= 25:
                     canvas.create_text(
                         sx, sy - rayon - 8, text=point["nom"],
@@ -21585,7 +35815,7 @@ class App(ctk.CTk):
             canvas.create_text(
                 14, hauteur - 14, anchor="w",
                 text=f"🌐 Scène : {len(positions)} GameObject(s) · "
-                     "drag = orbit · scroll = zoom · WASD/QE",
+                     "drag = orbit · scroll = zoom · ZQSD",
                 fill="#cfefff", font=(MONO, 8))
             return
         # cube filaire orbital = repère de l'objet sélectionné
@@ -21617,9 +35847,9 @@ class App(ctk.CTk):
             canvas.create_text(largeur / 2, hauteur * 0.48 + taille + 22,
                                text=nom, fill="#ffffff",
                                font=(FONT, 11, "bold"))
-        aide = "drag = orbit · scroll = zoom · WASD move · Q/E down/up · shift = fast"
+        aide = "glisser orbite · clic droit déplacer · molette zoom · double-clic recentrer"
         canvas.create_rectangle(8, 8, 8 + len(aide) * 6.2, 28,
-                                fill="#0b3a52", outline="")
+                                fill="#101318", outline="")
         canvas.create_text(14, 18, text=aide, anchor="w", fill="#cfefff",
                            font=(MONO, 8))
     def _uabea_selection_changee(self, _evenement=None):
@@ -21633,10 +35863,13 @@ class App(ctk.CTk):
                 getattr(self, "_uabea_modele", None))
             return
         if selection[0] == getattr(self, "_uabea_selection", None):
-            # Événement redondant (synchronisation tableau /
-            # Hierarchy, re-clic sur la même ligne) : ne pas
-            # reconstruire l'Inspector, le scroll resterait sinon
-            # remis en haut à chaque fois.
+            # Re-clic même ligne : pas de rebuild Inspector (scroll),
+            # mais basculer le Previewer sur l'objet cliqué.
+            if selection[0].startswith(("objet-", "comp-")) and \
+                    getattr(self, "_uabea_preview_mode", "scene") \
+                    != "previewer" and not getattr(
+                        self, "_uabea_scene_plein_ecran", False):
+                self._uabea_preview_mode_change("previewer")
             return
         self._uabea_afficher_selection(selection[0])
 
@@ -22129,7 +36362,7 @@ class App(ctk.CTk):
         nouvelle = simpledialog.askstring(
             "Modifier la valeur",
             f"{edition['label']} ({edition['type']})\n"
-            "Nouvelle valeur (Save copy… écrira la copie) :",
+            "Nouvelle valeur (Ctrl+S enregistrera dans l'original) :",
             initialvalue=initiale, parent=self)
         if nouvelle is None or nouvelle == initiale:
             return "break"
@@ -22147,7 +36380,7 @@ class App(ctk.CTk):
             self._uabea_afficher_selection(selection, garder_etat=True)
         message = (
             f"✅ {edition['label']} = {nouvelle} "
-            f"({nb} champ modifié) — Save copy… pour écrire"
+            f"({nb} champ modifié) — Ctrl+S pour enregistrer dans l'original"
             if nb else "● Aucun changement")
         self.uabea_statut.set(message)
         # Le re-décodage async de la sélection écrase le statut :
@@ -22192,7 +36425,41 @@ class App(ctk.CTk):
             f"[{objet['type']}] PathID {objet['path_id']} "
             f"· {objet['fichier']}")
 
-    def _uabea_afficher_selection(self, iid, garder_etat=False):
+    def _uabea_scene_reveler_hierarchie(self, index):
+        """Déplie les ancêtres pour synchroniser Hierarchy/Scene 3D."""
+        modele = getattr(self, "_uabea_modele", None)
+        arbre = getattr(self, "uabea_hierarchie", None)
+        if not modele or arbre is None:
+            return
+        cible = f"h-objet-{index}"
+        if arbre.exists(cible):
+            return
+        hierarchie = modele.get("hierarchie") or {}
+        for fichier in hierarchie.get("fichiers", []):
+            entree = next((e for e in fichier["info"].values()
+                           if e["index"] == index), None)
+            if entree is None:
+                continue
+            chaine = []
+            courant = entree
+            vus = set()
+            while courant is not None and \
+                    courant["objet"]["path_id"] not in vus:
+                vus.add(courant["objet"]["path_id"])
+                chaine.append(courant)
+                parent = courant.get("parent")
+                courant = fichier["info"].get(parent) \
+                    if parent is not None else None
+            for ancetre in reversed(chaine):
+                iid = f"h-objet-{ancetre['index']}"
+                if arbre.exists(iid):
+                    arbre.item(iid, open=True)
+                    arbre.focus(iid)
+                    self._uabea_hier_ouvrir()
+            return
+
+    def _uabea_afficher_selection(self, iid, garder_etat=False,
+                                  source="liste"):
         modele = getattr(self, "_uabea_modele", None)
         if not modele:
             return
@@ -22300,6 +36567,7 @@ class App(ctk.CTk):
             entete, apercu, correspondance,
             garder_scroll=garder_scroll)
         if iid.startswith(("objet-", "comp-")):
+            self._uabea_scene_reveler_hierarchie(index)
             for arbre, prefixe in ((self.uabea_tree, ""),
                                    (self.uabea_hierarchie, "h-")):
                 cible = prefixe + iid
@@ -22312,6 +36580,18 @@ class App(ctk.CTk):
         for bouton in (self.uabea_btn_export, self.uabea_btn_export_txt,
                        self.uabea_btn_import):
             bouton.configure(state="normal")
+        # Clic Hierarchy/tableau : le Previewer montre le modèle 3D
+        # de l'objet cliqué. Clic dans la Scene : on reste en Scene
+        # (navigation/gizmo), source="scene".
+        if (source != "scene" and not garder_etat
+                and iid.startswith(("objet-", "comp-"))
+                and not getattr(self, "_uabea_scene_plein_ecran", False)
+                and getattr(self, "_uabea_preview_mode", "scene")
+                != "previewer"):
+            self._uabea_preview_mode_change("previewer")
+            self._uabea_scene_unity_inspector()
+            return
+        self._uabea_scene_unity_inspector()
         self._uabea_preview_draw()
 
     # ── Édition Inspector / scripts / textures / sons / idées ──────────
@@ -22465,7 +36745,7 @@ class App(ctk.CTk):
             self._uabea_afficher_selection(selection)
         self.uabea_statut.set(
             f"✅ {nb} champ(s) modifié(s) en mémoire — "
-            "File > Save copy… pour écrire la copie")
+            "File > Ctrl+S pour enregistrer dans l'original la copie")
         self._toast("Modifié (à sauvegarder)", "✏️")
 
     def _uabea_index_selection(self):
@@ -22477,7 +36757,7 @@ class App(ctk.CTk):
     def _uabea_edition_json(self, index=None):
         """Fenêtre Edit Data comme UABEANext : JSON coloré, numéros
         de ligne, OK applique (mémoire + backup auto), Cancel ferme.
-        La copie s'écrit ensuite par File > Save copy…"""
+        Ctrl+S enregistre ensuite dans l'original"""
         modele = getattr(self, "_uabea_modele", None)
         if index is None:
             index = self._uabea_index_selection()
@@ -22506,7 +36786,7 @@ class App(ctk.CTk):
                  text=f"{_uabea_libelle_objet(objet)} [{objet['type']}] "
                       f"· PathID {objet['path_id']} · {objet['fichier']} — "
                       "modifie les valeurs, OK applique, puis "
-                      "File > Save copy…").pack(anchor="w", padx=10,
+                      "Ctrl+S enregistre dans l'original").pack(anchor="w", padx=10,
                                                  pady=(8, 4))
         source_champs = objet.get("champs_source") or ""
         if objet["class_id"] == 114 and source_champs:
@@ -22621,8 +36901,8 @@ class App(ctk.CTk):
                     f"✅ Edit Data : {nb} champ(s) modifié(s) en mémoire"
                     + (f" · {len(ignores)} non éditable(s) ignoré(s)"
                        if ignores else "")
-                    + " — File > Save copy… pour écrire la copie")
-                self._toast("Edit Data appliqué — Save copy…", "✎")
+                    + " — File > Ctrl+S pour enregistrer dans l'original la copie")
+                self._toast("Edit Data appliqué — Ctrl+S", "✎")
             else:
                 self.uabea_statut.set("● Edit Data : aucun changement")
         barre = tk.Frame(fenetre, bg="#111113")
@@ -22645,6 +36925,1156 @@ class App(ctk.CTk):
                   font=(FONT, 10, "bold")).pack(side="right", padx=(0, 8))
         fenetre.bind("<Escape>", lambda _e: fermer())
         return fenetre
+
+    # ── Idées 3/4/5/8/9 ──────────────────────────────────────────
+    def _uabea_travail_fond(self, fonction, quand_ok, statut="⏳…"):
+        """Thread + relevé UI (jamais Tk depuis le thread)."""
+        self.uabea_statut.set(statut)
+        resultats = queue.Queue()
+        def travail():
+            try:
+                resultats.put((True, fonction()))
+            except Exception as e:
+                resultats.put((False, e))
+        threading.Thread(target=travail, daemon=True).start()
+        def relever():
+            try:
+                ok, valeur = resultats.get_nowait()
+            except queue.Empty:
+                self.after(80, relever)
+                return
+            if ok:
+                quand_ok(valeur)
+            else:
+                messagebox.showerror("UABEA", str(valeur))
+                self.uabea_statut.set(f"■ {valeur}")
+        self.after(80, relever)
+
+    def _uabea_recherche_globale_dialogue(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🧊")
+            return
+        fenetre, contenu, barre, _l = self._uabea_dialogue(
+            "🔍 Recherche globale (tous levels)", 980, 680)
+        haut = tk.Frame(contenu, bg="#050505")
+        haut.pack(fill="x", padx=12, pady=10)
+        tk.Label(haut, text="Nom, script, type, PathID ou valeur "
+                 "(ex. coins, kickhammer, 999) :", bg="#050505",
+                 fg=FG, font=(FONT, 10)).pack(anchor="w")
+        ligne = tk.Frame(haut, bg="#050505")
+        ligne.pack(fill="x", pady=(6, 0))
+        entree = tk.Entry(ligne, bg="#141416", fg=FG, insertbackground=FG,
+                          relief="flat", font=(FONT, 12))
+        entree.pack(side="left", fill="x", expand=True, ipady=6)
+        entree.insert(0, self.uabea_recherche.get())
+        etat = tk.StringVar(value="Charge tous les levels et cherche "
+                            "aussi dans les valeurs des champs.")
+        tk.Label(contenu, textvariable=etat, bg="#050505", fg=MUTED,
+                 font=(FONT, 9)).pack(anchor="w", padx=12)
+        cadre = tk.Frame(contenu, bg="#050505")
+        cadre.pack(fill="both", expand=True, padx=12, pady=8)
+        arbre = ttk.Treeview(cadre, columns=("fichier", "type", "extrait"),
+                             show="tree headings", selectmode="browse")
+        arbre.heading("#0", text="Objet / script")
+        arbre.heading("fichier", text="Fichier")
+        arbre.heading("type", text="Type · PathID")
+        arbre.heading("extrait", text="Où ça correspond")
+        arbre.column("#0", width=280); arbre.column("fichier", width=150)
+        arbre.column("type", width=170); arbre.column("extrait", width=340)
+        barre_def = ttk.Scrollbar(cadre, orient="vertical",
+                                  command=arbre.yview)
+        arbre.configure(yscrollcommand=barre_def.set)
+        arbre.pack(side="left", fill="both", expand=True)
+        barre_def.pack(side="right", fill="y")
+        resultats = []
+        def lancer(_e=None):
+            terme = entree.get().strip()
+            if not terme:
+                return
+            etat.set(f"⏳ Recherche « {terme} » dans tous les levels…")
+            def ok(res):
+                resultats.clear(); resultats.extend(res)
+                arbre.delete(*arbre.get_children())
+                for i, r in enumerate(res):
+                    arbre.insert("", "end", iid=str(i),
+                                 text=r["libelle"],
+                                 values=(r["fichier"],
+                                         f"{r['type']} · {r['path_id']}",
+                                         r["extrait"]))
+                etat.set(f"✅ {len(res)} résultat(s) pour « {terme} »"
+                         + (" (limite 2000)" if len(res) >= 2000 else "")
+                         + " — double-clic pour aller à l'objet")
+            self._uabea_travail_fond(
+                lambda: _uabea_recherche_globale(modele, terme), ok,
+                f"⏳ Recherche globale « {terme} »…")
+        def aller(_e=None):
+            sel = arbre.selection()
+            if not sel:
+                return
+            r = resultats[int(sel[0])]
+            if getattr(self, "uabea_tous_levels", None):
+                self.uabea_tous_levels.set(True)
+            self._uabea_remplir_liste()
+            self._uabea_visiter_asset(r["index"])
+            fenetre.destroy()
+        self._uabea_bouton(ligne, "🔍 Chercher partout", lancer,
+                           accent=True).pack(side="left", padx=(8, 0))
+        entree.bind("<Return>", lancer)
+        arbre.bind("<Double-1>", aller)
+        self._uabea_bouton(barre, "Aller à l'objet", aller,
+                           accent=True).pack(side="right")
+        self._uabea_bouton(barre, "Fermer", fenetre.destroy).pack(
+            side="right", padx=(0, 8))
+        entree.focus_set()
+        if entree.get().strip():
+            lancer()
+
+    def _uabea_exporter_obj(self):
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique un Mesh ou un GameObject", "🧊")
+            return
+        objet = modele["objets"][index]
+        chemin = filedialog.asksaveasfilename(
+            title="Exporter le modèle 3D en OBJ",
+            initialfile=self._uabea_nom_sur(
+                objet["nom"] or f"modele_{objet['path_id']}") + ".obj",
+            filetypes=[("Wavefront OBJ", "*.obj"), ("Tous", "*.*")])
+        if not chemin:
+            return
+        def ok(res):
+            texte, infos = res
+            try:
+                with open(chemin, "w", encoding="utf-8") as f:
+                    f.write(texte)
+            except OSError as e:
+                messagebox.showerror("Export OBJ", str(e)); return
+            statut = (f"✅ OBJ exporté : {chemin} · "
+                      f"{infos['parties']} partie(s), "
+                      f"{infos['sommets']} sommets, "
+                      f"{infos['triangles']} triangles")
+            if infos["avertissements"]:
+                statut += " · ⚠ " + " · ".join(
+                    infos["avertissements"][:3])
+            self.uabea_statut.set(statut)
+            self._toast("OBJ exporté", "🧊")
+        self._uabea_travail_fond(
+            lambda: _uabea_obj_texte(modele, index), ok,
+            "⏳ Export OBJ…")
+
+    def _uabea_export_json_lot_dialogue(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🧊"); return
+        dossier = filedialog.askdirectory(
+            title="Exporter tous les assets en JSON (dossier)")
+        if not dossier:
+            return
+        def ok(res):
+            nb, erreurs = res
+            self.uabea_statut.set(
+                f"✅ JSON lot : {nb} asset(s) exportés dans {dossier}"
+                + (f" · {len(erreurs)} erreur(s)" if erreurs else ""))
+            if erreurs:
+                messagebox.showwarning(
+                    "Export JSON lot",
+                    f"{nb} exportés, {len(erreurs)} erreurs :\n"
+                    + "\n".join(erreurs[:15]))
+            self._toast("JSON lot exporté", "{ }")
+        self._uabea_travail_fond(
+            lambda: _uabea_export_json_lot(modele, dossier), ok,
+            "⏳ Export JSON de tous les assets…")
+
+    def _uabea_import_json_lot_dialogue(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🧊"); return
+        dossier = filedialog.askdirectory(
+            title="Importer un dossier JSON lot")
+        if not dossier:
+            return
+        if not messagebox.askyesno(
+                "Import JSON lot",
+                "Appliquer les valeurs du dossier JSON aux assets "
+                "correspondants (fichier + PathID) ?\n\n"
+                "En mémoire seulement : Ctrl+S écrira ensuite dans "
+                "l'original, avec backup."):
+            return
+        self._uabea_assurer_backup()
+        def ok(res):
+            assets, champs, ignores, erreurs = res
+            self._uabea_remplir_liste()
+            if getattr(self, "_uabea_selection", None):
+                self._uabea_afficher_selection(
+                    self._uabea_selection, garder_etat=True)
+            self.uabea_statut.set(
+                f"✅ JSON lot importé : {champs} champ(s) modifié(s) "
+                f"sur {assets} asset(s) — Ctrl+S pour enregistrer")
+            if erreurs or ignores:
+                messagebox.showwarning(
+                    "Import JSON lot",
+                    f"{champs} champs modifiés sur {assets} assets.\n"
+                    + (f"\nErreurs ({len(erreurs)}) :\n"
+                       + "\n".join(erreurs[:12]) if erreurs else "")
+                    + (f"\n\nChamps ignorés ({len(ignores)}, "
+                       "lecture seule ou inconnus) :\n"
+                       + "\n".join(ignores[:12]) if ignores else ""))
+            self._toast("JSON lot importé", "{ }")
+        self._uabea_travail_fond(
+            lambda: _uabea_import_json_lot(modele, dossier), ok,
+            "⏳ Import JSON lot…")
+
+    def _uabea_sons_dialogue(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🧊"); return
+        fenetre, contenu, barre, _l = self._uabea_dialogue(
+            "🔊 Sons (AudioClip)", 920, 640)
+        etat = tk.StringVar(value="⏳ Chargement des levels…")
+        tk.Label(contenu, textvariable=etat, bg="#050505", fg=FG,
+                 font=(FONT, 10)).pack(anchor="w", padx=12, pady=10)
+        cadre = tk.Frame(contenu, bg="#050505")
+        cadre.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        arbre = ttk.Treeview(cadre, columns=("fichier", "taille", "infos"),
+                             show="tree headings", selectmode="browse")
+        arbre.heading("#0", text="AudioClip")
+        arbre.heading("fichier", text="Fichier")
+        arbre.heading("taille", text="Taille")
+        arbre.heading("infos", text="Fréquence · canaux")
+        arbre.column("#0", width=320); arbre.column("fichier", width=170)
+        arbre.column("taille", width=110); arbre.column("infos", width=280)
+        defile = ttk.Scrollbar(cadre, orient="vertical",
+                               command=arbre.yview)
+        arbre.configure(yscrollcommand=defile.set)
+        arbre.pack(side="left", fill="both", expand=True)
+        defile.pack(side="right", fill="y")
+        sons = []
+        def remplir(res):
+            sons.clear(); sons.extend(res)
+            arbre.delete(*arbre.get_children())
+            for i, (index, objet) in enumerate(res):
+                champs = objet.get("champs") or {}
+                infos = ""
+                if champs.get("m_Frequency"):
+                    infos = (f"{champs['m_Frequency']} Hz · "
+                             f"{champs.get('m_Channels') or '?'} canal(aux) · "
+                             f"{champs.get('m_Length') or '?'} s")
+                arbre.insert("", "end", iid=str(i),
+                             text=objet["nom"] or f"AudioClip {objet['path_id']}",
+                             values=(objet["fichier"],
+                                     f"{len(objet.get('payload') or b'')} o",
+                                     infos))
+            etat.set(f"🔊 {len(res)} AudioClip(s) — double-clic : écouter")
+        def charger():
+            _uabea_assurer_tout(modele)
+            res = []
+            for i, o in enumerate(modele["objets"]):
+                if o["class_id"] == 83:
+                    try:
+                        _uabea_decoder_objet(o.get("sf"), o, complet=True)
+                    except Exception:
+                        pass
+                    res.append((i, o))
+            return res
+        def choisi():
+            sel = arbre.selection()
+            return sons[int(sel[0])] if sel else None
+        def ecouter(_e=None):
+            cible = choisi()
+            if not cible:
+                return
+            index, objet = cible
+            try:
+                data, extension, info = _uabea_son_export(modele, objet)
+            except Exception as e:
+                messagebox.showerror("Écouter", str(e)); return
+            self._uabea_arreter_son()
+            try:
+                fd, chemin = tempfile.mkstemp(
+                    prefix="colanet-son-", suffix=extension)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(data)
+            except OSError as e:
+                messagebox.showerror("Écouter", str(e)); return
+            self._uabea_son_temp = chemin
+            joue = False
+            if extension == ".wav" and sys.platform == "win32":
+                try:
+                    import winsound
+                    winsound.PlaySound(
+                        chemin, winsound.SND_FILENAME
+                        | winsound.SND_ASYNC)
+                    joue = True
+                except Exception:
+                    joue = False
+            if not joue:
+                lecteur = None
+                for candidat in ("ffplay", "mpv", "aplay", "paplay"):
+                    lecteur = shutil.which(candidat)
+                    if lecteur:
+                        break
+                if lecteur:
+                    args = [lecteur]
+                    if "ffplay" in lecteur:
+                        args += ["-nodisp", "-autoexit", "-loglevel",
+                                 "quiet"]
+                    args.append(chemin)
+                    self._uabea_son_proc = subprocess.Popen(
+                        args, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL)
+                    joue = True
+                elif sys.platform == "win32":
+                    os.startfile(chemin)  # lecteur par défaut Windows
+                    joue = True
+            etat.set(f"▶ {objet['nom']} ({info})"
+                     + ("" if joue else " — aucun lecteur trouvé, "
+                        "exporte le son pour l'écouter"))
+            self._uabea_visiter_asset(index)
+        def exporter_un():
+            cible = choisi()
+            if not cible:
+                return
+            self._uabea_visiter_asset(cible[0])
+            self._uabea_exporter_son()
+        def exporter_tous():
+            if not sons:
+                return
+            dossier = filedialog.askdirectory(
+                title="Exporter tous les sons (dossier)")
+            if not dossier:
+                return
+            def travail():
+                ok = 0; erreurs = []
+                for _i, objet in sons:
+                    try:
+                        data, extension, _info = _uabea_son_export(
+                            modele, objet)
+                        nom = self._uabea_nom_sur(
+                            objet["nom"] or f"son_{objet['path_id']}")
+                        chemin = os.path.join(dossier, nom + extension)
+                        base, n = chemin, 2
+                        while os.path.exists(chemin):
+                            chemin = (base[:-len(extension)]
+                                      + f"_{n}" + extension); n += 1
+                        with open(chemin, "wb") as f:
+                            f.write(data)
+                        ok += 1
+                    except Exception as e:
+                        erreurs.append(f"{objet['nom']} : {e}")
+                return ok, erreurs
+            def ok(res):
+                nb, erreurs = res
+                etat.set(f"✅ {nb} son(s) exportés dans {dossier}"
+                         + (f" · {len(erreurs)} erreur(s)" if erreurs
+                            else ""))
+                if erreurs:
+                    messagebox.showwarning("Export sons",
+                                           "\n".join(erreurs[:15]))
+            self._uabea_travail_fond(travail, ok, "⏳ Export des sons…")
+        arbre.bind("<Double-1>", ecouter)
+        self._uabea_bouton(barre, "▶ Écouter", ecouter,
+                           accent=True).pack(side="left")
+        self._uabea_bouton(barre, "⏹ Arrêter",
+                           self._uabea_arreter_son).pack(
+                               side="left", padx=6)
+        self._uabea_bouton(barre, "⬇ Exporter ce son",
+                           exporter_un).pack(side="left")
+        self._uabea_bouton(barre, "⬇ Exporter tous",
+                           exporter_tous).pack(side="left", padx=6)
+        self._uabea_bouton(barre, "Fermer", fenetre.destroy).pack(
+            side="right")
+        self._uabea_travail_fond(charger, remplir,
+                                 "⏳ Recherche des AudioClip…")
+
+    def _uabea_arreter_son(self):
+        proc = getattr(self, "_uabea_son_proc", None)
+        if proc is not None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            self._uabea_son_proc = None
+        if sys.platform == "win32":
+            try:
+                import winsound
+                winsound.PlaySound(None, winsound.SND_PURGE)
+            except Exception:
+                pass
+
+    def _uabea_remplacer_texture(self, index=None):
+        modele = getattr(self, "_uabea_modele", None)
+        if index is None:
+            index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique une Texture2D", "🖼"); return
+        objet = modele["objets"][index]
+        chemin = filedialog.askopenfilename(
+            title=f"Remplacer « {objet['nom']} » par un PNG",
+            filetypes=[("Image PNG", "*.png"), ("Tous", "*.*")])
+        if not chemin:
+            return
+        if not messagebox.askyesno(
+                "Remplacer la texture",
+                f"Remplacer « {objet['nom']} » par ce PNG ?\n\n"
+                "La texture devient RGBA32 aux dimensions du PNG "
+                "(en mémoire). Ctrl+S écrira dans l'original avec "
+                "backup .bak."):
+            return
+        self._uabea_assurer_backup()
+        try:
+            resume = _uabea_remplacer_texture_png(modele, objet, chemin)
+        except Exception as e:
+            messagebox.showerror("Remplacer la texture", str(e))
+            self.uabea_statut.set(f"■ Texture : {e}")
+            return
+        self._uabea_remplir_liste()
+        self._uabea_afficher_selection(f"objet-{index}",
+                                       garder_etat=True)
+        self.uabea_statut.set(
+            f"✅ Texture « {objet['nom']} » remplacée ({resume}) — "
+            "Ctrl+S pour enregistrer dans l'original")
+        self._toast("Texture remplacée", "🖼")
+
+    def _uabea_textures_dialogue(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🧊"); return
+        fenetre, contenu, barre, _l = self._uabea_dialogue(
+            "🖼 Galerie textures / sprites", 1060, 720)
+        haut = tk.Frame(contenu, bg="#050505")
+        haut.pack(fill="x", padx=12, pady=10)
+        etat = tk.StringVar(value="⏳ Chargement des levels…")
+        tk.Label(haut, textvariable=etat, bg="#050505", fg=FG,
+                 font=(FONT, 10)).pack(side="left")
+        filtre = tk.Entry(haut, bg="#141416", fg=FG,
+                          insertbackground=FG, relief="flat",
+                          font=(FONT, 11), width=28)
+        filtre.pack(side="right", ipady=5)
+        tk.Label(haut, text="Filtrer :", bg="#050505", fg=MUTED,
+                 font=(FONT, 9)).pack(side="right", padx=6)
+        toile = tk.Canvas(contenu, bg="#0b0b0d", highlightthickness=0)
+        defile = ttk.Scrollbar(contenu, orient="vertical",
+                               command=toile.yview)
+        toile.configure(yscrollcommand=defile.set)
+        toile.pack(side="left", fill="both", expand=True,
+                   padx=(12, 0), pady=(0, 8))
+        defile.pack(side="right", fill="y", padx=(0, 12), pady=(0, 8))
+        grille = tk.Frame(toile, bg="#0b0b0d")
+        fenetre_grille = toile.create_window((0, 0), window=grille,
+                                             anchor="nw")
+        grille.bind("<Configure>", lambda _e: toile.configure(
+            scrollregion=toile.bbox("all")))
+        toile.bind("<Configure>", lambda e: toile.itemconfigure(
+            fenetre_grille, width=e.width))
+        toile.bind_all("<MouseWheel>", lambda e: toile.yview_scroll(
+            -1 if e.delta > 0 else 1, "units"))
+        textures = []       # [(index, objet)]
+        images = []         # PhotoImage gardées vivantes
+        selection = {"index": None}
+        cartes = {}
+        def choisir(index):
+            selection["index"] = index
+            for i, carte in cartes.items():
+                carte.configure(
+                    highlightbackground=ACCENT if i == index else "#2b2b30",
+                    highlightthickness=2 if i == index else 1)
+            objet = modele["objets"][index]
+            etat.set(f"🖼 {objet['nom']} [{objet['type']}] · "
+                     f"{objet['fichier']} · PathID {objet['path_id']}")
+        def construire(res):
+            textures.clear(); textures.extend(res)
+            terme = filtre.get().strip().lower()
+            visibles = [(i, o) for i, o in res
+                        if not terme or terme in (o["nom"] or "").lower()
+                        or terme in o["type"].lower()]
+            for enfant in grille.winfo_children():
+                enfant.destroy()
+            images.clear(); cartes.clear()
+            etat.set(f"🖼 {len(visibles)}/{len(res)} texture(s)/sprite(s)"
+                     " — clic : choisir, double-clic : aller à l'asset")
+            colonnes = 5
+            for rang, (index, objet) in enumerate(visibles[:300]):
+                carte = tk.Frame(grille, bg="#141416",
+                                 highlightthickness=1,
+                                 highlightbackground="#2b2b30")
+                carte.grid(row=rang // colonnes, column=rang % colonnes,
+                           padx=6, pady=6, sticky="nsew")
+                cartes[index] = carte
+                vignette = tk.Label(carte, bg="#1d1d21", fg=MUTED,
+                                    text="⏳", width=22, height=8,
+                                    font=(FONT, 10))
+                vignette.pack(padx=6, pady=(6, 2))
+                tk.Label(carte, bg="#141416", fg=FG, font=(FONT, 9, "bold"),
+                         text=(objet["nom"] or "(sans nom)")[:26],
+                         wraplength=170).pack(padx=6)
+                tk.Label(carte, bg="#141416", fg=MUTED, font=(FONT, 8),
+                         text=f"{objet['type']} · {objet['fichier']}",
+                         wraplength=170).pack(padx=6, pady=(0, 6))
+                for widget in (carte, vignette):
+                    widget.bind("<Button-1>",
+                                lambda _e, i=index: choisir(i))
+                    widget.bind("<Double-1>", lambda _e, i=index: (
+                        choisir(i), self._uabea_visiter_asset(i)))
+                # Vignette décodée en fond, une par une
+                def charger_vignette(i=index, o=objet, lab=vignette):
+                    try:
+                        w, h, rgba, _info = _uabea_texture_rgba(modele, o)
+                        pas = max(1, max(w, h) // 150)
+                        if pas > 1:
+                            petit = bytearray()
+                            for y in range(0, h, pas):
+                                for x in range(0, w, pas):
+                                    src = (y * w + x) * 4
+                                    petit += rgba[src:src + 4]
+                            w, h, rgba = ((w + pas - 1) // pas,
+                                          (h + pas - 1) // pas,
+                                          bytes(petit))
+                        facteur = max(1, 140 // max(w, h, 1))
+                        if facteur > 1:
+                            grand = bytearray()
+                            for yy in range(h):
+                                ligne = b"".join(
+                                    rgba[(yy * w + xx) * 4:
+                                         (yy * w + xx) * 4 + 4]
+                                    * facteur for xx in range(w))
+                                grand += ligne * facteur
+                            w, h, rgba = (w * facteur, h * facteur,
+                                          bytes(grand))
+                        png = _uabea_png_rgba(w, h, rgba)
+                        return (i, lab, png, f"{w}×{h}")
+                    except Exception as e:
+                        return (i, lab, None, str(e)[:60])
+                def poser(res_v):
+                    _i, lab, png, texte = res_v
+                    if not lab.winfo_exists():
+                        return
+                    if png:
+                        img = tk.PhotoImage(
+                            data=base64.b64encode(png))
+                        images.append(img)
+                        lab.configure(image=img, text="", width=160,
+                                      height=120)
+                    else:
+                        lab.configure(text=f"■ {texte}", width=22,
+                                      height=8)
+                resultats = queue.Queue()
+                threading.Thread(
+                    target=lambda: resultats.put(charger_vignette()),
+                    daemon=True).start()
+                def relever(resultats=resultats):
+                    try:
+                        poser(resultats.get_nowait())
+                    except queue.Empty:
+                        if fenetre.winfo_exists():
+                            fenetre.after(90, relever)
+                fenetre.after(90, relever)
+            if len(visibles) > 300:
+                etat.set(etat.get() + " · 300 affichées, filtre pour "
+                         "réduire")
+        def charger():
+            _uabea_assurer_tout(modele)
+            return [(i, o) for i, o in enumerate(modele["objets"])
+                    if o["class_id"] in (28, 213)]
+        def exporter_choisie():
+            if selection["index"] is None:
+                self._toast("Clique d'abord une texture", "🖼"); return
+            self._uabea_visiter_asset(selection["index"])
+            self._uabea_exporter_png()
+        def remplacer_choisie():
+            if selection["index"] is None:
+                self._toast("Clique d'abord une texture", "🖼"); return
+            self._uabea_remplacer_texture(selection["index"])
+            construire(textures)
+        def exporter_toutes():
+            if not textures:
+                return
+            dossier = filedialog.askdirectory(
+                title="Exporter toutes les textures en PNG (dossier)")
+            if not dossier:
+                return
+            def travail():
+                ok = 0; erreurs = []
+                for _i, objet in textures:
+                    try:
+                        w, h, rgba, _info = _uabea_texture_rgba(
+                            modele, objet)
+                        nom = self._uabea_nom_sur(
+                            objet["nom"] or f"texture_{objet['path_id']}")
+                        chemin = os.path.join(dossier, nom + ".png")
+                        base, n = chemin, 2
+                        while os.path.exists(chemin):
+                            chemin = base[:-4] + f"_{n}.png"; n += 1
+                        with open(chemin, "wb") as f:
+                            f.write(_uabea_png_rgba(w, h, rgba))
+                        ok += 1
+                    except Exception as e:
+                        erreurs.append(f"{objet['nom']} : {e}")
+                return ok, erreurs
+            def ok(res):
+                nb, erreurs = res
+                etat.set(f"✅ {nb} texture(s) exportées dans {dossier}"
+                         + (f" · {len(erreurs)} erreur(s)" if erreurs
+                            else ""))
+                if erreurs:
+                    messagebox.showwarning("Export textures",
+                                           "\n".join(erreurs[:15]))
+            self._uabea_travail_fond(travail, ok,
+                                     "⏳ Export des textures…")
+        filtre.bind("<Return>", lambda _e: construire(textures))
+        self._uabea_bouton(barre, "⬇ Export PNG", exporter_choisie,
+                           accent=True).pack(side="left")
+        self._uabea_bouton(barre, "🖼 Remplacer par un PNG…",
+                           remplacer_choisie).pack(side="left", padx=6)
+        self._uabea_bouton(barre, "⬇ Exporter toutes",
+                           exporter_toutes).pack(side="left")
+        self._uabea_bouton(barre, "Fermer", fenetre.destroy).pack(
+            side="right")
+        self._uabea_travail_fond(charger, construire,
+                                 "⏳ Recherche des textures…")
+
+    def _uabea_importer_obj_dialogue(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🧊"); return
+        chemin = filedialog.askopenfilename(
+            title="Importer un modèle OBJ (multi-objets)",
+            filetypes=[("Wavefront OBJ", "*.obj"), ("Tous", "*.*")])
+        if not chemin:
+            return
+        parent_index = self._uabea_index_selection()
+        if not messagebox.askyesno(
+                "Import OBJ",
+                "Créer un GameObject par groupe (o/g) du fichier, "
+                "avec Mesh neuf et matériaux colorés (MTL) ?\n\n"
+                + ("Enfant de l'objet sélectionné."
+                   if parent_index is not None else
+                   "À la racine du level.")
+                + "\nCtrl+S écrira ensuite dans l'original, "
+                  "avec backup."):
+            return
+        self._uabea_assurer_backup()
+        fichier_cible = getattr(self, "_uabea_filtre_fichier", "") or ""
+        def ok(resume):
+            self._uabea_remplir_liste()
+            if resume["objets"]:
+                self._uabea_afficher_selection(
+                    f"objet-{resume['objets'][0]['index']}")
+            noms = ", ".join(o["nom"] for o in resume["objets"][:6])
+            self.uabea_statut.set(
+                f"✅ OBJ importé : {len(resume['objets'])} objet(s) "
+                f"({noms}) dans {resume['fichier']}"
+                + (f", enfant de {resume['parent']}"
+                   if resume["parent"] else "")
+                + " — Ctrl+S pour enregistrer dans l'original")
+            self._toast("OBJ importé", "🧊")
+            self._uabea_preview_draw(force=True)
+        self._uabea_travail_fond(
+            lambda: _uabea_importer_obj(
+                modele, chemin, parent_index=parent_index,
+                fichier_cible=fichier_cible),
+            ok, "⏳ Import OBJ…")
+
+    def _uabea_copier_composant_dialogue(self):
+        """Copier un composant de l'objet sélectionné vers un autre
+        GameObject (choix source + cible dans une fenêtre)."""
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique d'abord un GameObject", "🧩"); return
+        try:
+            index_go, go = _uabea_trouver_go(modele, index)
+        except Exception as e:
+            messagebox.showerror("Copier un composant", str(e)); return
+        hierarchie = modele.get("hierarchie") or \
+            _uabea_construire_hierarchie(modele)
+        entree = (hierarchie.get("par_index") or {}).get(index_go)
+        composants = [(i, modele["objets"][i]) for i in
+                      (entree or {}).get("composants_index", [])
+                      if not _uabea_est_transform(modele["objets"][i])]
+        if not composants:
+            messagebox.showinfo(
+                "Copier un composant",
+                "Cet objet n'a que son Transform (non copiable).")
+            return
+        cibles = [(i, o) for i, o in enumerate(modele["objets"])
+                  if o["class_id"] == 1 and i != index_go]
+        if not cibles:
+            messagebox.showinfo("Copier un composant",
+                                "Aucun autre GameObject cible.")
+            return
+        fenetre, contenu, barre, _l = self._uabea_dialogue(
+            "🧩 Copier un composant", 860, 620)
+        tk.Label(contenu, text=f"Source : {go['nom']} — choisis le "
+                 "composant, puis l'objet cible (valeurs conservées) :",
+                 bg="#050505", fg=FG, font=(FONT, 10)).pack(
+                     anchor="w", padx=12, pady=10)
+        cadre = tk.Frame(contenu, bg="#050505")
+        cadre.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        cadre.grid_columnconfigure(0, weight=1)
+        cadre.grid_columnconfigure(1, weight=1)
+        cadre.grid_rowconfigure(1, weight=1)
+        tk.Label(cadre, text="Composant à copier", bg="#050505",
+                 fg=MUTED, font=(FONT, 9, "bold")).grid(
+                     row=0, column=0, sticky="w")
+        tk.Label(cadre, text="GameObject cible", bg="#050505",
+                 fg=MUTED, font=(FONT, 9, "bold")).grid(
+                     row=0, column=1, sticky="w", padx=(10, 0))
+        liste_comp = tk.Listbox(cadre, bg="#141416", fg=FG,
+                                selectbackground=ACCENT,
+                                font=(FONT, 10), relief="flat",
+                                exportselection=False)
+        liste_comp.grid(row=1, column=0, sticky="nsew")
+        for _i, comp in composants:
+            liste_comp.insert("end", _uabea_libelle_objet(comp)
+                              + f"  [{comp['type']}]")
+        liste_comp.selection_set(0)
+        cadre_cible = tk.Frame(cadre, bg="#050505")
+        cadre_cible.grid(row=1, column=1, sticky="nsew", padx=(10, 0))
+        recherche = tk.Entry(cadre_cible, bg="#141416", fg=FG,
+                             insertbackground=FG, relief="flat",
+                             font=(FONT, 10))
+        recherche.pack(fill="x", ipady=4, pady=(0, 6))
+        liste_cible = tk.Listbox(cadre_cible, bg="#141416", fg=FG,
+                                 selectbackground=ACCENT,
+                                 font=(FONT, 10), relief="flat",
+                                 exportselection=False)
+        liste_cible.pack(fill="both", expand=True)
+        cibles_affichees = []
+        def remplir_cibles(_e=None):
+            terme = recherche.get().strip().lower()
+            cibles_affichees.clear()
+            liste_cible.delete(0, "end")
+            for i, o in cibles:
+                if terme and terme not in (o["nom"] or "").lower():
+                    continue
+                cibles_affichees.append(i)
+                liste_cible.insert(
+                    "end", f"{o['nom'] or '(sans nom)'} · {o['fichier']}")
+                if len(cibles_affichees) >= 500:
+                    break
+            if cibles_affichees:
+                liste_cible.selection_set(0)
+        recherche.bind("<KeyRelease>", remplir_cibles)
+        remplir_cibles()
+        def copier():
+            sel_c = liste_comp.curselection()
+            sel_t = liste_cible.curselection()
+            if not sel_c or not sel_t:
+                return
+            index_source = composants[sel_c[0]][0]
+            index_cible = cibles_affichees[sel_t[0]]
+            self._uabea_assurer_backup()
+            try:
+                nouvel = _uabea_copier_composant(
+                    modele, index_source, index_cible)
+            except Exception as e:
+                messagebox.showerror("Copier un composant", str(e))
+                return
+            fenetre.destroy()
+            self._uabea_remplir_liste()
+            self._uabea_afficher_selection(f"objet-{index_cible}")
+            comp = modele["objets"][nouvel]
+            self.uabea_statut.set(
+                f"✅ {_uabea_libelle_objet(comp)} copié sur "
+                f"« {modele['objets'][index_cible]['nom']} » — "
+                "Ctrl+S pour enregistrer dans l'original")
+            self._toast("Composant copié", "🧩")
+        self._uabea_bouton(barre, "🧩 Copier sur la cible", copier,
+                           accent=True).pack(side="right")
+        self._uabea_bouton(barre, "Annuler", fenetre.destroy).pack(
+            side="right", padx=(0, 8))
+
+    def _uabea_couleurs_materiaux_dialogue(self):
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique un objet ou un Material", "🎨"); return
+        materiaux = _uabea_materiaux_selection(modele, index)
+        if not materiaux:
+            messagebox.showinfo(
+                "Couleurs matériaux",
+                "Aucun matériau trouvé sur la sélection "
+                "(clique un objet avec MeshRenderer ou un Material).")
+            return
+        fenetre, contenu, barre, _l = self._uabea_dialogue(
+            "🎨 Couleurs des matériaux", 760, 560)
+        tk.Label(contenu, text="Clique une couleur pour la changer "
+                 "(sélecteur + alpha) :", bg="#050505", fg=FG,
+                 font=(FONT, 10)).pack(anchor="w", padx=12, pady=10)
+        cadre = tk.Frame(contenu, bg="#050505")
+        cadre.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        for rang, (index_mat, materiau, nom, rgba) in enumerate(materiaux):
+            ligne = tk.Frame(cadre, bg="#141416")
+            ligne.pack(fill="x", pady=4)
+            apercu = tk.Label(ligne, width=6, height=2,
+                              bg="#%02x%02x%02x" % tuple(
+                                  int(max(0, min(1, c)) * 255)
+                                  for c in rgba[:3]))
+            apercu.pack(side="left", padx=8, pady=6)
+            texte = tk.StringVar(value=(
+                f"{nom} · RGBA({rgba[0]:.2f}, {rgba[1]:.2f}, "
+                f"{rgba[2]:.2f}, {rgba[3]:.2f}) · {materiau['fichier']}"))
+            tk.Label(ligne, textvariable=texte, bg="#141416", fg=FG,
+                     font=(FONT, 10)).pack(side="left", padx=4)
+            def changer(mat=materiau, ap=apercu, txt=texte, nom_mat=nom):
+                actuel = "#%02x%02x%02x" % tuple(
+                    int(max(0, min(1, c)) * 255)
+                    for c in _uabea_materiau_un_apercu(
+                        modele, mat)[1][:3])
+                _rgb, hexa = colorchooser.askcolor(
+                    color=actuel, parent=fenetre,
+                    title=f"Couleur de {nom_mat}")
+                if not hexa:
+                    return
+                r = int(hexa[1:3], 16) / 255
+                g = int(hexa[3:5], 16) / 255
+                b = int(hexa[5:7], 16) / 255
+                self._uabea_assurer_backup()
+                try:
+                    nb = _uabea_materiau_definir_couleur(
+                        modele, mat, (r, g, b, 1.0))
+                except Exception as e:
+                    messagebox.showerror("Couleur matériau", str(e))
+                    return
+                ap.configure(bg=hexa)
+                txt.set(f"{nom_mat} · RGBA({r:.2f}, {g:.2f}, "
+                        f"{b:.2f}, 1.00) · {nb} propriété(s) · "
+                        "Ctrl+S pour enregistrer")
+                self.uabea_statut.set(
+                    f"🎨 {nom_mat} -> {hexa} — Ctrl+S pour "
+                    "enregistrer dans l'original")
+                self._uabea_preview_draw(force=True)
+            self._uabea_bouton(ligne, "🎨 Changer…", changer,
+                               accent=True).pack(side="right", padx=8)
+        self._uabea_bouton(barre, "Fermer", fenetre.destroy).pack(
+            side="right")
+
+    def _uabea_code_script_dialogue(self):
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique un objet avec un script", "📜"); return
+        try:
+            index_go, go = _uabea_trouver_go(modele, index)
+            scripts = _uabea_scripts_du_go(modele, index_go)
+        except Exception:
+            scripts = []
+            objet = modele["objets"][index]
+            if objet["class_id"] in (114, 115):
+                scripts = [(index, objet)]
+                go = objet
+        if not scripts:
+            messagebox.showinfo(
+                "Code du script",
+                "Aucun script MonoBehaviour sur cet objet.")
+            return
+        fenetre, contenu, barre, _l = self._uabea_dialogue(
+            "📜 Code du script", 980, 700)
+        haut = tk.Frame(contenu, bg="#050505")
+        haut.pack(fill="x", padx=12, pady=10)
+        noms = []
+        for _i, comp in scripts:
+            info = comp.get("script_info") or {}
+            noms.append(info.get("classe") or _uabea_libelle_objet(comp))
+        choix = ttk.Combobox(haut, values=noms, state="readonly",
+                             width=36, font=(FONT, 11))
+        choix.current(0)
+        choix.pack(side="left")
+        etat = tk.StringVar(value="")
+        tk.Label(haut, textvariable=etat, bg="#050505", fg=MUTED,
+                 font=(FONT, 9)).pack(side="left", padx=10)
+        zone = tk.Text(contenu, bg="#101014", fg="#e8e8e8",
+                       insertbackground=FG, font=(MONO, 10),
+                       relief="flat", wrap="none")
+        zone.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        etat_code = {"chemin": None}
+        def afficher(_e=None):
+            _i, comp = scripts[choix.current()]
+            info = comp.get("script_info") or {}
+            classe = info.get("classe") or ""
+            trouve = _uabea_chercher_code_script(modele, classe)
+            zone.delete("1.0", "end")
+            if trouve:
+                etat_code["chemin"] = trouve[0]
+                zone.insert("1.0", trouve[1])
+                etat.set(f"📄 {trouve[0]}")
+            else:
+                etat_code["chemin"] = None
+                try:
+                    _uabea_decoder_selection(modele, _i)
+                except Exception:
+                    pass
+                zone.insert("1.0", _uabea_squelette_script(
+                    info, comp.get("champs") or {}))
+                etat.set("⚠ Code source introuvable près du fichier "
+                         "(compilé dans la DLL/IL2CPP) : squelette "
+                         "généré depuis les champs, à exporter en .cs")
+        choix.bind("<<ComboboxSelected>>", afficher)
+        def enregistrer():
+            code = zone.get("1.0", "end-1c")
+            chemin = etat_code["chemin"]
+            if chemin:
+                if not messagebox.askyesno(
+                        "Enregistrer le .cs",
+                        f"Écraser {chemin} ?\n\n"
+                        "Le jeu ne changera qu'après recompilation "
+                        "dans Unity / l'assembly du jeu."):
+                    return
+            else:
+                chemin = filedialog.asksaveasfilename(
+                    title="Exporter le script en .cs",
+                    initialfile=(noms[choix.current()] or "Script")
+                    + ".cs",
+                    filetypes=[("Script C#", "*.cs")])
+                if not chemin:
+                    return
+            try:
+                with open(chemin, "w", encoding="utf-8") as f:
+                    f.write(code)
+            except OSError as e:
+                messagebox.showerror("Code du script", str(e)); return
+            etat_code["chemin"] = chemin
+            etat.set(f"✅ Enregistré : {chemin} (recompiler dans "
+                     "Unity pour l'effet en jeu)")
+        def copier_code():
+            self.clipboard_clear()
+            self.clipboard_append(zone.get("1.0", "end-1c"))
+            etat.set("✅ Code copié")
+        self._uabea_bouton(barre, "💾 Enregistrer / exporter .cs",
+                           enregistrer, accent=True).pack(side="left")
+        self._uabea_bouton(barre, "⧉ Copier le code",
+                           copier_code).pack(side="left", padx=6)
+        self._uabea_bouton(barre, "Fermer", fenetre.destroy).pack(
+            side="right")
+        afficher()
+
+    # ── Scene : symétrie + étiquettes plein écran ────────────────
+    def _uabea_scene_symetrie(self, axe, dupliquer=True):
+        """Miroir de l'objet sélectionné sur l'axe X/Y/Z : copie
+        symétrique (défaut) ou retournement sur place. Position et
+        échelle locales inversées sur l'axe, Ctrl+Z annule le flip."""
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique d'abord un objet dans la Scene", "🪞")
+            return
+        try:
+            index_go, go = _uabea_trouver_go(modele, index)
+        except Exception as e:
+            messagebox.showerror("Symétrie", str(e)); return
+        self._uabea_assurer_backup()
+        try:
+            if dupliquer:
+                index_cible = _uabea_dupliquer_objet(
+                    modele, index_go,
+                    f"{go['nom']} (symétrie {'XYZ'[axe]})")
+            else:
+                index_cible = index_go
+            valeurs = self._uabea_scene_transform_actuel(index_cible)
+            if valeurs is None:
+                raise _UabeaErreur("objet sans Transform")
+            position = list(valeurs["position"])
+            scale = list(valeurs["scale"])
+            position[axe] = -position[axe]
+            scale[axe] = -scale[axe]
+            avant, apres = _uabea_regler_transform_local(
+                modele, index_cible, position=tuple(position),
+                scale=tuple(scale))
+            if not dupliquer:
+                self._uabea_scene_pousser_undo(
+                    index_cible, go["nom"], avant, apres)
+        except Exception as e:
+            messagebox.showerror("Symétrie", str(e)); return
+        self._uabea_scene_transform_version = getattr(
+            self, "_uabea_scene_transform_version", 0) + 1
+        self._uabea_scene_revision = getattr(
+            self, "_uabea_scene_revision", 0) + 1
+        self._uabea_remplir_liste()
+        self._uabea_afficher_selection(f"objet-{index_cible}",
+                                       source="scene")
+        self.uabea_statut.set(
+            f"🪞 Symétrie {'XYZ'[axe]} : "
+            f"{'copie miroir créée' if dupliquer else 'objet retourné'}"
+            " — Ctrl+S pour enregistrer dans l'original")
+        self._toast("Symétrie appliquée", "🪞")
+        self._uabea_preview_draw(force=True)
+
+    def _uabea_scene_symetrie_menu(self, evenement=None):
+        menu = tk.Menu(self, tearoff=0, bg="#2e2e2e", fg="#d6d6d6",
+                       activebackground=ACCENT_DIM,
+                       activeforeground="#ffffff", font=(FONT, 10))
+        for axe, nom in enumerate("XYZ"):
+            menu.add_command(
+                label=f"🪞 Copie miroir {nom}",
+                command=lambda a=axe: self._uabea_scene_symetrie(a, True))
+        menu.add_separator()
+        for axe, nom in enumerate("XYZ"):
+            menu.add_command(
+                label=f"↔ Retourner sur place {nom} (Ctrl+Z annule)",
+                command=lambda a=axe: self._uabea_scene_symetrie(a, False))
+        if evenement is not None and hasattr(evenement, "x_root"):
+            menu.tk_popup(evenement.x_root, evenement.y_root)
+        else:
+            menu.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
+
+    def _uabea_scene_etiquettes_basculer(self):
+        actif = not getattr(self, "_uabea_scene_etiquettes", False)
+        self._uabea_scene_etiquettes = actif
+        for bouton in getattr(self, "_uabea_scene_boutons_etiquettes",
+                              []):
+            try:
+                bouton.configure(
+                    bg=ACCENT if actif else "#3f3f3f",
+                    fg=texte_sur_couleur(ACCENT) if actif else FG)
+            except Exception:
+                pass
+        self.uabea_statut.set(
+            "🏷 Étiquettes " + ("affichées (noms des objets)"
+                                if actif else "masquées"))
+        self._uabea_preview_draw(force=True)
+
+    def _uabea_scene_dessiner_etiquettes(self, canvas, largeur, hauteur):
+        """Noms des objets projetés sur la Scene (plein écran et
+        mini), anti-chevauchement par grille, proches d'abord."""
+        if not getattr(self, "_uabea_scene_etiquettes", False):
+            return
+        donnees = self._uabea_scene_donnees()
+        if not donnees:
+            return
+        camera = self._uabea_scene_camera(donnees, largeur, hauteur)
+        projeter = camera["projeter"]
+        selection = self._uabea_index_selection()
+        candidats = []
+        for entree in donnees["entrees"]:
+            matrice = donnees["matrices"].get(entree["path_id"])
+            if matrice is None:
+                continue
+            position = [matrice[i][3] for i in range(3)]
+            projete = projeter(position)
+            if projete is None:
+                continue
+            x, y, z, _e = projete
+            if not (-40 <= x <= largeur + 40
+                    and -20 <= y <= hauteur + 20):
+                continue
+            candidats.append((z, x, y, entree))
+        candidats.sort(key=lambda c: c[0])
+        cellules = set()
+        dessinees = 0
+        for _z, x, y, entree in candidats:
+            if dessinees >= 140:
+                break
+            cellule = (int(x // 110), int(y // 26))
+            if cellule in cellules and entree["index"] != selection:
+                continue
+            cellules.add(cellule)
+            nom = (entree["nom"] or "(sans nom)")[:28]
+            choisi = entree["index"] == selection
+            canvas.create_rectangle(
+                x - 4 - len(nom) * 3.1, y - 24,
+                x + 4 + len(nom) * 3.1, y - 8,
+                fill=ACCENT if choisi else "#101014",
+                outline=ACCENT if choisi else "#3a3a42",
+                stipple="" if choisi else "gray75", tags="etiquette")
+            canvas.create_text(
+                x, y - 16, text=nom,
+                fill=texte_sur_couleur(ACCENT) if choisi else "#ffffff",
+                font=(FONT, 8, "bold" if choisi else "normal"),
+                tags="etiquette")
+            canvas.create_oval(x - 2, y - 2, x + 2, y + 2,
+                               fill=ACCENT, outline="",
+                               tags="etiquette")
+            dessinees += 1
+
+    def _uabea_creer_tmp_dialogue(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🔤"); return
+        fenetre, contenu, barre, _l = self._uabea_dialogue(
+            "🔤 Créer un TextMeshPro", 700, 520)
+        parent_index = self._uabea_index_selection()
+        tk.Label(contenu, text="Texte affiché :", bg="#050505",
+                 fg=MUTED, font=(FONT, 9, "bold")).pack(
+                     anchor="w", padx=12, pady=(12, 2))
+        entree_texte = tk.Entry(contenu, bg="#141416", fg=FG,
+                                insertbackground=FG, relief="flat",
+                                font=(FONT, 13))
+        entree_texte.insert(0, "Nouveau texte")
+        entree_texte.pack(fill="x", padx=12, ipady=6)
+        entree_texte.select_range(0, "end")
+        entree_texte.focus_set()
+        ligne = tk.Frame(contenu, bg="#050505")
+        ligne.pack(fill="x", padx=12, pady=12)
+        tk.Label(ligne, text="Taille :", bg="#050505", fg=MUTED,
+                 font=(FONT, 10)).pack(side="left")
+        taille_var = tk.StringVar(value="36")
+        tk.Entry(ligne, textvariable=taille_var, width=7,
+                 bg="#141416", fg=FG, insertbackground=FG,
+                 relief="flat", font=(FONT, 11)).pack(
+                     side="left", padx=6, ipady=4)
+        etat_couleur = {"hexa": "#ffffff"}
+        apercu = tk.Label(ligne, width=5, bg="#ffffff")
+        apercu.pack(side="left", padx=(14, 6))
+        def choisir_couleur():
+            _rgb, hexa = colorchooser.askcolor(
+                color=etat_couleur["hexa"], parent=fenetre,
+                title="Couleur du texte")
+            if hexa:
+                etat_couleur["hexa"] = hexa
+                apercu.configure(bg=hexa)
+        self._uabea_bouton(ligne, "🎨 Couleur…",
+                           choisir_couleur).pack(side="left")
+        tk.Label(contenu, text=(
+            "Clone du TextMeshPro modèle de la scène (police et "
+            "matériau conservés), "
+            + ("enfant de l'objet sélectionné (idéal : un Canvas)."
+               if parent_index is not None else
+               "à la racine — sélectionne un Canvas avant pour "
+               "l'y placer.")
+            + "\nCtrl+S écrira ensuite dans l'original, avec backup."),
+            bg="#050505", fg=MUTED, font=(FONT, 9),
+            justify="left", wraplength=640).pack(
+                anchor="w", padx=12, pady=4)
+        def creer():
+            texte = entree_texte.get().strip() or "Nouveau texte"
+            try:
+                taille = max(1.0, float(
+                    taille_var.get().replace(",", ".")))
+            except ValueError:
+                taille = 36.0
+            hexa = etat_couleur["hexa"]
+            couleur = tuple(int(hexa[i:i + 2], 16) / 255
+                            for i in (1, 3, 5)) + (1.0,)
+            self._uabea_assurer_backup()
+            fichier_cible = getattr(
+                self, "_uabea_filtre_fichier", "") or ""
+            def ok(resultat):
+                index, details = resultat
+                fenetre.destroy()
+                self._uabea_remplir_liste()
+                self._uabea_afficher_selection(f"objet-{index}")
+                regles = ", ".join(details.get("texte_regle") or [])
+                self.uabea_statut.set(
+                    f"✅ TextMeshPro « {texte} » créé "
+                    f"({details.get('script', 'TMP')}"
+                    + (f", réglé : {regles}" if regles else
+                       ", texte à régler dans l'Inspector")
+                    + ") — Ctrl+S pour enregistrer dans l'original")
+                self._toast("TextMeshPro créé", "🔤")
+                self._uabea_preview_draw(force=True)
+            self._uabea_travail_fond(
+                lambda: _uabea_creer_textmeshpro(
+                    modele, texte=texte, taille=taille,
+                    couleur=couleur, parent_index=parent_index,
+                    fichier_cible=fichier_cible),
+                ok, "⏳ Création TextMeshPro…")
+        self._uabea_bouton(barre, "🔤 Créer le TextMeshPro", creer,
+                           accent=True).pack(side="right")
+        self._uabea_bouton(barre, "Annuler", fenetre.destroy).pack(
+            side="right", padx=(0, 8))
+        entree_texte.bind("<Return>", lambda _e: creer())
 
     def _uabea_exporter_png(self):
         modele = getattr(self, "_uabea_modele", None)
@@ -22711,7 +38141,7 @@ class App(ctk.CTk):
         self._uabea_remplir_liste()
         self._uabea_afficher_selection(f"objet-{nouvel_index}")
         self.uabea_statut.set(
-            "✅ Objet dupliqué (nouveaux PathID) — Save copy… pour écrire")
+            "✅ Objet dupliqué (nouveaux PathID) — Ctrl+S pour enregistrer dans l'original")
         self._toast("Dupliqué", "⧉")
 
     def _uabea_supprimer_selection(self):
@@ -22768,7 +38198,7 @@ class App(ctk.CTk):
                 "chargé(s) non scanné(s) pour les références")
         lignes.append(
             "\nEn mémoire seulement : Ctrl+Z annule, "
-            "Ctrl+S / Save copy… écrit la copie "
+            "Ctrl+S enregistre dans l'original "
             "(l'original n'est pas touché).")
         if not messagebox.askyesno(
                 "Supprimer l'objet ?", "\n".join(lignes),
@@ -22798,7 +38228,7 @@ class App(ctk.CTk):
         self.uabea_statut.set(
             f"✅ Supprimé : « {nom} » ({detail})"
             + (f" · {refs} référence(s) mise(s) à null" if refs else "")
-            + " — Ctrl+Z annule, Ctrl+S / Save copy… pour écrire")
+            + " — Ctrl+Z annule, Ctrl+S pour enregistrer dans l'original")
         self._toast("Objet supprimé (Ctrl+Z pour annuler)", "🗑")
 
     def _uabea_annuler_suppression(self):
@@ -22819,7 +38249,7 @@ class App(ctk.CTk):
             self._uabea_afficher_selection(f"objet-{index}")
         self.uabea_statut.set(
             f"↩ Suppression annulée : « {snapshot['nom']} » restauré "
-            "— Ctrl+S / Save copy… pour écrire")
+            "— Ctrl+S pour enregistrer dans l'original")
         self._toast("Suppression annulée", "↩")
 
     def _uabea_ajouter_script_dialogue(self):
@@ -22880,7 +38310,7 @@ class App(ctk.CTk):
                  text="Classes des assemblies Managed du jeu + MonoScript "
                       "déjà présents (globalgamemanagers, levels…). "
                       "Le composant est créé avec un nouveau PathID et "
-                      "ses champs par défaut ; Save copy… écrira la copie."
+                      "ses champs par défaut ; Ctrl+S enregistrera dans l'original."
                  ).pack(anchor="w", padx=14, pady=(0, 8))
         recherche = tk.StringVar()
         entree = tk.Entry(contenu, textvariable=recherche, bg=PAN2, fg=FG,
@@ -22987,7 +38417,7 @@ class App(ctk.CTk):
             message = (
                 f"✅ 📜 {infos['classe']} ajouté à "
                 f"« {infos['gameobject']} » (PathID {infos['path_id']}, "
-                f"{infos['source_champs']}) — Save copy… pour écrire")
+                f"{infos['source_champs']}) — Ctrl+S pour enregistrer dans l'original")
             self.uabea_statut.set(message)
             # Le décodage async de la sélection écrase le statut :
             # le remettre une fois les champs affichés.
@@ -23089,7 +38519,7 @@ class App(ctk.CTk):
                 "Retirer le script ?",
                 f"Retirer « {_uabea_libelle_objet(objet)} » de son "
                 "GameObject ?\n\nLe MonoScript reste dans le fichier. "
-                "Save copy… écrira la copie."):
+                "Ctrl+S enregistrera dans l'original."):
             return
         self._uabea_assurer_backup()
         try:
@@ -23109,7 +38539,7 @@ class App(ctk.CTk):
         self._uabea_afficher_selection(f"objet-{infos['index_go']}")
         message = (
             f"✅ {infos['libelle']} retiré de "
-            f"« {infos['gameobject']} » — Save copy… pour écrire")
+            f"« {infos['gameobject']} » — Ctrl+S pour enregistrer dans l'original")
         self.uabea_statut.set(message)
         self.after(1800, lambda: self.uabea_statut.set(message)
                    if getattr(self, "_uabea_selection", None)
@@ -23270,7 +38700,7 @@ class App(ctk.CTk):
         composants = ", ".join(details.get("composants") or [])
         statut = (f"✅ {details['nom']} créé {ou} dans "
                   f"{details['fichier']} ({composants}) — "
-                  "Save copy… (Ctrl+S) pour écrire")
+                  "Ctrl+S pour enregistrer dans l'original")
         if details.get("avertissements"):
             statut += " · ⚠ " + " · ".join(details["avertissements"])
         self.uabea_statut.set(statut)
@@ -23278,6 +38708,111 @@ class App(ctk.CTk):
 
     def _uabea_ajouter_scene(self, genre):
         self._uabea_creer_objet_scene(genre)
+
+    def _uabea_copier_diagnostic_scene(self):
+        modele = getattr(self, "_uabea_modele", None) or {}
+        texte = modele.get("_scene_diagnostic") or ""
+        if not texte:
+            self._toast("Ouvre d'abord la Scene 3D", "🎮")
+            return
+        try:
+            donnees = self._uabea_scene_donnees()
+            if donnees:
+                texte += "\n\nBilan complet (dernier dessin) :\n" + \
+                    _uabea_scene_bilan_complet_texte(
+                        _uabea_scene_bilan_complet(
+                            modele, donnees["entrees"],
+                            getattr(self,
+                                    "_uabea_scene_stats_dessin",
+                                    None)))
+                hierarchie = modele.get("hierarchie") or {}
+                autres = [
+                    f"{f['nom']} : {f['nb_go']} GameObject(s)"
+                    for f in hierarchie.get("fichiers") or []
+                    if f["nom"] != donnees["fichier"] and f["nb_go"]]
+                lazy = [sf.get("nom") for sf in
+                        modele.get("serialized", []) if sf.get("lazy")]
+                if autres:
+                    texte += ("\nAutres fichiers chargés avec "
+                              "objets (non affichés dans cette "
+                              "Scene) : " + " · ".join(autres))
+                if lazy:
+                    texte += ("\nFichiers non chargés (lazy, "
+                              "objets absents de la Scene) : "
+                              + ", ".join(str(x) for x in lazy))
+        except Exception:
+            pass
+        renderer_natif = getattr(
+            self, "_uabea_scene_natif_renderer", None)
+        if renderer_natif is not None:
+            stats_n = renderer_natif.stats()
+            texte += (
+                "\n\nRendu Scene : GPU natif WGL direct "
+                "(SwapBuffers, sans readback/PhotoImage)"
+                f"\nFPS mesure : {stats_n.get('fps', 0):.0f}"
+                f" · frame p95 : "
+                f"{stats_n.get('frame_ms_p95', 0):.2f} ms"
+                f" · vsync : {stats_n.get('vsync')} "
+                "(0 = off) · cible 240 Hz")
+        elif getattr(self, "_uabea_scene_natif_echec", None):
+            texte += ("\n\nRendu Scene : natif indisponible ("
+                      + str(self._uabea_scene_natif_echec)
+                      + "), repli moderngl/WGL/CPU"
+                      "\nTraceback natif :\n"
+                      + str(getattr(
+                          self, "_uabea_scene_natif_echec_detail",
+                          "") or "(aucune)"))
+        _geo_etat_d = getattr(self, "_uabea_scene_geo_etat", None)
+        if _geo_etat_d:
+            texte += (
+                "\n\nGéométrie Scene : phase "
+                f"{_geo_etat_d.get('phase')} · "
+                f"{_geo_etat_d.get('fait', 0)}/"
+                f"{_geo_etat_d.get('total', 0)} · durée "
+                f"{_geo_etat_d.get('duree_ms')} ms (thread)")
+        _cache_geo_d = getattr(
+            self, "_uabea_scene_gpu_geo_cache", None)
+        if _cache_geo_d and _cache_geo_d[1].get("phases_ms"):
+            texte += ("\nPhases géométrie (ms) : "
+                      + str(_cache_geo_d[1]["phases_ms"]))
+        if renderer_natif is not None:
+            _phases_n = renderer_natif.stats().get("phases_ms")
+            if _phases_n:
+                texte += ("\nPhases rendu natif (ms) : "
+                          + str(_phases_n))
+        import sys as _sys_diag
+        def _present_diag(nom_mod):
+            try:
+                __import__(nom_mod)
+                return "présent"
+            except Exception as e_diag:
+                return f"ABSENT ({e_diag})"
+        _stats_diag = getattr(
+            self, "_uabea_scene_stats_dessin", None) or {}
+        texte += (
+            "\n\n=== GPU / FPS ===\n"
+            f"Lancé en : "
+            f"{'exe PyInstaller' if getattr(_sys_diag, 'frozen', False) else 'script .py'}"
+            f" · Python {_sys_diag.version.split()[0]}"
+            f"\nBackend dernier dessin : "
+            f"{_stats_diag.get('rendu') or '?'}"
+            f"\nmoderngl : {_present_diag('moderngl')}"
+            f"\nnumpy : {_present_diag('numpy')}"
+            f"\nGPU natif quarantaine : "
+            f"{_SCENE_NATIF_QUARANTAINE}"
+            f"\nÉchec GPU readback : "
+            f"{getattr(self, '_uabea_scene_gpu_echec', None)}"
+            f"\nÉchec GPU natif : "
+            f"{getattr(self, '_uabea_scene_natif_echec', None)}")
+        texte += ("\n\n=== Dernier crash / journal crash ===\n"
+                  + (_lire_fin_fichier(_CHEMIN_CRASH, 6000)
+                     or "(aucun crash enregistré)"))
+        self.clipboard_clear()
+        self.clipboard_append(texte)
+        self.update_idletasks()
+        self._toast("Diagnostic Scene 3D copié", "🎮")
+        self.uabea_statut.set(
+            "🎮 Diagnostic Scene 3D copié (fileID/PathID/external)")
 
     def _uabea_copier_inspector(self):
         texte_copie = self.uabea_apercu.get("1.0", "end-1c")
@@ -23484,52 +39019,115 @@ class App(ctk.CTk):
                 _uabea_construire_hierarchie(self._uabea_modele)
         self.uabea_statut.set(
             f"● « {nom} » remplacé en mémoire ({len(nouveau)} octets) — "
-            "clique « Sauvegarder une copie » pour écrire le nouveau fichier")
+            "Ctrl+S pour enregistrer dans l'original")
         self._uabea_remplir_liste()
         if getattr(self, "_uabea_selection", None):
             self._uabea_afficher_selection(self._uabea_selection)
         self._toast("Asset importé (à sauvegarder)", "🧊")
 
-    def _uabea_sauver_vers(self, modele, chemin):
-        """Écrit une copie, mémorise la destination. True si OK."""
-        if os.path.abspath(chemin) == os.path.abspath(modele["chemin"]) \
-                and not messagebox.askyesno(
-                    "Écraser l'original ?",
-                    "Tu as choisi le fichier d'origine. L'écraser quand "
-                    "même ? (« Copie de sauvegarde » fait un .bak avant)"):
-            return False
-        if os.path.exists(chemin):
-            try:
-                _uabea_backup_auto(chemin)
-            except OSError:
-                pass
+    def _uabea_est_original(self, modele, chemin):
+        """Vrai si chemin désigne le fichier ouvert (casse/symlink)."""
         try:
-            taille = _uabea_sauver_modele(modele, chemin)
+            if os.path.exists(chemin) and os.path.exists(modele["chemin"]):
+                return os.path.samefile(chemin, modele["chemin"])
+        except OSError:
+            pass
+        return os.path.normcase(os.path.abspath(chemin)) == \
+            os.path.normcase(os.path.abspath(modele["chemin"]))
+
+    def _uabea_sauver_vers(self, modele, chemin,
+                           confirmer_original=True):
+        """Enregistre vers chemin. True si OK.
+
+        Vers l'original : confirmation avant le premier
+        remplacement de ce fichier, puis backup horodaté .bak
+        obligatoire et écriture atomique (voir
+        _uabea_sauver_modele). Vers une copie (Save As) : même
+        backup si la copie existe déjà.
+        """
+        est_original = self._uabea_est_original(modele, chemin)
+        if est_original and confirmer_original and not modele.get(
+                "_remplacement_original_confirme"):
+            if not messagebox.askyesno(
+                    "Remplacer l'original ?",
+                    "Enregistrer va REMPLACER directement :\n\n"
+                    + chemin + "\n\n"
+                    "Un backup horodaté .bak de l'ancien fichier "
+                    "sera créé juste avant, à chaque "
+                    "enregistrement.\n"
+                    "Le bundle est réécrit non compressé.\n\n"
+                    "Continuer ? (cette confirmation ne sera "
+                    "demandée qu'une fois pour ce fichier)"):
+                self.uabea_statut.set(
+                    "● Enregistrement annulé — original inchangé")
+                return False
+        try:
+            taille, chemin_backup = _uabea_sauver_modele(
+                modele, chemin, backup=True)
         except Exception as e:
-            messagebox.showerror("UABEA intégré",
-                                 f"Sauvegarde impossible : {e}")
-            self.uabea_statut.set(f"■ Sauvegarde impossible : {e}")
+            messagebox.showerror(
+                "UABEA intégré",
+                f"Enregistrement impossible : {e}\n\n"
+                "L'ancien fichier n'a pas été remplacé.")
+            self.uabea_statut.set(
+                f"■ Enregistrement impossible : {e} "
+                "(original inchangé)")
             return False
-        modele["_destination_sauvegarde"] = chemin
-        self.uabea_statut.set(f"✅ Copie sauvegardée : {chemin} "
-                              f"({self._uabea_taille(taille)}, "
-                              "non compressée)")
-        self._toast("Copie Unity sauvegardée", "💾")
+        if est_original:
+            modele["_remplacement_original_confirme"] = True
+            modele["_destination_sauvegarde"] = modele["chemin"]
+            # Le fichier sur disque est à jour : plus de ● modifié.
+            for objet in modele.get("objets", []):
+                objet["modifie"] = False
+            for ressource in modele.get("ressources", []):
+                ressource["modifie"] = False
+            for sf in modele.get("serialized", []):
+                sf["_structure_dirty"] = False
+            self._uabea_backup_fait = False
+            arbre = getattr(self, "uabea_tree", None)
+            if arbre is not None and modele is getattr(
+                    self, "_uabea_modele", None):
+                try:
+                    for iid in arbre.get_children():
+                        valeurs = list(arbre.item(iid, "values"))
+                        if valeurs:
+                            valeurs[-1] = ""
+                            arbre.item(iid, values=valeurs, tags=())
+                except Exception:
+                    pass
+            self.uabea_statut.set(
+                f"✅ Enregistré dans l'original : {chemin} "
+                f"({self._uabea_taille(taille)}, non compressé)"
+                + (f" · backup : {chemin_backup}"
+                   if chemin_backup else ""))
+            self._toast("Original remplacé (backup .bak créé)", "💾")
+        else:
+            self.uabea_statut.set(
+                f"✅ Copie sauvegardée : {chemin} "
+                f"({self._uabea_taille(taille)}, non compressée)"
+                + (f" · backup : {chemin_backup}"
+                   if chemin_backup else "")
+                + " · Ctrl+S reste sur l'original")
+            self._toast("Copie Unity sauvegardée", "💾")
         return True
 
     def _uabea_sauver_copie(self, save_as=False):
-        """File > Save Selected (Ctrl+S) / Save Selected As…"""
+        """Enregistrer (Ctrl+S) / Save Selected As… (Ctrl+Shift+S).
+
+        Ctrl+S remplace TOUJOURS le fichier ouvert (data.unity3d…),
+        même après un Save As : la copie ne devient pas la cible.
+        """
         modele = getattr(self, "_uabea_modele", None)
         if not modele:
             self._toast("Ouvre d'abord un fichier Unity", "🧊")
             return
-        destination = modele.get("_destination_sauvegarde")
-        if destination and not save_as:
-            self._uabea_sauver_vers(modele, destination)
+        if not save_as:
+            self._uabea_sauver_vers(modele, modele["chemin"])
             return
         base, ext = os.path.splitext(os.path.basename(modele["chemin"]))
         chemin = filedialog.asksaveasfilename(
-            title="Save Selected As… (l'original n'est pas écrasé)",
+            title="Save Selected As… (copie — Ctrl+S reste sur "
+                  "l'original)",
             initialdir=os.path.dirname(modele["chemin"]) or None,
             initialfile=f"{base}_modifie{ext or '.bundle'}",
             filetypes=[("Fichiers Unity", "*.bundle *.unity3d *.assets "
@@ -23538,7 +39136,7 @@ class App(ctk.CTk):
             self._uabea_sauver_vers(modele, chemin)
 
     def _uabea_save_all(self):
-        """File > Save All : une copie *_modifie par fichier ouvert."""
+        """File > Save All : remplace chaque fichier ouvert."""
         modeles, vus = [], set()
         for onglet in getattr(self, "_uabea_onglets", []):
             modele = onglet["modele"]
@@ -23547,29 +39145,27 @@ class App(ctk.CTk):
         if not modeles and getattr(self, "_uabea_modele", None):
             modeles = [self._uabea_modele]
         if not modeles:
-            self._toast("Aucun fichier ouvert à sauvegarder", "💾")
+            self._toast("Aucun fichier ouvert à enregistrer", "💾")
             return
-        destinations = []
-        for modele in modeles:
-            destination = modele.get("_destination_sauvegarde")
-            if not destination:
-                base, ext = os.path.splitext(modele["chemin"])
-                destination = base + "_modifie" + (ext or ".bundle")
-            destinations.append((modele, destination))
         if not messagebox.askyesno(
-                "Save All",
-                "Sauvegarder " + str(len(destinations))
-                + " copie(s) ?\n\n"
-                + "\n".join("• " + d for _m, d in destinations)
-                + "\n\nLes originaux ne sont pas écrasés."):
+                "Save All — remplacer les originaux ?",
+                "Enregistrer va REMPLACER directement "
+                + str(len(modeles)) + " fichier(s) :\n\n"
+                + "\n".join("• " + m["chemin"] for m in modeles)
+                + "\n\nUn backup horodaté .bak de chaque ancien "
+                  "fichier sera créé juste avant son remplacement."):
+            self.uabea_statut.set(
+                "● Save All annulé — originaux inchangés")
             return
         ok = 0
-        for modele, destination in destinations:
-            if self._uabea_sauver_vers(modele, destination):
+        for modele in modeles:
+            if self._uabea_sauver_vers(
+                    modele, modele["chemin"],
+                    confirmer_original=False):
                 ok += 1
         self.uabea_statut.set(
-            f"✅ Save All : {ok}/{len(destinations)} copie(s) "
-            "sauvegardée(s)")
+            f"✅ Save All : {ok}/{len(modeles)} original(aux) "
+            "remplacé(s) (backups .bak créés)")
         self._toast("Save All terminé", "💾")
 
     def _uabea_close_all(self):
@@ -23705,6 +39301,23 @@ class App(ctk.CTk):
                          command=lambda: self._uabea_action("edit"))
         menu.add_command(label="⧉ Dupliquer l'objet",
                          command=self._uabea_dupliquer_selection)
+        menu.add_separator()
+        menu.add_command(label="🧊 Export OBJ (modèle 3D)",
+                         command=self._uabea_exporter_obj)
+        menu.add_command(label="🖼 Remplacer texture par un PNG…",
+                         command=lambda: self._uabea_remplacer_texture())
+        menu.add_command(label="🔍 Recherche globale…",
+                         command=self._uabea_recherche_globale_dialogue)
+        menu.add_command(label="🧊 Import OBJ ici…",
+                         command=self._uabea_importer_obj_dialogue)
+        menu.add_command(label="🧩 Copier un composant…",
+                         command=self._uabea_copier_composant_dialogue)
+        menu.add_command(label="🎨 Couleurs des matériaux…",
+                         command=self._uabea_couleurs_materiaux_dialogue)
+        menu.add_command(label="📜 Code du script…",
+                         command=self._uabea_code_script_dialogue)
+        menu.add_command(label="🪞 Symétrie (miroir)…",
+                         command=self._uabea_scene_symetrie_menu)
         menu.add_separator()
         menu.add_command(label="🗑 Delete (Supprimer l'objet)",
                          command=self._uabea_supprimer_selection,
@@ -24116,7 +39729,7 @@ class App(ctk.CTk):
             message = (
                 f"✅ 📜 {infos['classe']} (.cs) ajouté à "
                 f"« {infos['gameobject']} » (PathID {infos['path_id']}, "
-                f"{infos['source_champs']}) — Save copy… pour écrire · "
+                f"{infos['source_champs']}) — Ctrl+S pour enregistrer dans l'original · "
                 f"⚠ compile le .cs dans {infos['assembly']} du jeu, "
                 "sinon script manquant dans Unity")
             self.uabea_statut.set(message)
@@ -24132,7 +39745,7 @@ class App(ctk.CTk):
                 f"({infos['assembly']}) : le MonoScript seul ne "
                 "contient pas ton code. Sans la classe compilée, "
                 "Unity affichera « script manquant ».\n\n"
-                "Save copy… (Ctrl+S) écrira la copie du fichier.")
+                "Ctrl+S remplacera le fichier original (backup .bak avant).")
         self._uabea_cs_confirmer = confirmer
         self._uabea_cs_liste = liste
         liste.bind("<<ListboxSelect>>", montrer)
@@ -33319,6 +48932,43 @@ class App(ctk.CTk):
 
         frame()
 
+    def _terminer_transition_page(self):
+        """Fin immédiate et propre d'une transition de page.
+
+        Garantit qu'une seule page reste placée, à (0,0), en pleine
+        taille : plus de superposition après resize, maximisation
+        ou clics rapides pendant l'animation.
+        """
+        transition = getattr(self, "_page_transition_id", None)
+        if transition is not None:
+            try:
+                self.after_cancel(transition)
+            except Exception:
+                pass
+            self._page_transition_id = None
+        self._page_transition_generation = getattr(
+            self, "_page_transition_generation", 0) + 1
+        pages = []
+        for nom in ("analyse", "appareils", "vulns", "fiche", "facade",
+                    "site", "uabea", "plan", "monde", "wifi",
+                    "terminal", "vnc", "capture", "bluetooth",
+                    "limiteur", "securite", "reglages", "historique"):
+            page = getattr(self, "page_" + nom, None)
+            if page is not None:
+                pages.append((nom, page))
+        courante = getattr(self, "_page_current", None)
+        for nom, page in pages:
+            try:
+                if nom == courante:
+                    cible = getattr(page, "_parent_frame", page)
+                    tk.Widget.place_configure(
+                        cible, x=0, y=0, relwidth=1, relheight=1)
+                    page.lift()
+                else:
+                    page.place_forget()
+            except Exception:
+                pass
+
     def _transition_page(self, old_page, new_page, direction=1):
         """Glissement à ressort entre deux pages, façon Liquid Glass :
         la nouvelle page arrive de côté en dépassant très légèrement sa
@@ -33335,6 +48985,9 @@ class App(ctk.CTk):
 
         debut = time.monotonic()
         duree = self._duree_anim(440)
+        self._page_transition_generation = getattr(
+            self, "_page_transition_generation", 0) + 1
+        generation = self._page_transition_generation
 
         def _placer(page, x, y):
             # place_configure doit viser le cadre extérieur du
@@ -33344,7 +48997,11 @@ class App(ctk.CTk):
                                       relwidth=1, relheight=1)
 
         def tick():
+            if generation != getattr(
+                    self, "_page_transition_generation", None):
+                return
             if not new_page.winfo_exists():
+                self._terminer_transition_page()
                 return
             t = min(1.0, (time.monotonic() - debut) * 1000 / duree)
             e = self._ease_out_back(t, 1.05)       # ressort de la nouvelle
@@ -33356,9 +49013,8 @@ class App(ctk.CTk):
             if t < 1.0:
                 self._page_transition_id = self.after(16, tick)
             else:
-                old_page.place_forget()
-                _placer(new_page, 0, 0)
                 self._page_transition_id = None
+                self._terminer_transition_page()
 
         tick()
 
@@ -33616,13 +49272,10 @@ class App(ctk.CTk):
 
         # Si l'utilisateur clique très vite, termine proprement l'animation en cours.
         if self._page_transition_id is not None:
-            try:
-                self.after_cancel(self._page_transition_id)
-            except (tk.TclError, ValueError):
-                pass
-            self._page_transition_id = None
-            for page in pages.values():
-                page.place_forget()
+            # Terminer proprement : ancienne page retirée, pas de
+            # superposition si l'utilisateur clique vite.
+            self._page_current = cle
+            self._terminer_transition_page()
 
         previous_key = self._page_current
         previous_page = pages.get(previous_key) if previous_key else None
@@ -33870,6 +49523,10 @@ class App(ctk.CTk):
                           f"{len(cibles) * len(ports):,} tests. Continuer ?"):
             return
 
+        # Pages lazy : host_tree/port_tree vivent dans la page Appareils,
+        # pas encore construite si on lance depuis le Dashboard. Sans
+        # ça, AttributeError et le scan ne démarre jamais.
+        self._construire_page("appareils")
         self.scanning = True
         self._spinner_start()
         self.stop_evt = threading.Event()
@@ -33894,14 +49551,20 @@ class App(ctk.CTk):
         self._maj_stats()
         self._placeholder()
         self.status.set(f"Analyse de {len(cibles)} cible(s) · {len(ports)} ports…")
-        threading.Thread(target=self._worker, args=(cibles, ports), daemon=True).start()
+        # Valeurs capturées sur le thread UI : lire une variable Tk
+        # depuis le thread de scan plante (« main thread is not in
+        # main loop ») ou bloque selon la plateforme.
+        threading.Thread(target=self._worker,
+                         args=(cibles, ports, self._timeout(),
+                               self._workers(), bool(self.discover.get())),
+                         daemon=True).start()
 
     def stop(self):
         self.stop_evt.set()
         self.status.set("Arrêt demandé…")
         self.btn_stop.configure(state="disabled")
 
-    def _worker(self, cibles, ports):
+    def _worker(self, cibles, ports, timeout=0.6, workers=150, decouverte=True):
         # Le scan de ports démarre pour chaque hôte dès qu'il est confirmé vivant,
         # sans attendre que la découverte ait fini de balayer tout le sous-réseau :
         # sur un /24, vérifier les ~250 adresses silencieuses peut prendre du temps,
@@ -33928,19 +49591,19 @@ class App(ctk.CTk):
                     continue
                 try:
                     if not self.stop_evt.is_set():
-                        res = probe(ip, p, self._timeout(), self.states, self.stop_evt)
+                        res = probe(ip, p, timeout, self.states, self.stop_evt)
                         if res is not None:
                             self._collecte(res)
                 finally:
                     scan_q.task_done()
 
-        n_scanners = max(1, min(self._workers(), 200))
+        n_scanners = max(1, min(workers, 200))
         threads_scan = [threading.Thread(target=scanner, daemon=True) for _ in range(n_scanners)]
         for t in threads_scan:
             t.start()
 
         try:
-            if self.discover.get():
+            if decouverte:
                 self.q.put(("status", "Découverte des hôtes et scan des ports…"))
 
                 def annonce_et_file(ip, mac=""):
@@ -33948,11 +49611,11 @@ class App(ctk.CTk):
                     ip_vers_scan(ip)
 
                 enumerate_network(cibles, self.stop_evt, annonce_et_file,
-                                  self._timeout(), min(64, self._workers()))
+                                  timeout, min(64, workers))
             else:
                 self.q.put(("status", "Scan des ports…"))
                 for ip in cibles:
-                    self._enregistre_hote(ip, vivant=True)
+                    self.q.put(("host", (ip, "")))
                     ip_vers_scan(ip)
 
             decouverte_finie.set()
@@ -33977,8 +49640,9 @@ class App(ctk.CTk):
             return 150
 
     def _annonce(self, ip, mac=""):
-        self._enregistre_hote(ip, mac, vivant=True)
-        self.q.put(("host", ip))
+        # Appelé depuis les threads de découverte : aucun accès Tk ici,
+        # l'enregistrement (Treeview) se fait dans _poll, thread UI.
+        self.q.put(("host", (ip, mac)))
 
     def _enregistre_hote(self, ip, mac="", vivant=False):
         info = self.hosts_info.get(ip)
@@ -33992,7 +49656,7 @@ class App(ctk.CTk):
         if vivant:
             self.vivants.add(ip)
             self.alive.add(ip)
-        if not self.host_tree.exists(ip):
+        if hasattr(self, "host_tree") and not self.host_tree.exists(ip):
             self.host_tree.insert("", "end", iid=ip, values=(ip, "…", info.mac, 0, 0, 0),
                                   tags=("attente",))
         self._dirty = True
@@ -34001,7 +49665,7 @@ class App(ctk.CTk):
         if res.ip not in self.vivants:
             self.vivants.add(res.ip)
         self.results.append(res)
-        self.states[res.ip][res.port] = ST_OPEN
+        self.states.setdefault(res.ip, bytearray(65536))[res.port] = ST_OPEN
         self.res_map[(res.ip, res.port)] = res
         self.q.put(("res", res))
 
@@ -34013,7 +49677,9 @@ class App(ctk.CTk):
                     self._ajoute_ligne(data)
                     self._maj_ligne_hote(data.ip)
                 elif genre == "host":
-                    self._maj_ligne_hote(data)
+                    ip_hote, mac_hote = data if isinstance(data, tuple) else (data, "")
+                    self._enregistre_hote(ip_hote, mac_hote, vivant=True)
+                    self._maj_ligne_hote(ip_hote)
                 elif genre == "status":
                     self.status.set(data)
                 elif genre == "fin":
@@ -34056,8 +49722,12 @@ class App(ctk.CTk):
             self._maj_ligne_hote(ip)
         self._refresh_ports(force=True)
         self._sort("risk")
-        self._render_plan()
-        self._render_vulns()
+        # Pages lazy non visitées : pas de canvas/arbre à rendre, le
+        # rendu se fera à l'ouverture de la page (_nav).
+        if hasattr(self, "plan_canvas"):
+            self._render_plan()
+        if hasattr(self, "vuln_tree"):
+            self._render_vulns()
         self._toast("Analyse terminée" if not interrompu else "Analyse interrompue",
                     "✓" if not interrompu else "■")
         self.status.set(("Analyse interrompue" if interrompu else "Analyse terminée")
@@ -34292,7 +49962,7 @@ class App(ctk.CTk):
         self._dirty = True
 
     def _maj_ligne_hote(self, ip):
-        if not self.host_tree.exists(ip):
+        if not hasattr(self, "host_tree") or not self.host_tree.exists(ip):
             return
         info = self.hosts_info.get(ip)
         if info is None:
@@ -34350,6 +50020,8 @@ class App(ctk.CTk):
         self._maj_ligne_hote(ip)
 
     def _refresh_ports(self, force=False):
+        if not hasattr(self, "host_tree"):
+            return
         sel = self.host_tree.selection()
         if not sel:
             if force:
@@ -34693,6 +50365,25 @@ class App(ctk.CTk):
             messagebox.showerror("Export", str(e))
 
     def _close(self):
+        renderer_natif = getattr(
+            self, "_uabea_scene_natif_renderer", None)
+        if renderer_natif is not None:
+            try:
+                renderer_natif.fermer()
+            except Exception:
+                pass
+            self._uabea_scene_natif_renderer = None
+        # Fermeture propre : le natif n'est plus suspect
+        _scene_natif_effacer_suspect()
+        renderer_gpu = getattr(
+            self, "_uabea_scene_gpu_renderer", None)
+        if renderer_gpu is not None and hasattr(
+                renderer_gpu, "fermer"):
+            try:
+                renderer_gpu.fermer()
+            except Exception:
+                pass
+            self._uabea_scene_gpu_renderer = None
         if getattr(self, "_ambiance_id", None) is not None:
             try:
                 self.after_cancel(self._ambiance_id)
@@ -34710,6 +50401,7 @@ class App(ctk.CTk):
                 onglet["ferme"] = True
                 self._term_stop(onglet, silencieux=True)
         sauve_cache_oui()
+        _session_fermer()
         _fenetre_liberer(getattr(self, "_page_fenetre", None),
                          getattr(self, "_fenetre_jeton", None))
         self.destroy()
@@ -34721,13 +50413,8 @@ class App(ctk.CTk):
 
 def _rapporte(exc_type, exc, tb):
     trace = "".join(traceback.format_exception(exc_type, exc, tb))
-    try:
-        boite = tk.Tk()
-        boite.withdraw()
-        messagebox.showerror("ColaNet — erreur au démarrage", trace[-2500:])
-        boite.destroy()
-    except Exception:
-        print(trace)
+    _signaler_crash(
+        f"Erreur au démarrage : {exc_type.__name__}: {exc}", trace)
 
 
 if __name__ == "__main__":
@@ -34774,6 +50461,7 @@ if __name__ == "__main__":
                 signal.signal(signal.SIGTERM, _fermer_proprement)
             except (ValueError, OSError, AttributeError):
                 pass
+        _session_marquer(_page)
         try:
             _app = App(page_fenetre=_page, fenetre_jeton=_jeton)
             _journal_demarrage("mainloop démarrée")
@@ -34781,7 +50469,11 @@ if __name__ == "__main__":
                 "réactif après 3 s (UI libre)"))
             _app.mainloop()
         finally:
+            _session_fermer()
             _fenetre_liberer(_page, _jeton)
+    except SystemExit:
+        _session_fermer()
+        raise
     except Exception:
         _rapporte(*sys.exc_info())
         raise

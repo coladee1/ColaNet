@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================================
-REM  Construit ColaNet.exe V1.3.0 a partir de colanet_clean.py (Windows).
+REM  Construit ColaNet.exe V1.4.0 a partir de colanet_clean.py (Windows).
 REM  A lancer depuis le dossier qui contient colanet_clean.py.
 REM
 REM  Pourquoi ce script et pas un .exe tout pret :
@@ -17,7 +17,7 @@ REM ============================================================================
 if "%~1"=="__etape_interne__" goto :etape_interne
 
 cd /d "%~dp0"
-echo Construction de ColaNet V1.3.0 en cours, patiente...
+echo Construction de ColaNet V1.4.0 en cours, patiente...
 echo (tout est aussi enregistre dans build_log.txt a cote de ce script)
 echo.
 call "%~f0" __etape_interne__ > "%~dp0build_log.txt" 2>&1
@@ -67,8 +67,8 @@ python -m pip install --upgrade pip
 echo (code retour pip upgrade : %errorlevel%)
 echo.
 
-echo [2/5] Installation des dependances (tkintermapview + reportlab + pywinpty + customtkinter + PyInstaller)...
-python -m pip install tkintermapview reportlab pywinpty customtkinter pyinstaller
+echo [2/5] Installation des dependances (tkintermapview + reportlab + pywinpty + customtkinter + texture2ddecoder + pillow + moderngl + numpy + PyInstaller)...
+python -m pip install tkintermapview reportlab pywinpty customtkinter texture2ddecoder pillow moderngl numpy pyinstaller
 echo (code retour pip install : %errorlevel%)
 if errorlevel 1 (
     echo [ERREUR] L'installation des dependances a echoue. Verifie ta connexion
@@ -88,6 +88,10 @@ if errorlevel 1 (
 )
 python -c "import customtkinter; print('customtkinter OK')"
 python -c "import reportlab; print('reportlab OK - export PDF du Limiteur')"
+python -c "import texture2ddecoder; print('texture2ddecoder OK - textures BC7/ASTC/ETC UABEA')"
+python -c "import PIL; print('pillow OK - rendu Scene 3D rapide')"
+python -c "import moderngl; print('moderngl OK - repli Scene 3D (principal : GPU natif WGL 240 Hz sans readback)')"
+python -c "import numpy; print('numpy OK - geometrie Scene GPU')"
 if not exist "%~dp0colanet.ico" (
     echo [ATTENTION] colanet.ico introuvable : l'exe aura l'icone par defaut.
     echo Mets colanet.ico dans le meme dossier que ce script.
@@ -133,7 +137,7 @@ if exist "%~dp0nmap_bundle\nmap-setup.exe" (
 echo.
 
 echo [5/5] Construction de ColaNet.exe (peut prendre 1 a 3 minutes)...
-python -m PyInstaller --onefile --windowed --name ColaNet --clean --icon colanet.ico --add-data "colanet.ico;." --collect-all winpty --collect-all customtkinter --collect-all reportlab %NMAP_DATA% colanet_clean.py
+python -m PyInstaller --onefile --windowed --name ColaNet --clean --icon colanet.ico --add-data "colanet.ico;." --collect-all winpty --collect-all customtkinter --collect-all reportlab --collect-all texture2ddecoder --collect-all PIL --collect-all moderngl --collect-all glcontext --collect-all numpy %NMAP_DATA% colanet_clean.py
 echo (code retour PyInstaller : %errorlevel%)
 
 if exist "%~dp0dist\ColaNet.exe" (

@@ -10,14 +10,14 @@
 
 ColaNet répond à tout ça, simplement, sans ligne de commande et sans jargon — sur **PC, Android et iPhone**.
 
-[![Version](https://img.shields.io/badge/version-1.3.0-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.3.0)
-[![PC](https://img.shields.io/badge/PC-1.3.0%20Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.3.0)
+[![Version](https://img.shields.io/badge/version-1.4.0-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0)
+[![PC](https://img.shields.io/badge/PC-1.4.0%20Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0)
 [![Android](https://img.shields.io/badge/Android-APK%201.2.0-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0)
 [![iPhone](https://img.shields.io/badge/iPhone-IPA%200.0.2%20exp%C3%A9rimental-111114?style=for-the-badge&logo=apple)](#-iphone--ipa-002-expérimental)
 [![Gratuit](https://img.shields.io/badge/Gratuit-sans%20compte-22c55e?style=for-the-badge)](https://github.com/coladee1/ColaNet)
 
-[⬇️ **Télécharger la V1.3.0**](https://github.com/coladee1/ColaNet/releases/tag/V1.3.0) ·
-[🖥️ PC](#-pc--130) · [📱 Android](#-android--120) · [🍎 iPhone](#-iphone--ipa-002-expérimental) ·
+[⬇️ **Télécharger la V1.4.0**](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0) ·
+[🖥️ PC](#-pc--140) · [📱 Android](#-android--120) · [🍎 iPhone](#-iphone--ipa-002-expérimental) ·
 [⚖️ Comparer](#-pc-android-iphone--qui-fait-quoi) · [🔒 Sécurité](#-sécurité-et-bon-usage) · [❓ FAQ](#-questions-fréquentes)
 
 </div>
@@ -43,7 +43,7 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 | | 🖥️ PC | 📱 Android | 🍎 iPhone |
 |---|---|---|---|
-| **Version** | **1.3.0** | **1.2.0** | **0.0.2** 🚧 expérimental |
+| **Version** | **1.4.0** | **1.2.0** | **0.0.2** 🚧 expérimental |
 | **Système** | Windows / Linux | Android | iOS 16+ (iPhone / iPad) |
 | **Installation** | `ColaNet.exe` ou Python | `ColaNetMobile.apk` directe | IPA à signer |
 | **Audit du réseau** | ✅ Complet | ✅ Appareils + carte bulles | ✅ Analyse locale |
@@ -60,18 +60,40 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 ---
 
-## 🖥️ PC — 1.3.0
+## 🖥️ PC — 1.4.0
 
-### 🧊 Nouveau : UABEA Unity intégré
+### 🎮 Nouveau : Scene 3D temps réel façon Unity
+- **Scene Viewer** dans UABEA : mini-onglet et **plein écran**, Hierarchy / Scene / Inspector / Project comme Unity
+- **Vrais modèles 3D** du level actif, **shading Unity**, ombres douces, modèles en **gris neutre**
+- **Rendu GPU** pleine qualité (natif WGL / moderngl, repli CPU), chargement progressif, cadrage automatique de la scène
+- Navigation **ZQSD**, orbite, pan, zoom, clic objet synchronisé Hierarchy/Inspector
+- **Gizmo W / E / R** déplacer, pivoter, agrandir, à la taille de l'objet, **Ctrl+Z / Ctrl+Y**
+- Barre d'outils Unity : View / Move / Rotate / Scale / Rect / Transform, Center|Pivot, Global|Local
+
+### 🧊 UABEA encore plus complet
+- **Recherche globale** tous levels : nom, script, type, PathID et valeurs des champs
+- **Import / export OBJ**, **export/import JSON en lot**, **sons** à écouter et exporter
+- **Galerie textures** : vignettes, export PNG, remplacer une Texture2D par un PNG
+- **Copier un composant**, **couleurs des matériaux**, **code des scripts**, **TextMeshPro**
+- **Symétrie** miroir X/Y/Z et **étiquettes** des objets dans la Scene
+- **Ctrl+S remplace l'original** (`data.unity3d`) avec **backup horodaté** obligatoire et écriture atomique
+- **Crash copiable** : fenêtre avec bouton « Copier le crash » pour envoyer le rapport
+
+### 🛠️ Corrections
+- **Scanner réseau Dashboard réparé** : les cartes virtuelles/VPN ne bloquent plus l'analyse
+- Scene noire, objets qui disparaissaient de près et objets manquants en changeant de jeu corrigés
+- Audit complet du code : 18 pages vérifiées, bugs de rendu et de création d'objet corrigés
+
+### 🧊 UABEA Unity intégré
 
 - **Éditeur Unity recréé dans ColaNet**, sans outil externe : ouvre `data.unity3d`, les **levels** (`level0`, `level1`…), `sharedassets` et `resources`
 - **Workspace Explorer, Hierarchy, Inspector, Previewer** façon UABEANext, panneaux **redimensionnables**, menus **File / View / Tools** avec raccourcis
 - **Scripts visibles et modifiables** : vrais noms de champs (assemblies `Managed` ou métadonnées IL2CPP), **Edit Data** JSON coloré, ajouter/retirer un script, ajouter **ton propre script .cs**
 - **Créer et supprimer des objets comme Unity** : Cube, Sphere, Capsule, Cylinder, Plane, Quad, Empty, Light, Camera, Text — touche **Suppr**, **Ctrl+Z** pour annuler
-- **Modèle 3D réel** de l'objet cliqué dans le Previewer : orbite à la souris, zoom molette, matériau et texture quand décodables
+- **Modèle 3D réel** de l'objet cliqué dans le Previewer : orbite à la souris, zoom molette, gris neutre
 - **Textures/sprites** en aperçu + export **PNG**, **sons** exportables, recherche dans tous les levels, comparaison de levels, **backup automatique**
 - Chargement **lazy** des gros `data.unity3d` : seul le premier level charge, les autres à la demande, aucun chargement automatique au démarrage
-- Sauvegarde en **copie** (Ctrl+S) : l'original n'est jamais écrasé sans confirmation
+- **Ctrl+S** remplace l'original après confirmation, avec backup horodaté
 
 ### ✨ Smooth, fenêtres multiples et palette Ctrl+K
 
@@ -193,7 +215,7 @@ L'IPA n'est **pas signée** : iOS refuse de l'installer telle quelle (« intégr
 ## ⬇️ Installation
 
 ### 🖥️ PC — Windows
-1. Télécharge **`ColaNet.exe`** depuis la [release V1.3.0](https://github.com/coladee1/ColaNet/releases/tag/V1.3.0).
+1. Télécharge **`ColaNet.exe`** depuis la [release V1.4.0](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0).
 2. Lance-le. Pour limiter/bloquer dans le Limiteur, lance-le en **administrateur**.
 
 ### 🐍 PC — depuis le code
@@ -254,7 +276,7 @@ Projet personnel de **cola**, partagé gratuitement. Utilise-le sur ton réseau,
 
 🥤 **ColaNet — Ton réseau, en un coup d'œil.**
 
-PC 1.3.0 · Android 1.2.0 · iPhone 0.0.2 expérimental
+PC 1.4.0 · Android 1.2.0 · iPhone 0.0.2 expérimental
 
 Merci de tester, et bon audit !
 
