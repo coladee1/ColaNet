@@ -8,6 +8,129 @@ Usage défensif : n'analysez QUE vos propres équipements ou pour lesquels vous
 disposez d'une autorisation écrite.
 
 Cette version :
+  • 1.3.0 : UABEA supprimer des objets comme Unity — bouton
+    « Supprimer l'objet » visible (Inspector, rail, Previewer),
+    touche Suppr, clic droit, menus GameObject/Tools : le
+    GameObject, ses enfants et tous leurs composants partent,
+    le parent est nettoyé (m_Children), les références PPtr
+    connues des autres objets sont mises à null, confirmation
+    détaillée (enfants/composants/références), Ctrl+Z annule,
+    Save copy… / Ctrl+S écrit la copie.
+  • 1.3.0 : UABEA Previewer 3D réel — l'objet cliqué est rendu
+    avec ses vrais sommets/triangles (MeshFilter → Mesh, faces
+    ombrées, orbite molette/glisser, zoom), matériau et texture
+    du MeshRenderer quand ils sont décodables, enfants inclus.
+  • 1.3.0 : UABEA créer des objets comme Unity — menu
+    « Créer un objet » (Cube, Sphere, Capsule, Cylinder,
+    Plane, Quad, Empty, Light, Camera, Text) : GameObject +
+    Transform + MeshFilter/MeshRenderer/collider clonés d'un
+    modèle de la scène, mesh primitif et matériau du modèle,
+    enfant de l'objet sélectionné ou racine, nom unique,
+    sauvegarde copie structurelle.
+  • 1.3.0 : UABEA nom du script .cs ajouté corrigé — résolution
+    MonoScript par fichier (fileID 0 = même fichier d'abord) :
+    un PathID identique dans globalgamemanagers/level1 ne
+    remplace plus le vrai nom (FlyLikeAPro) par un autre script.
+  • 1.3.0 : UABEA dialogue « Mon .cs » — boutons Annuler /
+    Ajouter fixes en bas, toujours visibles (fenêtre bornée à
+    la taille de l'écran, contenu défilant au-dessus).
+  • 1.3.0 : UABEA menus File/View/Tools comme UABEANext
+    (Open/Open Folder/Save Selected/Save Selected As/Save All/
+    Close All + raccourcis, Duplicate Tab, panneaux cochables
+    Workspace/Hierarchy/Inspector/Previewer, Asset Info,
+    Search Bytes, Options), retrait de script bien visible et
+    ajout de son propre script .cs (classe/champs parsés,
+    MonoScript créé, valeurs initiales, avertissement :
+    compilation dans l'assembly du jeu nécessaire).
+  • 1.3.0 : UABEA Inspector scripts comme UABEANext — arbre
+    dépliable nœud par nœud (clic), types en rouge, noms/valeurs
+    en blanc, vector/Array/size/indices, PPtr data avec
+    m_FileID/m_PathID et [view asset] imbriqué (GameObject Base…),
+    double-clic sur une valeur pour la modifier.
+  • 1.3.0 : UABEA ajout de script IL2CPP sans refus — instance
+    existante de la même classe cherchée dans tous les levels /
+    objets (copie de ses valeurs), sinon valeurs par défaut
+    déduites des noms de champs IL2CPP (global-metadata.dat).
+  • 1.3.0 : UABEA bouton « Ajouter un script » très visible —
+    gros bouton accent dans la barre d'actions du centre et en
+    haut de l'Inspector (avant : petit bouton en bas du panneau
+    Modifier, introuvable).
+  • 1.3.0 : UABEA ajouter / retirer un script MonoBehaviour sur
+    un GameObject — choix parmi les MonoScript existants et les
+    classes des assemblies Managed, nouveau PathID, champs par
+    défaut du schéma, inscription dans m_Component, ScriptTypes/
+    type/external créés si besoin, sauvegarde copie structurelle
+    (table des objets reconstruite), retrait du composant.
+  • 1.3.0 : UABEA panneaux redimensionnables — séparateurs
+    draggables Workspace/Hierarchy, gauche/centre/Inspector,
+    tableau/Previewer et Modifier/Inspector, tailles
+    sauvegardées, View > Reset layout.
+  • 1.3.0 : UABEA Inspector — le défilement ne revient plus en
+    haut : pas de reconstruction si le contenu est inchangé,
+    position/sélection conservées lors d'un rafraîchissement de
+    la même sélection, molette de l'Inspector et du panneau
+    Modifier isolée du défilement de la page.
+  • 1.3.0 : UABEA chargement lazy — bundle décompressé bloc par
+    bloc à la demande (cache), seul le premier level est parsé à
+    l'ouverture (les autres au double-clic/onglet), champs décodés
+    seulement pour la structure (GO/Transform/scripts base) puis
+    objet par objet à la sélection, aucun enrichissement de tous
+    les MonoBehaviour à l'ouverture, tableau paginé (500) et
+    Hierarchy paginée (200 racines, enfants à l'ouverture du nœud),
+    recherche débouncée.
+  • 1.3.0 : UABEA vrais noms scripts, suite — bouton
+    « Choisir dossier Managed… » (Workspace + Edit Data, mémorisé,
+    re-scan sans rouvrir le fichier), diagnostic Source champs
+    visible en clair dans l'Inspector ET dans Edit Data, index
+    .NET rapide (seules les tables TypeDef/Field/TypeRef/
+    MemberRef/CustomAttribute sont lues, plus MethodDef & co),
+    scan Assembly-CSharp sans timeout (thread + progression),
+    noms du schéma réutilisés même si un type de champ n'est pas
+    décodable exactement.
+  • 1.3.0 : démarrage anti-freeze — pages construites seulement
+    au clic (lazy), Auto Load UABEA désactivé par défaut et jamais
+    automatique au démarrage (bouton manuel uniquement), splash
+    fermé par watchdog, journal ~/.colanet_startup.log.
+  • 1.3.0 : UABEA anti-freeze — scan Managed/IL2CPP en thread
+    d'ouverture avec progression, cache, limites nombre/taille,
+    timeout global et recherche parents bornée ; l'interface ne
+    bloque plus (« Ne répond pas ») sur un gros dossier de jeu.
+  • 1.3.0 : UABEA vrais noms de champs scripts — recherche
+    Managed/*.dll autour de data.unity3d et dans le dossier parent
+    du jeu, noms IL2CPP depuis global-metadata.dat si présent,
+    cache de schéma, chemins cherchés affichés dans l'Inspector ;
+    sinon décodage inféré champ_01… à consommation exacte.
+  • 1.3.0 : UABEA modification comme UABEANext — Inspector
+    GameObject + Transform + MonoBehaviour (script et champs),
+    clic droit Edit Asset / Visit Asset / Expand / Collapse,
+    fenêtre Edit Data JSON colorée avec numéros de ligne,
+    OK applique puis Save copy… écrit la copie.
+  • 1.3.0 : UABEA scripts MonoBehaviour visibles (classe,
+    namespace, assembly) et Inspector modifiable (GameObject,
+    Transform, champs script), textures/sprites PNG, sons,
+    recherche tous levels, dupliquer/supprimer si sûr,
+    cube/texte depuis modèle, JSON, comparer levels,
+    backup auto, vue 3D des positions de scène.
+  • 1.3.0 : UABEA ouvre les levels (data.unity3d, level0/1,
+    globalgamemanagers, sharedassets, resources) : double-clic
+    Workspace, Auto Load, onglets par level, erreurs visibles.
+  • 1.3.0 : interface UABEA copier-coller capture UABEANext
+    (Workspace Explorer, Hierarchy, tableau level0,
+    Inspector, Previewer, File/View/Tools, Filters).
+  • 1.3.0 : onglet « UABEA Unity » recréé dans ColaNet —
+    éditeur Unity natif sans outil externe : ouverture
+    .bundle/.unity3d (UnityFS LZ4/LZMA), .assets et scènes
+    level0, hiérarchie GameObject/Transform dépliable
+    (parent, enfants, composants), champs décodés via
+    l'arbre de types, aperçu texte/JSON/hexa, recherche,
+    export/import brut, sauvegarde copie + .bak.
+  • 1.3.0 : optimisation + smooth — animations Liquid Glass
+    renforcées (transitions, cartes, compteurs, anneau de risques),
+    palette de commandes Ctrl+K, actions rapides Dashboard,
+    notifications toast, réglage animations Éco/Équilibré/Ultra,
+    boucles au repos espacées et halos allégés (moins de CPU).
+    Retrait complet de la fonction proxy d'interception ajoutée
+    pendant les essais 1.3.0 ; Scanner site web inchangé.
   • 1.2.1 : nouvel onglet « Scanner site web » — PDF magazine aux couleurs du thème ; statut partiel DNS/hôte, score par composantes, temps DNS/TCP, journal et bouton corrigés ;
     en ligne, temps de réponse, DNS, ports courants,
     certificat SSL, en-têtes de sécurité, technologies,
@@ -176,7 +299,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "1.2.1"
+VERSION = "1.3.0"  # UABEA Unity natif + smooth + fenêtres multiples
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -214,6 +337,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+import zipfile
 import zlib
 import tkinter as tk
 import tkinter.font as tkfont
@@ -230,6 +354,21 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field, asdict
 from tkinter import ttk, filedialog, messagebox, simpledialog, colorchooser
+
+_DEMARRAGE_T0 = time.monotonic()
+def _journal_demarrage(etape):
+    """Journal de démarrage horodaté (~/.colanet_startup.log), tronqué
+    à chaque lancement : si ColaNet reste sur le splash, la dernière
+    ligne dit exactement où ça bloque."""
+    try:
+        chemin = os.path.join(os.path.expanduser("~"),
+                              ".colanet_startup.log")
+        mode = "w" if etape == "processus" else "a"
+        with open(chemin, mode, encoding="utf-8") as f:
+            f.write(f"{time.monotonic()-_DEMARRAGE_T0:7.3f}s  {etape}\n")
+    except OSError:
+        pass
+_journal_demarrage("processus")
 
 MAPVIEW_IMPORT_ERROR = ""
 try:
@@ -9755,6 +9894,7809 @@ def _vnc_reponse_auth(mot_de_passe, defi):
             + _des_chiffrer_bloc(cle, defi[8:16]))
 
 
+
+# ── UABEA recréé dans ColaNet (Unity, natif, aucun outil externe) ───────
+# Moteur écrit pour ColaNet d'après la structure publique des formats
+# UnityFS (bundles) et SerializedFile (.assets) : en-tête, table de blocs
+# LZ4/LZMA, annuaire de nœuds, table des types et table des objets
+# (PathID, offset, taille, type). Aucun binaire externe, aucun
+# téléchargement : tout est lu, exporté et réécrit localement.
+UABEA_EXTENSIONS = (".bundle", ".unity3d", ".assets", ".assetbundle",
+                    ".serialized", ".resS", ".resource")
+_UABEA_CLASSES = {
+    0: "Object", 1: "GameObject", 2: "Component", 3: "LevelGameManager",
+    4: "Transform", 5: "TimeManager", 6: "GlobalGameManager",
+    8: "Behaviour", 9: "GameManager", 11: "AudioManager",
+    12: "ParticleAnimator", 13: "InputManager", 15: "EllipsoidParticleEmitter",
+    17: "Pipeline", 18: "EditorExtension", 19: "Physics2DSettings",
+    20: "Camera", 21: "Material", 22: "MeshRenderer", 23: "MeshRenderer",
+    24: "ParticleRenderer", 25: "Renderer", 26: "ParticleRenderer",
+    27: "Texture", 28: "Texture2D", 33: "MeshFilter", 41: "OcclusionPortal",
+    43: "Mesh", 45: "Skybox", 47: "QualitySettings", 48: "Shader",
+    49: "TextAsset", 50: "Rigidbody2D", 54: "Rigidbody", 55: "PhysicsManager",
+    56: "Collider", 57: "Joint", 58: "CircleCollider2D", 59: "HingeJoint",
+    60: "PolygonCollider2D", 61: "BoxCollider2D", 62: "PhysicsMaterial2D",
+    64: "MeshCollider", 65: "BoxCollider", 66: "SpriteCollider2D",
+    68: "EdgeCollider2D", 70: "CapsuleCollider2D", 72: "ComputeShader",
+    74: "AnimationClip", 75: "ConstantForce", 78: "TagManager",
+    81: "AudioListener", 82: "AudioSource", 83: "AudioClip",
+    84: "RenderTexture", 86: "CustomRenderTexture", 89: "Cubemap",
+    90: "Avatar", 91: "AnimatorController", 92: "GUILayer",
+    93: "RuntimeAnimatorController", 94: "ScriptMapper", 95: "Animator",
+    96: "TrailRenderer", 98: "DelayedCallManager", 102: "TextMesh",
+    104: "RenderSettings", 108: "Light", 109: "CGProgram", 110: "BaseAnimationTrack",
+    111: "Animation", 114: "MonoBehaviour", 115: "MonoScript",
+    116: "MonoManager", 117: "Texture3D", 118: "NewAnimationTrack",
+    119: "Projector", 120: "LineRenderer", 121: "Flare", 122: "Halo",
+    123: "LensFlare", 124: "FlareLayer", 125: "HaloLayer",
+    126: "NavMeshLayers", 127: "HaloManager", 128: "Font", 129: "PlayerSettings",
+    130: "NamedObject", 131: "GUITexture", 132: "GUIText", 133: "GUIElement",
+    134: "PhysicMaterial", 135: "SphereCollider", 136: "CapsuleCollider",
+    137: "SkinnedMeshRenderer", 138: "FixedJoint", 140: "RaycastCollider",
+    141: "BuildSettings", 142: "AssetBundle", 143: "CharacterController",
+    144: "CharacterJoint", 145: "SpringJoint", 146: "WheelCollider",
+    147: "ResourceManager", 148: "NetworkView", 149: "NetworkManager",
+    150: "PreloadData", 151: "MovieTexture", 152: "ConfigurableJoint",
+    153: "TerrainCollider", 154: "MasterServerInterface", 155: "TerrainData",
+    156: "LightmapSettings", 157: "WebCamTexture", 158: "EditorSettings",
+    159: "InteractiveCloth", 160: "ClothRenderer", 161: "EditorUserSettings",
+    162: "SkinnedCloth", 163: "AudioReverbFilter", 164: "AudioHighPassFilter",
+    165: "AudioChorusFilter", 166: "AudioReverbZone", 167: "AudioEchoFilter",
+    168: "AudioLowPassFilter", 169: "AudioDistortionFilter",
+    170: "SparseTexture", 171: "AudioBehaviour", 180: "AudioFilter",
+    181: "WindZone", 182: "Cloth", 183: "SubstanceArchive",
+    184: "ProceduralMaterial", 185: "ProceduralTexture",
+    186: "Texture2DArray", 187: "CubemapArray", 188: "OffMeshLink",
+    191: "OcclusionArea", 192: "Tree", 193: "NavMeshSettings",
+    194: "NavMeshAgent", 195: "NavMeshObstacle", 196: "NavMeshAgent",
+    197: "NavMeshObstacle", 198: "ParticleSystem", 199: "ParticleSystemRenderer",
+    200: "ShaderVariantCollection", 201: "SpriteRenderer", 202: "Sprite",
+    203: "CachedSpriteAtlas", 204: "ReflectionProbe", 205: "ReflectionProbes",
+    206: "Terrain", 207: "LightProbeGroup", 208: "AnimatorOverrideController",
+    210: "CanvasGroup", 211: "BillboardAsset", 212: "SpriteRenderer",
+    213: "Sprite", 214: "AnchoredJoint2D", 215: "Joint2D",
+    216: "SpringJoint2D", 217: "DistanceJoint2D", 218: "Terrain",
+    219: "SliderJoint2D", 220: "LightProbeGroup", 221: "AnimatorOverrideController",
+    222: "CanvasRenderer", 223: "Canvas", 224: "RectTransform",
+    225: "CanvasGroup", 226: "AudioMixerGroupController",
+    227: "AudioMixerEffectController", 228: "AudioMixerSnapshotController",
+    229: "PhysicsUpdateBehaviour2D", 230: "ConstantForce2D",
+    231: "Effector2D", 232: "AreaEffector2D", 233: "PointEffector2D",
+    234: "PlatformEffector2D", 235: "SurfaceEffector2D", 236: "BuoyancyEffector2D",
+    237: "RelativeJoint2D", 238: "FixedJoint2D", 239: "FrictionJoint2D",
+    240: "TargetJoint2D", 241: "LightProbes", 242: "MovieTexture",
+    243: "SpriteAtlas", 244: "LODGroup", 245: "AssetBundleManifest",
+    246: "RuntimeInitializeOnLoadManager", 247: "CloudWebServicesManager",
+    248: "UnityAnalyticsManager", 249: "CrashReportManager",
+    250: "PerformanceReportingManager", 251: "UnityConnectSettings",
+    252: "AudioSettings", 253: "CachedSpriteAtlasRuntimeData",
+    254: "SceneVisibilityState", 255: "LookDevView", 256: "LookDevViews",
+    257: "SpriteMask", 258: "Grid", 259: "TilemapRenderer",
+    260: "Tilemap", 261: "TilemapCollider2D", 262: "GridLayout",
+    263: "AssemblyDefinitionReferenceImporter", 264: "AssemblyDefinitionImporter",
+    265: "HumanTemplate", 266: "TilemapRenderer", 267: "AssetImporter",
+    268: "AssetDatabaseV1", 269: "MonoImporter", 270: "TextureImporter",
+    271: "ShaderImporter", 272: "ComputeShaderImporter", 273: "AudioImporter",
+    274: "HierarchyState", 275: "GUIDSerializer", 276: "AssetMetaData",
+    277: "DefaultImporter", 278: "TextScriptImporter", 279: "SceneImporter",
+    280: "NativeFormatImporter", 281: "MonoAssemblyImporter",
+    282: "LibraryAssetImporter", 283: "ModelImporter", 284: "FBXImporter",
+    285: "TrueTypeFontImporter", 286: "MovieImporter", 287: "EditorBuildSettings",
+    288: "DDSImporter", 289: "InspectorExpandedState", 290: "AnnotationManager",
+    291: "PluginImporter", 292: "EditorUserBuildSettings",
+    293: "PVRImporter", 294: "ASTCImporter", 295: "KTXImporter",
+    296: "IHVImageFormatImporter", 297: "AnimatorStateTransition",
+    298: "AnimatorState", 299: "HumanTemplate", 300: "AnimatorStateMachine",
+    301: "PreviewAnimationClip", 302: "AnimatorTransition",
+    303: "SpeedTreeImporter", 304: "AnimatorTransitionBase",
+    305: "SubstanceImporter", 306: "LightmapParameters",
+    307: "LightingDataAsset", 308: "Preset", 309: "EmptyObject",
+    310: "IConstraint", 311: "AimConstraint", 312: "ParentConstraint",
+    313: "PositionConstraint", 314: "RotationConstraint", 315: "ScaleConstraint",
+    316: "LookAtConstraint", 317: "VideoPlayer", 318: "VideoClip",
+    319: "ParticleSystemForceField", 320: "SpriteShapeRenderer",
+    321: "SpriteShape", 322: "NativeObject", 323: "StreamingManager",
+    324: "LowerResBlitTexture", 325: "StreamingController",
+    326: "RenderPassAttachment", 327: "TestObjectWithSerializedArray",
+    328: "TestObjectWithSerializedCurve", 329: "Tilemap", 330: "Tile",
+    331: "Tilemap", 22: "MeshRenderer", 24: "ParticleRenderer", 198: "ParticleSystem", 199: "ParticleSystemRenderer", 200: "ShaderVariantCollection", 201: "SpriteRenderer", 202: "Sprite", 207: "LightProbeGroup",
+}
+
+def _uabea_prefs_chemin():
+    return os.path.join(os.path.expanduser("~"), ".colanet_uabea.json")
+
+def _uabea_prefs_lire():
+    try:
+        with open(_uabea_prefs_chemin(), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def _uabea_prefs_ecrire(data):
+    try:
+        with open(_uabea_prefs_chemin(), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+class _UabeaErreur(Exception):
+    pass
+
+class _UabeaLecteur:
+    """Lecteur binaire borné : toute lecture hors limites = erreur claire."""
+    def __init__(self, data, endian="<", pos=0):
+        self.data = data; self.endian = endian; self.pos = pos
+    def reste(self):
+        return len(self.data) - self.pos
+    def brut(self, n):
+        if n < 0 or self.pos + n > len(self.data):
+            raise _UabeaErreur(f"lecture hors limites à l'offset {self.pos} "
+                           f"(+{n} octets, fichier de {len(self.data)} octets)")
+        bloc = self.data[self.pos:self.pos + n]; self.pos += n; return bloc
+    def fmt(self, code, endian=None):
+        taille = struct.calcsize(code)
+        return struct.unpack((endian or self.endian) + code, self.brut(taille))[0]
+    def u8(self): return self.fmt("B")
+    def i16(self): return self.fmt("h")
+    def u16(self): return self.fmt("H")
+    def i32(self): return self.fmt("i")
+    def u32(self): return self.fmt("I")
+    def i64(self): return self.fmt("q")
+    def u64(self): return self.fmt("Q")
+    def cstring(self, limite=4096):
+        fin = self.data.find(b"\x00", self.pos, self.pos + limite)
+        if fin < 0:
+            raise _UabeaErreur(f"chaîne non terminée à l'offset {self.pos}")
+        texte = self.data[self.pos:fin].decode("utf-8", "replace")
+        self.pos = fin + 1; return texte
+    def aligner(self, multiple):
+        reste = self.pos % multiple
+        if reste:
+            self.brut(multiple - reste)
+
+def _uabea_lz4_bloc(data, taille_attendue):
+    """Décompression d'un bloc LZ4 brut (sans en-tête de frame), pur Python."""
+    sortie = bytearray(); pos = 0
+    while pos < len(data):
+        jeton = data[pos]; pos += 1
+        lit = jeton >> 4
+        if lit == 15:
+            while True:
+                if pos >= len(data): raise _UabeaErreur("bloc LZ4 tronqué")
+                ajout = data[pos]; pos += 1; lit += ajout
+                if ajout != 255: break
+        if pos + lit > len(data): raise _UabeaErreur("bloc LZ4 tronqué")
+        sortie += data[pos:pos + lit]; pos += lit
+        if pos >= len(data):
+            break
+        if pos + 2 > len(data): raise _UabeaErreur("bloc LZ4 tronqué")
+        decalage = data[pos] | (data[pos + 1] << 8); pos += 2
+        if decalage == 0 or decalage > len(sortie):
+            raise _UabeaErreur("bloc LZ4 invalide (décalage)")
+        longueur = jeton & 0x0F
+        if longueur == 15:
+            while True:
+                if pos >= len(data): raise _UabeaErreur("bloc LZ4 tronqué")
+                ajout = data[pos]; pos += 1; longueur += ajout
+                if ajout != 255: break
+        longueur += 4
+        debut = len(sortie) - decalage
+        for i in range(longueur):
+            sortie.append(sortie[debut + i])
+        if len(sortie) > taille_attendue:
+            raise _UabeaErreur("bloc LZ4 plus grand que prévu")
+    if len(sortie) != taille_attendue:
+        raise _UabeaErreur(f"bloc LZ4 : {len(sortie)} octets au lieu de {taille_attendue}")
+    return bytes(sortie)
+
+def _uabea_decompresser(data, compression, taille_attendue):
+    if compression == 0:
+        if len(data) != taille_attendue:
+            raise _UabeaErreur("bloc non compressé de taille inattendue")
+        return data
+    if compression in (2, 3):  # LZ4 / LZ4HC : même format de bloc
+        return _uabea_lz4_bloc(data, taille_attendue)
+    if compression == 1:  # LZMA Unity : 5 octets de propriétés, pas de taille
+        import lzma
+        if len(data) < 5:
+            raise _UabeaErreur("bloc LZMA tronqué")
+        entete = data[:5] + struct.pack("<Q", taille_attendue)
+        try:
+            sortie = lzma.decompress(entete + data[5:], format=lzma.FORMAT_ALONE)
+        except Exception as e:
+            raise _UabeaErreur(f"décompression LZMA impossible : {e}")
+        if len(sortie) != taille_attendue:
+            raise _UabeaErreur("bloc LZMA de taille inattendue")
+        return sortie
+    raise _UabeaErreur(f"compression Unity n°{compression} non prise en charge "
+                       "(LZHAM/chiffré : limite honnête de l'éditeur intégré)")
+
+def _uabea_lire_bundle(data, lazy=False):
+    """UnityFS -> dict(version, player, engine, noeuds=[{nom,flags,data}]).
+
+    lazy=True : aucun bloc décompressé à l'ouverture, les nœuds ont
+    data=None + offset/taille ; _uabea_noeud_data() décompresse
+    seulement les blocs qui recouvrent le nœud demandé (cache).
+    """
+    r = _UabeaLecteur(data, ">")
+    signature = r.cstring(64)
+    if signature != "UnityFS":
+        raise _UabeaErreur(f"signature « {signature} » : seuls les bundles UnityFS "
+                           "et les .assets sont pris en charge (pas UnityWeb/UnityRaw)")
+    version = r.u32(); player = r.cstring(); engine = r.cstring()
+    _taille = r.i64(); comp = r.u32(); decomp = r.u32(); flags = r.u32()
+    if version >= 7:
+        r.aligner(16)
+    debut_entete = r.pos
+    if flags & 0x80:
+        debut_info = len(data) - comp
+        debut_donnees = debut_entete
+    else:
+        debut_info = debut_entete
+        debut_donnees = debut_entete + comp
+        if flags & 0x200:
+            debut_donnees = (debut_donnees + 15) // 16 * 16
+    if debut_info < 0 or debut_info + comp > len(data):
+        raise _UabeaErreur("table de blocs hors du fichier (bundle tronqué ?)")
+    info = _uabea_decompresser(data[debut_info:debut_info + comp],
+                               flags & 0x3F, decomp)
+    ri = _UabeaLecteur(info, ">")
+    ri.brut(16)  # hash
+    nb_blocs = ri.i32()
+    if not 0 <= nb_blocs <= 100000:
+        raise _UabeaErreur("nombre de blocs invalide")
+    blocs = [(ri.u32(), ri.u32(), ri.u16()) for _ in range(nb_blocs)]
+    nb_noeuds = ri.i32()
+    if not 0 <= nb_noeuds <= 100000:
+        raise _UabeaErreur("nombre de fichiers internes invalide")
+    noeuds_meta = []
+    for _ in range(nb_noeuds):
+        offset = ri.i64(); taille = ri.i64(); nflags = ri.u32(); nom = ri.cstring()
+        noeuds_meta.append((nom, nflags, offset, taille))
+    blocs_meta = []; pos = debut_donnees; decomp_off = 0
+    for taille_decomp, taille_comp, bflags in blocs:
+        if pos + taille_comp > len(data):
+            raise _UabeaErreur("données du bundle tronquées")
+        blocs_meta.append({"decomp_off": decomp_off,
+                           "taille_decomp": taille_decomp,
+                           "comp_off": pos, "taille_comp": taille_comp,
+                           "flags": bflags})
+        pos += taille_comp; decomp_off += taille_decomp
+    noeuds = []
+    for nom, nflags, offset, taille in noeuds_meta:
+        if offset < 0 or taille < 0 or offset + taille > decomp_off:
+            raise _UabeaErreur(f"fichier interne « {nom} » hors du bundle")
+        noeuds.append({"nom": nom, "flags": nflags, "offset": offset,
+                       "taille": taille, "data": None})
+    bundle = {"version": version, "player": player, "engine": engine,
+              "flags": flags, "noeuds": noeuds, "_blocs": blocs_meta,
+              "_data": data, "_cache_blocs": {}}
+    if not lazy:
+        for i in range(len(noeuds)):
+            _uabea_noeud_data(bundle, i)
+    return bundle
+
+def _uabea_noeud_data(bundle, index):
+    """Données d'un nœud, blocs recouvrants seulement (cache)."""
+    noeud = bundle["noeuds"][index]
+    if noeud.get("data") is not None:
+        return noeud["data"]
+    debut, fin = noeud["offset"], noeud["offset"] + noeud["taille"]
+    morceaux = []
+    for bi, bloc in enumerate(bundle.get("_blocs") or []):
+        b_debut = bloc["decomp_off"]
+        b_fin = b_debut + bloc["taille_decomp"]
+        if b_fin <= debut or b_debut >= fin:
+            continue
+        cache = bundle.setdefault("_cache_blocs", {})
+        if bi not in cache:
+            if len(cache) >= 64:  # borne mémoire du cache de blocs
+                cache.clear()
+            cache[bi] = _uabea_decompresser(
+                bundle["_data"][bloc["comp_off"]:
+                                bloc["comp_off"] + bloc["taille_comp"]],
+                bloc["flags"] & 0x3F, bloc["taille_decomp"])
+        bloc_data = cache[bi]
+        morceaux.append(bloc_data[max(debut, b_debut) - b_debut:
+                                  min(fin, b_fin) - b_debut])
+    noeud["data"] = b"".join(morceaux)
+    return noeud["data"]
+
+def _uabea_ressource_data(modele, ressource):
+    """Données d'une ressource .resS, matérialisées à la demande."""
+    if ressource.get("data") is None and modele.get("bundle"):
+        ressource["data"] = _uabea_noeud_data(
+            modele["bundle"], ressource["index"])
+    return ressource.get("data") or b"" 
+
+_UABEA_CHAINES_CONNUES = {
+    0: "AABB", 5: "AnimationClip", 19: "AnimationCurve",
+    34: "AnimationState", 49: "Animation", 59: "Base", 64: "BitField",
+    73: "bitset", 80: "bool", 85: "char", 90: "ColorRGBA",
+    100: "Component", 110: "data", 115: "deque", 121: "double",
+    128: "dynamic_array", 142: "FastPropertyName", 159: "first",
+    165: "float", 171: "Font", 176: "GameObject", 187: "Generic Mono",
+    200: "GradientNEW", 212: "GUID", 217: "GUIStyle", 226: "int",
+    230: "list", 235: "long long", 245: "map", 249: "Matrix4x4f",
+    260: "MdFour", 267: "MonoBehaviour", 281: "MonoScript",
+    292: "m_ByteSize", 303: "m_Curve",
+    311: "m_EditorClassIdentifier", 335: "m_EditorHideFlags",
+    353: "m_Enabled", 363: "m_ExtensionPtr", 378: "m_GameObject",
+    391: "m_Index", 399: "m_IsArray", 409: "m_IsStatic",
+    420: "m_MetaFlag", 431: "m_Name", 438: "m_ObjectHideFlags",
+    456: "m_PrefabInternal", 473: "m_PrefabParentObject",
+    495: "m_Script", 504: "m_StaticEditorFlags", 524: "m_Type",
+    531: "m_Version", 541: "Object", 548: "pair",
+    553: "PPtr<Component>", 569: "PPtr<GameObject>",
+    586: "PPtr<Material>", 601: "PPtr<MonoBehaviour>",
+    621: "PPtr<MonoScript>", 638: "PPtr<Object>", 651: "PPtr<Prefab>",
+    664: "PPtr<Sprite>", 677: "PPtr<TextAsset>", 693: "PPtr<Texture>",
+    707: "PPtr<Texture2D>", 723: "PPtr<Transform>", 739: "Prefab",
+    746: "Quaternionf", 758: "Rectf", 764: "RectInt", 772: "RectOffset",
+    783: "second", 790: "set", 794: "short", 800: "size",
+    805: "SInt16", 812: "SInt32", 819: "SInt64", 826: "SInt8",
+    832: "staticvector", 845: "string", 852: "TextAsset",
+    862: "TextMesh", 871: "Texture", 879: "Texture2D", 889: "Transform",
+    899: "TypelessData", 913: "UInt16", 920: "UInt32", 927: "UInt64",
+    934: "UInt8", 940: "unsigned int", 953: "unsigned long long",
+    972: "unsigned short", 987: "vector", 994: "Vector2f",
+    1003: "Vector3f", 1012: "Vector4f",
+}
+
+def _uabea_lire_typetree(r, version):
+    """Arbre de types : blob (v10, v12+) ou récursif (très anciens)."""
+    if version < 12 and version != 10:
+        noeuds = []
+        def lire_noeud(niveau):
+            if len(noeuds) > 100000 or niveau > 200:
+                raise _UabeaErreur("arbre de types ancien invalide")
+            type_nom = r.cstring(); nom = r.cstring(); taille = r.i32()
+            if version == 2:
+                r.i32()
+            index = r.i32() if version != 3 else len(noeuds)
+            drapeaux = r.i32(); version_noeud = r.i32()
+            meta = r.i32() if version != 3 else 0
+            noeud = {"version": version_noeud, "niveau": niveau,
+                     "drapeaux": drapeaux, "type": type_nom, "nom": nom,
+                     "taille": taille, "index": index, "meta": meta,
+                     "enfants": []}
+            noeuds.append(noeud)
+            nb_enfants = r.i32()
+            if not 0 <= nb_enfants <= 100000:
+                raise _UabeaErreur("arbre de types ancien invalide")
+            for _ in range(nb_enfants):
+                noeud["enfants"].append(lire_noeud(niveau + 1))
+            return noeud
+        racine = lire_noeud(0)
+        return {"racine": racine, "noeuds": noeuds,
+                "nom_racine": racine["type"] or racine["nom"]}
+    nb = r.i32(); taille_chaine = r.i32()
+    if not 0 <= nb <= 100000 or not 0 <= taille_chaine <= 10_000_000:
+        raise _UabeaErreur(f"arbre de types invalide ({nb} nœuds, "
+                           f"{taille_chaine} octets de chaînes)")
+    bruts = []
+    for _ in range(nb):
+        version_noeud = r.i16(); niveau = r.u8(); drapeaux = r.u8()
+        type_off = r.u32(); nom_off = r.u32()
+        taille = r.i32(); index = r.i32(); meta = r.i32()
+        if version >= 19:
+            r.brut(8)  # ref type hash
+        bruts.append((version_noeud, niveau, drapeaux, type_off, nom_off,
+                      taille, index, meta))
+    chaines = r.brut(taille_chaine)
+    def _chaine(offset):
+        if offset & 0x80000000:
+            return _UABEA_CHAINES_CONNUES.get(offset & 0x7FFFFFFF, "")
+        if offset >= len(chaines):
+            return ""
+        fin = chaines.find(b"\x00", offset)
+        if fin < 0:
+            return ""
+        return chaines[offset:fin].decode("utf-8", "replace")
+    noeuds = []
+    for version_noeud, niveau, drapeaux, type_off, nom_off, taille, index, meta in bruts:
+        noeuds.append({"version": version_noeud, "niveau": niveau,
+                       "drapeaux": drapeaux, "type": _chaine(type_off),
+                       "nom": _chaine(nom_off), "taille": taille,
+                       "index": index, "meta": meta, "enfants": []})
+    pile = []
+    for noeud in noeuds:
+        while pile and pile[-1]["niveau"] >= noeud["niveau"]:
+            pile.pop()
+        if pile:
+            pile[-1]["enfants"].append(noeud)
+        pile.append(noeud)
+    racine = noeuds[0] if noeuds else None
+    return {"racine": racine, "noeuds": noeuds,
+            "nom_racine": (racine["type"] or racine["nom"]) if racine else ""}
+
+def _uabea_nom_objet(payload, endian):
+    """m_Name en tête de beaucoup d'objets : int32 longueur + UTF-8 aligné 4."""
+    if len(payload) < 4:
+        return ""
+    longueur = struct.unpack(endian + "i", payload[:4])[0]
+    if longueur <= 0 or longueur > 512 or 4 + longueur > len(payload):
+        return ""
+    brut = payload[4:4 + longueur]
+    try:
+        nom = brut.decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+    if any(ord(c) < 32 for c in nom):
+        return ""
+    return nom
+
+def _uabea_lire_type(r, version, enable_tree, ref=False):
+    """Un SerializedType (ou RefType v20+).
+
+    Piège corrigé : les dépendances de type (v21+) n'existent QUE si
+    l'arbre de types est activé. Les builds joueur (level0,
+    globalgamemanagers, sharedassets…) ont l'arbre désactivé : les
+    lire quand même décalait toute la table et rendait le fichier
+    « illisible » alors qu'UABEA le lit.
+    """
+    class_id = r.i32()
+    stripped = bool(r.u8()) if version >= 16 else False
+    script_index = r.i16() if version >= 17 else -1
+    type_lu = {"class_id": class_id, "stripped": stripped,
+               "script_index": script_index, "nom_arbre": "",
+               "arbre": None, "dependances": []}
+    if ref:
+        type_lu["classe"] = r.cstring()
+        type_lu["namespace"] = r.cstring()
+        type_lu["assembly"] = r.cstring()
+        type_lu["nom_arbre"] = type_lu["classe"]
+        return type_lu
+    if version >= 13:
+        if (version < 16 and class_id < 0) or (version >= 16 and class_id == 114):
+            type_lu["script_id"] = r.brut(16).hex()  # hash du script
+        type_lu["old_type_hash"] = r.brut(16).hex()
+    if enable_tree:
+        arbre = _uabea_lire_typetree(r, version)
+        type_lu["arbre"] = arbre
+        type_lu["nom_arbre"] = arbre["nom_racine"]
+        if version >= 21:
+            nb_dep = r.i32()
+            if not 0 <= nb_dep <= 100000:
+                raise _UabeaErreur("dépendances de type invalides")
+            type_lu["dependances"] = [r.i32() for _ in range(nb_dep)]
+    return type_lu
+
+def _uabea_lire_serialized(data, nom_fichier, decoder=True):
+    """SerializedFile (.assets / level / nœud interne) -> dict + objets."""
+    diag = {"fichier": nom_fichier, "taille": len(data)}
+    etape = "en-tête"
+    try:
+        if len(data) < 20:
+            raise _UabeaErreur("fichier trop petit pour un .assets Unity")
+        # En-tête legacy toujours big-endian, y compris l'élargissement
+        # v22+ (metadata/file/data en 64 bits) ; le reste suit l'octet
+        # d'endianness (little-endian sur toutes les plateformes actuelles).
+        r = _UabeaLecteur(data, ">")
+        metadata_size = r.u32(); file_size = r.u32(); version = r.u32()
+        data_offset = r.u32()
+        diag.update(version=version, metadata_size=metadata_size,
+                    file_size=file_size, data_offset=data_offset)
+        if not 5 <= version <= 30:
+            raise _UabeaErreur(f"version SerializedFile {version} non reconnue")
+        endian = ">"
+        if version >= 9:
+            octet_endian = r.u8(); r.brut(3)
+            if octet_endian not in (0, 1):
+                raise _UabeaErreur(f"octet d'endianness invalide : {octet_endian}")
+            endian = ">" if octet_endian else "<"
+        if version >= 22:
+            metadata_size = r.u32(); file_size = r.i64(); data_offset = r.i64()
+            r.i64()  # inconnu
+        diag.update(endian="big" if endian == ">" else "little",
+                    metadata_size=metadata_size, file_size=file_size,
+                    data_offset=data_offset, position=r.pos)
+        avertissements = []
+        if file_size and file_size != len(data):
+            avertissements.append(
+                f"taille annoncée {file_size} ≠ taille réelle {len(data)} "
+                "(nœud de bundle : la taille réelle fait foi)")
+        if not 0 <= data_offset <= len(data):
+            raise _UabeaErreur(f"data_offset {data_offset} hors du fichier "
+                               f"({len(data)} octets)")
+        if metadata_size < 0 or metadata_size > len(data):
+            avertissements.append(f"metadata_size suspect : {metadata_size}")
+        r.endian = endian
+        etape = "métadonnées (version Unity / plateforme / arbre de types)"
+        unity_version = r.cstring() if version >= 7 else ""
+        plateforme = r.i32() if version >= 8 else -1
+        enable_tree = bool(r.u8()) if version >= 13 else True
+        diag.update(unity_version=unity_version, plateforme=plateforme,
+                    arbre_de_types=enable_tree, position=r.pos)
+        header_len = 16 + (4 if version >= 9 else 0) \
+            + (28 if version >= 22 else 0)
+        layout = {"header_len": header_len, "complet": False}
+        etape = "table des types"
+        layout["type_count_pos"] = r.pos
+        nb_types = r.i32()
+        diag["nb_types"] = nb_types
+        if not 0 <= nb_types <= 100000:
+            raise _UabeaErreur(f"table des types invalide ({nb_types} types)")
+        types = []
+        for i in range(nb_types):
+            etape = f"type {i}/{nb_types} (offset {r.pos})"
+            debut_type = r.pos
+            type_lu = _uabea_lire_type(r, version, enable_tree)
+            type_lu["_raw"] = data[debut_type:r.pos]
+            types.append(type_lu)
+        layout["big_id_pos"] = r.pos
+        big_id = 0
+        if 7 <= version < 14:
+            big_id = r.i32()
+        layout["big_id"] = big_id
+        etape = "table des objets"
+        layout["object_count_pos"] = r.pos
+        nb_objets = r.i32()
+        diag.update(nb_objets=nb_objets, position=r.pos)
+        if not 0 <= nb_objets <= 2_000_000:
+            raise _UabeaErreur(f"table des objets invalide ({nb_objets} objets)")
+        objets = []
+        for i in range(nb_objets):
+            etape = f"objet {i}/{nb_objets} (offset {r.pos})"
+            if version >= 14:
+                # alignement avant l'entrée, comme le lecteur ci-dessous
+                pass
+            entree_pos_brut = r.pos
+            if version >= 14:
+                r.aligner(4)
+                path_id = r.i64()
+            elif big_id:
+                path_id = r.i64()
+            else:
+                path_id = r.i32()
+            pos_start = r.pos
+            byte_start = r.i64() if version >= 22 else r.u32()
+            pos_size = r.pos
+            byte_size = r.u32()
+            type_id = r.i32()
+            class_id = None
+            if version < 16:
+                class_id = r.u16()
+            if version < 11:
+                r.u16()  # isDestroyed
+            if 11 <= version < 17:
+                r.i16()  # script type index de l'objet
+            if version in (15, 16):
+                r.u8()  # stripped
+            if class_id is None:
+                class_id = (types[type_id]["class_id"]
+                            if 0 <= type_id < len(types) else -1)
+            debut = data_offset + byte_start
+            if byte_start < 0 or debut < 0 or debut + byte_size > len(data):
+                avertissements.append(
+                    f"objet PathID {path_id} ignoré : zone "
+                    f"[{debut}, {debut + byte_size}) hors du fichier "
+                    f"({len(data)} octets)")
+                continue
+            payload = data[debut:debut + byte_size]
+            nom_type = types[type_id]["nom_arbre"] if 0 <= type_id < len(types) else ""
+            if not nom_type:
+                nom_type = _UABEA_CLASSES.get(class_id, f"ClassID {class_id}")
+            objets.append({
+                "_entry_raw": data[(entree_pos_brut + ((-(entree_pos_brut)) % 4)
+                                    if version >= 14 else entree_pos_brut):r.pos],
+                "_entry_pos": (entree_pos_brut + ((-(entree_pos_brut)) % 4)
+                               if version >= 14 else entree_pos_brut),
+                "path_id": path_id, "type_id": type_id, "class_id": class_id,
+                "type": nom_type, "nom": _uabea_nom_objet(payload, endian),
+                "byte_start": byte_start, "byte_size": byte_size,
+                "pos_start": pos_start, "pos_size": pos_size,
+                "payload": payload, "modifie": False, "fichier": nom_fichier,
+            })
+        if nb_objets and not objets:
+            raise _UabeaErreur("aucun objet lisible : " + " ; ".join(avertissements[:3]))
+        # Queue des métadonnées : script types, externals, ref types,
+        # user information. Un échec ici ne doit pas rendre illisible
+        # un fichier dont les objets sont déjà lus (UABEA tolère).
+        script_types, externals, ref_types, user_info = [], [], [], ""
+        try:
+            etape = "script types / externals / ref types"
+            layout["script_count_pos"] = r.pos if version >= 11 else None
+            if version >= 11:
+                nb_scripts = r.i32()
+                if not 0 <= nb_scripts <= 100000:
+                    raise _UabeaErreur(f"script types invalides ({nb_scripts})")
+                for _ in range(nb_scripts):
+                    debut_script = r.pos
+                    fichier_local = r.i32()
+                    if version < 14:
+                        identifiant = r.i32()
+                    else:
+                        r.aligner(4); identifiant = r.i64()
+                    script_types.append({"fichier": fichier_local,
+                                         "path_id": identifiant,
+                                         "_raw": data[debut_script:r.pos]})
+            layout["external_count_pos"] = r.pos
+            nb_externes = r.i32()
+            if not 0 <= nb_externes <= 100000:
+                raise _UabeaErreur(f"externals invalides ({nb_externes})")
+            for _ in range(nb_externes):
+                debut_ext = r.pos
+                if version >= 6:
+                    r.cstring()  # vide historique
+                guid = r.brut(16).hex() if version >= 5 else ""
+                type_externe = r.i32() if version >= 5 else 0
+                chemin_externe = r.cstring()
+                externals.append({"guid": guid, "type": type_externe,
+                                  "chemin": chemin_externe,
+                                  "_raw": data[debut_ext:r.pos]})
+            layout["ref_count_pos"] = r.pos if version >= 20 else None
+            if version >= 20:
+                nb_ref = r.i32()
+                if not 0 <= nb_ref <= 100000:
+                    raise _UabeaErreur(f"ref types invalides ({nb_ref})")
+                for i in range(nb_ref):
+                    etape = f"ref type {i}/{nb_ref} (offset {r.pos})"
+                    debut_ref = r.pos
+                    ref_lu = _uabea_lire_type(
+                        r, version, enable_tree, ref=True)
+                    ref_lu["_raw"] = data[debut_ref:r.pos]
+                    ref_types.append(ref_lu)
+            layout["user_pos"] = r.pos
+            if version >= 5:
+                user_info = r.cstring()
+            layout["meta_end_pos"] = r.pos
+            layout["complet"] = True
+            diag.update(nb_script_types=len(script_types),
+                        nb_externals=len(externals),
+                        nb_ref_types=len(ref_types), position=r.pos)
+        except Exception as e:
+            avertissements.append(f"queue des métadonnées non lue ({etape}) : {e}")
+        sf = {"version": version, "unity_version": unity_version,
+              "plateforme": plateforme, "enable_tree": enable_tree,
+              "endian": endian, "data_offset": data_offset,
+              "metadata_size": metadata_size, "file_size": file_size,
+              "types": types, "objets": objets, "brut": data,
+              "script_types": script_types, "externals": externals,
+              "ref_types": ref_types, "user_info": user_info,
+              "avertissements": avertissements, "diagnostic": diag,
+              "_meta_layout": layout, "_structure_dirty": False}
+        try:
+            # decoder="structurel" : GO/Transform/MonoBehaviour base/
+            # MonoScript seulement, le reste à la sélection (lazy).
+            _uabea_decoder_objets(
+                sf, seulement_structurel=(decoder == "structurel"))
+            if decoder is False:
+                for objet in sf["objets"]:
+                    objet.setdefault("champs", None)
+        except Exception as e:
+            avertissements.append(f"décodage des champs partiel : {e}")
+        return sf
+    except Exception as e:
+        diag["etape"] = etape
+        diag["en_tete_hex"] = data[:64].hex(" ")
+        detail = "\n".join(f"  {cle} = {valeur}" for cle, valeur in diag.items())
+        raise _UabeaErreur(
+            f"{e}\nDiagnostic copiable (Inspector, bouton Copier) :\n{detail}")
+
+def _uabea_entree_objet_raw(sf, objet, offset, taille):
+    """Entrée de la table des objets, patchée (PathID/type/offset)."""
+    version = sf["version"]; endian = sf["endian"]
+    layout = sf.get("_meta_layout") or {}
+    big_id = layout.get("big_id", 0)
+    raw = bytearray(objet.get("_entry_raw") or b"")
+    taille_path = 8 if version >= 14 or big_id else 4
+    taille_start = 8 if version >= 22 else 4
+    attendu = taille_path + taille_start + 4 + 4
+    if version < 16:
+        attendu += 2
+    if version < 11:
+        attendu += 2
+    if 11 <= version < 17:
+        attendu += 2
+    if version in (15, 16):
+        attendu += 1
+    if len(raw) != attendu:
+        raw = bytearray(attendu)
+    pos = 0
+    struct.pack_into(endian + ("q" if taille_path == 8 else "i"),
+                     raw, pos, objet["path_id"]); pos += taille_path
+    struct.pack_into(endian + ("q" if taille_start == 8 else "I"),
+                     raw, pos, offset); pos += taille_start
+    struct.pack_into(endian + "I", raw, pos, taille); pos += 4
+    struct.pack_into(endian + "i", raw, pos, objet["type_id"]); pos += 4
+    if version < 16:
+        struct.pack_into(endian + "H", raw, pos,
+                         objet["class_id"] & 0xFFFF); pos += 2
+    if version < 11:
+        pos += 2
+    if 11 <= version < 17:
+        script_index = objet.get("_script_index", -1)
+        if script_index is None or script_index < 0:
+            types = sf.get("types") or []
+            if 0 <= objet["type_id"] < len(types):
+                script_index = types[objet["type_id"]].get(
+                    "script_index", -1)
+        struct.pack_into(endian + "h", raw, pos,
+                         int(script_index)); pos += 2
+    return bytes(raw)
+
+def _uabea_type_raw(sf, type_lu):
+    """Entrée SerializedType brute, script_index patché si clonée."""
+    raw = bytearray(type_lu.get("_raw") or b"")
+    version = sf["version"]; endian = sf["endian"]
+    if not raw:
+        raw += struct.pack(endian + "i", type_lu["class_id"])
+        if version >= 16:
+            raw.append(1 if type_lu.get("stripped") else 0)
+        if version >= 17:
+            raw += struct.pack(endian + "h",
+                               type_lu.get("script_index", -1))
+        if version >= 13:
+            if (version < 16 and type_lu["class_id"] < 0) or \
+                    (version >= 16 and type_lu["class_id"] == 114):
+                raw += bytes.fromhex(
+                    (type_lu.get("script_id") or "00" * 16)[:32])
+            raw += bytes.fromhex(
+                (type_lu.get("old_type_hash") or "00" * 16)[:32])
+        if sf.get("enable_tree"):
+            raw += type_lu.get("_arbre_raw") or b""
+            if version >= 21:
+                deps = type_lu.get("dependances") or []
+                raw += struct.pack(endian + "i", len(deps))
+                for dep in deps:
+                    raw += struct.pack(endian + "i", dep)
+        type_lu["_raw"] = bytes(raw)
+        return bytes(raw)
+    if version >= 17 and len(raw) >= 7:
+        pos = 4 + (1 if version >= 16 else 0)
+        struct.pack_into(endian + "h", raw, pos,
+                         int(type_lu.get("script_index", -1)))
+    return bytes(raw)
+
+def _uabea_reconstruire_serialized(sf):
+    """Réécrit un SerializedFile avec les payloads (modifiés ou non).
+
+    Sans changement structurel : en-tête/métadonnées conservés tels
+    quels. Après ajout/retrait d'objet, de type, de ScriptType ou
+    d'external : les métadonnées sont reconstruites par segments
+    d'origine (types/objets/script types/externals/ref types),
+    comptes et data_offset recalculés, objets alignés sur 8.
+    """
+    endian = sf["endian"]; version = sf["version"]
+    zone = bytearray(); offsets = []
+    for objet in sf["objets"]:
+        while len(zone) % 8:
+            zone.append(0)
+        offsets.append(len(zone))
+        zone += objet["payload"]
+    if not sf.get("_structure_dirty"):
+        data = bytearray(sf["brut"][:sf["data_offset"]])
+        for objet, offset in zip(sf["objets"], offsets):
+            if version >= 22:
+                struct.pack_into(endian + "q", data, objet["pos_start"], offset)
+            else:
+                struct.pack_into(endian + "I", data, objet["pos_start"], offset)
+            struct.pack_into(endian + "I", data, objet["pos_size"],
+                             len(objet["payload"]))
+        total = sf["data_offset"] + len(zone)
+        if version >= 22:
+            struct.pack_into(">q", data, 24, total)
+        else:
+            struct.pack_into(">I", data, 4, total)
+        return bytes(data) + bytes(zone)
+    layout = sf.get("_meta_layout") or {}
+    if not layout.get("complet"):
+        raise _UabeaErreur(
+            "métadonnées du fichier incomplètes (queue non lue) : "
+            "ajout/retrait d'objet impossible à écrire sûrement")
+    brut = sf["brut"]; header_len = layout["header_len"]
+    meta = bytearray()
+    meta += brut[header_len:layout["type_count_pos"]]
+    meta += struct.pack(endian + "i", len(sf["types"]))
+    for type_lu in sf["types"]:
+        meta += _uabea_type_raw(sf, type_lu)
+    meta += brut[layout["big_id_pos"]:layout["object_count_pos"]]
+    meta += struct.pack(endian + "i", len(sf["objets"]))
+    for objet, offset in zip(sf["objets"], offsets):
+        if version >= 14:
+            while (header_len + len(meta)) % 4:
+                meta.append(0)
+        meta += _uabea_entree_objet_raw(
+            sf, objet, offset, len(objet["payload"]))
+    if version >= 11:
+        meta += struct.pack(endian + "i", len(sf["script_types"]))
+        for script in sf["script_types"]:
+            raw = script.get("_raw")
+            if raw:
+                # patcher file/path dans l'entrée d'origine
+                raw = bytearray(raw)
+                struct.pack_into(endian + "i", raw, 0, script["fichier"])
+                if version < 14:
+                    struct.pack_into(endian + "i", raw, 4,
+                                     script["path_id"])
+                else:
+                    struct.pack_into(endian + "q", raw, len(raw) - 8,
+                                     script["path_id"])
+                meta += raw
+            else:
+                meta += struct.pack(endian + "i", script["fichier"])
+                if version < 14:
+                    meta += struct.pack(endian + "i", script["path_id"])
+                else:
+                    while (header_len + len(meta)) % 4:
+                        meta.append(0)
+                    meta += struct.pack(endian + "q", script["path_id"])
+    meta += struct.pack(endian + "i", len(sf["externals"]))
+    for externe in sf["externals"]:
+        raw = externe.get("_raw")
+        if raw:
+            meta += raw
+        else:
+            if version >= 6:
+                meta += b"\x00"
+            if version >= 5:
+                guid = externe.get("guid") or "00" * 16
+                try:
+                    meta += bytes.fromhex(guid)[:16].ljust(16, b"\x00")
+                except Exception:
+                    meta += b"\x00" * 16
+                meta += struct.pack(endian + "i",
+                                    externe.get("type", 0))
+            meta += (externe.get("chemin") or "").encode("utf-8") + b"\x00"
+    if version >= 20:
+        meta += struct.pack(endian + "i", len(sf["ref_types"]))
+        for ref in sf["ref_types"]:
+            meta += ref.get("_raw") or b""
+    meta += brut[layout["user_pos"]:sf["data_offset"]]
+    data_offset = (header_len + len(meta) + 7) // 8 * 8
+    meta += b"\x00" * (data_offset - header_len - len(meta))
+    entete = bytearray(brut[:header_len])
+    total = data_offset + len(zone)
+    if version >= 22:
+        struct.pack_into(">I", entete, 20, len(meta))
+        struct.pack_into(">q", entete, 24, total)
+        struct.pack_into(">q", entete, 32, data_offset)
+    else:
+        struct.pack_into(">I", entete, 0, len(meta))
+        struct.pack_into(">I", entete, 4, total)
+        struct.pack_into(">I", entete, 12, data_offset)
+    return bytes(entete) + bytes(meta) + bytes(zone)
+
+def _uabea_reconstruire_bundle(bundle, noeuds_data):
+    """Réécrit un UnityFS non compressé (un bloc, table lisible partout)."""
+    flux = bytearray(); meta = []
+    for noeud, contenu in zip(bundle["noeuds"], noeuds_data):
+        meta.append((noeud["nom"], noeud["flags"], len(flux), len(contenu)))
+        flux += contenu
+    info = bytearray(b"\x00" * 16)
+    info += struct.pack(">i", 1)
+    info += struct.pack(">IIH", len(flux), len(flux), 0)
+    info += struct.pack(">i", len(meta))
+    for nom, flags, offset, taille in meta:
+        info += struct.pack(">qqI", offset, taille, flags)
+        info += nom.encode("utf-8") + b"\x00"
+    entete = bytearray()
+    entete += b"UnityFS\x00"
+    entete += struct.pack(">I", 6)
+    entete += (bundle.get("player") or "5.x.x").encode() + b"\x00"
+    entete += (bundle.get("engine") or "2020.3.0f1").encode() + b"\x00"
+    taille_totale = len(entete) + 8 + 4 + 4 + 4 + len(info) + len(flux)
+    entete += struct.pack(">qIII", taille_totale, len(info), len(info), 0x40)
+    return bytes(entete) + bytes(info) + bytes(flux)
+
+def _uabea_est_ressource(nom):
+    return nom.lower().endswith((".ress", ".resource"))
+
+def _uabea_tri_naturel(nom):
+    return [int(x) if x.isdigit() else x.lower()
+            for x in re.split(r"(\d+)", nom)]
+
+def _uabea_fichiers_voisins(chemin):
+    """Fichiers Unity du même dossier (dossier *_Data d'un jeu)."""
+    dossier = chemin if os.path.isdir(chemin) else os.path.dirname(chemin)
+    if not dossier or not os.path.isdir(dossier):
+        return []
+    motifs = re.compile(
+        r"^(globalgamemanagers(\.assets)?|level\d+|sharedassets\d+"
+        r"(\.assets)?|resources(\.assets)?|data\.unity3d|.*\.assets"
+        r"|.*\.unity3d|.*\.bundle|.*\.assetbundle)$", re.I)
+    trouves = []
+    noms = _uabea_listdir_borne(dossier) \
+        if "_uabea_listdir_borne" in globals() else []
+    if not noms:
+        # _uabea_listdir_borne est défini plus bas dans le fichier :
+        # à l'exécution il existe, ce repli ne sert qu'en import partiel.
+        try:
+            noms = os.listdir(dossier)[:2000]
+        except OSError:
+            return []
+    for nom in noms:
+        complet = os.path.join(dossier, nom)
+        if os.path.isfile(complet) and motifs.match(nom):
+            trouves.append(complet)
+    # data.unity3d d'abord (il contient souvent tout), puis levels
+    def cle(c):
+        n = os.path.basename(c).lower()
+        rang = 0 if n == "data.unity3d" else 1 if n.startswith("global") else 2
+        return (rang, _uabea_tri_naturel(n))
+    return sorted(trouves, key=cle)
+
+def _uabea_ouvrir_fichier(chemin, progress=None):
+    """Ouvre .assets, level sans extension ou bundle UnityFS.
+
+    Dans un bundle (data.unity3d), CHAQUE nœud non-.resS est essayé
+    comme SerializedFile : level0, level1, globalgamemanagers,
+    sharedassets0.assets, resources.assets… (avant : seuls les
+    nœuds CAB-*/flag 4 étaient lus, les levels tombaient en
+    « ressources » et ne s'ouvraient pas). Les échecs par nœud sont
+    conservés dans modele["erreurs"] pour affichage, sans bloquer
+    les autres levels.
+    """
+    if os.path.isdir(chemin):
+        voisins = _uabea_fichiers_voisins(chemin)
+        if not voisins:
+            raise _UabeaErreur(
+                "aucun fichier Unity dans ce dossier (cherchés : "
+                "data.unity3d, level0, globalgamemanagers, "
+                "sharedassets*.assets, resources.assets)")
+        chemin = voisins[0]
+    with open(chemin, "rb") as f:
+        data = f.read()
+    modele = {"chemin": chemin, "taille": len(data), "bundle": None,
+              "serialized": [], "ressources": [], "objets": [],
+              "erreurs": [], "voisins": _uabea_fichiers_voisins(chemin)}
+    if data.startswith((b"UnityWeb\x00", b"UnityRaw\x00", b"UnityArchive\x00")):
+        raise _UabeaErreur("ancien bundle UnityWeb/UnityRaw/UnityArchive : "
+                           "seuls UnityFS et .assets sont pris en charge")
+    if data[:8] == b"UnityFS\x00":
+        # Lazy : en-tête + table des nœuds seulement. Un seul level
+        # parsé (le premier level*), les autres en placeholders
+        # chargés au double-clic / à l'activation de l'onglet.
+        bundle = _uabea_lire_bundle(data, lazy=True)
+        modele["bundle"] = bundle
+        if not bundle["noeuds"]:
+            raise _UabeaErreur("bundle vide : aucun fichier interne")
+        candidats = [(i, n) for i, n in enumerate(bundle["noeuds"])
+                     if not _uabea_est_ressource(n["nom"])]
+        def rang_level(paire):
+            nom = paire[1]["nom"].lower()
+            return (0, _uabea_tri_naturel(nom)) if nom.startswith("level") \
+                else (1, _uabea_tri_naturel(nom))
+        premier = min(candidats, key=rang_level)[0] if candidats else -1
+        for index, noeud in enumerate(bundle["noeuds"]):
+            if _uabea_est_ressource(noeud["nom"]):
+                modele["ressources"].append(
+                    {"index": index, "nom": noeud["nom"],
+                     "data": None, "taille": noeud["taille"],
+                     "modifie": False})
+                continue
+            if index != premier:
+                modele["serialized"].append(
+                    {"nom": noeud["nom"], "noeud_index": index,
+                     "objets": [], "lazy": True, "types": [],
+                     "externals": [], "script_types": [],
+                     "ref_types": [], "avertissements": [],
+                     "taille": noeud["taille"]})
+                continue
+            try:
+                sf = _uabea_lire_serialized(
+                    _uabea_noeud_data(bundle, index), noeud["nom"],
+                    decoder="structurel")
+            except Exception as e:
+                modele["erreurs"].append({"nom": noeud["nom"],
+                                          "erreur": str(e)})
+                modele["serialized"].append(
+                    {"nom": noeud["nom"], "noeud_index": index,
+                     "objets": [], "lazy": True, "erreur": str(e),
+                     "types": [], "externals": [],
+                     "script_types": [], "ref_types": [],
+                     "avertissements": [], "taille": noeud["taille"]})
+                continue
+            sf["noeud_index"] = index
+            sf["nom"] = noeud["nom"]
+            sf["lazy"] = False
+            modele["serialized"].append(sf)
+            for objet in sf["objets"]:
+                objet["sf"] = sf
+                modele["objets"].append(objet)
+    else:
+        try:
+            sf = _uabea_lire_serialized(data, os.path.basename(chemin),
+                                        decoder="structurel")
+        except Exception as e:
+            raise _UabeaErreur(
+                f"{os.path.basename(chemin)} : {e} — si c'est un level "
+                "d'un jeu, ouvre le dossier *_Data ou data.unity3d, "
+                "les fichiers voisins seront listés dans le Workspace")
+        sf["noeud_index"] = None
+        sf["lazy"] = False
+        sf["nom"] = os.path.basename(chemin)
+        modele["serialized"].append(sf)
+        for objet in sf["objets"]:
+            objet["sf"] = sf
+            modele["objets"].append(objet)
+    if progress:
+        en_attente = [sf["nom"] for sf in modele["serialized"]
+                      if sf.get("lazy")]
+        progress("● UABEA : level chargé, "
+                 f"{len(en_attente)} fichier(s) en attente (lazy), "
+                 "scripts décodés à la sélection")
+    try:
+        # Annotation légère seulement (classe/assembly), AUCUN
+        # enrichissement de tous les MonoBehaviour à l'ouverture.
+        _uabea_annoter_scripts(modele, progress=progress,
+                               enrichir=False)
+    except _UabeaScanTimeout:
+        # Timeout scripts NON fatal : le fichier s'ouvre quand même,
+        # champs en repli inféré, aucun popup d'erreur.
+        modele["_scan_timeout"] = True
+        if progress:
+            progress("● UABEA : scan scripts interrompu, "
+                     "ouverture en repli inféré champ_01…")
+    except Exception:
+        modele["_scan_timeout"] = True
+    _uabea_construire_hierarchie(modele)
+    return modele
+
+def _uabea_assurer_level(modele, nom, progress=None):
+    """Charge un level lazy à la demande (parse structurel seul)."""
+    for position, sf in enumerate(modele["serialized"]):
+        if sf.get("nom") != nom:
+            continue
+        if not sf.get("lazy"):
+            return sf
+        if sf.get("erreur"):
+            raise _UabeaErreur(sf["erreur"])
+        if progress:
+            progress(f"⏳ UABEA : chargement de {nom}…")
+        bundle = modele.get("bundle")
+        if bundle is None:
+            raise _UabeaErreur(f"{nom} : pas de bundle")
+        try:
+            nouveau = _uabea_lire_serialized(
+                _uabea_noeud_data(bundle, sf["noeud_index"]), nom,
+                decoder="structurel")
+        except Exception as e:
+            sf["erreur"] = str(e)
+            modele["erreurs"].append({"nom": nom, "erreur": str(e)})
+            raise
+        nouveau["noeud_index"] = sf["noeud_index"]
+        nouveau["nom"] = nom
+        nouveau["lazy"] = False
+        modele["serialized"][position] = nouveau
+        for objet in nouveau["objets"]:
+            objet["sf"] = nouveau
+            modele["objets"].append(objet)
+        modele.pop("_monoscripts_par_path", None)
+        _uabea_annoter_scripts(
+            modele, enrichir=False,
+            cibles=[o for o in nouveau["objets"]
+                    if o["class_id"] == 114])
+        _uabea_construire_hierarchie(modele)
+        return nouveau
+    raise _UabeaErreur(f"fichier interne introuvable : {nom}")
+
+def _uabea_assurer_tout(modele, progress=None):
+    """Charge tous les levels lazy (Load all, sauvegarde, recherche)."""
+    for sf in list(modele["serialized"]):
+        if sf.get("lazy") and not sf.get("erreur"):
+            try:
+                _uabea_assurer_level(modele, sf["nom"],
+                                     progress=progress)
+            except Exception:
+                pass  # erreur déjà consignée, les autres continuent
+    return modele
+
+def _uabea_sauver_modele(modele, destination):
+    # Sauvegarde : tout matérialiser avant de reconstruire.
+    _uabea_assurer_tout(modele)
+    if modele["bundle"] is None:
+        contenu = _uabea_reconstruire_serialized(modele["serialized"][0])
+    else:
+        noeuds_data = [_uabea_noeud_data(modele["bundle"], i)
+                       for i in range(len(modele["bundle"]["noeuds"]))]
+        for sf in modele["serialized"]:
+            if not sf.get("lazy"):
+                noeuds_data[sf["noeud_index"]] = \
+                    _uabea_reconstruire_serialized(sf)
+        for ressource in modele["ressources"]:
+            if ressource.get("data") is not None:
+                noeuds_data[ressource["index"]] = ressource["data"]
+        contenu = _uabea_reconstruire_bundle(modele["bundle"], noeuds_data)
+    with open(destination, "wb") as f:
+        f.write(contenu)
+    return len(contenu)
+
+def _uabea_texte_objet(objet):
+    """Texte lisible d'un objet : TextAsset décodé, sinon chaînes trouvées."""
+    payload = objet["payload"]; endian = objet["sf"]["endian"]
+    if objet["class_id"] == 49 and len(payload) >= 8:  # TextAsset
+        pos = 0
+        morceaux = []
+        for _ in range(2):
+            if pos + 4 > len(payload):
+                break
+            longueur = struct.unpack(endian + "i", payload[pos:pos + 4])[0]
+            pos += 4
+            if longueur < 0 or pos + longueur > len(payload):
+                break
+            morceaux.append(payload[pos:pos + longueur])
+            pos += longueur
+            pos = (pos + 3) // 4 * 4
+        if len(morceaux) == 2:
+            return morceaux[1].decode("utf-8", "replace")
+    chaines = re.findall(rb"[\x20-\x7e\xc3\xa0-\xc3\xbf]{4,}", payload)
+    texte = "\n".join(c.decode("utf-8", "replace") for c in chaines[:200])
+    return texte
+
+def _uabea_apercu_objet(objet):
+    infos = {
+        "nom": objet["nom"], "type": objet["type"],
+        "class_id": objet["class_id"], "path_id": objet["path_id"],
+        "taille": len(objet["payload"]), "fichier_interne": objet["fichier"],
+        "modifie": objet["modifie"],
+        "champs_source": objet.get("champs_source", ""),
+    }
+    texte = _uabea_texte_objet(objet)
+    apercu = json.dumps(infos, ensure_ascii=False, indent=2)
+    if texte.strip():
+        apercu += "\n\n── Texte / chaînes lisibles ──\n" + texte[:20000]
+    hexdump = []
+    for i in range(0, min(len(objet["payload"]), 512), 16):
+        bloc = objet["payload"][i:i + 16]
+        hexdump.append(f"{i:08x}  " + " ".join(f"{b:02x}" for b in bloc).ljust(47)
+                       + "  " + "".join(chr(b) if 32 <= b < 127 else "."
+                                         for b in bloc))
+    apercu += "\n\n── Hexadécimal (512 premiers octets) ──\n" + "\n".join(hexdump)
+    return apercu
+
+
+# ── Décodage des champs + hiérarchie de scène (level0…) ─────────────────
+# Avec l'arbre de types, chaque objet est décodé champ par champ
+# (m_GameObject, m_Component, m_Children, m_Father…). Sans arbre
+# (build joueur), repli heuristique sur les dispositions connues de
+# GameObject / Transform / RectTransform / composants : les PPtr sont
+# validés contre les PathID réellement présents dans le fichier.
+_UABEA_PRIMITIFS = {
+    "bool": ("B", 1), "SInt8": ("b", 1), "UInt8": ("B", 1),
+    "char": ("B", 1), "SInt16": ("h", 2), "UInt16": ("H", 2),
+    "short": ("h", 2), "unsigned short": ("H", 2),
+    "int": ("i", 4), "SInt32": ("i", 4), "UInt32": ("I", 4),
+    "unsigned int": ("I", 4), "float": ("f", 4),
+    "SInt64": ("q", 8), "UInt64": ("Q", 8), "long long": ("q", 8),
+    "unsigned long long": ("Q", 8), "double": ("d", 8),
+}
+
+def _uabea_decoder_noeud(noeud, r, profondeur=0, spans=None, chemin=()):
+    if profondeur > 64:
+        raise _UabeaErreur("arbre de types trop profond")
+    type_nom = noeud["type"]
+    enfants = noeud["enfants"]
+    valeur = None
+    debut_span = r.pos
+    if type_nom in _UABEA_PRIMITIFS:
+        code, _taille = _UABEA_PRIMITIFS[type_nom]
+        valeur = r.fmt(code)
+        if type_nom == "bool":
+            valeur = bool(valeur)
+        if spans is not None:
+            spans[chemin] = {"offset": debut_span, "taille": _taille,
+                             "type": type_nom}
+    elif type_nom == "string":
+        longueur = r.i32()
+        if longueur < 0 or longueur > 10_000_000:
+            raise _UabeaErreur("chaîne de taille invalide")
+        valeur = r.brut(longueur).decode("utf-8", "replace")
+        r.aligner(4)
+        if spans is not None:
+            spans[chemin] = {"offset": debut_span, "taille": r.pos - debut_span,
+                             "type": "string"}
+    elif type_nom == "TypelessData":
+        longueur = r.i32()
+        if longueur < 0 or longueur > 100_000_000:
+            raise _UabeaErreur("TypelessData de taille invalide")
+        if spans is not None:
+            spans[chemin] = {"offset": debut_span, "type": "TypelessData",
+                             "data_offset": r.pos,
+                             "data_taille": longueur}
+        brut = r.brut(longueur)
+        valeur = {"$octets": longueur, "hex": brut[:64].hex()}
+        if spans is not None and chemin in spans:
+            spans[chemin]["taille"] = r.pos - debut_span
+    elif type_nom in ("vector", "staticvector", "set", "dynamic_array",
+                      "Array", "map") or (
+            enfants and enfants[0]["type"] == "Array"):
+        # vector<T> : enfant Array { int size, T data }
+        noeud_array = enfants[0] if enfants and enfants[0]["type"] == "Array" else noeud
+        fils = noeud_array["enfants"]
+        if len(fils) < 2:
+            raise _UabeaErreur("tableau sans élément dans l'arbre de types")
+        compte = r.i32()
+        if compte < 0 or compte > 5_000_000:
+            raise _UabeaErreur("tableau de taille invalide")
+        element = fils[1]
+        if spans is not None:
+            spans[chemin] = {"offset": debut_span, "type": "vector",
+                             "compte": compte, "element": element["type"],
+                             "data_offset": r.pos}
+        if element["type"] in ("UInt8", "char", "SInt8"):
+            if spans is not None and chemin in spans:
+                spans[chemin]["data_taille"] = compte
+            brut = r.brut(compte)
+            valeur = {"$octets": compte, "hex": brut[:64].hex()}
+        elif element["type"] in _UABEA_PRIMITIFS and not element["enfants"]:
+            code, taille = _UABEA_PRIMITIFS[element["type"]]
+            if spans is not None:
+                for _i in range(min(compte, 512)):
+                    spans[chemin + ((_i, None),)] = {
+                        "offset": r.pos + _i * taille, "taille": taille,
+                        "type": element["type"]}
+                if chemin in spans:
+                    spans[chemin]["data_taille"] = compte * taille
+            brut = r.brut(compte * taille)
+            garde = min(compte, 512)
+            valeur = list(struct.unpack(
+                r.endian + code * garde, brut[:garde * taille])) if garde else []
+            if compte > garde:
+                valeur = {"$tableau": compte, "premiers": valeur}
+        else:
+            valeur = []
+            for i in range(compte):
+                item = _uabea_decoder_noeud(
+                    element, r, profondeur + 1, spans,
+                    chemin + ((i, None),))
+                if i < 2000:
+                    valeur.append(item)
+            if compte > 2000:
+                valeur = {"$tableau": compte, "premiers": valeur}
+    elif type_nom.startswith("PPtr<") or type_nom == "PPtr":
+        champs = {}
+        for enfant in enfants:
+            champs[enfant["nom"]] = _uabea_decoder_noeud(
+                enfant, r, profondeur + 1, spans,
+                chemin + ((enfant["nom"], None),))
+        if not enfants:
+            champs = {"m_FileID": r.i32(), "m_PathID": r.i64()}
+            if spans is not None:
+                spans[chemin + (("m_FileID", None),)] = {
+                    "offset": debut_span, "taille": 4, "type": "SInt32"}
+                spans[chemin + (("m_PathID", None),)] = {
+                    "offset": debut_span + 4, "taille": 8, "type": "SInt64"}
+        if spans is not None:
+            spans[chemin] = {"offset": debut_span, "taille": 12,
+                             "type": "PPtr"}
+        valeur = {"$pptr": champs.get("m_PathID", 0),
+                  "file": champs.get("m_FileID", 0),
+                  "cible": type_nom[5:-1] if type_nom.startswith("PPtr<") else ""}
+    elif enfants:
+        valeur = {}
+        occurrences = {}
+        for enfant in enfants:
+            cle0 = enfant["nom"] or enfant["type"] or "champ"
+            occurrences[cle0] = occurrences.get(cle0, 0) + 1
+            item = _uabea_decoder_noeud(
+                enfant, r, profondeur + 1, spans,
+                chemin + ((cle0, occurrences[cle0] - 1
+                           if occurrences[cle0] > 1 else None),))
+            cle = cle0
+            if cle in valeur:
+                if not isinstance(valeur[cle], list):
+                    valeur[cle] = [valeur[cle]]
+                valeur[cle].append(item)
+            else:
+                valeur[cle] = item
+    elif noeud["taille"] > 0:
+        brut = r.brut(noeud["taille"])
+        valeur = {"$octets": len(brut), "hex": brut[:64].hex()}
+    else:
+        valeur = None
+    if spans is not None and chemin in spans \
+            and spans[chemin].get("type") == "vector":
+        spans[chemin]["taille"] = r.pos - debut_span
+    if noeud["meta"] & 0x4000:  # AlignBytes
+        r.aligner(4)
+    return valeur
+
+def _uabea_pptr_valeur(valeur):
+    """Extrait un PathID d'un PPtr décodé / pair / dict, sinon None."""
+    if isinstance(valeur, dict):
+        if "$pptr" in valeur:
+            return valeur["$pptr"]
+        for cle in ("component", "m_Component", "first", "data"):
+            if cle in valeur:
+                trouve = _uabea_pptr_valeur(valeur[cle])
+                if trouve is not None:
+                    return trouve
+    return None
+
+def _uabea_liste_pptr(valeur):
+    if isinstance(valeur, dict) and "$tableau" in valeur:
+        valeur = valeur.get("premiers", [])
+    if not isinstance(valeur, list):
+        unique = _uabea_pptr_valeur(valeur)
+        return [unique] if unique else []
+    sortie = []
+    for item in valeur:
+        path_id = _uabea_pptr_valeur(item)
+        if path_id:
+            sortie.append(path_id)
+    return sortie
+
+def _uabea_lire_chaine(payload, pos, endian):
+    if pos + 4 > len(payload):
+        return "", pos
+    longueur = struct.unpack(endian + "i", payload[pos:pos + 4])[0]
+    if longueur < 0 or longueur > 4096 or pos + 4 + longueur > len(payload):
+        return "", pos
+    brut = payload[pos + 4:pos + 4 + longueur]
+    try:
+        texte = brut.decode("utf-8")
+    except UnicodeDecodeError:
+        return "", pos
+    if any(ord(c) < 32 for c in texte):
+        return "", pos
+    return texte, (pos + 4 + longueur + 3) // 4 * 4
+
+def _uabea_pptr_brut(payload, pos, endian):
+    if pos + 12 > len(payload):
+        return None
+    fichier, path_id = struct.unpack(endian + "iq", payload[pos:pos + 12])
+    return fichier, path_id
+
+def _uabea_champs_heuristiques(objet, path_ids):
+    """Sans arbre de types : dispositions connues GO/Transform/composant.
+
+    Remplit aussi objet["_spans"] : offsets exacts des champs éditables
+    (nom/actif/layer/tag du GameObject, position/rotation/échelle du
+    Transform, enabled/nom du MonoBehaviour) pour l'Inspector.
+    """
+    payload = objet["payload"]; endian = objet["sf_end"]
+    champs = {}; spans = {}
+    objet["_spans"] = spans
+    def span(chemin, offset, taille, type_nom):
+        spans[chemin] = {"offset": offset, "taille": taille, "type": type_nom}
+    def ptr_ok(pos):
+        lu = _uabea_pptr_brut(payload, pos, endian)
+        if lu and lu[0] == 0 and lu[1] in path_ids:
+            return lu[1]
+        return None
+    def span_pptr(chemin, pos):
+        span(chemin, pos, 12, "PPtr")
+        span(chemin + (("m_FileID", None),), pos, 4, "SInt32")
+        span(chemin + (("m_PathID", None),), pos + 4, 8, "SInt64")
+    if objet["class_id"] == 1 and len(payload) >= 4:  # GameObject
+        compte = struct.unpack(endian + "i", payload[:4])[0]
+        if 0 <= compte <= 512:
+            for pas in (12, 16):
+                comps = []
+                for i in range(compte):
+                    # m_Component : vector<pair<int, PPtr>> (pas 16)
+                    # ou vector<PPtr> (pas 12) selon les versions
+                    base = 4 + i * pas + (4 if pas == 16 else 0)
+                    path_id = ptr_ok(base)
+                    if path_id:
+                        comps.append(path_id)
+                        span_pptr((("m_Component", None), (i, None)), base)
+                pos_layer = 4 + compte * pas
+                pos_nom = pos_layer + 4  # + m_Layer
+                nom, fin_nom = _uabea_lire_chaine(payload, pos_nom, endian)
+                if nom or len(comps) == compte:
+                    champs["m_Component"] = [{"$pptr": c, "file": 0}
+                                             for c in comps]
+                    span((("m_Component", None),), 0,
+                         4 + compte * pas, "vector")
+                    if pos_layer + 4 <= len(payload):
+                        champs["m_Layer"] = struct.unpack(
+                            endian + "I", payload[pos_layer:pos_layer + 4])[0]
+                        span((("m_Layer", None),), pos_layer, 4, "UInt32")
+                    if nom:
+                        champs["m_Name"] = nom
+                        span((("m_Name", None),), pos_nom,
+                             fin_nom - pos_nom, "string")
+                        if fin_nom + 2 <= len(payload):
+                            champs["m_Tag"] = struct.unpack(
+                                endian + "H", payload[fin_nom:fin_nom + 2])[0]
+                            span((("m_Tag", None),), fin_nom, 2, "UInt16")
+                        if fin_nom + 3 <= len(payload):
+                            champs["m_IsActive"] = bool(payload[fin_nom + 2])
+                            span((("m_IsActive", None),), fin_nom + 2, 1,
+                                 "bool")
+                    break
+    elif objet["type"] in ("Transform", "RectTransform") \
+            or objet["class_id"] in (4, 224):
+        go = ptr_ok(0)
+        if go:
+            champs["m_GameObject"] = {"$pptr": go, "file": 0}
+            span_pptr((("m_GameObject", None),), 0)
+        if len(payload) >= 52:
+            for cle, axes, pos in (("m_LocalRotation", "xyzw", 12),
+                                   ("m_LocalPosition", "xyz", 28),
+                                   ("m_LocalScale", "xyz", 40)):
+                valeurs = struct.unpack(
+                    endian + f"{len(axes)}f", payload[pos:pos + 4 * len(axes)])
+                champs[cle] = dict(zip(axes, valeurs))
+                for j, axe in enumerate(axes):
+                    span(((cle, None), (axe, None)), pos + 4 * j, 4, "float")
+            compte = struct.unpack(endian + "i", payload[52:56])[0] \
+                if len(payload) >= 56 else -1
+            if 0 <= compte <= 100000 and 56 + compte * 12 + 12 <= len(payload):
+                enfants = []
+                for i in range(compte):
+                    path_id = ptr_ok(56 + i * 12)
+                    if path_id:
+                        enfants.append(path_id)
+                        span_pptr((("m_Children", None), (i, None)),
+                                  56 + i * 12)
+                champs["m_Children"] = [{"$pptr": c, "file": 0}
+                                        for c in enfants]
+                span((("m_Children", None),), 52, 4 + compte * 12, "vector")
+                pere = _uabea_pptr_brut(payload, 56 + compte * 12, endian)
+                if pere:
+                    champs["m_Father"] = {"$pptr": pere[1], "file": pere[0]}
+                    span_pptr((("m_Father", None),), 56 + compte * 12)
+    elif objet["class_id"] == 115:  # MonoScript
+        nom, pos = _uabea_lire_chaine(payload, 0, endian)
+        if nom:
+            champs["m_Name"] = nom
+            span((("m_Name", None),), 0, pos, "string")
+            # m_ExecutionOrder (int) puis hash éventuel, puis
+            # m_ClassName / m_Namespace / m_AssemblyName (strings)
+            for saut in (4, 20, 24, 8, 0):
+                chaines = []; curseur = pos + saut
+                for _ in range(3):
+                    texte, curseur2 = _uabea_lire_chaine(
+                        payload, curseur, endian)
+                    if not texte and curseur2 == curseur:
+                        # namespace vide possible : longueur 0 alignée
+                        if curseur + 4 <= len(payload) and struct.unpack(
+                                endian + "i",
+                                payload[curseur:curseur + 4])[0] == 0:
+                            chaines.append(""); curseur += 4; continue
+                        break
+                    chaines.append(texte); curseur = curseur2
+                if len(chaines) == 3 and (chaines[2].endswith(".dll")
+                                          or "Assembly" in chaines[2]
+                                          or chaines[0]):
+                    champs["m_ClassName"] = chaines[0] or nom
+                    champs["m_Namespace"] = chaines[1]
+                    champs["m_AssemblyName"] = chaines[2]
+                    break
+            champs.setdefault("m_ClassName", nom)
+    else:
+        go = ptr_ok(0)
+        if go:
+            champs["m_GameObject"] = {"$pptr": go, "file": 0}
+            span_pptr((("m_GameObject", None),), 0)
+        if objet["class_id"] == 114 and len(payload) >= 28:  # MonoBehaviour
+            champs["m_Enabled"] = bool(payload[12])
+            span((("m_Enabled", None),), 12, 1, "bool")
+            script = _uabea_pptr_brut(payload, 16, endian)
+            if script:
+                champs["m_Script"] = {"$pptr": script[1], "file": script[0],
+                                      "cible": "MonoScript"}
+                span_pptr((("m_Script", None),), 16)
+            nom, fin = _uabea_lire_chaine(payload, 28, endian)
+            if nom or (len(payload) >= 32 and struct.unpack(
+                    endian + "i", payload[28:32])[0] == 0):
+                champs["m_Name"] = nom
+                span((("m_Name", None),), 28, max(4, fin - 28), "string")
+    return champs
+
+def _uabea_decoder_objet(sf, objet, path_ids=None, complet=True):
+    """Décode les champs d'UN objet (cache : _decode_complet)."""
+    if complet and objet.get("_decode_complet"):
+        return objet.get("champs")
+    if path_ids is None:
+        path_ids = sf.get("_path_ids")
+        if path_ids is None or len(path_ids) != len(sf["objets"]):
+            path_ids = {o["path_id"] for o in sf["objets"]}
+            sf["_path_ids"] = path_ids
+    objet["sf_end"] = sf["endian"]
+    champs = None
+    type_id = objet["type_id"]
+    arbre = None
+    if 0 <= type_id < len(sf["types"]):
+        arbre = sf["types"][type_id].get("arbre")
+    # Structurel : MonoBehaviour en base heuristique seulement,
+    # les champs personnalisés attendent la sélection.
+    if arbre and arbre.get("racine") and \
+            (complet or objet["class_id"] != 114):
+        objet["_spans"] = {}
+        try:
+            lecteur = _UabeaLecteur(objet["payload"], sf["endian"])
+            champs = _uabea_decoder_noeud(
+                arbre["racine"], lecteur, spans=objet["_spans"])
+            if not isinstance(champs, dict):
+                champs = {"valeur": champs}
+            objet["champs_source"] = "arbre de types"
+        except Exception:
+            champs = None
+    if champs is None:
+        champs = _uabea_champs_heuristiques(objet, path_ids)
+        objet["champs_source"] = "heuristique (sans arbre de types)"
+    if objet["class_id"] in (1, 114, 115) and isinstance(champs, dict):
+        avant = dict(objet.get("_spans") or {})
+        secours = _uabea_champs_heuristiques(objet, path_ids)
+        for cle, valeur in secours.items():
+            champs.setdefault(cle, valeur)
+        fusion = dict(objet.get("_spans") or {})
+        fusion.update(avant)
+        objet["_spans"] = fusion
+    objet["champs"] = champs
+    objet["_decode_complet"] = bool(complet)
+    nom = ""
+    if isinstance(champs, dict):
+        nom = champs.get("m_Name") or ""
+    if not nom and objet["class_id"] != 1:
+        nom = objet["nom"]
+    if nom:
+        objet["nom"] = nom
+    objet.pop("_texte_recherche", None)
+    return champs
+
+_UABEA_CLASSES_STRUCTURELLES = {1, 4, 114, 115, 224}
+
+def _uabea_decoder_objets(sf, seulement_structurel=False):
+    """Décode les champs. Structurel : GO/Transform/scripts base/
+    MonoScript seulement, les autres objets restent lazy
+    (champs=None, décodés à la sélection)."""
+    path_ids = {o["path_id"] for o in sf["objets"]}
+    sf["_path_ids"] = path_ids
+    for objet in sf["objets"]:
+        objet["sf_end"] = sf["endian"]
+        if seulement_structurel and objet["class_id"] not in \
+                _UABEA_CLASSES_STRUCTURELLES and objet["type"] not in \
+                ("Transform", "RectTransform", "GameObject"):
+            objet["champs"] = None
+            objet["_spans"] = {}
+            objet["_decode_complet"] = False
+            objet["champs_source"] = "lazy (décodé à la sélection)"
+            continue
+        _uabea_decoder_objet(sf, objet, path_ids,
+                             complet=not seulement_structurel)
+
+def _uabea_decoder_selection(modele, index, progress=None):
+    """Sélection : décode l'objet (+ composants si GO) et enrichit
+    SEULEMENT ses scripts. Charge les fichiers MonoScript si le
+    script n'est pas résolu. Retourne les index traités."""
+    objet = modele["objets"][index]
+    cibles = [index]
+    hierarchie = modele.get("hierarchie") or {}
+    entree = (hierarchie.get("par_index") or {}).get(index)
+    if entree is None:
+        for candidate in (hierarchie.get("par_index") or {}).values():
+            if index in candidate.get("composants_index", []):
+                entree = candidate
+                break
+    if entree is not None:
+        cibles = [entree["index"]] + list(
+            entree.get("composants_index", []))
+    objets_cibles = [modele["objets"][i] for i in cibles]
+    # MonoScript dans un fichier pas encore chargé ?
+    scripts = [o for o in objets_cibles if o["class_id"] == 114]
+    if any(not (o.get("script_info") or {}).get("classe")
+           for o in scripts):
+        for sf in list(modele["serialized"]):
+            nom = (sf.get("nom") or "").lower()
+            if sf.get("lazy") and not sf.get("erreur") and (
+                    nom.startswith("globalgamemanagers")
+                    or nom.startswith("sharedassets")
+                    or nom.startswith("resources")):
+                try:
+                    _uabea_assurer_level(modele, sf["nom"],
+                                         progress=progress)
+                except Exception:
+                    pass
+        _uabea_annoter_scripts(modele, enrichir=False,
+                               cibles=scripts)
+    for o in objets_cibles:
+        _uabea_decoder_objet(o["sf"], o, complet=True)
+    scripts = [o for o in objets_cibles if o["class_id"] == 114]
+    if scripts:
+        _uabea_annoter_scripts(modele, enrichir=False, cibles=scripts)
+        _uabea_enrichir_scripts_sans_arbre(
+            modele, progress=progress, cibles=scripts)
+    return cibles
+
+def _uabea_est_transform(objet):
+    return objet["type"] in ("Transform", "RectTransform") \
+        or objet["class_id"] in (4, 224)
+
+def _uabea_construire_hierarchie(modele):
+    """Hiérarchie de scène par fichier : racines, enfants, composants."""
+    hierarchie = {"fichiers": [], "par_index": {}, "nb_go": 0,
+                  "nb_racines": 0}
+    index_global = {id(o): i for i, o in enumerate(modele["objets"])}
+    for sf in modele["serialized"]:
+        if sf.get("lazy"):
+            continue  # level pas encore chargé : pas de hiérarchie
+        cache_h = sf.get("_hierarchie_cache")
+        if cache_h is not None and not sf.get("_hierarchie_dirty"):
+            fichier = cache_h
+            for entree in fichier["info"].values():
+                entree["index"] = index_global[id(entree["objet"])]
+                entree["composants_index"] = [
+                    index_global[id(c)] for c in entree["composants"]]
+                hierarchie["par_index"][entree["index"]] = entree
+            hierarchie["fichiers"].append(fichier)
+            hierarchie["nb_go"] += fichier["nb_go"]
+            hierarchie["nb_racines"] += len(fichier["racines"])
+            continue
+        par_path = {o["path_id"]: o for o in sf["objets"]}
+        gos = [o for o in sf["objets"] if o["class_id"] == 1
+               or o["type"] == "GameObject"]
+        info = {}
+        for go in gos:
+            champs = go.get("champs") or {}
+            comps = []
+            for path_id in _uabea_liste_pptr(champs.get("m_Component")):
+                cible = par_path.get(path_id)
+                if cible is not None and cible is not go:
+                    comps.append(cible)
+            info[go["path_id"]] = {"objet": go, "composants": comps,
+                                   "transform": None, "parent": None,
+                                   "enfants": []}
+        # Transform -> GameObject, parent, enfants
+        transform_vers_go = {}
+        for objet in sf["objets"]:
+            if not _uabea_est_transform(objet):
+                continue
+            champs = objet.get("champs") or {}
+            go_id = _uabea_pptr_valeur(champs.get("m_GameObject"))
+            if go_id in info:
+                transform_vers_go[objet["path_id"]] = go_id
+                info[go_id]["transform"] = objet
+        for objet in sf["objets"]:
+            if not _uabea_est_transform(objet):
+                continue
+            champs = objet.get("champs") or {}
+            go_id = transform_vers_go.get(objet["path_id"])
+            if go_id is None:
+                continue
+            pere_id = _uabea_pptr_valeur(champs.get("m_Father"))
+            pere_go = transform_vers_go.get(pere_id)
+            if pere_go is not None and pere_go != go_id:
+                info[go_id]["parent"] = pere_go
+            for enfant_id in _uabea_liste_pptr(champs.get("m_Children")):
+                enfant_go = transform_vers_go.get(enfant_id)
+                if enfant_go is not None and enfant_go != go_id \
+                        and enfant_go not in info[go_id]["enfants"]:
+                    info[go_id]["enfants"].append(enfant_go)
+                    if info[enfant_go]["parent"] is None:
+                        info[enfant_go]["parent"] = go_id
+        # Composants sans liste m_Component : rattacher via m_GameObject
+        deja = {c["path_id"] for v in info.values() for c in v["composants"]}
+        for objet in sf["objets"]:
+            if objet["class_id"] == 1 or objet["path_id"] in deja:
+                continue
+            go_id = _uabea_pptr_valeur((objet.get("champs") or {})
+                                       .get("m_GameObject"))
+            if go_id in info:
+                info[go_id]["composants"].append(objet)
+                deja.add(objet["path_id"])
+        racines = []
+        for go in gos:
+            entree = info[go["path_id"]]
+            if entree["parent"] is None or entree["parent"] not in info:
+                racines.append(go["path_id"])
+            else:
+                parent = info[entree["parent"]]
+                if go["path_id"] not in parent["enfants"]:
+                    parent["enfants"].append(go["path_id"])
+        # Ordre des enfants = ordre des objets, sans doublon ni cycle
+        ordre = {o["path_id"]: i for i, o in enumerate(sf["objets"])}
+        for entree in info.values():
+            entree["enfants"] = sorted(set(entree["enfants"]),
+                                       key=lambda pid: ordre.get(pid, 0))
+            entree["index"] = index_global[id(entree["objet"])]
+            entree["composants_index"] = [
+                index_global[id(c)] for c in entree["composants"]]
+            hierarchie["par_index"][entree["index"]] = entree
+        nom_fichier = sf["objets"][0]["fichier"] if sf["objets"] else "?"
+        fichier_h = {"nom": nom_fichier, "sf": sf, "info": info,
+                     "racines": racines, "nb_go": len(gos)}
+        sf["_hierarchie_cache"] = fichier_h
+        sf["_hierarchie_dirty"] = False
+        hierarchie["fichiers"].append(fichier_h)
+        hierarchie["nb_go"] += len(gos)
+        hierarchie["nb_racines"] += len(racines)
+    modele["hierarchie"] = hierarchie
+    return hierarchie
+
+def _uabea_chemin_hierarchie(modele, index):
+    hierarchie = modele.get("hierarchie") or _uabea_construire_hierarchie(modele)
+    entree = hierarchie["par_index"].get(index)
+    if not entree:
+        return ""
+    noms = []
+    vus = set()
+    courant = entree
+    while courant is not None and courant["objet"]["path_id"] not in vus:
+        vus.add(courant["objet"]["path_id"])
+        noms.append(courant["objet"]["nom"] or "(sans nom)")
+        parent = courant["parent"]
+        courant = None
+        if parent is not None:
+            for fichier in hierarchie["fichiers"]:
+                if parent in fichier["info"]:
+                    courant = fichier["info"][parent]
+                    break
+    return " / ".join(reversed(noms))
+
+def _uabea_details_objet(modele, index):
+    objet = modele["objets"][index]
+    hierarchie = modele.get("hierarchie") or _uabea_construire_hierarchie(modele)
+    lignes = []
+    chemin = _uabea_chemin_hierarchie(modele, index)
+    entree = hierarchie["par_index"].get(index)
+    if chemin:
+        lignes.append(f"🌳 Hiérarchie : {chemin}")
+    if entree:
+        lignes.append(f"GameObject : {objet['nom'] or '(sans nom)'} "
+                      f"(PathID {objet['path_id']})")
+        if entree["parent"] is not None:
+            for fichier in hierarchie["fichiers"]:
+                if entree["parent"] in fichier["info"]:
+                    parent = fichier["info"][entree["parent"]]["objet"]
+                    lignes.append(f"Parent : {parent['nom'] or '(sans nom)'} "
+                                  f"(PathID {parent['path_id']})")
+                    break
+        else:
+            lignes.append("Parent : aucun (racine de la scène)")
+        if entree["enfants"]:
+            lignes.append(f"Enfants ({len(entree['enfants'])}) :")
+            for fichier in hierarchie["fichiers"]:
+                for enfant_id in entree["enfants"]:
+                    if enfant_id in fichier["info"]:
+                        enfant = fichier["info"][enfant_id]["objet"]
+                        lignes.append(f"  • {enfant['nom'] or '(sans nom)'} "
+                                      f"(PathID {enfant_id})")
+        if entree["composants"]:
+            lignes.append(f"Composants ({len(entree['composants'])}) :")
+            for comp in entree["composants"]:
+                lignes.append(f"  🧩 {_uabea_libelle_objet(comp)}"
+                              f" [{comp['type']}] (PathID {comp['path_id']})")
+        transform = entree["transform"]
+        if transform:
+            champs_t = transform.get("champs") or {}
+            for cle, libelle in (("m_LocalPosition", "Position locale"),
+                                 ("m_LocalRotation", "Rotation locale"),
+                                 ("m_LocalScale", "Échelle locale")):
+                if cle in champs_t:
+                    lignes.append(f"{libelle} : {champs_t[cle]}")
+    else:
+        # Composant ou asset libre : rattachement éventuel
+        for fichier in hierarchie["fichiers"]:
+            for entree_go in fichier["info"].values():
+                if index in entree_go["composants_index"]:
+                    go = entree_go["objet"]
+                    lignes.append(f"🧩 Composant de : {go['nom'] or '(sans nom)'} "
+                                  f"(PathID {go['path_id']})")
+                    chemin_go = _uabea_chemin_hierarchie(
+                        modele, entree_go["index"])
+                    if chemin_go:
+                        lignes.append(f"🌳 Hiérarchie : {chemin_go}")
+                    break
+    info_script = objet.get("script_info") or {}
+    if objet["class_id"] == 114:
+        if info_script.get("classe"):
+            lignes.append(f"📜 Script : {info_script['classe']}"
+                          + (f" ({info_script['namespace']})"
+                             if info_script.get("namespace") else "")
+                          + (f" — {info_script['assembly']}"
+                             if info_script.get("assembly") else "")
+                          + (f" [{info_script['fichier']}]"
+                             if info_script.get("fichier") else ""))
+        else:
+            lignes.append("📜 Script : MonoScript non résolu (ouvre aussi "
+                          "le fichier qui le contient, ex. "
+                          "globalgamemanagers.assets / sharedassets)")
+        if objet.get("champs_source"):
+            lignes.append("Source champs : "
+                          + objet["champs_source"].replace(" | ", "\n  "))
+        if objet.get("champs_source", "").startswith("heuristique"):
+            lignes.append("Champs personnalisés du script : non décodables "
+                          "sans arbre de types (enabled/nom éditables, "
+                          "export/import brut pour le reste)")
+    if lignes:
+        lignes.append("")
+    champs = objet.get("champs")
+    if champs:
+        lignes.append(f"── Champs décodés ({objet.get('champs_source', '')}) ──")
+        try:
+            lignes.append(json.dumps(champs, ensure_ascii=False, indent=2,
+                                     default=str)[:30000])
+        except Exception:
+            lignes.append(str(champs)[:30000])
+        lignes.append("")
+    lignes.append(_uabea_apercu_objet(objet))
+    return "\n".join(lignes)
+
+# ── Champs MonoBehaviour sans arbre de types ───────────────────────────
+# Un build joueur n'embarque pas les noms/types des champs personnalisés
+# d'un script : le payload seul ne les contient pas. UABEANext les
+# retrouve dans les assemblies du jeu (Managed/*.dll, backend Mono) via
+# MonoScript (classe/namespace/assembly). ColaNet fait pareil, en pur
+# Python : lecture des métadonnées .NET (tables TypeDef/Field), champs
+# sérialisés par Unity, décodage exact du payload. Si aucune assembly
+# n'est trouvée (ou IL2CPP sans Managed), repli honnête : décodage
+# inféré champ_01… qui doit consommer EXACTEMENT tout le payload
+# (string/vector/PPtr/int/float/bool déduits des octets, jamais de
+# nom inventé, source affichée dans l'Inspector).
+
+def _uabea_script_debut_custom(objet):
+    """Offset du premier champ personnalisé d'un MonoBehaviour.
+
+    Base : m_GameObject PPtr (12), m_Enabled UInt8 + padding (4),
+    m_Script PPtr (12), m_Name string alignée 4. Retourne None si
+    l'en-tête n'est pas reconnaissable.
+    """
+    payload = objet["payload"]; endian = objet.get("sf_end", "<")
+    if len(payload) < 32:
+        return None
+    nom, fin = _uabea_lire_chaine(payload, 28, endian)
+    if fin == 28:
+        if struct.unpack(endian + "i", payload[28:32])[0] != 0:
+            return None
+        fin = 32
+    return fin if fin <= len(payload) else None
+
+def _uabea_chaine_valide(payload, pos, endian):
+    """(texte, fin) si une string Unity plausible commence à pos."""
+    if pos + 4 > len(payload):
+        return None
+    longueur = struct.unpack(endian + "i", payload[pos:pos + 4])[0]
+    if longueur < 0 or longueur > 1_000_000 or pos + 4 + longueur > len(payload):
+        return None
+    brut = payload[pos + 4:pos + 4 + longueur]
+    try:
+        texte = brut.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if any(ord(c) < 32 and c not in "\n\r\t" for c in texte):
+        return None
+    fin = (pos + 4 + longueur + 3) // 4 * 4
+    if fin > len(payload):
+        # Padding final absent en fin de payload : toléré
+        if pos + 4 + longueur == len(payload):
+            return texte, len(payload)
+        return None
+    # Le padding d'alignement Unity est à zéro : l'exiger évite de
+    # prendre un int + octets quelconques pour une chaîne.
+    if any(payload[pos + 4 + longueur:fin]):
+        return None
+    return texte, fin
+
+def _uabea_float_plausible(valeur):
+    return (valeur == valeur and abs(valeur) != float("inf")
+            and (valeur == 0 or 1e-30 <= abs(valeur) <= 1e30))
+
+def _uabea_candidats_script(payload, pos, endian, path_ids):
+    """Lectures plausibles d'UN champ à pos : (score, fin, type, valeur, spans).
+
+    spans : [(chemin_relatif, offset, taille, type)] — le chemin est
+    relatif au champ (() = le champ lui-même).
+    """
+    candidats = []
+    reste = len(payload) - pos
+    if reste <= 0:
+        return candidats
+    # string
+    lu = _uabea_chaine_valide(payload, pos, endian)
+    if lu is not None:
+        texte, fin = lu
+        candidats.append((42 if texte else 3, fin, "string", texte,
+                          [((), pos, fin - pos, "string")]))
+    # vector<T> : compte puis éléments homogènes
+    if reste >= 4:
+        compte = struct.unpack(endian + "i", payload[pos:pos + 4])[0]
+        if 0 <= compte <= 100000:
+            if compte == 0:
+                candidats.append((16, pos + 4, "vector", [],
+                                  [((), pos, 4, "vector")]))
+            else:
+                debut = pos + 4
+                # vector<PPtr>
+                if debut + compte * 12 <= len(payload):
+                    valeurs = []; ok = True; spans = [((), pos, 0, "vector")]
+                    for i in range(compte):
+                        p = debut + i * 12
+                        fichier, path_id = struct.unpack(
+                            endian + "iq", payload[p:p + 12])
+                        if not (0 <= fichier <= 1024 and (
+                                path_id == 0 or fichier > 0
+                                or path_id in path_ids)):
+                            ok = False; break
+                        valeurs.append({"$pptr": path_id, "file": fichier,
+                                        "cible": "Object"})
+                        spans += [(((i, None),), p, 12, "PPtr"),
+                                  (((i, None), ("m_FileID", None)), p, 4,
+                                   "SInt32"),
+                                  (((i, None), ("m_PathID", None)), p + 4, 8,
+                                   "SInt64")]
+                    if ok:
+                        fin = (debut + compte * 12 + 3) // 4 * 4
+                        if fin <= len(payload):
+                            spans[0] = ((), pos, fin - pos, "vector")
+                            candidats.append((34 + compte, fin, "vector",
+                                              valeurs, spans))
+                # vector<string>
+                curseur = debut; valeurs = []; spans = [((), pos, 0, "vector")]
+                ok = True
+                for i in range(compte):
+                    lu2 = _uabea_chaine_valide(payload, curseur, endian)
+                    if lu2 is None:
+                        ok = False; break
+                    texte, fin2 = lu2
+                    valeurs.append(texte)
+                    spans.append((((i, None),), curseur, fin2 - curseur,
+                                  "string"))
+                    curseur = fin2
+                if ok and compte <= 10000:
+                    fin = (curseur + 3) // 4 * 4
+                    if fin <= len(payload):
+                        spans[0] = ((), pos, fin - pos, "vector")
+                        candidats.append((36 + compte, fin, "vector",
+                                          valeurs, spans))
+                # vector<int> / vector<float> / vector<Vector3f>
+                for type_el, code, taille in (("int", "i", 4),
+                                              ("float", "f", 4)):
+                    if debut + compte * taille > len(payload):
+                        continue
+                    bruts = struct.unpack(
+                        endian + code * compte,
+                        payload[debut:debut + compte * taille])
+                    if code == "f" and not all(
+                            _uabea_float_plausible(v) for v in bruts):
+                        continue
+                    if code == "i" and not all(
+                            -100_000_000 <= v <= 100_000_000 for v in bruts):
+                        continue
+                    fin = (debut + compte * taille + 3) // 4 * 4
+                    if fin > len(payload):
+                        continue
+                    spans = [((), pos, fin - pos, "vector")] + [
+                        (((i, None),), debut + i * taille, taille, type_el)
+                        for i in range(min(compte, 2000))]
+                    candidats.append((20 + compte, fin, "vector",
+                                      list(bruts[:2000]), spans))
+                if debut + compte * 12 <= len(payload):
+                    valeurs = []; ok = True
+                    spans = [((), pos, 0, "vector")]
+                    for i in range(compte):
+                        p = debut + i * 12
+                        axes = struct.unpack(endian + "3f",
+                                             payload[p:p + 12])
+                        if not all(_uabea_float_plausible(v) for v in axes):
+                            ok = False; break
+                        valeurs.append(dict(zip("xyz", axes)))
+                        spans += [(((i, None), (a, None)), p + 4 * j, 4,
+                                   "float") for j, a in enumerate("xyz")]
+                    if ok:
+                        fin = (debut + compte * 12 + 3) // 4 * 4
+                        if fin <= len(payload):
+                            spans[0] = ((), pos, fin - pos, "vector")
+                            candidats.append((24 + compte, fin, "vector",
+                                              valeurs, spans))
+                # vector<UInt8> / byte[] (données brutes)
+                if debut + compte <= len(payload):
+                    fin = (debut + compte + 3) // 4 * 4
+                    if fin <= len(payload) and compte >= 4:
+                        candidats.append((8, fin, "vector",
+                                          {"$octets": compte,
+                                           "hex": payload[debut:debut + 64].hex()},
+                                          [((), pos, fin - pos, "vector")]))
+    # PPtr seul
+    if reste >= 12:
+        fichier, path_id = struct.unpack(endian + "iq", payload[pos:pos + 12])
+        if 0 <= fichier <= 1024 and (path_id == 0 or fichier > 0
+                                     or path_id in path_ids):
+            score = 38 if path_id in path_ids else 26 if path_id else 10
+            candidats.append((score, pos + 12, "PPtr",
+                              {"$pptr": path_id, "file": fichier,
+                               "cible": "Object"},
+                              [((), pos, 12, "PPtr"),
+                               ((("m_FileID", None),), pos, 4, "SInt32"),
+                               ((("m_PathID", None),), pos + 4, 8, "SInt64")]))
+    # Vector3f / Vector2f / Color (floats groupés, mêmes octets)
+    for axes, type_nom, score in (("xyz", "Vector3f", 26),
+                                  ("xy", "Vector2f", 16),
+                                  ("rgba", "Color", 22)):
+        taille = 4 * len(axes)
+        if reste >= taille:
+            valeurs = struct.unpack(endian + f"{len(axes)}f",
+                                    payload[pos:pos + taille])
+            if all(_uabea_float_plausible(v) for v in valeurs) and \
+                    any(v != 0 for v in valeurs):
+                if type_nom == "Color" and not all(
+                        -0.01 <= v <= 10 for v in valeurs):
+                    pass
+                else:
+                    candidats.append((score, pos + taille, type_nom,
+                                      dict(zip(axes, valeurs)),
+                                      [(((a, None),), pos + 4 * j, 4, "float")
+                                       for j, a in enumerate(axes)]))
+    # scalaires 4 octets : float plausible vs int plausible
+    if reste >= 4:
+        brut4 = payload[pos:pos + 4]
+        flottant = struct.unpack(endian + "f", brut4)[0]
+        entier = struct.unpack(endian + "i", brut4)[0]
+        if _uabea_float_plausible(flottant) and flottant != 0 and \
+                abs(flottant) >= 1e-6:
+            candidats.append((13, pos + 4, "float", flottant,
+                              [((), pos, 4, "float")]))
+        if -100_000_000 <= entier <= 100_000_000:
+            candidats.append((11, pos + 4, "int", entier,
+                              [((), pos, 4, "int")]))
+    if reste >= 8:
+        double = struct.unpack(endian + "d", payload[pos:pos + 8])[0]
+        if _uabea_float_plausible(double) and double != 0:
+            candidats.append((7, pos + 8, "double", double,
+                              [((), pos, 8, "double")]))
+        entier64 = struct.unpack(endian + "q", payload[pos:pos + 8])[0]
+        if 0 < abs(entier64) <= 10**15:
+            candidats.append((6, pos + 8, "SInt64", entier64,
+                              [((), pos, 8, "SInt64")]))
+    # bool / UInt8 packed (1 octet) : faible score, la consommation
+    # exacte du reste du payload tranche.
+    if reste >= 1 and payload[pos] in (0, 1):
+        candidats.append((-5, pos + 1, "UInt8", payload[pos],
+                          [((), pos, 1, "UInt8")]))
+    return candidats
+
+def _uabea_bonus_nom_champ(nom, type_nom, valeur):
+    """Bonus de lecture selon le vrai nom (IL2CPP) : Head/…Id =
+    string même vide, …Items/Objects = vector, coins = nombre."""
+    bas = (nom or "").lower()
+    if type_nom == "string" and bas.endswith(
+            ("id", "name", "text", "title", "head", "label",
+             "path", "url", "key", "username")):
+        return 34
+    if type_nom == "vector" and bas.endswith(
+            ("items", "objects", "list", "array", "reasons",
+             "times", "children")):
+        return 22
+    if type_nom == "vector" and bas.endswith(("id", "name", "text")):
+        return -18
+    if type_nom in ("int", "float") and any(m in bas for m in (
+            "coin", "count", "health", "speed", "amount", "offset",
+            "index", "level", "score")):
+        return 12
+    if type_nom == "UInt8" and bas.startswith(
+            ("is", "has", "can", "use", "enable", "update")):
+        return 12
+    return 0
+
+def _uabea_decoder_script_infere(objet, path_ids, noms=None,
+                                 prefixe=False):
+    """Décodage inféré des champs personnalisés, consommation exacte.
+
+    Programmation dynamique : la suite de champs retenue doit arriver
+    exactement à la fin du payload (padding final ≤ 3 octets à zéro
+    toléré). Sinon None : on n'invente rien.
+    """
+    payload = objet["payload"]; endian = objet.get("sf_end", "<")
+    debut = _uabea_script_debut_custom(objet)
+    if debut is None or debut >= len(payload):
+        return None
+    if len(payload) - debut > 262144:
+        return None
+    from functools import lru_cache
+    # Les candidats dépendent de pos seul : mémoïsation par offset.
+    cache_candidats = {}
+    def candidats(pos):
+        if pos not in cache_candidats:
+            cache_candidats[pos] = _uabea_candidats_script(
+                payload, pos, endian, path_ids)
+        return cache_candidats[pos]
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), 10000))
+    @lru_cache(maxsize=None)
+    def meilleur(pos, restants=-1):
+        if restants == 0:
+            if pos == len(payload) or (
+                    len(payload) - pos <= 3 and not any(payload[pos:])):
+                return (0, ())
+            return None
+        if pos == len(payload):
+            return (0, ()) if restants < 0 else None
+        if pos > len(payload):
+            return None
+        if len(payload) - pos <= 3 and not any(payload[pos:]):
+            return (0, ()) if restants < 0 else None
+        choix = None
+        for score, fin, type_nom, valeur, spans in candidats(pos):
+            if fin <= pos:
+                continue
+            bonus = 0
+            if noms and restants > 0:
+                bonus = _uabea_bonus_nom_champ(
+                    noms[len(noms) - restants], type_nom, valeur)
+            suite = meilleur(fin, restants - 1 if restants > 0 else -1)
+            if suite is None:
+                continue
+            total = score + bonus + suite[0] - 30
+            if choix is None or total > choix[0]:
+                choix = (total, ((type_nom, valeur, spans),) + suite[1])
+        return choix
+    if prefixe and noms:
+        # Noms connus en préfixe (schéma partiel : base héritée
+        # ailleurs), champs restants en champ_extra_XX.
+        @lru_cache(maxsize=None)
+        def meilleur_prefixe(pos, index):
+            if pos == len(payload) or (
+                    len(payload) - pos <= 3 and not any(payload[pos:])):
+                return (0, ()) if index >= len(noms) else None
+            if pos > len(payload) or index > len(noms) + 24:
+                return None
+            choix = None
+            for score, fin, type_nom, valeur, spans_c in candidats(pos):
+                if fin <= pos:
+                    continue
+                bonus = _uabea_bonus_nom_champ(
+                    noms[index], type_nom, valeur) \
+                    if index < len(noms) else 0
+                suite = meilleur_prefixe(fin, index + 1)
+                if suite is None:
+                    continue
+                total = score + bonus + suite[0] - 30
+                if choix is None or total > choix[0]:
+                    choix = (total, ((type_nom, valeur, spans_c),)
+                             + suite[1])
+            return choix
+        resultat = meilleur_prefixe(debut, 0)
+    else:
+        resultat = meilleur(debut, len(noms) if noms else -1)
+    if not resultat or not resultat[1]:
+        return None
+    champs = {}; spans = {}
+    for i, (type_nom, valeur, spans_rel) in enumerate(resultat[1], 1):
+        if noms and i <= len(noms):
+            cle = noms[i - 1]
+        elif prefixe and noms:
+            cle = f"champ_extra_{i - len(noms):02d}"
+        else:
+            cle = f"champ_{i:02d}"
+        if cle in champs:
+            cle = f"{cle}_{i}"
+        champs[cle] = valeur
+        for chemin_rel, offset, taille, type_span in spans_rel:
+            chemin = ((cle, None),) + chemin_rel
+            spans[chemin] = {"offset": offset, "taille": taille,
+                             "type": type_span}
+            if not chemin_rel:
+                spans[chemin]["type_affiche"] = type_nom
+    return champs, spans
+
+# ── Métadonnées .NET (assemblies Managed) ──────────────────────────────
+_UABEA_DOTNET_TABLES = {
+    # id: colonnes (u8/u16/u32/str/guid/blob/index:<table>/coded:<nom>)
+    0: ("u16", "str", "guid", "guid", "guid"),
+    1: ("coded:ResolutionScope", "str", "str"),
+    2: ("u32", "str", "str", "coded:TypeDefOrRef", "index:4", "index:6"),
+    4: ("u16", "str", "blob"),
+    6: ("u32", "u16", "u16", "str", "blob", "index:8"),
+    8: ("u16", "u16", "str"),
+    9: ("index:2", "coded:TypeDefOrRef"),
+    10: ("coded:MemberRefParent", "str", "blob"),
+    11: ("u8", "coded:HasConstant", "blob"),
+    12: ("coded:HasCustomAttribute", "coded:CustomAttributeType", "blob"),
+    13: ("coded:HasFieldMarshal", "blob"),
+    14: ("u16", "coded:HasDeclSecurity", "blob"),
+    15: ("u16", "u32", "index:2"),
+    16: ("u32", "index:4"),
+    17: ("blob",),
+    18: ("index:2", "index:20"),
+    20: ("u16", "str", "coded:TypeDefOrRef"),
+    21: ("index:2", "index:23"),
+    23: ("u16", "str", "blob"),
+    24: ("u16", "index:6", "coded:HasSemantics"),
+    25: ("index:2", "coded:MethodDefOrRef", "coded:MethodDefOrRef"),
+    26: ("str",),
+    27: ("blob",),
+    28: ("u16", "coded:MemberForwarded", "str", "index:26"),
+    29: ("u32", "index:4"),
+    32: ("u32", "u16", "u16", "u16", "u16", "u32", "blob", "str", "str"),
+    35: ("u16", "u16", "u16", "u16", "u32", "blob", "str", "str", "blob"),
+    38: ("u32", "str", "blob"),
+    39: ("u32", "u32", "str", "str", "coded:Implementation"),
+    40: ("u32", "u32", "str", "coded:Implementation"),
+    41: ("index:2", "index:2"),
+    42: ("u16", "u16", "coded:TypeOrMethodDef", "str"),
+    43: ("coded:MethodDefOrRef", "blob"),
+    44: ("index:42", "coded:TypeDefOrRef"),
+}
+_UABEA_DOTNET_CODED = {
+    "TypeDefOrRef": ((2, 1, 27), 2),
+    "HasConstant": ((4, 8, 23), 2),
+    "HasCustomAttribute": ((6, 4, 1, 2, 8, 9, 10, 0, 14, 23, 20, 17,
+                            26, 27, 32, 35, 38, 39, 40, 42, 44, 43), 5),
+    "HasFieldMarshal": ((4, 8), 1),
+    "HasDeclSecurity": ((2, 6, 32), 2),
+    "MemberRefParent": ((2, 1, 26, 6, 27), 3),
+    "HasSemantics": ((20, 23), 1),
+    "MethodDefOrRef": ((6, 10), 1),
+    "MemberForwarded": ((4, 6), 1),
+    "Implementation": ((38, 35, 39), 2),
+    "CustomAttributeType": ((0, 0, 6, 10, 0), 3),
+    "ResolutionScope": ((0, 26, 35, 1), 2),
+    "TypeOrMethodDef": ((2, 6), 1),
+}
+
+class _DotNetAssembly:
+    """Lecture minimale des métadonnées ECMA-335 d'une assembly Mono."""
+
+    def __init__(self, chemin):
+        self.chemin = chemin
+        with open(chemin, "rb") as f:
+            self.data = f.read()
+        self._cache_champs = {}
+        self._index_types = None
+        self._index_attributs = None
+        self._lire_pe()
+        self._lire_metadata()
+        self._lire_tables()
+
+    def _u16(self, pos):
+        return struct.unpack_from("<H", self.data, pos)[0]
+
+    def _u32(self, pos):
+        return struct.unpack_from("<I", self.data, pos)[0]
+
+    def _lire_pe(self):
+        data = self.data
+        if data[:2] != b"MZ":
+            raise _UabeaErreur("pas un PE")
+        pe = self._u32(0x3C)
+        if data[pe:pe + 4] != b"PE\x00\x00":
+            raise _UabeaErreur("signature PE absente")
+        nb_sections = self._u16(pe + 6)
+        taille_opt = self._u16(pe + 20)
+        opt = pe + 24
+        magie = self._u16(opt)
+        dirs = opt + (112 if magie == 0x20B else 96)
+        cli_rva = self._u32(dirs + 14 * 8)
+        if not cli_rva:
+            raise _UabeaErreur("pas d'en-tête CLI (.NET)")
+        sections = []
+        pos = opt + taille_opt
+        for _ in range(nb_sections):
+            vtaille, vadresse, taille, brut = struct.unpack_from(
+                "<IIII", data, pos + 8)
+            sections.append((vadresse, max(vtaille, taille), brut))
+            pos += 40
+        def rva_offset(rva):
+            for vadresse, vtaille, brut in sections:
+                if vadresse <= rva < vadresse + vtaille:
+                    return brut + (rva - vadresse)
+            return rva
+        self._rva_offset = rva_offset
+        cli = rva_offset(cli_rva)
+        meta_rva = self._u32(cli + 8)
+        self.meta = rva_offset(meta_rva)
+
+    def _lire_metadata(self):
+        data = self.data; pos = self.meta
+        if self._u32(pos) != 0x424A5342:  # BSJB
+            raise _UabeaErreur("métadonnées .NET absentes")
+        version_len = self._u32(pos + 12)
+        pos += 16 + version_len
+        pos += 2  # flags
+        nb_streams = self._u16(pos); pos += 2
+        self.streams = {}
+        for _ in range(nb_streams):
+            offset = self._u32(pos); taille = self._u32(pos + 4); pos += 8
+            fin = data.find(b"\x00", pos)
+            nom = data[pos:fin].decode("ascii", "replace")
+            pos = (fin + 4) // 4 * 4
+            self.streams[nom] = (self.meta + offset, taille)
+
+    def _chaine(self, offset):
+        if not offset:
+            return ""
+        base, taille = self.streams.get("#Strings", (0, 0))
+        if offset >= taille:
+            return ""
+        fin = self.data.find(b"\x00", base + offset, base + taille)
+        if fin < 0:
+            return ""
+        return self.data[base + offset:fin].decode("utf-8", "replace")
+
+    def _blob(self, offset):
+        if not offset:
+            return b""
+        base, taille = self.streams.get("#Blob", (0, 0))
+        if offset >= taille:
+            return b""
+        pos = base + offset
+        premier = self.data[pos]
+        if premier & 0x80 == 0:
+            longueur, pos = premier, pos + 1
+        elif premier & 0xC0 == 0x80:
+            longueur = ((premier & 0x3F) << 8) | self.data[pos + 1]
+            pos += 2
+        else:
+            longueur = struct.unpack_from(">I", self.data, pos)[0] & 0x1FFFFFFF
+            pos += 4
+        return self.data[pos:pos + longueur]
+
+    def _lire_tables(self):
+        base, _taille = self.streams.get("#~") or self.streams.get("#-")
+        if base is None:
+            raise _UabeaErreur("flux de tables .NET absent")
+        pos = base + 4  # reserved
+        pos += 2  # versions majeure/mineure
+        heap_sizes = self.data[pos]; pos += 1
+        pos += 1  # reserved
+        valid = struct.unpack_from("<Q", self.data, pos)[0]; pos += 8
+        pos += 8  # sorted
+        self.nb_lignes = {}
+        for table_id in range(64):
+            if valid >> table_id & 1:
+                self.nb_lignes[table_id] = self._u32(pos); pos += 4
+        self.heap_sizes = heap_sizes
+        def taille_colonne(col):
+            if col == "u8":
+                return 1
+            if col in ("u16",):
+                return 2
+            if col == "u32":
+                return 4
+            if col == "str":
+                return 4 if heap_sizes & 1 else 2
+            if col == "guid":
+                return 4 if heap_sizes & 2 else 2
+            if col == "blob":
+                return 4 if heap_sizes & 4 else 2
+            if col.startswith("index:"):
+                return 4 if self.nb_lignes.get(int(col[6:]), 0) >= 65536 else 2
+            if col.startswith("coded:"):
+                tables, bits = _UABEA_DOTNET_CODED[col[6:]]
+                max_lignes = max((self.nb_lignes.get(t, 0) for t in tables),
+                                 default=0)
+                return 4 if max_lignes >= (1 << (16 - bits)) else 2
+            return 2
+        # Index rapide : seules les tables utiles aux noms de champs
+        # sont matérialisées (TypeRef, TypeDef, Field, MemberRef,
+        # CustomAttribute). MethodDef/Param/Property/Event… (souvent
+        # 90 % des lignes d'un gros Assembly-CSharp) sont sautées par
+        # simple calcul d'offset : c'était LE poste qui faisait
+        # dépasser le timeout avant même de trouver la classe.
+        tables_utiles = {1, 2, 4, 10, 12}
+        self.tables = {}
+        for table_id in sorted(self.nb_lignes):
+            colonnes = _UABEA_DOTNET_TABLES.get(table_id)
+            if colonnes is None:
+                raise _UabeaErreur(f"table .NET {table_id} inconnue")
+            tailles = [taille_colonne(c) for c in colonnes]
+            nb = self.nb_lignes[table_id]
+            if table_id not in tables_utiles:
+                pos += sum(tailles) * nb
+                continue
+            lignes = []
+            for _ in range(nb):
+                ligne = []
+                for col, taille in zip(colonnes, tailles):
+                    brut = self.data[pos:pos + taille]
+                    valeur = int.from_bytes(brut, "little")
+                    pos += taille
+                    if col == "str":
+                        valeur = self._chaine(valeur)
+                    elif col == "blob":
+                        valeur = self._blob(valeur)
+                    ligne.append(valeur)
+                lignes.append(ligne)
+            self.tables[table_id] = lignes
+
+    def _resoudre_coded(self, nom_coded, valeur):
+        tables, bits = _UABEA_DOTNET_CODED[nom_coded]
+        tag = valeur & ((1 << bits) - 1)
+        rid = valeur >> bits
+        if tag >= len(tables) or rid == 0:
+            return None, 0
+        return tables[tag], rid
+
+    def _nom_type_coded(self, valeur):
+        """(namespace, nom, typedef_rid ou None) d'un TypeDefOrRef."""
+        table, rid = self._resoudre_coded("TypeDefOrRef", valeur)
+        if table == 2 and 1 <= rid <= len(self.tables.get(2, [])):
+            ligne = self.tables[2][rid - 1]
+            return ligne[2], ligne[1], rid
+        if table == 1 and 1 <= rid <= len(self.tables.get(1, [])):
+            ligne = self.tables[1][rid - 1]
+            return ligne[2], ligne[1], None
+        return "", "", None
+
+    def _lire_type_sig(self, blob, pos):
+        """Type d'une signature -> (description, pos)."""
+        if pos >= len(blob):
+            raise _UabeaErreur("signature de champ tronquée")
+        code = blob[pos]; pos += 1
+        primitifs = {2: "bool", 3: "char", 4: "SInt8", 5: "UInt8",
+                     6: "SInt16", 7: "UInt16", 8: "int", 9: "UInt32",
+                     10: "SInt64", 11: "UInt64", 12: "float",
+                     13: "double", 14: "string", 24: "SInt64",
+                     25: "UInt64", 28: "object"}
+        if code in primitifs:
+            return {"kind": "prim", "type": primitifs[code]}, pos
+        if code in (17, 18):  # VALUETYPE / CLASS + token
+            token, pos = self._lire_compressed(blob, pos)
+            namespace, nom, rid = self._nom_type_coded(token)
+            return {"kind": "class" if code == 18 else "valuetype",
+                    "namespace": namespace, "nom": nom, "rid": rid}, pos
+        if code == 29:  # SZARRAY
+            element, pos = self._lire_type_sig(blob, pos)
+            return {"kind": "vector", "element": element}, pos
+        if code == 21:  # GENERICINST
+            base, pos = self._lire_type_sig(blob, pos)
+            nb_args, pos = self._lire_compressed(blob, pos)
+            args = []
+            for _ in range(nb_args):
+                arg, pos = self._lire_type_sig(blob, pos)
+                args.append(arg)
+            base = dict(base); base["args"] = args
+            return base, pos
+        if code == 20:  # ARRAY multidimensionnel
+            element, pos = self._lire_type_sig(blob, pos)
+            rang, pos = self._lire_compressed(blob, pos)
+            nb_tailles, pos = self._lire_compressed(blob, pos)
+            for _ in range(nb_tailles):
+                _v, pos = self._lire_compressed(blob, pos)
+            nb_bornes, pos = self._lire_compressed(blob, pos)
+            for _ in range(nb_bornes):
+                _v, pos = self._lire_compressed(blob, pos, signe=True)
+            return {"kind": "array", "element": element, "rang": rang}, pos
+        if code in (15, 16, 27):  # PTR / BYREF / FNPTR : non sérialisés
+            return {"kind": "unsupported"}, pos
+        if code in (19, 30):  # VAR / MVAR
+            _v, pos = self._lire_compressed(blob, pos)
+            return {"kind": "unsupported"}, pos
+        if code in (31, 32):  # CMOD
+            _v, pos = self._lire_compressed(blob, pos)
+            return self._lire_type_sig(blob, pos)
+        return {"kind": "unsupported"}, pos
+
+    @staticmethod
+    def _lire_compressed(blob, pos, signe=False):
+        premier = blob[pos]
+        if premier & 0x80 == 0:
+            valeur, pos = premier, pos + 1
+        elif premier & 0xC0 == 0x80:
+            valeur = ((premier & 0x3F) << 8) | blob[pos + 1]
+            pos += 2
+        else:
+            valeur = struct.unpack_from(">I", blob, pos)[0] & 0x1FFFFFFF
+            pos += 4
+        if signe:
+            valeur = (valeur >> 1) ^ -(valeur & 1)
+        return valeur, pos
+
+    def _attributs_champ(self, rid_champ):
+        """Noms d'attributs d'un champ, indexés une seule fois."""
+        if self._index_attributs is None:
+            index = {}
+            for ligne in self.tables.get(12, []):
+                table, rid = self._resoudre_coded(
+                    "HasCustomAttribute", ligne[0])
+                if table != 4:
+                    continue
+                noms = index.setdefault(rid, set())
+                table_type, rid_type = self._resoudre_coded(
+                    "CustomAttributeType", ligne[1])
+                if table_type == 10 and 1 <= rid_type <= len(
+                        self.tables.get(10, [])):
+                    membre = self.tables[10][rid_type - 1]
+                    t_parent, rid_parent = self._resoudre_coded(
+                        "MemberRefParent", membre[0])
+                    if t_parent == 1 and 1 <= rid_parent <= len(
+                            self.tables.get(1, [])):
+                        noms.add(self.tables[1][rid_parent - 1][1])
+                    elif t_parent == 2 and 1 <= rid_parent <= len(
+                            self.tables.get(2, [])):
+                        noms.add(self.tables[2][rid_parent - 1][1])
+            self._index_attributs = index
+        return self._index_attributs.get(rid_champ, set())
+
+    def champs_serialises(self, namespace, classe, _vus=None):
+        """[(nom, type_sig)] des champs sérialisés, base d'abord, ou None."""
+        cle_cache = (namespace or "", classe or "")
+        if _vus is None and cle_cache in self._cache_champs:
+            return self._cache_champs[cle_cache]
+        resultat = self._champs_serialises_brut(namespace, classe, _vus)
+        if _vus is None:
+            self._cache_champs[cle_cache] = resultat
+        return resultat
+
+    def _champs_serialises_brut(self, namespace, classe, _vus=None):
+        typedefs = self.tables.get(2, [])
+        champs_table = self.tables.get(4, [])
+        if self._index_types is None:
+            index = {}
+            for i, ligne in enumerate(typedefs, 1):
+                index.setdefault((ligne[2] or "", ligne[1]), i)
+                index.setdefault(("", ligne[1]), i)
+            self._index_types = index
+        rid_cible = self._index_types.get((namespace or "", classe)) \
+            or self._index_types.get(("", classe))
+        if rid_cible is None:
+            return None
+        _vus = _vus or set()
+        if rid_cible in _vus:
+            return []
+        _vus.add(rid_cible)
+        ligne = typedefs[rid_cible - 1]
+        resultat = []
+        # Base d'abord (ordre de sérialisation Unity), sauf bases Unity
+        base_ns, base_nom, base_rid = self._nom_type_coded(ligne[3])
+        bases_unity = {"MonoBehaviour", "Behaviour", "Component", "Object",
+                       "ScriptableObject", "StateMachineBehaviour"}
+        if base_nom and base_nom not in bases_unity:
+            if base_rid:
+                base_champs = self.champs_serialises(
+                    base_ns, base_nom, _vus)
+                if base_champs is None:
+                    return None
+                resultat += base_champs
+            elif base_ns not in ("System", "UnityEngine"):
+                # Base custom dans une autre assembly : schéma incomplet,
+                # le décodage exact échouera et le repli prendra le relais.
+                pass
+        debut = ligne[4]
+        fin = (typedefs[rid_cible][4] if rid_cible < len(typedefs)
+               else len(champs_table) + 1)
+        for rid in range(debut, fin):
+            if not 1 <= rid <= len(champs_table):
+                continue
+            flags, nom, signature = champs_table[rid - 1]
+            acces = flags & 0x7
+            if flags & 0x10 or flags & 0x40:  # static / literal
+                continue
+            if flags & 0x80:  # NotSerialized
+                continue
+            attributs = self._attributs_champ(rid)
+            if any("NonSerialized" in a for a in attributs):
+                continue
+            public = acces == 6
+            serialize_field = any("SerializeField" in a for a in attributs)
+            if not public and not serialize_field:
+                continue
+            if not signature or signature[0] != 0x06:
+                continue
+            try:
+                type_sig, _pos = self._lire_type_sig(signature, 1)
+            except Exception:
+                continue
+            # Type non décodable exactement : on garde quand même le
+            # NOM, le repli « noms du schéma, types déduits » pourra
+            # l'afficher au lieu d'un champ_01 anonyme.
+            resultat.append((nom, type_sig))
+        return resultat
+
+    def classes_monobehaviour(self):
+        """Classes dérivées de MonoBehaviour définies dans l'assembly.
+
+        [(namespace, classe, certain)] — certain=False si la base est
+        dans une autre assembly (héritage probable mais non prouvé
+        localement). Abstract/interface/nested/génériques exclus.
+        """
+        typedefs = self.tables.get(2, [])
+        resultat = []
+        for rid, ligne in enumerate(typedefs, 1):
+            flags, nom, namespace = ligne[0], ligne[1], ligne[2] or ""
+            if not nom or nom == "<Module>" or "`" in nom:
+                continue
+            if flags & 0x20 or flags & 0x80:  # interface / abstract
+                continue
+            if (flags & 0x7) > 1:  # nested
+                continue
+            certain = False; possible = False; vu = set()
+            courant = rid
+            while courant and courant not in vu:
+                vu.add(courant)
+                base_ns, base_nom, base_rid = self._nom_type_coded(
+                    typedefs[courant - 1][3])
+                if base_nom == "MonoBehaviour":
+                    certain = True; break
+                if base_nom in ("ScriptableObject", "StateMachineBehaviour",
+                                "Component", "Behaviour", "Object",
+                                "ValueType", "Enum", "Array", "MulticastDelegate",
+                                "Delegate", ""):
+                    break
+                if base_rid:
+                    courant = base_rid; continue
+                # Base dans une autre assembly : peut dériver de
+                # MonoBehaviour là-bas (ex. classe de base du jeu).
+                if base_ns not in ("System", "UnityEngine"):
+                    possible = True
+                break
+            if certain or possible:
+                resultat.append((namespace, nom, certain))
+        return resultat
+
+_UABEA_ASSEMBLIES_CACHE = {}
+_UABEA_METADATA_CACHE = {}
+_UABEA_SCHEMA_CACHE = {}
+_UABEA_SCHEMA_DISQUE = None
+def _uabea_schema_disque_lire():
+    global _UABEA_SCHEMA_DISQUE
+    if _UABEA_SCHEMA_DISQUE is None:
+        try:
+            with open(os.path.join(os.path.expanduser("~"),
+                    ".colanet_uabea_schema_cache.json"),
+                    encoding="utf-8") as f:
+                data=json.load(f)
+            _UABEA_SCHEMA_DISQUE=data if isinstance(data,dict) else {}
+        except Exception:
+            _UABEA_SCHEMA_DISQUE={}
+    return _UABEA_SCHEMA_DISQUE
+def _uabea_schema_disque_ecrire(cle, champs, fichier):
+    try:
+        cache=_uabea_schema_disque_lire()
+        cache[cle]={"champs":champs,"fichier":fichier}
+        if len(cache)>500:
+            for k in list(cache)[:-500]: cache.pop(k,None)
+        chemin=os.path.join(os.path.expanduser("~"),
+            ".colanet_uabea_schema_cache.json")
+        tmp=chemin+".tmp"
+        with open(tmp,"w",encoding="utf-8") as f:
+            json.dump(cache,f,ensure_ascii=False)
+        os.replace(tmp,chemin)
+    except Exception:
+        pass
+# Anti-freeze : le scan scripts ne doit jamais geler l'UI. Il tourne
+# dans le thread d'ouverture, avec deadline, progression et budgets.
+# Pas de timeout : le scan tourne dans le thread d'ouverture avec
+# progression affichée, l'index .NET rapide borne le travail réel.
+# (Avant : deadline 8 s -> champ_01 sur les gros jeux.)
+_UABEA_SCAN_TIMEOUT_S = None
+_UABEA_SCAN_MAX_DLLS = 3
+_UABEA_SCAN_MAX_DLL_OCTETS = 256 * 1024 * 1024
+_UABEA_SCAN_MAX_TOTAL_OCTETS = 512 * 1024 * 1024
+_UABEA_SCAN_MAX_METADATA_OCTETS = 256 * 1024 * 1024
+_UABEA_SCAN_MAX_ENTREES_DOSSIER = 2000
+_UABEA_SCAN_MAX_DOSSIERS_WALK = 250
+_UABEA_SCAN_CTX = threading.local()
+
+class _UabeaScanTimeout(Exception):
+    pass
+
+def _uabea_scan_tick(message=""):
+    """Deadline + progression du scan scripts (thread d'ouverture)."""
+    deadline = getattr(_UABEA_SCAN_CTX, "deadline", None)
+    if deadline is not None and time.monotonic() > deadline:
+        raise _UabeaScanTimeout(
+            "scan des scripts interrompu (délai) — "
+            "noms inférés champ_01… en repli")
+    progress = getattr(_UABEA_SCAN_CTX, "progress", None)
+    if progress and message:
+        maintenant = time.monotonic()
+        if maintenant - getattr(_UABEA_SCAN_CTX, "dernier", 0) >= 0.25:
+            _UABEA_SCAN_CTX.dernier = maintenant
+            try:
+                progress(message)
+            except Exception:
+                pass
+
+def _uabea_listdir_borne(dossier, limite=None):
+    """Noms d'un dossier, plafonnés : jamais de listdir géant bloquant."""
+    limite = limite or _UABEA_SCAN_MAX_ENTREES_DOSSIER
+    noms = []
+    try:
+        with os.scandir(dossier) as entrees:
+            for entree in entrees:
+                noms.append(entree.name)
+                if len(noms) >= limite:
+                    break
+    except OSError:
+        return []
+    return noms
+
+def _uabea_racines_recherche(modele):
+    """Racines plausibles du jeu, recherche parents BORNÉE.
+
+    Au plus : dossier du fichier, son *_Data, le parent du *_Data
+    (racine du jeu) et un *_Data enfant direct. On ne remonte plus
+    6 parents en listant chaque dossier (freeze si le fichier est
+    dans Téléchargements / un gros dossier).
+    """
+    chemin = modele.get("chemin") or ""
+    depart = chemin if os.path.isdir(chemin) else os.path.dirname(chemin)
+    racines = []
+    def ajouter(c):
+        try:
+            c = os.path.normpath(c)
+        except Exception:
+            return
+        if c and os.path.isdir(c) and c not in racines:
+            racines.append(c)
+    if not depart:
+        return racines
+    ajouter(depart)
+    base = os.path.basename(depart).lower()
+    if base.endswith("_data") or base == "data":
+        ajouter(os.path.dirname(depart))
+    else:
+        # Dossier du jeu ouvert directement : *_Data enfant direct
+        # seulement, lecture plafonnée du seul dossier de départ.
+        for nom in _uabea_listdir_borne(depart):
+            if nom.lower().endswith("_data") or nom.lower() == "data":
+                ajouter(os.path.join(depart, nom))
+                if len(racines) >= 4:
+                    break
+        # Fichier dans un sous-dossier du *_Data : un seul parent,
+        # et seulement s'il ressemble à un *_Data / contient Managed.
+        parent = os.path.dirname(depart)
+        if parent and parent != depart:
+            pbase = os.path.basename(parent).lower()
+            if pbase.endswith("_data") or pbase == "data" or \
+                    os.path.isdir(os.path.join(parent, "Managed")):
+                ajouter(parent)
+                ajouter(os.path.dirname(parent))
+    return racines[:5]
+
+def _uabea_enfant_insensible(dossier, nom_voulu):
+    """Chemin de l'enfant dossier/fichier, casse ignorée, ou None."""
+    direct = os.path.join(dossier, nom_voulu)
+    if os.path.exists(direct):
+        return direct
+    for nom in _uabea_listdir_borne(dossier):
+        if nom.lower() == nom_voulu.lower():
+            return os.path.join(dossier, nom)
+    return None
+
+def _uabea_expandre_dossier_scripts(dossier):
+    """(managed[], metadata[]) depuis un dossier choisi/racine.
+
+    Accepte : le dossier Managed lui-même, un *_Data, la racine du
+    jeu (contenant *_Data), un dossier contenant Assembly-CSharp.dll,
+    ou un dossier IL2CPP (il2cpp_data / global-metadata.dat).
+    Lecture bornée, jamais de balayage géant.
+    """
+    managed, metadata = [], []
+    def aj_managed(c):
+        if c and os.path.isdir(c) and c not in managed:
+            managed.append(c)
+    def aj_meta(c):
+        if c and os.path.isfile(c) and c not in metadata:
+            metadata.append(c)
+    if not dossier or not os.path.isdir(dossier):
+        return managed, metadata
+    dossier = os.path.normpath(dossier)
+    aj_managed(_uabea_enfant_insensible(dossier, "Managed"))
+    if os.path.basename(dossier).lower() == "managed" or \
+            _uabea_enfant_insensible(dossier, "Assembly-CSharp.dll"):
+        aj_managed(dossier)
+    for rel in (("il2cpp_data", "Metadata", "global-metadata.dat"),
+                ("Managed", "Metadata", "global-metadata.dat"),
+                ("Metadata", "global-metadata.dat"),
+                ("global-metadata.dat",)):
+        aj_meta(os.path.join(dossier, *rel))
+    # Racine du jeu : *_Data enfant direct
+    for nom in _uabea_listdir_borne(dossier, 500):
+        if nom.lower().endswith("_data") or nom.lower() == "data":
+            sous = os.path.join(dossier, nom)
+            if os.path.isdir(sous):
+                aj_managed(_uabea_enfant_insensible(sous, "Managed"))
+                aj_meta(os.path.join(
+                    sous, "il2cpp_data", "Metadata",
+                    "global-metadata.dat"))
+                aj_meta(os.path.join(
+                    sous, "Managed", "Metadata",
+                    "global-metadata.dat"))
+    return managed, metadata
+
+def _uabea_dossier_managed_choisi(modele=None):
+    """Dossier Managed choisi (modèle, sinon préférence mémorisée)."""
+    choisi = (modele or {}).get("dossier_managed") or ""
+    if not choisi:
+        choisi = _uabea_prefs_lire().get("dossier_managed") or ""
+    return choisi if choisi and os.path.isdir(choisi) else ""
+
+def _uabea_valider_dossier_managed(dossier):
+    """(ok, description) : le dossier contient-il de quoi nommer ?"""
+    managed, metadata = _uabea_expandre_dossier_scripts(dossier)
+    for m in managed:
+        if _uabea_enfant_insensible(m, "Assembly-CSharp.dll"):
+            return True, f"Assembly-CSharp.dll trouvé dans {m}"
+    if metadata:
+        return True, f"global-metadata.dat (IL2CPP) : {metadata[0]}"
+    if managed:
+        dlls = [n for n in _uabea_listdir_borne(managed[0], 500)
+                if n.lower().endswith(".dll")]
+        if dlls:
+            return True, (f"{len(dlls)} DLL dans {managed[0]} "
+                          "(pas d'Assembly-CSharp.dll, on essaiera "
+                          "l'assembly du script)")
+    return False, ("aucun Assembly-CSharp.dll ni "
+                   "global-metadata.dat là-dedans — choisis le "
+                   "dossier Managed du jeu (…_Data/Managed), le "
+                   "dossier …_Data, ou la racine du jeu")
+
+def _uabea_recherche_scripts(modele):
+    """{racines, managed, metadata} cherchés pour les noms de champs."""
+    chemin = modele.get("chemin") or ""
+    choisi = _uabea_dossier_managed_choisi(modele)
+    cache = modele.get("_recherche_scripts")
+    if cache and cache.get("pour") == chemin and \
+            cache.get("choisi", "") == choisi:
+        return cache
+    _uabea_scan_tick("⏳ UABEA : recherche Managed / IL2CPP…")
+    racines = _uabea_racines_recherche(modele)
+    managed = []
+    metadata_choisi = []
+    if choisi:
+        # Le dossier choisi par cola passe EN PREMIER.
+        m_choisi, metadata_choisi = _uabea_expandre_dossier_scripts(choisi)
+        for m in m_choisi:
+            if m not in managed:
+                managed.append(m)
+    def ajouter_managed(c):
+        if c and os.path.isdir(c) and c not in managed:
+            managed.append(c)
+    for racine in racines:
+        ajouter_managed(_uabea_enfant_insensible(racine, "Managed"))
+        # La racine elle-même si c'est un Managed ou contient des DLL
+        if os.path.basename(racine).lower() == "managed":
+            ajouter_managed(racine)
+        else:
+            if any(n.lower().endswith(".dll")
+                   for n in _uabea_listdir_borne(racine, 500)):
+                ajouter_managed(racine)
+    metadata = []
+    relatifs = (
+        ("il2cpp_data", "Metadata", "global-metadata.dat"),
+        ("Managed", "Metadata", "global-metadata.dat"),
+        ("Data", "Managed", "Metadata", "global-metadata.dat"),
+        ("Metadata", "global-metadata.dat"),
+        ("global-metadata.dat",),
+    )
+    for racine in racines:
+        for rel in relatifs:
+            candidat = os.path.join(racine, *rel)
+            if os.path.isfile(candidat) and candidat not in metadata:
+                metadata.append(candidat)
+    if not metadata:
+        # Balayage borné des racines (profondeur 4) : global-metadata.dat
+        vus = 0
+        racines_walk = [r for r in racines
+                        if r == (chemin if os.path.isdir(chemin)
+                                 else os.path.dirname(chemin))
+                        or r.lower().endswith("_data")]
+        for racine in racines_walk[:2]:
+            for dossier, sous, fichiers in os.walk(racine):
+                vus += 1
+                if vus > _UABEA_SCAN_MAX_DOSSIERS_WALK:
+                    break
+                if vus % 25 == 0:
+                    _uabea_scan_tick(
+                        f"⏳ UABEA : recherche IL2CPP… {vus} dossiers")
+                profondeur = dossier[len(racine):].count(os.sep)
+                if profondeur >= 3:
+                    sous[:] = []
+                # Ne pas descendre dans les gros dossiers connus
+                sous[:] = [d for d in sous if d.lower() not in
+                           ("managed", "plugins", "resources")]
+                for nom in fichiers:
+                    if nom.lower() == "global-metadata.dat":
+                        candidat = os.path.join(dossier, nom)
+                        if candidat not in metadata:
+                            metadata.append(candidat)
+            if metadata:
+                break
+    for meta in metadata_choisi:
+        if meta not in metadata:
+            metadata.insert(0, meta)
+    resultat = {"pour": chemin, "choisi": choisi, "racines": racines,
+                "managed": managed, "metadata": metadata}
+    modele["_recherche_scripts"] = resultat
+    return resultat
+
+def _uabea_dossiers_managed(modele):
+    """Dossiers Managed/ plausibles autour du fichier ouvert."""
+    return _uabea_recherche_scripts(modele)["managed"]
+
+class _Il2CppMetadata:
+    """Noms de types/champs depuis global-metadata.dat (IL2CPP).
+
+    Les types des champs vivent dans GameAssembly, pas ici : on ne
+    récupère que les vrais noms et leur ordre, les types restent
+    déduits du payload à nombre de champs exact.
+    """
+    def __init__(self, chemin):
+        self.chemin = chemin
+        with open(chemin, "rb") as f:
+            self.data = f.read()
+        if len(self.data) < 256 or \
+                struct.unpack_from("<I", self.data, 0)[0] != 0xFAB11BAF:
+            raise _UabeaErreur("global-metadata.dat : magie absente "
+                               "(fichier chiffré/obfusqué ?)")
+        self.version = struct.unpack_from("<i", self.data, 4)[0]
+        if not 16 <= self.version <= 39:
+            raise _UabeaErreur(
+                f"global-metadata.dat version {self.version} inconnue")
+        def paire(index):
+            off, taille = struct.unpack_from(
+                "<ii", self.data, 8 + index * 8)
+            return off, taille
+        self.strings_off, self.strings_taille = paire(2)
+        self.fields_off, self.fields_taille = paire(11)
+        self.types_off, self.types_taille = paire(19)
+        for off, taille in ((self.strings_off, self.strings_taille),
+                            (self.fields_off, self.fields_taille),
+                            (self.types_off, self.types_taille)):
+            if off < 0 or taille < 0 or off + taille > len(self.data):
+                raise _UabeaErreur("global-metadata.dat : tables hors "
+                                   "fichier")
+        self._types = None
+
+    def _chaine(self, index):
+        if index < 0 or index >= self.strings_taille:
+            return ""
+        debut = self.strings_off + index
+        fin = self.data.find(b"\x00", debut,
+                             self.strings_off + self.strings_taille)
+        if fin < 0:
+            return ""
+        return self.data[debut:fin].decode("utf-8", "replace")
+
+    def _layouts(self):
+        # (stride, offset fieldStart, offset fieldCount) selon version
+        if self.version >= 27:
+            return [(88, 32, 68)]
+        return [(92, 36, 72), (100, 44, 80), (104, 48, 84),
+                (88, 32, 68)]
+
+    def types(self):
+        if self._types is not None:
+            return self._types
+        meilleur = None
+        nb_fields = self.fields_taille // 12
+        for stride, off_start, off_count in self._layouts():
+            if stride <= 0 or self.types_taille % stride:
+                continue
+            types = []
+            score = 0
+            for i in range(self.types_taille // stride):
+                base = self.types_off + i * stride
+                nom_i, ns_i = struct.unpack_from("<ii", self.data, base)
+                nom = self._chaine(nom_i); ns = self._chaine(ns_i)
+                field_start = struct.unpack_from(
+                    "<i", self.data, base + off_start)[0]
+                field_count = struct.unpack_from(
+                    "<H", self.data, base + off_count)[0]
+                if nom and all(32 <= ord(c) < 127 or ord(c) > 160
+                               for c in nom):
+                    score += 2
+                if field_count == 0 or (
+                        0 <= field_start < max(nb_fields, 1)
+                        and field_start + field_count <= nb_fields):
+                    score += 1
+                types.append((ns, nom, field_start, field_count))
+            if meilleur is None or score > meilleur[0]:
+                meilleur = (score, types)
+        self._types = meilleur[1] if meilleur else []
+        return self._types
+
+    def noms_champs(self, namespace, classe):
+        """[noms des champs] de la classe, ou None si absente."""
+        nb_fields = self.fields_taille // 12
+        if getattr(self, "_index_noms", None) is None:
+            index = {}
+            for ns, nom, debut, compte in self.types():
+                index.setdefault((ns or "", nom), (debut, compte))
+                index.setdefault(("", nom), (debut, compte))
+            self._index_noms = index
+        for exact in (True, False):
+            trouve = self._index_noms.get(
+                ((namespace or "") if exact else "", classe))
+            for ns, nom, debut, compte in (
+                    [(namespace or "", classe, trouve[0], trouve[1])]
+                    if trouve else []):
+                if nom != classe:
+                    continue
+                if exact and (ns or "") != (namespace or ""):
+                    continue
+                if compte == 0:
+                    return []
+                if debut < 0 or debut + compte > nb_fields:
+                    return None
+                noms = []
+                for i in range(debut, debut + compte):
+                    nom_i = struct.unpack_from(
+                        "<i", self.data,
+                        self.fields_off + i * 12)[0]
+                    noms.append(self._chaine(nom_i) or f"champ_{i}")
+                return noms
+        return None
+
+def _uabea_schemas_script(modele, info):
+    """[(champs, asm, fichier)] depuis Managed, + diagnostic modèle."""
+    classe = info.get("classe") or ""
+    if not classe:
+        return []
+    namespace = info.get("namespace") or ""
+    assembly = os.path.basename(info.get("assembly") or "")
+    recherche = _uabea_recherche_scripts(modele)
+    signature = (tuple(recherche["managed"]),
+                 tuple(recherche["metadata"]), assembly, namespace,
+                 classe)
+    cache_modele = modele.setdefault("_schemas_scripts", {})
+    if signature in cache_modele:
+        return cache_modele[signature]
+    if signature in _UABEA_SCHEMA_CACHE:
+        cache_modele[signature] = _UABEA_SCHEMA_CACHE[signature]
+        return cache_modele[signature]
+    if getattr(_UABEA_SCAN_CTX, "cache_only", False):
+        # Thread UI (édition/duplication) : jamais de scan DLL ici,
+        # sinon la fenêtre regèle. Cache ou repli inféré.
+        return []
+    fichiers = []
+    def ajouter_fichier(c):
+        if c and os.path.isfile(c) and c not in fichiers:
+            fichiers.append(c)
+    for dossier in recherche["managed"]:
+        if assembly:
+            ajouter_fichier(_uabea_enfant_insensible(dossier, assembly))
+            if not assembly.lower().endswith(".dll"):
+                ajouter_fichier(_uabea_enfant_insensible(
+                    dossier, assembly + ".dll"))
+    # Rapide : uniquement l'assembly du script et Assembly-CSharp*
+    # (jamais les dizaines de DLL UnityEngine/System du dossier).
+    for dossier in recherche["managed"]:
+        for nom in ("Assembly-CSharp.dll",
+                    "Assembly-CSharp-firstpass.dll"):
+            ajouter_fichier(_uabea_enfant_insensible(dossier, nom))
+    fichiers = fichiers[:_UABEA_SCAN_MAX_DLLS]
+    schemas = []
+    erreurs = []
+    total_octets = 0
+    # Cache disque : schéma déjà vu pour cette DLL exacte = aucun scan.
+    for fichier in fichiers:
+        try:
+            st=os.stat(fichier)
+            cle_disque="|".join((os.path.abspath(fichier),
+                str(st.st_mtime_ns),str(st.st_size),namespace,classe))
+            entree=_uabea_schema_disque_lire().get(cle_disque)
+            if entree and entree.get("champs") is not None:
+                champs=[(n,t) for n,t in entree["champs"]]
+                schemas=[(champs,None,entree.get("fichier")
+                          or os.path.basename(fichier))]
+                cache_modele[signature]=schemas
+                _UABEA_SCHEMA_CACHE[signature]=schemas
+                return schemas
+        except Exception:
+            pass
+    for rang, fichier in enumerate(fichiers[:_UABEA_SCAN_MAX_DLLS]):
+        _uabea_scan_tick(
+            f"⏳ UABEA : scripts {classe} — DLL {rang + 1}/"
+            f"{min(len(fichiers), _UABEA_SCAN_MAX_DLLS)} "
+            f"({os.path.basename(fichier)})…")
+        try:
+            stat = os.stat(fichier)
+            if stat.st_size > _UABEA_SCAN_MAX_DLL_OCTETS:
+                erreurs.append(
+                    f"{os.path.basename(fichier)} : ignorée "
+                    f"({stat.st_size // 1048576} Mo > limite)")
+                continue
+            cle = (fichier, stat.st_mtime_ns, stat.st_size)
+            asm = _UABEA_ASSEMBLIES_CACHE.get(cle)
+            if asm is None:
+                if total_octets + stat.st_size > \
+                        _UABEA_SCAN_MAX_TOTAL_OCTETS:
+                    erreurs.append("budget taille DLL atteint, "
+                                   "scan arrêté")
+                    break
+                total_octets += stat.st_size
+                asm = _DotNetAssembly(fichier)
+                if len(_UABEA_ASSEMBLIES_CACHE) >= 32:
+                    _UABEA_ASSEMBLIES_CACHE.clear()
+                _UABEA_ASSEMBLIES_CACHE[cle] = asm
+            champs = asm.champs_serialises(namespace, classe)
+        except _UabeaScanTimeout:
+            raise
+        except Exception as exc:
+            erreurs.append(f"{os.path.basename(fichier)} : {exc}")
+            continue
+        if champs is not None:
+            schemas.append((champs, asm, os.path.basename(fichier)))
+            _uabea_schema_disque_ecrire(
+                "|".join((os.path.abspath(fichier),
+                    str(stat.st_mtime_ns),str(stat.st_size),
+                    namespace,classe)), champs,
+                os.path.basename(fichier))
+            # Vrai schéma trouvé : inutile de parser les autres DLL
+            # (avant : jusqu'à 60 DLL par classe = freeze).
+            break
+    modele["_schemas_erreurs"] = erreurs[:4]
+    modele["_schemas_fichiers"] = fichiers
+    cache_modele[signature] = schemas
+    _UABEA_SCHEMA_CACHE[signature] = schemas
+    return schemas
+
+def _uabea_schema_script(modele, info):
+    """Schéma [(nom, type)] depuis l'assembly du MonoScript, ou None."""
+    schemas = _uabea_schemas_script(modele, info)
+    return schemas[0] if schemas else None
+
+def _uabea_noms_il2cpp(modele, info):
+    """(noms, fichier, version) depuis global-metadata.dat, ou None."""
+    classe = info.get("classe") or ""
+    if not classe:
+        return None
+    namespace = info.get("namespace") or ""
+    if getattr(_UABEA_SCAN_CTX, "cache_only", False) and \
+            not _UABEA_METADATA_CACHE:
+        return None
+    recherche = _uabea_recherche_scripts(modele)
+    erreurs = []
+    for fichier in recherche["metadata"][:3]:
+        _uabea_scan_tick("⏳ UABEA : noms IL2CPP (global-metadata)…")
+        try:
+            stat = os.stat(fichier)
+            if stat.st_size > _UABEA_SCAN_MAX_METADATA_OCTETS:
+                erreurs.append(
+                    f"{fichier} : ignoré ({stat.st_size // 1048576} "
+                    "Mo > limite)")
+                continue
+            cle = (fichier, stat.st_mtime_ns, stat.st_size)
+            meta = _UABEA_METADATA_CACHE.get(cle)
+            if meta is None:
+                meta = _Il2CppMetadata(fichier)
+                _UABEA_METADATA_CACHE[cle] = meta
+            noms = meta.noms_champs(namespace, classe)
+        except _UabeaScanTimeout:
+            raise
+        except Exception as exc:
+            erreurs.append(f"{fichier} : {exc}")
+            continue
+        if noms is not None:
+            return noms, fichier, meta.version
+        erreurs.append(f"{fichier} : classe {classe} absente")
+    modele["_metadata_erreurs"] = erreurs[:4]
+    return None
+
+def _uabea_diagnostic_recherche(modele, info):
+    """Chemins cherchés, en clair, pour l'Inspector."""
+    try:
+        recherche = _uabea_recherche_scripts(modele)
+    except Exception:
+        return "scan scripts interrompu (timeout), repli inféré"
+    morceaux = []
+    if recherche.get("choisi"):
+        morceaux.append("dossier choisi : " + recherche["choisi"])
+    if recherche["managed"]:
+        morceaux.append("Managed cherché : " + " ; ".join(
+            recherche["managed"][:4]))
+    else:
+        morceaux.append(
+            "aucun dossier Managed autour de "
+            + (modele.get("chemin") or "?")
+            + " (racines : " + " ; ".join(recherche["racines"][:4])
+            + ")")
+    if recherche["metadata"]:
+        morceaux.append("global-metadata.dat : " + " ; ".join(
+            recherche["metadata"][:3]))
+    else:
+        morceaux.append("global-metadata.dat introuvable autour du "
+                        "fichier (cherché il2cpp_data/Metadata et "
+                        "Managed/Metadata dans le dossier du jeu)")
+    for err in (modele.get("_schemas_erreurs") or [])[:2]:
+        morceaux.append(err)
+    for err in (modele.get("_metadata_erreurs") or [])[:2]:
+        morceaux.append(err)
+    morceaux.append("bouton « 📂 Choisir dossier Managed… » "
+                    "(Workspace) pour pointer le dossier du jeu")
+    return " | ".join(morceaux)
+
+_UABEA_STRUCTS_UNITY = {
+    "Vector2": (("x", "float"), ("y", "float")),
+    "Vector3": (("x", "float"), ("y", "float"), ("z", "float")),
+    "Vector4": (("x", "float"), ("y", "float"), ("z", "float"),
+                ("w", "float")),
+    "Quaternion": (("x", "float"), ("y", "float"), ("z", "float"),
+                   ("w", "float")),
+    "Color": (("r", "float"), ("g", "float"), ("b", "float"),
+              ("a", "float")),
+    "Color32": (("r", "UInt8"), ("g", "UInt8"), ("b", "UInt8"),
+                ("a", "UInt8")),
+    "Rect": (("x", "float"), ("y", "float"), ("width", "float"),
+             ("height", "float")),
+    "Vector2Int": (("x", "int"), ("y", "int")),
+    "Vector3Int": (("x", "int"), ("y", "int"), ("z", "int")),
+    "RectInt": (("x", "int"), ("y", "int"), ("width", "int"),
+                ("height", "int")),
+    "LayerMask": (("m_BitMask", "int"),),
+    "RenderingLayerMask": (("m_BitMask", "UInt32"),),
+}
+
+def _uabea_decoder_type_schema(type_sig, payload, pos, endian, chemin,
+                               spans, asm, profondeur=0):
+    """Décode une valeur selon le schéma .NET -> (valeur, pos)."""
+    if profondeur > 24:
+        raise _UabeaErreur("schéma script trop profond")
+    kind = type_sig.get("kind")
+    if kind == "prim":
+        type_nom = type_sig["type"]
+        if type_nom == "string":
+            lu = _uabea_chaine_valide(payload, pos, endian)
+            if lu is None:
+                raise _UabeaErreur("string du schéma illisible")
+            texte, fin = lu
+            spans[chemin] = {"offset": pos, "taille": fin - pos,
+                             "type": "string"}
+            return texte, fin
+        if type_nom == "object":
+            raise _UabeaErreur("champ object non décodable sans arbre")
+        code, taille = _UABEA_PRIMITIFS[type_nom]
+        if pos + taille > len(payload):
+            raise _UabeaErreur("champ du schéma hors payload")
+        valeur = struct.unpack(endian + code, payload[pos:pos + taille])[0]
+        if type_nom == "bool":
+            valeur = bool(valeur)
+        spans[chemin] = {"offset": pos, "taille": taille, "type": type_nom}
+        return valeur, pos + taille
+    if kind == "vector":
+        if pos + 4 > len(payload):
+            raise _UabeaErreur("vector du schéma hors payload")
+        compte = struct.unpack(endian + "i", payload[pos:pos + 4])[0]
+        if compte < 0 or compte > 1_000_000:
+            raise _UabeaErreur("vector du schéma de taille invalide")
+        debut = pos; pos += 4
+        element = type_sig["element"]
+        if element.get("kind") == "prim" and element.get("type") == "UInt8":
+            if pos + compte > len(payload):
+                raise _UabeaErreur("byte[] du schéma hors payload")
+            valeur = {"$octets": compte, "hex": payload[pos:pos + 64].hex()}
+            pos += compte
+        else:
+            valeur = []
+            for i in range(compte):
+                item, pos = _uabea_decoder_type_schema(
+                    element, payload, pos, endian,
+                    chemin + ((i, None),), spans, asm, profondeur + 1)
+                if i < 2000:
+                    valeur.append(item)
+            if compte > 2000:
+                valeur = {"$tableau": compte, "premiers": valeur}
+        pos = min((pos + 3) // 4 * 4, len(payload))
+        spans[chemin] = {"offset": debut, "taille": pos - debut,
+                         "type": "vector"}
+        return valeur, pos
+    if kind in ("class", "valuetype"):
+        nom = type_sig.get("nom") or ""
+        namespace = type_sig.get("namespace") or ""
+        args = type_sig.get("args") or []
+        # List<T> / HashSet non sérialisé : List oui
+        if nom in ("List", "IList", "IReadOnlyList") and args:
+            return _uabea_decoder_type_schema(
+                {"kind": "vector", "element": args[0]}, payload, pos,
+                endian, chemin, spans, asm, profondeur + 1)
+        if nom in _UABEA_STRUCTS_UNITY:
+            valeur = {}
+            for nom_champ, type_champ in _UABEA_STRUCTS_UNITY[nom]:
+                valeur[nom_champ], pos = _uabea_decoder_type_schema(
+                    {"kind": "prim", "type": type_champ}, payload, pos,
+                    endian, chemin + ((nom_champ, None),), spans, asm,
+                    profondeur + 1)
+            return valeur, pos
+        if nom == "Bounds":
+            valeur = {}
+            for nom_champ in ("m_Center", "m_Extent"):
+                valeur[nom_champ], pos = _uabea_decoder_type_schema(
+                    {"kind": "valuetype", "namespace": "UnityEngine",
+                     "nom": "Vector3", "rid": None}, payload, pos, endian,
+                    chemin + ((nom_champ, None),), spans, asm,
+                    profondeur + 1)
+            return valeur, pos
+        if nom in ("AnimationCurve",):
+            valeur = {}
+            keyframe = {"kind": "struct_libre", "champs": [
+                ("time", {"kind": "prim", "type": "float"}),
+                ("value", {"kind": "prim", "type": "float"}),
+                ("inSlope", {"kind": "prim", "type": "float"}),
+                ("outSlope", {"kind": "prim", "type": "float"}),
+                ("weightedMode", {"kind": "prim", "type": "int"}),
+                ("inWeight", {"kind": "prim", "type": "float"}),
+                ("outWeight", {"kind": "prim", "type": "float"})]}
+            valeur["m_Curve"], pos = _uabea_decoder_type_schema(
+                {"kind": "vector", "element": keyframe}, payload, pos,
+                endian, chemin + (("m_Curve", None),), spans, asm,
+                profondeur + 1)
+            for nom_champ in ("m_PreInfinity", "m_PostInfinity",
+                              "m_RotationOrder"):
+                valeur[nom_champ], pos = _uabea_decoder_type_schema(
+                    {"kind": "prim", "type": "int"}, payload, pos, endian,
+                    chemin + ((nom_champ, None),), spans, asm,
+                    profondeur + 1)
+            return valeur, pos
+        if nom == "Guid" and namespace == "System":
+            if pos + 16 > len(payload):
+                raise _UabeaErreur("Guid hors payload")
+            spans[chemin] = {"offset": pos, "taille": 16, "type": "Guid"}
+            return {"$guid": payload[pos:pos + 16].hex()}, pos + 16
+        if nom in ("DateTime", "TimeSpan") and namespace == "System":
+            return _uabea_decoder_type_schema(
+                {"kind": "prim", "type": "SInt64"}, payload, pos, endian,
+                chemin, spans, asm, profondeur + 1)
+        # Enum local : type sous-jacent (champ value__)
+        if kind == "valuetype" and type_sig.get("rid") and asm is not None:
+            champs_enum = asm.champs_serialises(namespace, nom)
+            # Un enum n'a pas de champs sérialisés Unity ; chercher value__
+            typedefs = asm.tables.get(2, [])
+            rid = type_sig["rid"]
+            if 1 <= rid <= len(typedefs):
+                debut = typedefs[rid - 1][4]
+                fin = (typedefs[rid][4] if rid < len(typedefs)
+                       else len(asm.tables.get(4, [])) + 1)
+                for rid_champ in range(debut, fin):
+                    flags, nom_champ, signature = asm.tables[4][rid_champ - 1]
+                    if nom_champ == "value__" and signature[:1] == b"\x06":
+                        type_enum, _p = asm._lire_type_sig(signature, 1)
+                        return _uabea_decoder_type_schema(
+                            type_enum, payload, pos, endian, chemin, spans,
+                            asm, profondeur + 1)
+        # Classe [Serializable] locale : champs imbriqués en ligne
+        if type_sig.get("rid") and asm is not None and \
+                namespace not in ("UnityEngine", "TMPro"):
+            champs_nested = asm.champs_serialises(namespace, nom)
+            if champs_nested is not None:
+                # Vérifier que ce n'est pas un composant/objet Unity :
+                # sa base locale remonte à MonoBehaviour/Component ?
+                valeur = {}
+                for nom_champ, type_champ in champs_nested:
+                    valeur[nom_champ], pos = _uabea_decoder_type_schema(
+                        type_champ, payload, pos, endian,
+                        chemin + ((nom_champ, None),), spans, asm,
+                        profondeur + 1)
+                return valeur, pos
+        # Référence Unity (Component, Material, TextMeshProUGUI…) : PPtr
+        if pos + 12 > len(payload):
+            raise _UabeaErreur("PPtr du schéma hors payload")
+        fichier, path_id = struct.unpack(endian + "iq", payload[pos:pos + 12])
+        spans[chemin] = {"offset": pos, "taille": 12, "type": "PPtr"}
+        spans[chemin + (("m_FileID", None),)] = {
+            "offset": pos, "taille": 4, "type": "SInt32"}
+        spans[chemin + (("m_PathID", None),)] = {
+            "offset": pos + 4, "taille": 8, "type": "SInt64"}
+        return {"$pptr": path_id, "file": fichier, "cible": nom}, pos + 12
+    if kind == "struct_libre":
+        valeur = {}
+        for nom_champ, type_champ in type_sig["champs"]:
+            valeur[nom_champ], pos = _uabea_decoder_type_schema(
+                type_champ, payload, pos, endian,
+                chemin + ((nom_champ, None),), spans, asm, profondeur + 1)
+        return valeur, pos
+    raise _UabeaErreur(f"type de champ script non pris en charge : {kind}")
+
+def _uabea_decoder_script_schema_diag(objet, schema):
+    """(résultat, erreur) : décodage exact selon le schéma .NET."""
+    champs_schema, asm, _fichier = schema
+    payload = objet["payload"]; endian = objet.get("sf_end", "<")
+    pos = _uabea_script_debut_custom(objet)
+    if pos is None:
+        return None, "en-tête MonoBehaviour illisible"
+    champs = {}; spans = {}
+    nom = "?"
+    try:
+        for nom, type_sig in champs_schema:
+            champs[nom], pos = _uabea_decoder_type_schema(
+                type_sig, payload, pos, endian, ((nom, None),), spans, asm)
+    except Exception as e:
+        return None, f"champ {nom} : {e}"
+    if pos != len(payload) and not (
+            len(payload) - pos <= 3 and not any(payload[pos:])):
+        return None, (f"{len(payload) - pos} octet(s) restant(s) "
+                      f"après les {len(champs_schema)} champs du "
+                      "schéma (base héritée d'une autre assembly ?)")
+    return (champs, spans), ""
+
+def _uabea_decoder_script_schema(objet, schema):
+    """Décode les champs personnalisés selon le schéma .NET, exact."""
+    return _uabea_decoder_script_schema_diag(objet, schema)[0]
+
+def _uabea_enrichir_scripts_sans_arbre(modele, progress=None, cibles=None):
+    """Champs personnalisés MonoBehaviour sans arbre, anti-freeze.
+
+    Tourne dans le thread d'ouverture (jamais l'UI) : deadline
+    globale, progression, classes uniques traitées une fois (cache
+    schéma), puis repli inféré champ_01… si timeout / introuvable.
+    """
+    objets = list(cibles) if cibles is not None else \
+        [o for o in modele["objets"] if o["class_id"] == 114]
+    a_traiter = []
+    for objet in objets:
+        champs = objet.get("champs") or {}
+        base = {"m_GameObject", "m_Enabled", "m_Script", "m_Name"}
+        if set(champs) - base:
+            continue
+        debut = _uabea_script_debut_custom(objet)
+        if debut is None or debut >= len(objet["payload"]):
+            continue
+        a_traiter.append(objet)
+    if not a_traiter:
+        return modele
+    ancien_deadline = getattr(_UABEA_SCAN_CTX, "deadline", None)
+    ancien_progress = getattr(_UABEA_SCAN_CTX, "progress", None)
+    ancien_cache_only = getattr(_UABEA_SCAN_CTX, "cache_only", False)
+    if progress is None and cibles is None and \
+            threading.current_thread() is threading.main_thread():
+        _UABEA_SCAN_CTX.cache_only = True
+    # Sans timeout : thread d'ouverture + progression, index rapide.
+    _UABEA_SCAN_CTX.deadline = None
+    if progress is not None:
+        _UABEA_SCAN_CTX.progress = progress
+    timeout = False
+    # Résultats par classe unique : 500 objets du même script = 1 scan
+    resultats_classe = {}
+    try:
+        for rang, objet in enumerate(a_traiter):
+            info = objet.get("script_info") or {}
+            cle_classe = (info.get("assembly") or "",
+                          info.get("namespace") or "",
+                          info.get("classe") or "")
+            if rang % 10 == 0 and not timeout:
+                try:
+                    _uabea_scan_tick(
+                    f"⏳ UABEA : scripts {rang + 1}/{len(a_traiter)}"
+                    + (f" — {cle_classe[2]}" if cle_classe[2] else "")
+                    + "…")
+                except _UabeaScanTimeout:
+                    timeout = True
+                    modele["_scan_timeout"] = True
+            sf = objet.get("sf") or {}
+            path_ids = {o["path_id"] for o in sf.get("objets", [])}
+            resultat = None; source = ""
+            if cle_classe in resultats_classe:
+                schemas, il2cpp = resultats_classe[cle_classe]
+            else:
+                schemas = []
+                il2cpp = None
+                if not timeout:
+                    try:
+                        schemas = _uabea_schemas_script(modele, info)
+                        if not schemas:
+                            il2cpp = _uabea_noms_il2cpp(modele, info)
+                    except _UabeaScanTimeout:
+                        timeout = True
+                        modele["_scan_timeout"] = True
+                resultats_classe[cle_classe] = (schemas, il2cpp)
+            erreurs_schema = []
+            for schema in schemas:
+                resultat, erreur_schema = \
+                    _uabea_decoder_script_schema_diag(objet, schema)
+                if resultat is not None:
+                    source = (f"schéma {schema[2]} (Managed, sans "
+                              "arbre de types)")
+                    break
+                erreurs_schema.append(
+                    f"schéma {schema[2]} trouvé "
+                    f"({len(schema[0])} champs : "
+                    + ", ".join(n for n, _t in schema[0][:12])
+                    + ") mais décodage exact refusé : "
+                    + erreur_schema)
+                # Repli : vrais NOMS du schéma, types déduits des
+                # octets (nombre exact, puis préfixe si base héritée).
+                noms_schema = [n for n, _t in schema[0]]
+                if noms_schema:
+                    resultat = _uabea_decoder_script_infere(
+                        objet, path_ids, noms=noms_schema)
+                    mode_noms = "nombre exact"
+                    if resultat is None:
+                        resultat = _uabea_decoder_script_infere(
+                            objet, path_ids, noms=noms_schema,
+                            prefixe=True)
+                        mode_noms = "préfixe"
+                    if resultat is not None:
+                        source = (f"noms du schéma {schema[2]} "
+                                  f"(Managed, {mode_noms}), types "
+                                  "déduits du payload | "
+                                  + erreur_schema)
+                        break
+            if resultat is None and il2cpp is not None:
+                noms, fichier_meta, version_meta = il2cpp
+                if noms:
+                    resultat = _uabea_decoder_script_infere(
+                        objet, path_ids, noms=noms)
+                if resultat is not None:
+                    source = (
+                        f"noms IL2CPP global-metadata.dat "
+                        f"v{version_meta} ({fichier_meta}), types "
+                        "déduits du payload à nombre de champs exact")
+            if resultat is None:
+                resultat = _uabea_decoder_script_infere(objet, path_ids)
+                if resultat is not None:
+                    source = ("⚠ inféré, vrais noms introuvables "
+                              "(champ_01…), types déduits des octets, "
+                              "consommation exacte du payload | "
+                              + ("scan interrompu, repli inféré | "
+                                 if timeout else "")
+                              + " | ".join(erreurs_schema[:1])
+                              + (" | " if erreurs_schema else "")
+                              + _uabea_diagnostic_recherche(modele, info))
+            if resultat is None:
+                objet["champs_source"] = (
+                    "⚠ champs personnalisés non décodables sûrement | "
+                    + " | ".join(erreurs_schema[:1])
+                    + (" | " if erreurs_schema else "")
+                    + _uabea_diagnostic_recherche(modele, info)
+                    + " | ou Export/Import brut")
+                continue
+            nouveaux, spans = resultat
+            champs = objet.get("champs") or {}
+            for cle, valeur in nouveaux.items():
+                champs.setdefault(cle, valeur)
+            objet["champs"] = champs
+            fusion = dict(objet.get("_spans") or {})
+            fusion.update(spans)
+            objet["_spans"] = fusion
+            objet["champs_source"] = source
+    finally:
+        _UABEA_SCAN_CTX.deadline = ancien_deadline
+        _UABEA_SCAN_CTX.progress = ancien_progress
+        _UABEA_SCAN_CTX.cache_only = ancien_cache_only
+    stats = {"vrais": 0, "inferes": 0, "echecs": 0, "total": 0}
+    for objet in modele["objets"]:
+        if objet["class_id"] != 114:
+            continue
+        champs = objet.get("champs") or {}
+        base = {"m_GameObject", "m_Enabled", "m_Script", "m_Name"}
+        source0 = objet.get("champs_source") or ""
+        if source0.startswith(("heuristique", "lazy")):
+            continue  # pas encore enrichi (sélection) : hors stats
+        if not (set(champs) - base) and not source0:
+            continue
+        stats["total"] += 1
+        source = objet.get("champs_source") or ""
+        if any(c.startswith("champ_") for c in champs) or \
+                source.startswith("⚠ inféré"):
+            stats["inferes"] += 1
+        elif source.startswith("⚠"):
+            stats["echecs"] += 1
+        else:
+            stats["vrais"] += 1
+    modele["_scripts_stats"] = stats
+    return modele
+
+def _uabea_recharger_noms_scripts(modele, dossier_managed="",
+                                  progress=None, cibles=None):
+    """Re-scan des noms de champs sans rouvrir le fichier.
+
+    Retire les champ_XX inférés, oublie les caches de recherche,
+    puis ré-annote les scripts (Managed choisi / IL2CPP / schéma).
+    Retourne les stats {vrais, inferes, echecs, total}.
+    """
+    if dossier_managed:
+        modele["dossier_managed"] = dossier_managed
+    for cle in ("_recherche_scripts", "_schemas_scripts",
+                "_schemas_erreurs", "_metadata_erreurs",
+                "_scan_timeout"):
+        modele.pop(cle, None)
+    for objet in modele["objets"]:
+        if objet["class_id"] != 114:
+            continue
+        champs = objet.get("champs") or {}
+        inferes = [c for c in champs if c.startswith("champ_")]
+        source = objet.get("champs_source") or ""
+        if inferes or source.startswith("⚠"):
+            for c in inferes:
+                champs.pop(c, None)
+            objet["champs"] = champs
+            spans = objet.get("_spans") or {}
+            objet["_spans"] = {
+                chemin: span for chemin, span in spans.items()
+                if not (chemin and isinstance(chemin[0][0], str)
+                        and chemin[0][0].startswith("champ_"))}
+            objet["champs_source"] = ""
+    # Sans cible explicite : aucun enrichissement massif, les
+    # champ_XX retirés seront re-décodés à la sélection.
+    _uabea_annoter_scripts(modele, progress=progress,
+                           enrichir=cibles is not None, cibles=cibles)
+    if cibles:
+        _uabea_enrichir_scripts_sans_arbre(
+            modele, progress=progress, cibles=cibles)
+    return modele.get("_scripts_stats") or {}
+
+# ── Scripts MonoBehaviour, édition Inspector, textures/sons, etc. ──────
+def _uabea_libelle_objet(objet):
+    """Libellé visible : script 📜 Classe, sinon Type Nom."""
+    info = objet.get("script_info") or {}
+    if objet["class_id"] == 114 and info.get("classe"):
+        return f"📜 {info['classe']}"
+    if objet["class_id"] == 115:
+        champs = objet.get("champs") or {}
+        return "📜 " + (champs.get("m_ClassName") or objet["nom"]
+                        or f"MonoScript #{objet['path_id']}")
+    if objet["nom"]:
+        return (f"{objet['type']} {objet['nom']}"
+                if objet["type"] == "GameObject" else objet["nom"])
+    return f"{objet['type']} #{objet['path_id']}"
+
+def _uabea_resoudre_monoscript(sf, fichier_id, path_id, par_path):
+    """MonoScript d'un PPtr, sans collision de PathID entre fichiers.
+
+    Un PathID n'est unique que DANS un SerializedFile : level0 et
+    globalgamemanagers peuvent tous deux avoir un MonoScript au
+    même PathID (cas FlyLikeAPro créé dans level0 affiché avec le
+    nom d'un script de globalgamemanagers). fileID 0 = même
+    fichier d'abord ; fileID > 0 = fichier externe désigné.
+    Repli PathID seul uniquement s'il est unique dans tout le
+    modèle (jamais un homonyme au hasard).
+    """
+    if not path_id:
+        return None
+    pool = par_path.get(path_id, [])
+    if not pool:
+        return None
+    if not fichier_id:
+        meme = [m for m in pool if m.get("sf") is sf]
+        if meme:
+            return meme[0]
+        meme_nom = [m for m in pool
+                    if m.get("fichier") and sf.get("nom")
+                    and m["fichier"].lower() == sf["nom"].lower()]
+        if meme_nom:
+            return meme_nom[0]
+        return pool[0] if len(pool) == 1 else None
+    externals = sf.get("externals") or []
+    if 1 <= fichier_id <= len(externals):
+        chemin = externals[fichier_id - 1].get("chemin", "") or ""
+        base = os.path.basename(chemin.replace("\\", "/")).lower()
+        # archive:/CAB-xxx/CAB-xxx ou chemin complet : comparer aussi
+        # chaque segment au nom du fichier interne chargé.
+        segments = {seg.lower() for seg in
+                    chemin.replace("\\", "/").split("/") if seg}
+        for ms in pool:
+            nom = (ms.get("fichier") or "").lower()
+            if nom and (nom == base or nom in segments):
+                return ms
+        # Externe désigné mais pas chargé / nom CAB inconnu :
+        # ne prendre le PathID seul que s'il est unique.
+        return pool[0] if len(pool) == 1 else None
+    return pool[0] if len(pool) == 1 else None
+
+def _uabea_annoter_scripts(modele, progress=None, enrichir=True, cibles=None):
+    """Résout m_Script -> MonoScript (même fichier ou autre level).
+
+    Cherche par PPtr (fileID via externals + PathID, résolution
+    par fichier : voir _uabea_resoudre_monoscript), puis par
+    script_types (index du type MonoBehaviour).
+    Remplit objet["script_info"] = classe/namespace/assembly/fichier.
+    """
+    par_path = modele.get("_monoscripts_par_path")
+    if par_path is None:
+        par_path = {}
+        for ms in modele["objets"]:
+            if ms["class_id"] == 115:
+                if ms.get("champs") is None:
+                    _uabea_decoder_objet(ms["sf"], ms, complet=True)
+                par_path.setdefault(ms["path_id"], []).append(ms)
+        modele["_monoscripts_par_path"] = par_path
+    for objet in (cibles if cibles is not None else modele["objets"]):
+        if objet["class_id"] != 114:
+            continue
+        sf = objet.get("sf") or {}
+        if not objet.get("champs"):
+            # m_Script doit être lu pour résoudre la classe
+            try:
+                _uabea_decoder_objet(sf, objet, complet=True)
+            except Exception:
+                pass
+        champs = objet.get("champs") or {}
+        script = champs.get("m_Script") or {}
+        path_id = script.get("$pptr") if isinstance(script, dict) else None
+        fichier_id = script.get("file", 0) if isinstance(script, dict) else 0
+        ms = _uabea_resoudre_monoscript(sf, fichier_id, path_id, par_path)
+        if ms is None:
+            # script_types : l'index porté par le type MonoBehaviour
+            # (son PPtr porte aussi fichier + PathID, même résolution)
+            type_id = objet.get("type_id", -1)
+            types = sf.get("types") or []
+            if 0 <= type_id < len(types):
+                idx = types[type_id].get("script_index", -1)
+                scripts = sf.get("script_types") or []
+                if 0 <= idx < len(scripts):
+                    ms = _uabea_resoudre_monoscript(
+                        sf, scripts[idx].get("fichier", 0),
+                        scripts[idx].get("path_id"), par_path)
+        if ms is not None:
+            mc = ms.get("champs") or {}
+            objet["script_info"] = {
+                "classe": mc.get("m_ClassName") or ms["nom"] or "?",
+                "namespace": mc.get("m_Namespace", ""),
+                "assembly": mc.get("m_AssemblyName", ""),
+                "fichier": ms["fichier"], "path_id": ms["path_id"],
+                "resolu": True}
+            forcee = objet.get("_cs_classe")
+            if forcee and forcee.get("path_id") == path_id and \
+                    not fichier_id:
+                # Script .cs ajouté dans cette session : le nom de
+                # la classe du .cs fait foi dans l'Inspector.
+                objet["script_info"].update(
+                    classe=forcee["classe"],
+                    namespace=forcee.get("namespace", ""),
+                    assembly=forcee.get("assembly", ""),
+                    fichier=objet.get("fichier", ""))
+        else:
+            # RefTypes (builds récents) : classe/namespace/assembly
+            ref = None
+            for candidat in sf.get("ref_types") or []:
+                if candidat.get("classe"):
+                    ref = candidat; break
+            ancien = objet.get("script_info") or {}
+            objet["script_info"] = {
+                "classe": (ref or {}).get("classe", "")
+                or ancien.get("classe", ""),
+                "namespace": (ref or {}).get("namespace", "")
+                or ancien.get("namespace", ""),
+                "assembly": (ref or {}).get("assembly", "")
+                or ancien.get("assembly", ""),
+                "fichier": "", "path_id": path_id or 0,
+                "resolu": bool(ref and ref.get("classe"))}
+    if enrichir:
+        _uabea_enrichir_scripts_sans_arbre(
+            modele, progress=progress, cibles=cibles)
+    return modele
+
+def _uabea_valeur_chemin(champs, chemin):
+    valeur = champs
+    for cle, _occ in chemin:
+        if isinstance(cle, int):
+            if not isinstance(valeur, list) or cle >= len(valeur):
+                return None
+            valeur = valeur[cle]
+        elif isinstance(valeur, dict) and "$pptr" in valeur and \
+                cle in ("m_PathID", "m_FileID"):
+            valeur = valeur["$pptr"] if cle == "m_PathID" \
+                else valeur.get("file", 0)
+        elif isinstance(valeur, dict) and cle in valeur:
+            valeur = valeur[cle]
+            if isinstance(valeur, list) and _occ:
+                valeur = valeur[_occ] if _occ < len(valeur) else None
+        else:
+            return None
+    return valeur
+
+_UABEA_CHAMPS_LECTURE_SEULE = {"m_GameObject", "m_Script", "m_Father",
+                               "m_Children", "m_Component"}
+
+def _uabea_champs_editables(modele, index):
+    """Champs éditables Inspector pour l'objet (GO + son Transform)."""
+    objet = modele["objets"][index]
+    entrees = []
+    def ajouter(objet_cible, index_cible, prefixe=""):
+        champs = objet_cible.get("champs") or {}
+        for chemin, span in sorted((objet_cible.get("_spans") or {}).items(),
+                                   key=lambda kv: kv[1]["offset"]):
+            if span["type"] not in _UABEA_PRIMITIFS \
+                    and span["type"] != "string":
+                continue
+            if chemin and chemin[0][0] in _UABEA_CHAMPS_LECTURE_SEULE:
+                continue
+            valeur = _uabea_valeur_chemin(champs, chemin)
+            if valeur is None or isinstance(valeur, (dict, list)):
+                continue
+            label = prefixe + ".".join(
+                str(cle) for cle, _o in chemin)
+            entrees.append({"index": index_cible, "chemin": chemin,
+                            "label": label, "type": span["type"],
+                            "valeur": valeur, "span": span})
+    ajouter(objet, index)
+    if objet["class_id"] == 1:  # GameObject : + Transform
+        hierarchie = modele.get("hierarchie") or {}
+        entree = (hierarchie.get("par_index") or {}).get(index)
+        if entree and entree.get("transform") is not None:
+            transform = entree["transform"]
+            t_index = modele["objets"].index(transform)
+            avant = len(entrees)
+            ajouter(transform, t_index, prefixe="Transform.")
+            # ne garder que position/rotation/échelle du Transform
+            entrees[avant:] = [e for e in entrees[avant:]
+                               if any(k in e["label"] for k in
+                                      ("LocalPosition", "LocalRotation",
+                                       "LocalScale"))]
+    # Ordre parlant : nom, actif/enabled, layer, tag, transform, reste
+    priorite = {"m_Name": 0, "m_IsActive": 1, "m_Enabled": 1,
+                "m_Layer": 2, "m_Tag": 3}
+    entrees.sort(key=lambda e: (
+        4 if e["label"].startswith("Transform.") else
+        priorite.get(e["label"], 5), e["label"]))
+    return entrees[:1000]
+
+def _uabea_parser_valeur(texte, type_nom):
+    texte = str(texte).strip()
+    if type_nom == "string":
+        return texte
+    if type_nom == "bool":
+        bas = texte.lower()
+        if bas in ("true", "1", "oui", "vrai", "on"):
+            return True
+        if bas in ("false", "0", "non", "faux", "off"):
+            return False
+        raise _UabeaErreur(f"booléen invalide : {texte!r} (true/false)")
+    code, _taille = _UABEA_PRIMITIFS[type_nom]
+    try:
+        valeur = float(texte.replace(",", ".")) if code in "fd" \
+            else int(texte, 0)
+    except ValueError:
+        raise _UabeaErreur(f"valeur {type_nom} invalide : {texte!r}")
+    try:
+        struct.pack("<" + code, valeur)
+    except (struct.error, OverflowError):
+        raise _UabeaErreur(f"valeur hors limites {type_nom} : {texte!r}")
+    return valeur
+
+def _uabea_appliquer_editions(modele, editions):
+    """Applique [{index, chemin, texte}] aux payloads, tout ou rien.
+
+    Les chaînes sont réécrites avec alignement 4 (taille recalculée
+    à la sauvegarde copie) ; les nombres sont packés en place.
+    """
+    preparees = []
+    for edition in editions:
+        objet = modele["objets"][edition["index"]]
+        span = (objet.get("_spans") or {}).get(edition["chemin"])
+        if not span:
+            raise _UabeaErreur(
+                f"champ non éditable : {edition.get('label', edition['chemin'])}")
+        valeur = _uabea_parser_valeur(edition["texte"], span["type"])
+        actuelle = _uabea_valeur_chemin(objet.get("champs") or {},
+                                        edition["chemin"])
+        if valeur == actuelle:
+            continue
+        preparees.append((objet, span, valeur))
+    if not preparees:
+        return 0
+    # offsets décroissants par objet : une chaîne qui change de
+    # taille ne décale pas les spans déjà appliqués après elle
+    preparees.sort(key=lambda t: (id(t[0]), -t[1]["offset"]))
+    sfs_touches = set()
+    for objet, span, valeur in preparees:
+        endian = objet["sf"]["endian"]
+        payload = bytearray(objet["payload"])
+        if span["type"] == "string":
+            brut = valeur.encode("utf-8")
+            nouveau = struct.pack(endian + "i", len(brut)) + brut
+            nouveau += b"\x00" * ((-len(brut)) % 4)
+            payload[span["offset"]:span["offset"] + span["taille"]] = nouveau
+        else:
+            code, taille = _UABEA_PRIMITIFS[span["type"]]
+            struct.pack_into(endian + code, payload, span["offset"],
+                             int(valeur) if span["type"] == "bool" else valeur)
+        objet["payload"] = bytes(payload)
+        objet["modifie"] = True
+        sfs_touches.add(id(objet["sf"]))
+    for sf in modele["serialized"]:
+        if id(sf) in sfs_touches:
+            sf["_hierarchie_dirty"] = True
+            _uabea_decoder_objets(sf, seulement_structurel=True)
+    modele.pop('_monoscripts_par_path', None)
+    _uabea_annoter_scripts(modele, enrichir=False)
+    _uabea_construire_hierarchie(modele)
+    return len(preparees)
+
+def _uabea_editions_depuis_json(modele, index, texte_json):
+    """Diff JSON édité -> éditions scalaires (champs éditables seuls)."""
+    try:
+        nouveau = json.loads(texte_json)
+    except Exception as e:
+        raise _UabeaErreur(f"JSON invalide : {e}")
+    if not isinstance(nouveau, dict):
+        raise _UabeaErreur("le JSON doit être un objet {champ: valeur}")
+    editables = {(e["index"], e["chemin"]): e
+                 for e in _uabea_champs_editables(modele, index)}
+    editions = []; ignores = []
+    def parcourir(valeur, chemin, index_cible):
+        if isinstance(valeur, dict) and "$pptr" not in valeur:
+            # Références PPtr au format Edit Data : lecture seule,
+            # jamais comptées comme « ignorées » ni modifiées.
+            if set(valeur) <= {"m_FileID", "m_PathID"} and valeur and \
+                    chemin and chemin[0][0] in _UABEA_CHAMPS_LECTURE_SEULE:
+                return
+            if set(valeur) == {"Array"}:
+                parcourir(valeur["Array"], chemin, index_cible)
+                return
+            if set(valeur) == {"component"}:
+                parcourir(valeur["component"], chemin, index_cible)
+                return
+            for cle, sous in valeur.items():
+                if cle.startswith("_"):
+                    continue
+                if not chemin and cle in _UABEA_CHAMPS_LECTURE_SEULE:
+                    continue
+                parcourir(sous, chemin + ((cle, None),), index_cible)
+        elif isinstance(valeur, list):
+            for i, sous in enumerate(valeur):
+                parcourir(sous, chemin + ((i, None),), index_cible)
+        else:
+            entree = editables.get((index_cible, chemin))
+            if entree is None:
+                ignores.append(".".join(str(c) for c, _o in chemin))
+            elif valeur != entree["valeur"]:
+                editions.append({"index": index_cible, "chemin": chemin,
+                                 "label": entree["label"],
+                                 "texte": ("true" if valeur is True else
+                                           "false" if valeur is False else
+                                           str(valeur))})
+    transform_json = nouveau.pop("_transform", None)
+    parcourir(nouveau, (), index)
+    if isinstance(transform_json, dict):
+        hierarchie = modele.get("hierarchie") or {}
+        entree_go = (hierarchie.get("par_index") or {}).get(index)
+        if entree_go and entree_go.get("transform") is not None:
+            t_index = modele["objets"].index(entree_go["transform"])
+            parcourir(transform_json, (), t_index)
+    return editions, ignores
+
+def _uabea_sections_inspector(modele, index):
+    """Sections Inspector comme UABEANext : GameObject, Transform,
+    puis chaque composant (MonoBehaviour script inclus), dans cet
+    ordre. Un asset libre n'a que sa propre section."""
+    objets = modele["objets"]
+    objet = objets[index]
+    hierarchie = modele.get("hierarchie") or _uabea_construire_hierarchie(modele)
+    entree = (hierarchie.get("par_index") or {}).get(index)
+    if entree is None:
+        for candidate in (hierarchie.get("par_index") or {}).values():
+            if index in candidate.get("composants_index", []):
+                entree = candidate
+                break
+    if entree is None:
+        return [{"index": index, "objet": objet,
+                 "titre": f"{objet['type']} Base"}]
+    sections = [{"index": entree["index"], "objet": entree["objet"],
+                 "titre": "GameObject Base"}]
+    composants = list(zip(entree.get("composants_index", []),
+                          entree.get("composants", [])))
+    def rang(pair):
+        comp = pair[1]
+        if _uabea_est_transform(comp):
+            return 0
+        if comp["class_id"] == 114:
+            return 1
+        return 2
+    for comp_index, comp in sorted(composants, key=rang):
+        titre = f"{comp['type']} Base"
+        info = comp.get("script_info") or {}
+        if comp["class_id"] == 114 and info.get("classe"):
+            titre += f" ({info['classe']})"
+        sections.append({"index": comp_index, "objet": comp,
+                         "titre": titre})
+    return sections
+
+def _uabea_json_capture_valeur(valeur, cle=""):
+    """Valeur JSON au format Edit Data d'UABEANext (PPtr dépliés,
+    m_Component en {Array: [{component: {m_FileID, m_PathID}}]})."""
+    if isinstance(valeur, dict) and "$pptr" in valeur:
+        return {"m_FileID": valeur.get("file", 0),
+                "m_PathID": valeur.get("$pptr", 0)}
+    if cle == "m_Component" and isinstance(valeur, list):
+        return {"Array": [
+            {"component": _uabea_json_capture_valeur(item)}
+            for item in valeur]}
+    if isinstance(valeur, dict):
+        return {k: _uabea_json_capture_valeur(v, k)
+                for k, v in valeur.items()}
+    if isinstance(valeur, list):
+        return [_uabea_json_capture_valeur(item) for item in valeur]
+    return valeur
+
+_UABEA_ORDRE_JSON = {
+    1: ("m_Component", "m_Layer", "m_Name", "m_Tag", "m_IsActive"),
+    4: ("m_GameObject", "m_LocalRotation", "m_LocalPosition",
+        "m_LocalScale", "m_Children", "m_Father"),
+    224: ("m_GameObject", "m_LocalRotation", "m_LocalPosition",
+          "m_LocalScale", "m_Children", "m_Father"),
+    114: ("m_GameObject", "m_Enabled", "m_Script", "m_Name"),
+}
+
+def _uabea_json_editable(modele, index):
+    """JSON Edit Data de l'asset seul, ordre et forme des captures
+    (GameObject : m_Component, m_Layer, m_Name, m_Tag, m_IsActive)."""
+    objet = modele["objets"][index]
+    champs = dict(objet.get("champs") or {})
+    if objet["class_id"] == 1:
+        champs.setdefault("m_Component", [])
+        champs.setdefault("m_Layer", 0)
+        champs.setdefault("m_Name", objet.get("nom") or "")
+        champs.setdefault("m_Tag", 0)
+        champs.setdefault("m_IsActive", True)
+    ordre = _UABEA_ORDRE_JSON.get(objet["class_id"], ())
+    sortie = {}
+    for cle in ordre:
+        if cle in champs:
+            sortie[cle] = _uabea_json_capture_valeur(champs.pop(cle), cle)
+    for cle, valeur in champs.items():
+        sortie[cle] = _uabea_json_capture_valeur(valeur, cle)
+    return json.dumps(sortie, ensure_ascii=False, indent=2, default=str)
+
+# ── Textures / sprites / sons ───────────────────────────────────────────
+def _uabea_octets_champ(objet, cle):
+    span = (objet.get("_spans") or {}).get(((cle, None),))
+    if not span or "data_offset" not in span:
+        return b""
+    debut = span["data_offset"]
+    return objet["payload"][debut:debut + span.get("data_taille", 0)]
+
+def _uabea_ressource_par_nom(modele, chemin):
+    base = os.path.basename(str(chemin).replace("\\", "/"))
+    for ressource in modele.get("ressources", []):
+        if ressource["nom"] == base or ressource["nom"].endswith("/" + base):
+            return ressource
+    return None
+
+def _uabea_png_rgba(largeur, hauteur, rgba):
+    def bloc(type_bloc, data):
+        return (struct.pack(">I", len(data)) + type_bloc + data
+                + struct.pack(">I", zlib.crc32(type_bloc + data) & 0xFFFFFFFF))
+    lignes = b"".join(b"\x00" + rgba[y * largeur * 4:(y + 1) * largeur * 4]
+                      for y in range(hauteur))
+    return (b"\x89PNG\r\n\x1a\n"
+            + bloc(b"IHDR", struct.pack(">IIBBBBB", largeur, hauteur,
+                                        8, 6, 0, 0, 0))
+            + bloc(b"IDAT", zlib.compress(lignes))
+            + bloc(b"IEND", b""))
+
+def _uabea_dxt(data, largeur, hauteur, alpha):
+    sortie = bytearray(largeur * hauteur * 4)
+    pas = 16 if alpha else 8
+    def rgb565(v):
+        return ((v >> 11 & 31) * 255 // 31, (v >> 5 & 63) * 255 // 63,
+                (v & 31) * 255 // 31)
+    for by in range(0, hauteur, 4):
+        for bx in range(0, largeur, 4):
+            pos = ((by // 4) * ((largeur + 3) // 4) + bx // 4) * pas
+            bloc = data[pos:pos + pas]
+            if len(bloc) < pas:
+                continue
+            alphas = [255] * 16
+            if alpha:
+                a0, a1 = bloc[0], bloc[1]
+                table = [a0, a1]
+                if a0 > a1:
+                    table += [(a0 * (7 - i) + a1 * i) // 7 for i in range(1, 7)]
+                else:
+                    table += [(a0 * (5 - i) + a1 * i) // 5 for i in range(1, 5)]
+                    table += [0, 255]
+                bits = int.from_bytes(bloc[2:8], "little")
+                alphas = [table[(bits >> (3 * i)) & 7] for i in range(16)]
+                bloc = bloc[8:]
+            c0, c1 = struct.unpack("<HH", bloc[:4])
+            couleurs = [rgb565(c0), rgb565(c1)]
+            if c0 > c1 or alpha:
+                couleurs.append(tuple((2 * couleurs[0][i] + couleurs[1][i]) // 3
+                                      for i in range(3)))
+                couleurs.append(tuple((couleurs[0][i] + 2 * couleurs[1][i]) // 3
+                                      for i in range(3)))
+            else:
+                couleurs.append(tuple((couleurs[0][i] + couleurs[1][i]) // 2
+                                      for i in range(3)))
+                couleurs.append((0, 0, 0))
+            bits = struct.unpack("<I", bloc[4:8])[0]
+            for i in range(16):
+                x, y = bx + i % 4, by + i // 4
+                if x >= largeur or y >= hauteur:
+                    continue
+                idx = (bits >> (2 * i)) & 3
+                r, g, b = couleurs[idx]
+                a = alphas[i] if alpha else (0 if idx == 3 and c0 <= c1 else 255)
+                sortie[(y * largeur + x) * 4:(y * largeur + x) * 4 + 4] = \
+                    bytes((r, g, b, a))
+    return bytes(sortie)
+
+def _uabea_texture_rgba(modele, objet, _profondeur=0):
+    """(largeur, hauteur, rgba, info) pour Texture2D/Sprite, sinon erreur."""
+    if _profondeur > 3:
+        raise _UabeaErreur("sprite -> texture : boucle de références")
+    champs = objet.get("champs") or {}
+    if objet["class_id"] == 213 or objet["type"] == "Sprite":
+        rd = champs.get("m_RD") or {}
+        texture_ptr = _uabea_pptr_valeur(rd.get("texture")) \
+            if isinstance(rd, dict) else None
+        if texture_ptr is None:
+            texture_ptr = _uabea_pptr_valeur(champs.get("m_Texture"))
+        cible = next((o for o in objet["sf"]["objets"]
+                      if o["path_id"] == texture_ptr), None)
+        if cible is None:
+            raise _UabeaErreur("sprite : texture liée introuvable")
+        largeur, hauteur, rgba, info = _uabea_texture_rgba(
+            modele, cible, _profondeur + 1)
+        rect = champs.get("m_Rect") or {}
+        if isinstance(rect, dict) and rect.get("width"):
+            x0 = max(0, int(rect.get("x", 0))); y_bas = int(rect.get("y", 0))
+            w = min(int(rect["width"]), largeur - x0)
+            h = min(int(rect["height"]), hauteur - y_bas)
+            if w > 0 and h > 0:
+                y0 = hauteur - y_bas - h  # Unity : origine en bas
+                decoupe = b"".join(
+                    rgba[((y0 + y) * largeur + x0) * 4:
+                         ((y0 + y) * largeur + x0 + w) * 4]
+                    for y in range(h))
+                return w, h, decoupe, info + " · sprite découpé"
+        return largeur, hauteur, rgba, info
+    largeur = int(champs.get("m_Width") or 0)
+    hauteur = int(champs.get("m_Height") or 0)
+    format_id = int(champs.get("m_TextureFormat") or 0)
+    if largeur <= 0 or hauteur <= 0 or largeur > 16384 or hauteur > 16384:
+        raise _UabeaErreur(
+            "texture non décodée (dimensions absentes : sans arbre de "
+            "types, ColaNet ne devine pas le format)")
+    data = _uabea_octets_champ(objet, "m_ImageData")
+    stream = champs.get("m_StreamData") or {}
+    if not data and isinstance(stream, dict) and stream.get("path"):
+        ressource = _uabea_ressource_par_nom(modele, stream["path"])
+        if ressource is not None:
+            offset = int(stream.get("offset") or 0)
+            taille = int(stream.get("size") or 0)
+            data = _uabea_ressource_data(modele, ressource)[offset:offset + taille or None]
+    if not data:
+        raise _UabeaErreur("texture : données image introuvables "
+                           "(m_ImageData / .resS absent)")
+    nb = largeur * hauteur
+    rgba = bytearray(nb * 4)
+    noms = {1: "Alpha8", 2: "ARGB4444", 3: "RGB24", 4: "RGBA32",
+            5: "ARGB32", 7: "RGB565", 10: "DXT1", 12: "DXT5",
+            13: "RGBA4444"}
+    if format_id == 4 and len(data) >= nb * 4:
+        rgba[:] = data[:nb * 4]
+    elif format_id == 5 and len(data) >= nb * 4:
+        for i in range(nb):
+            a, r, g, b = data[i * 4:i * 4 + 4]
+            rgba[i * 4:i * 4 + 4] = bytes((r, g, b, a))
+    elif format_id == 3 and len(data) >= nb * 3:
+        for i in range(nb):
+            rgba[i * 4:i * 4 + 4] = data[i * 3:i * 3 + 3] + b"\xff"
+    elif format_id == 1 and len(data) >= nb:
+        for i in range(nb):
+            rgba[i * 4:i * 4 + 4] = bytes((255, 255, 255, data[i]))
+    elif format_id in (2, 13) and len(data) >= nb * 2:
+        for i in range(nb):
+            v = struct.unpack("<H", data[i * 2:i * 2 + 2])[0]
+            if format_id == 2:
+                a, r, g, b = (v >> 12 & 15, v >> 8 & 15, v >> 4 & 15, v & 15)
+            else:
+                r, g, b, a = (v >> 12 & 15, v >> 8 & 15, v >> 4 & 15, v & 15)
+            rgba[i * 4:i * 4 + 4] = bytes((r * 17, g * 17, b * 17, a * 17))
+    elif format_id == 7 and len(data) >= nb * 2:
+        for i in range(nb):
+            v = struct.unpack("<H", data[i * 2:i * 2 + 2])[0]
+            rgba[i * 4:i * 4 + 4] = bytes(((v >> 11 & 31) * 255 // 31,
+                                           (v >> 5 & 63) * 255 // 63,
+                                           (v & 31) * 255 // 31, 255))
+    elif format_id == 10:
+        rgba[:] = _uabea_dxt(data, largeur, hauteur, alpha=False)
+    elif format_id == 12:
+        rgba[:] = _uabea_dxt(data, largeur, hauteur, alpha=True)
+    else:
+        raise _UabeaErreur(
+            f"format texture {format_id} ({noms.get(format_id, '?')}) "
+            "non décodé par ColaNet (BC7/ASTC/ETC : export brut possible)")
+    # Unity stocke les lignes du bas vers le haut
+    inverse = b"".join(bytes(rgba[y * largeur * 4:(y + 1) * largeur * 4])
+                       for y in range(hauteur - 1, -1, -1))
+    return largeur, hauteur, inverse, \
+        f"{largeur}×{hauteur} {noms.get(format_id, format_id)}"
+
+def _uabea_son_export(modele, objet):
+    """(octets, extension, info) pour AudioClip."""
+    champs = objet.get("champs") or {}
+    data = _uabea_octets_champ(objet, "m_AudioData")
+    ressource_info = champs.get("m_Resource") or {}
+    if not data and isinstance(ressource_info, dict):
+        chemin = (ressource_info.get("m_Source")
+                  or ressource_info.get("path") or "")
+        ressource = _uabea_ressource_par_nom(modele, chemin)
+        if ressource is not None:
+            offset = int(ressource_info.get("m_Offset")
+                         or ressource_info.get("offset") or 0)
+            taille = int(ressource_info.get("m_Size")
+                         or ressource_info.get("size") or 0)
+            data = _uabea_ressource_data(modele, ressource)[offset:offset + taille or None]
+    if not data:
+        raise _UabeaErreur("son : données audio introuvables "
+                           "(m_AudioData / .resS absent, ou sans arbre)")
+    if data[:4] == b"RIFF":
+        return data, ".wav", "WAV d'origine"
+    if data[:4] == b"OggS":
+        return data, ".ogg", "Ogg Vorbis d'origine"
+    if data[:3] == b"ID3" or data[:2] in (b"\xff\xfb", b"\xff\xf3"):
+        return data, ".mp3", "MP3 d'origine"
+    canaux = int(champs.get("m_Channels") or 0)
+    frequence = int(champs.get("m_Frequency") or 0)
+    bits = int(champs.get("m_BitsPerSample") or 16)
+    compression = int(champs.get("m_CompressionFormat") or 0)
+    if compression == 0 and canaux and frequence and bits in (8, 16, 24, 32):
+        bloc = canaux * bits // 8
+        entete = (b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt "
+                  + struct.pack("<IHHIIHH", 16, 1, canaux, frequence,
+                                frequence * bloc, bloc, bits)
+                  + b"data" + struct.pack("<I", len(data)))
+        return entete + data, ".wav", \
+            f"PCM {frequence} Hz {canaux} canal(aux) {bits} bits -> WAV"
+    return data, ".bin", f"format compression {compression} brut (.bin)"
+
+# ── Previewer 3D réel : MeshFilter -> Mesh (sommets/triangles) ────────
+# Parse le Mesh Unity avec arbre de types (m_IndexBuffer,
+# m_VertexData canaux position/UV, m_SubMeshes) et sans arbre
+# (build joueur : recherche validée du couple index buffer +
+# vertex data dans le payload). Matériau/texture du MeshRenderer
+# quand ils sont décodables.
+_UABEA_FORMATS_VERTEX = {  # format -> (taille, code struct ou None)
+    0: (4, "f"), 1: (2, "e"), 2: (1, "B"), 3: (1, "b"),
+    4: (2, "H"), 5: (2, "h"), 6: (1, "B"), 7: (1, "b"),
+    8: (2, "H"), 9: (2, "h"), 10: (4, "I"), 11: (4, "i"),
+}
+
+def _uabea_resoudre_pptr_modele(modele, source, fichier_id, path_id,
+                                charger=False):
+    """Objet cible d'un PPtr (même fichier ou external), ou None."""
+    if not path_id:
+        return None
+    sf_source = source.get("sf") or {}
+    fichier = None
+    if fichier_id:
+        externals = sf_source.get("externals") or []
+        if 1 <= fichier_id <= len(externals):
+            fichier = os.path.basename(str(
+                externals[fichier_id - 1].get("chemin", "")
+            ).replace("\\", "/"))
+    else:
+        fichier = source.get("fichier")
+    if charger and fichier:
+        for candidat_sf in modele.get("serialized", []):
+            if candidat_sf.get("nom") == fichier and \
+                    candidat_sf.get("lazy") and \
+                    not candidat_sf.get("erreur"):
+                try:
+                    _uabea_assurer_level(modele, fichier)
+                except Exception:
+                    pass
+                break
+    candidats = [o for o in modele.get("objets", [])
+                 if o["path_id"] == path_id
+                 and (not fichier or o.get("fichier") == fichier)]
+    if not candidats and fichier_id:
+        candidats = [o for o in modele.get("objets", [])
+                     if o["path_id"] == path_id]
+    return candidats[0] if candidats else None
+
+def _uabea_valeur_canal(brut, format_id, endian):
+    taille, code = _UABEA_FORMATS_VERTEX.get(format_id, (4, "f"))
+    valeur = struct.unpack(endian + code, brut[:taille])[0]
+    if format_id == 2:
+        return valeur / 255.0
+    if format_id == 3:
+        return max(-1.0, valeur / 127.0)
+    if format_id == 4:
+        return valeur / 65535.0
+    if format_id == 5:
+        return max(-1.0, valeur / 32767.0)
+    return float(valeur)
+
+def _uabea_lire_sommets(data, compte, canaux, endian):
+    """(positions, uvs, normales) depuis le vertex buffer."""
+    par_semantique = {}
+    for i, canal in enumerate(canaux):
+        if canal.get("dimension"):
+            par_semantique[i] = canal
+    if 0 not in par_semantique:
+        raise _UabeaErreur("mesh : canal position absent")
+    # Stride + début de chaque stream (streams concaténés, alignés 16)
+    streams = {}
+    for canal in canaux:
+        if not canal.get("dimension"):
+            continue
+        taille, _code = _UABEA_FORMATS_VERTEX.get(
+            canal.get("format", 0), (4, "f"))
+        fin = canal.get("offset", 0) + canal["dimension"] * taille
+        streams[canal.get("stream", 0)] = max(
+            streams.get(canal.get("stream", 0), 0), fin)
+    debuts = {}
+    curseur = 0
+    for stream in sorted(streams):
+        debuts[stream] = curseur
+        curseur += compte * streams[stream]
+        curseur = (curseur + 15) // 16 * 16
+    if curseur - 16 > len(data) and compte * sum(streams.values()) \
+            > len(data):
+        raise _UabeaErreur(
+            f"mesh : vertex buffer trop petit ({len(data)} octets "
+            f"pour {compte} sommets)")
+    def lire(semantique):
+        canal = par_semantique.get(semantique)
+        if canal is None:
+            return None
+        stream = canal.get("stream", 0)
+        stride = streams.get(stream, 0)
+        debut = debuts.get(stream, 0)
+        taille, _code = _UABEA_FORMATS_VERTEX.get(
+            canal.get("format", 0), (4, "f"))
+        sortie = []
+        for i in range(compte):
+            pos = debut + i * stride + canal.get("offset", 0)
+            valeurs = []
+            for j in range(canal["dimension"]):
+                valeurs.append(_uabea_valeur_canal(
+                    data[pos + j * taille:pos + (j + 1) * taille],
+                    canal.get("format", 0), endian))
+            sortie.append(tuple(valeurs))
+        return sortie
+    positions = lire(0)
+    normales = lire(1)
+    uvs = lire(4)
+    if uvs is None:
+        # Canaux tronqués (pas les 14 sémantiques) : premier canal
+        # 2D flottant après position/normale = UV0
+        for semantique in sorted(par_semantique):
+            canal = par_semantique[semantique]
+            if semantique >= 2 and canal["dimension"] == 2 and \
+                    canal.get("format", 0) in (0, 1):
+                uvs = lire(semantique)
+                break
+    if positions and any(len(p) < 3 for p in positions[:1]):
+        raise _UabeaErreur("mesh : positions non 3D")
+    return positions, uvs, normales
+
+def _uabea_triangles_mesh(indices, sous_maillages, compte_sommets):
+    triangles = []
+    avertissements = []
+    if not sous_maillages:
+        sous_maillages = [{"firstByte": 0, "indexCount": len(indices),
+                           "topology": 0, "baseVertex": 0}]
+    for numero, sous in enumerate(sous_maillages):
+        debut = int(sous.get("firstByte", 0) or 0)
+        # firstByte est en octets dans le fichier ; converti en
+        # nombre d'indices par l'appelant si _en_indices est posé
+        if not sous.get("_en_indices"):
+            debut = debut // 2
+        compte = int(sous.get("indexCount", 0) or 0)
+        base = int(sous.get("baseVertex", 0) or 0)
+        topology = int(sous.get("topology", 0) or 0)
+        morceau = [i + base for i in indices[debut:debut + compte]]
+        if topology == 0:  # triangles
+            pas = 3
+            for i in range(0, len(morceau) - 2, pas):
+                tri = tuple(morceau[i:i + 3])
+                if all(0 <= v < compte_sommets for v in tri):
+                    triangles.append(tri + (numero,))
+        elif topology == 1:  # quads
+            for i in range(0, len(morceau) - 3, 4):
+                a, b, c, d = morceau[i:i + 4]
+                for tri in ((a, b, c), (a, c, d)):
+                    if all(0 <= v < compte_sommets for v in tri):
+                        triangles.append(tri + (numero,))
+        else:
+            avertissements.append(
+                f"sous-maillage {numero} : topologie {topology} "
+                "non rendue (lignes/points)")
+    return triangles, avertissements
+
+def _uabea_mesh_depuis_buffers(objet, index_buffer, vertex_buffer,
+                               compte, canaux, index_format,
+                               sous_maillages, source):
+    endian = objet["sf"]["endian"]
+    if compte <= 0 or compte > 2_000_000:
+        raise _UabeaErreur(f"mesh : {compte} sommets (invalide)")
+    positions, uvs, normales = _uabea_lire_sommets(
+        vertex_buffer, compte, canaux, endian)
+    if not positions or not any(
+            abs(p[0]) + abs(p[1]) + abs(p[2]) > 0 for p in positions):
+        raise _UabeaErreur("mesh : sommets tous à zéro")
+    if index_format == 1:
+        nb = len(index_buffer) // 4
+        indices = list(struct.unpack(endian + f"{nb}I",
+                                     index_buffer[:nb * 4]))
+        for sous in sous_maillages:
+            sous["firstByte"] = int(sous.get("firstByte", 0) or 0) // 4
+            sous["_en_indices"] = True
+    else:
+        nb = len(index_buffer) // 2
+        indices = list(struct.unpack(endian + f"{nb}H",
+                                     index_buffer[:nb * 2]))
+    triangles, avertissements = _uabea_triangles_mesh(
+        indices, sous_maillages, compte)
+    if not triangles:
+        raise _UabeaErreur("mesh : aucun triangle valide")
+    return {"nom": objet.get("nom") or f"Mesh #{objet['path_id']}",
+            "sommets": positions, "uvs": uvs, "normales": normales,
+            "triangles": triangles, "indices": len(indices),
+            "sous_maillages": len(sous_maillages) or 1,
+            "source": source, "avertissements": avertissements}
+
+def _uabea_sous_maillages_champs(champs):
+    sortie = []
+    for sous in champs.get("m_SubMeshes") or []:
+        if not isinstance(sous, dict):
+            continue
+        def lire(*cles):
+            for cle in cles:
+                if cle in sous:
+                    return sous[cle]
+            return 0
+        sortie.append({
+            "firstByte": lire("firstByte", "m_FirstByte"),
+            "indexCount": lire("indexCount", "m_IndexCount"),
+            "topology": lire("topology", "m_Topology"),
+            "baseVertex": lire("baseVertex", "m_BaseVertex")})
+    return sortie
+
+def _uabea_parser_mesh(modele, objet):
+    """Mesh décodé pour le Previewer (cache par payload)."""
+    cache = objet.get("_mesh_preview_cache")
+    cle_cache = (id(objet["payload"]), len(objet["payload"]))
+    if cache and cache[0] == cle_cache:
+        if cache[1] is None:
+            raise _UabeaErreur(cache[2])
+        return cache[1]
+    try:
+        resultat = _uabea_parser_mesh_reel(modele, objet)
+    except Exception as e:
+        objet["_mesh_preview_cache"] = (cle_cache, None, str(e))
+        raise
+    objet["_mesh_preview_cache"] = (cle_cache, resultat, "")
+    return resultat
+
+def _uabea_parser_mesh_reel(modele, objet):
+    sf = objet["sf"]
+    endian = sf["endian"]
+    _uabea_decoder_objet(sf, objet, complet=True)
+    champs = objet.get("champs") or {}
+    if champs.get("m_MeshCompression"):
+        raise _UabeaErreur(
+            "mesh compressé (m_MeshCompression) : sommets non "
+            "décodés par ColaNet")
+    sous_maillages = _uabea_sous_maillages_champs(champs)
+    index_format = int(champs.get("m_IndexFormat") or 0)
+    # ── Avec arbre de types ────────────────────────────────────────
+    vertex_data = champs.get("m_VertexData") or {}
+    if isinstance(vertex_data, dict) and vertex_data.get("m_VertexCount"):
+        compte = int(vertex_data["m_VertexCount"])
+        canaux = []
+        for canal in vertex_data.get("m_Channels") or []:
+            if isinstance(canal, dict):
+                canaux.append({
+                    "stream": int(canal.get("stream",
+                                            canal.get("m_Stream", 0)) or 0),
+                    "offset": int(canal.get("offset",
+                                            canal.get("m_Offset", 0)) or 0),
+                    "format": int(canal.get("format",
+                                            canal.get("m_Format", 0)) or 0),
+                    "dimension": int(canal.get(
+                        "dimension", canal.get("m_Dimension", 0)) or 0)})
+        spans = objet.get("_spans") or {}
+        def octets_span(chemin):
+            span = spans.get(chemin) or {}
+            if "data_offset" in span:
+                debut = span["data_offset"]
+                return objet["payload"][debut:debut
+                                       + span.get("data_taille", 0)]
+            return b""
+        index_buffer = octets_span((("m_IndexBuffer", None),))
+        vertex_buffer = octets_span(
+            (("m_VertexData", None), ("m_DataSize", None))) or \
+            octets_span((("m_VertexData", None), ("m_Data", None)))
+        if index_buffer and vertex_buffer and canaux:
+            return _uabea_mesh_depuis_buffers(
+                objet, index_buffer, vertex_buffer, compte, canaux,
+                index_format, [dict(s) for s in sous_maillages],
+                "arbre de types")
+    # ── Sans arbre : recherche validée index + vertex data ─────────
+    payload = objet["payload"]
+    # Sous-maillages heuristiques : après m_Name
+    if not sous_maillages:
+        _nom, pos = _uabea_lire_chaine(payload, 0, endian)
+        if pos and pos + 4 <= len(payload):
+            compte_sous = struct.unpack(
+                endian + "i", payload[pos:pos + 4])[0]
+            if 0 < compte_sous <= 256 and \
+                    pos + 4 + compte_sous * 48 <= len(payload):
+                for i in range(compte_sous):
+                    base = pos + 4 + i * 48
+                    valeurs = struct.unpack(
+                        endian + "IiIiII", payload[base:base + 24])
+                    sous_maillages.append({
+                        "firstByte": valeurs[0],
+                        "indexCount": valeurs[1],
+                        "topology": valeurs[2],
+                        "baseVertex": valeurs[3]})
+    meilleur = None
+    for pos in range(0, len(payload) - 16, 4):
+        index_taille = struct.unpack(endian + "i", payload[pos:pos + 4])[0]
+        if index_taille < 6 or index_taille > len(payload):
+            continue
+        debut_vertex = (pos + 4 + index_taille + 3) // 4 * 4
+        if debut_vertex + 8 > len(payload):
+            continue
+        compte, nb_canaux = struct.unpack(
+            endian + "Ii", payload[debut_vertex:debut_vertex + 8])
+        if not 3 <= compte <= 2_000_000 or not 1 <= nb_canaux <= 14:
+            continue
+        debut_canaux = debut_vertex + 8
+        if debut_canaux + nb_canaux * 4 + 4 > len(payload):
+            continue
+        canaux = []
+        valide = True
+        for i in range(nb_canaux):
+            stream, offset, format_id, dimension = payload[
+                debut_canaux + i * 4:debut_canaux + i * 4 + 4]
+            if stream > 3 or offset > 128 or format_id > 11 \
+                    or dimension > 4:
+                valide = False
+                break
+            canaux.append({"stream": stream, "offset": offset,
+                           "format": format_id, "dimension": dimension})
+        if not valide or not canaux or canaux[0]["dimension"] != 3:
+            continue
+        debut_data = debut_canaux + nb_canaux * 4
+        data_taille = struct.unpack(
+            endian + "i", payload[debut_data:debut_data + 4])[0]
+        if data_taille < compte * 12 or \
+                debut_data + 4 + data_taille > len(payload) + 16:
+            continue
+        # Taille attendue depuis les canaux
+        streams = {}
+        for canal in canaux:
+            if canal["dimension"]:
+                taille, _c = _UABEA_FORMATS_VERTEX.get(
+                    canal["format"], (4, "f"))
+                streams[canal["stream"]] = max(
+                    streams.get(canal["stream"], 0),
+                    canal["offset"] + canal["dimension"] * taille)
+        attendu = sum(compte * s for s in streams.values())
+        attendu_aligne = sum(
+            (compte * s + 15) // 16 * 16 for s in streams.values())
+        if data_taille not in (attendu, attendu_aligne) and \
+                abs(data_taille - attendu) > 64:
+            continue
+        index_buffer = payload[pos + 4:pos + 4 + index_taille]
+        # Format d'index déduit : indices < nombre de sommets
+        format_trouve = None
+        for fmt, taille_idx in ((0, 2), (1, 4)):
+            if index_taille % taille_idx:
+                continue
+            nb = index_taille // taille_idx
+            code = "H" if fmt == 0 else "I"
+            indices = struct.unpack(
+                endian + f"{nb}{code}", index_buffer[:nb * taille_idx])
+            if indices and max(indices) < compte + 65536:
+                format_trouve = fmt
+                break
+        if format_trouve is None:
+            continue
+        score = compte + len(canaux) * 1000
+        if meilleur is None or score > meilleur[0]:
+            meilleur = (score, index_buffer,
+                        payload[debut_data + 4:
+                                debut_data + 4 + data_taille],
+                        compte, canaux, format_trouve)
+    if meilleur is not None:
+        _score, index_buffer, vertex_buffer, compte, canaux, fmt = \
+            meilleur
+        return _uabea_mesh_depuis_buffers(
+            objet, index_buffer, vertex_buffer, compte, canaux, fmt,
+            [dict(s) for s in sous_maillages],
+            "payload Mesh (sans arbre de types)")
+    # Données en .resS (m_StreamData) ?
+    for ressource in modele.get("ressources", []):
+        nom_res = ressource["nom"].lower()
+        if nom_res.endswith(".ress") or ".ress" in nom_res:
+            raise _UabeaErreur(
+                "mesh en streaming (.resS) ou compressé : sommets "
+                "non retrouvés dans le payload")
+    raise _UabeaErreur(
+        "mesh non décodé : sommets/triangles introuvables "
+        "(mesh compressé, streaming .resS, ou format inconnu)")
+
+def _uabea_materiau_apercu(modele, renderer):
+    """(nom, couleur RGB 0-1, objet texture ou None) du renderer."""
+    if renderer is None:
+        return "", (0.85, 0.85, 0.85), None
+    _uabea_decoder_objet(renderer["sf"], renderer, complet=True)
+    champs = renderer.get("champs") or {}
+    materiaux = []
+    for valeur in champs.get("m_Materials") or []:
+        if isinstance(valeur, dict) and "$pptr" in valeur:
+            cible = _uabea_resoudre_pptr_modele(
+                modele, renderer, valeur.get("file", 0),
+                valeur["$pptr"], charger=True)
+            if cible is not None and cible["class_id"] == 21:
+                materiaux.append(cible)
+    if not materiaux:
+        # Sans arbre : PPtr du payload qui résolvent en Material
+        payload = renderer["payload"]
+        for pos in range(12, len(payload) - 11, 4):
+            lu = _uabea_pptr_brut(payload, pos, renderer["sf"]["endian"])
+            if lu and lu[1] and 0 <= lu[0] <= 64:
+                cible = _uabea_resoudre_pptr_modele(
+                    modele, renderer, lu[0], lu[1], charger=True)
+                if cible is not None and cible["class_id"] == 21 \
+                        and cible not in materiaux:
+                    materiaux.append(cible)
+    if not materiaux:
+        return "", (0.85, 0.85, 0.85), None
+    materiau = materiaux[0]
+    _uabea_decoder_objet(materiau["sf"], materiau, complet=True)
+    couleur = (0.85, 0.85, 0.85)
+    texture = None
+    # Arbre de types : m_SavedProperties m_Colors / m_TexEnvs
+    def parcourir(valeur):
+        nonlocal couleur, texture
+        if isinstance(valeur, dict):
+            premier = valeur.get("first")
+            second = valeur.get("second")
+            if premier in ("_Color", "_BaseColor") and \
+                    isinstance(second, dict):
+                couleur = tuple(
+                    max(0.0, min(1.0, float(second.get(cle, 0.85))))
+                    for cle in ("r", "g", "b"))
+            if premier in ("_MainTex", "_BaseMap") and \
+                    isinstance(second, dict):
+                ptr = second.get("m_Texture") or {}
+                if isinstance(ptr, dict) and ptr.get("$pptr"):
+                    texture = _uabea_resoudre_pptr_modele(
+                        modele, materiau, ptr.get("file", 0),
+                        ptr["$pptr"], charger=True)
+            for sous in valeur.values():
+                parcourir(sous)
+        elif isinstance(valeur, list):
+            for sous in valeur:
+                parcourir(sous)
+    parcourir(materiau.get("champs") or {})
+    if texture is None:
+        # Sans arbre : PPtr du payload qui résolvent en Texture2D,
+        # couleur après la chaîne "_Color"/"_BaseColor"
+        payload = materiau["payload"]
+        for pos in range(0, len(payload) - 11, 4):
+            lu = _uabea_pptr_brut(payload, pos, materiau["sf"]["endian"])
+            if lu and lu[1] and 0 <= lu[0] <= 64:
+                cible = _uabea_resoudre_pptr_modele(
+                    modele, materiau, lu[0], lu[1], charger=True)
+                if cible is not None and cible["class_id"] in (28, 213):
+                    texture = cible
+                    break
+        for marqueur in (b"_Color", b"_BaseColor"):
+            pos = payload.find(marqueur)
+            if pos >= 0:
+                # pair<string, Color> : chaîne alignée puis RGBA float
+                debut = (pos + len(marqueur) + 3) // 4 * 4
+                if debut + 16 <= len(payload):
+                    valeurs = struct.unpack(
+                        materiau["sf"]["endian"] + "4f",
+                        payload[debut:debut + 16])
+                    if all(0.0 <= v <= 4.0 for v in valeurs):
+                        couleur = tuple(
+                            max(0.0, min(1.0, v)) for v in valeurs[:3])
+                break
+    return materiau.get("nom") or "Material", couleur, texture
+
+def _uabea_matrice_transform(transform):
+    """Matrice 3x4 locale (position, quaternion, échelle)."""
+    champs = (transform.get("champs") or {}) if transform else {}
+    pos = champs.get("m_LocalPosition") or {}
+    rot = champs.get("m_LocalRotation") or {}
+    ech = champs.get("m_LocalScale") or {}
+    if not pos and transform is not None and \
+            len(transform["payload"]) >= 52:
+        endian = transform["sf"]["endian"]
+        q = struct.unpack(endian + "4f", transform["payload"][12:28])
+        p = struct.unpack(endian + "3f", transform["payload"][28:40])
+        s = struct.unpack(endian + "3f", transform["payload"][40:52])
+        rot = dict(zip("xyzw", q)); pos = dict(zip("xyz", p))
+        ech = dict(zip("xyz", s))
+    x, y, z = (float(pos.get(cle, 0) or 0) for cle in "xyz")
+    qx, qy, qz, qw = (float(rot.get(cle, 0) or 0) for cle in "xyzw")
+    if qw == 0 and qx == qy == qz == 0:
+        qw = 1.0
+    norme = (qx * qx + qy * qy + qz * qz + qw * qw) ** 0.5 or 1.0
+    qx, qy, qz, qw = qx / norme, qy / norme, qz / norme, qw / norme
+    sx, sy, sz = (float(ech.get(cle, 1) or 0) or 1.0 for cle in "xyz")
+    r = (
+        (1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qz * qw),
+         2 * (qx * qz + qy * qw)),
+        (2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz),
+         2 * (qy * qz - qx * qw)),
+        (2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw),
+         1 - 2 * (qx * qx + qy * qy)))
+    return ((r[0][0] * sx, r[0][1] * sy, r[0][2] * sz, x),
+            (r[1][0] * sx, r[1][1] * sy, r[1][2] * sz, y),
+            (r[2][0] * sx, r[2][1] * sy, r[2][2] * sz, z))
+
+def _uabea_matrice_produit(a, b):
+    sortie = []
+    for i in range(3):
+        ligne = []
+        for j in range(3):
+            ligne.append(sum(a[i][k] * b[k][j] for k in range(3)))
+        ligne.append(sum(a[i][k] * b[k][3] for k in range(3)) + a[i][3])
+        sortie.append(tuple(ligne))
+    return tuple(sortie)
+
+def _uabea_modele_3d_selection(modele, index):
+    """Modèle 3D de l'objet cliqué (+ enfants), ou None.
+
+    Retourne {nom, parties:[{sommets, uvs, triangles, couleur,
+    texture, materiau, mesh}], sommets, triangles, avertissements}
+    """
+    objet = modele["objets"][index]
+    hierarchie = modele.get("hierarchie") or \
+        _uabea_construire_hierarchie(modele)
+    parties = []
+    avertissements = []
+    def ajouter_partie(mesh_objet, renderer, matrice, nom_go):
+        mesh = _uabea_parser_mesh(modele, mesh_objet)
+        sommets = []
+        for p in mesh["sommets"]:
+            sommets.append(tuple(
+                matrice[i][0] * p[0] + matrice[i][1] * p[1]
+                + matrice[i][2] * p[2] + matrice[i][3]
+                for i in range(3)))
+        nom_mat, couleur, texture = _uabea_materiau_apercu(
+            modele, renderer)
+        parties.append({
+            "nom": nom_go, "mesh": mesh["nom"], "sommets": sommets,
+            "uvs": mesh.get("uvs"), "triangles": mesh["triangles"],
+            "couleur": couleur, "texture": texture,
+            "materiau": nom_mat, "source": mesh["source"]})
+        avertissements.extend(mesh.get("avertissements") or [])
+    if objet["class_id"] == 43:
+        identite = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0))
+        ajouter_partie(objet, None, identite, objet.get("nom") or "Mesh")
+        nom_racine = objet.get("nom") or "Mesh"
+    else:
+        try:
+            index_go, go = _uabea_trouver_go(modele, index)
+        except Exception:
+            return None
+        nom_racine = go.get("nom") or "(sans nom)"
+        # Entrées GO + descendants, matrices relatives à la racine
+        fichier_info = None
+        for fichier in hierarchie.get("fichiers", []):
+            if go["path_id"] in fichier["info"]:
+                fichier_info = fichier["info"]
+                break
+        if fichier_info is None:
+            return None
+        pile = [(go["path_id"], ((1, 0, 0, 0), (0, 1, 0, 0),
+                                 (0, 0, 1, 0)), True)]
+        vus = set()
+        while pile and len(parties) < 64:
+            path_id, matrice_parent, racine = pile.pop()
+            if path_id in vus or path_id not in fichier_info:
+                continue
+            vus.add(path_id)
+            entree = fichier_info[path_id]
+            matrice_locale = _uabea_matrice_transform(
+                entree.get("transform"))
+            matrice = matrice_locale if racine else \
+                _uabea_matrice_produit(matrice_parent, matrice_locale)
+            # Racine : on garde sa rotation/échelle, pas sa position
+            if racine:
+                matrice = tuple(
+                    (ligne[0], ligne[1], ligne[2], 0.0)
+                    for ligne in matrice)
+            mesh_objet = None
+            renderer = None
+            for comp in entree["composants"]:
+                if comp["class_id"] in (23, 137):
+                    renderer = comp
+                if comp["class_id"] in (33, 137):
+                    _uabea_decoder_objet(comp["sf"], comp, complet=True)
+                    ptr = (comp.get("champs") or {}).get("m_Mesh") or {}
+                    if isinstance(ptr, dict) and ptr.get("$pptr"):
+                        mesh_objet = _uabea_resoudre_pptr_modele(
+                            modele, comp, ptr.get("file", 0),
+                            ptr["$pptr"], charger=True)
+                    if mesh_objet is None and \
+                            len(comp["payload"]) >= 24:
+                        lu = _uabea_pptr_brut(
+                            comp["payload"], 12, comp["sf"]["endian"])
+                        if lu and lu[1]:
+                            mesh_objet = _uabea_resoudre_pptr_modele(
+                                modele, comp, lu[0], lu[1],
+                                charger=True)
+            if mesh_objet is not None and mesh_objet["class_id"] == 43:
+                try:
+                    ajouter_partie(mesh_objet, renderer, matrice,
+                                   entree["objet"].get("nom") or "")
+                except Exception as e:
+                    avertissements.append(
+                        f"{entree['objet'].get('nom') or 'objet'} : {e}")
+            for enfant_id in reversed(entree.get("enfants") or []):
+                pile.append((enfant_id, matrice, False))
+    if not parties:
+        return None
+    return {"nom": nom_racine, "parties": parties,
+            "sommets": sum(len(p["sommets"]) for p in parties),
+            "triangles": sum(len(p["triangles"]) for p in parties),
+            "avertissements": avertissements}
+
+# ── Ajouter / retirer un script MonoBehaviour sur un GameObject ────────
+def _uabea_md4(data):
+    """MD4 pur Python (hashes de types Unity), 16 octets."""
+    def rotl(v, n):
+        return ((v << n) | (v >> (32 - n))) & 0xFFFFFFFF
+    def f(x, y, z): return (x & y) | (~x & z)
+    def g(x, y, z): return (x & y) | (x & z) | (y & z)
+    def h(x, y, z): return x ^ y ^ z
+    message = bytearray(data)
+    longueur_bits = len(data) * 8
+    message.append(0x80)
+    while len(message) % 64 != 56:
+        message.append(0)
+    message += struct.pack("<Q", longueur_bits)
+    a, b, c, d = 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476
+    for bloc in range(0, len(message), 64):
+        x = list(struct.unpack_from("<16I", message, bloc))
+        aa, bb, cc, dd = a, b, c, d
+        for i, s in enumerate((3, 7, 11, 19) * 4):
+            k = i
+            if i % 4 == 0:
+                a = rotl((a + f(b, c, d) + x[k]) & 0xFFFFFFFF, s)
+            elif i % 4 == 1:
+                d = rotl((d + f(a, b, c) + x[k]) & 0xFFFFFFFF, s)
+            elif i % 4 == 2:
+                c = rotl((c + f(d, a, b) + x[k]) & 0xFFFFFFFF, s)
+            else:
+                b = rotl((b + f(c, d, a) + x[k]) & 0xFFFFFFFF, s)
+        for i, s in enumerate((3, 5, 9, 13) * 4):
+            k = (i % 4) * 4 + i // 4
+            if i % 4 == 0:
+                a = rotl((a + g(b, c, d) + x[k] + 0x5A827999) & 0xFFFFFFFF, s)
+            elif i % 4 == 1:
+                d = rotl((d + g(a, b, c) + x[k] + 0x5A827999) & 0xFFFFFFFF, s)
+            elif i % 4 == 2:
+                c = rotl((c + g(d, a, b) + x[k] + 0x5A827999) & 0xFFFFFFFF, s)
+            else:
+                b = rotl((b + g(c, d, a) + x[k] + 0x5A827999) & 0xFFFFFFFF, s)
+        for i, s in enumerate((3, 9, 11, 15) * 4):
+            k = (0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15)[i]
+            if i % 4 == 0:
+                a = rotl((a + h(b, c, d) + x[k] + 0x6ED9EBA1) & 0xFFFFFFFF, s)
+            elif i % 4 == 1:
+                d = rotl((d + h(a, b, c) + x[k] + 0x6ED9EBA1) & 0xFFFFFFFF, s)
+            elif i % 4 == 2:
+                c = rotl((c + h(d, a, b) + x[k] + 0x6ED9EBA1) & 0xFFFFFFFF, s)
+            else:
+                b = rotl((b + h(c, d, a) + x[k] + 0x6ED9EBA1) & 0xFFFFFFFF, s)
+        a = (a + aa) & 0xFFFFFFFF; b = (b + bb) & 0xFFFFFFFF
+        c = (c + cc) & 0xFFFFFFFF; d = (d + dd) & 0xFFFFFFFF
+    return struct.pack("<4I", a, b, c, d)
+
+def _uabea_chaine_unity(texte, endian):
+    brut = str(texte or "").encode("utf-8")
+    return (struct.pack(endian + "i", len(brut)) + brut
+            + b"\x00" * ((-len(brut)) % 4))
+
+def _uabea_version_unity_tuple(sf):
+    morceaux = re.findall(r"\d+", sf.get("unity_version") or "")
+    return tuple(int(x) for x in morceaux[:3]) or (2020, 3, 0)
+
+def _uabea_payload_monoscript(info, sf, template=b""):
+    """Payload MonoScript : template du jeu si dispo, sinon construit."""
+    endian = sf["endian"]
+    classe = info.get("classe") or ""
+    namespace = info.get("namespace") or ""
+    assembly = info.get("assembly") or "Assembly-CSharp.dll"
+    if template:
+        nom, fin_nom = _uabea_lire_chaine(template, 0, endian)
+        if fin_nom > 0:
+            # Retrouver class/namespace/assembly du template pour
+            # conserver execution order + properties hash + queue.
+            for saut in (20, 24, 4, 8, 0):
+                curseur = fin_nom + saut
+                chaines = []; positions = []
+                for _ in range(3):
+                    positions.append(curseur)
+                    texte, curseur2 = _uabea_lire_chaine(
+                        template, curseur, endian)
+                    if curseur2 == curseur:
+                        if curseur + 4 <= len(template) and struct.unpack(
+                                endian + "i",
+                                template[curseur:curseur + 4])[0] == 0:
+                            chaines.append(""); curseur += 4; continue
+                        break
+                    chaines.append(texte); curseur = curseur2
+                if len(chaines) == 3 and chaines[0]:
+                    milieu = template[fin_nom:positions[0]]
+                    queue = template[curseur:]
+                    return (_uabea_chaine_unity(classe, endian) + milieu
+                            + _uabea_chaine_unity(classe, endian)
+                            + _uabea_chaine_unity(namespace, endian)
+                            + _uabea_chaine_unity(assembly, endian)
+                            + queue)
+    version = _uabea_version_unity_tuple(sf)
+    payload = bytearray(_uabea_chaine_unity(classe, endian))
+    if version >= (3, 4):
+        payload += struct.pack(endian + "i", 0)  # execution order
+        if version < (5,):
+            payload += struct.pack(endian + "I", 0)
+        else:
+            payload += _uabea_md4(
+                f"{assembly}|{namespace}|{classe}".encode("utf-8"))
+    payload += _uabea_chaine_unity(classe, endian)
+    if version >= (3,):
+        payload += _uabea_chaine_unity(namespace, endian)
+    if version >= (1, 5):
+        payload += _uabea_chaine_unity(assembly, endian)
+        if version < (2018, 2):
+            payload.append(0)  # is editor script
+    return bytes(payload)
+
+def _uabea_encoder_defaut_schema(type_sig, endian, asm, profondeur=0):
+    """Octets par défaut (zéro/vide/null) d'un champ du schéma .NET."""
+    if profondeur > 24:
+        raise _UabeaErreur("schéma script trop profond")
+    kind = type_sig.get("kind")
+    if kind == "prim":
+        type_nom = type_sig["type"]
+        if type_nom == "string":
+            return _uabea_chaine_unity("", endian)
+        if type_nom == "object":
+            raise _UabeaErreur("champ object : valeur par défaut inconnue")
+        code, taille = _UABEA_PRIMITIFS[type_nom]
+        return struct.pack(endian + code, 0)
+    if kind == "vector":
+        return struct.pack(endian + "i", 0)
+    if kind in ("class", "valuetype"):
+        nom = type_sig.get("nom") or ""
+        namespace = type_sig.get("namespace") or ""
+        args = type_sig.get("args") or []
+        if nom in ("List", "IList", "IReadOnlyList") and args:
+            return struct.pack(endian + "i", 0)
+        if nom in _UABEA_STRUCTS_UNITY:
+            return b"".join(
+                _uabea_encoder_defaut_schema(
+                    {"kind": "prim", "type": type_champ}, endian, asm,
+                    profondeur + 1)
+                for _nom_champ, type_champ in _UABEA_STRUCTS_UNITY[nom])
+        if nom == "Bounds":
+            return b"\x00" * 24
+        if nom == "AnimationCurve":
+            return struct.pack(endian + "iiii", 0, 0, 0, 0)
+        if nom == "Guid" and namespace == "System":
+            return b"\x00" * 16
+        if nom in ("DateTime", "TimeSpan") and namespace == "System":
+            return struct.pack(endian + "q", 0)
+        if kind == "valuetype" and type_sig.get("rid") and asm is not None:
+            typedefs = asm.tables.get(2, [])
+            rid = type_sig["rid"]
+            if 1 <= rid <= len(typedefs):
+                debut = typedefs[rid - 1][4]
+                fin = (typedefs[rid][4] if rid < len(typedefs)
+                       else len(asm.tables.get(4, [])) + 1)
+                for rid_champ in range(debut, fin):
+                    _flags, nom_champ, signature = \
+                        asm.tables[4][rid_champ - 1]
+                    if nom_champ == "value__" and signature[:1] == b"\x06":
+                        type_enum, _p = asm._lire_type_sig(signature, 1)
+                        return _uabea_encoder_defaut_schema(
+                            type_enum, endian, asm, profondeur + 1)
+        if type_sig.get("rid") and asm is not None and \
+                namespace not in ("UnityEngine", "TMPro"):
+            champs_nested = asm.champs_serialises(namespace, nom)
+            if champs_nested is not None:
+                return b"".join(
+                    _uabea_encoder_defaut_schema(
+                        type_champ, endian, asm, profondeur + 1)
+                    for _nom_champ, type_champ in champs_nested)
+        # Référence Unity : PPtr null
+        return struct.pack(endian + "iq", 0, 0)
+    if kind == "struct_libre":
+        return b"".join(
+            _uabea_encoder_defaut_schema(
+                type_champ, endian, asm, profondeur + 1)
+            for _nom_champ, type_champ in type_sig["champs"])
+    raise _UabeaErreur(f"type de champ script non pris en charge : {kind}")
+
+def _uabea_encoder_defaut_typetree(noeud, endian, profondeur=0):
+    """Octets par défaut d'un nœud d'arbre de types."""
+    if profondeur > 64:
+        raise _UabeaErreur("arbre de types trop profond")
+    type_nom = noeud["type"]; enfants = noeud["enfants"]
+    if type_nom in _UABEA_PRIMITIFS:
+        code, _taille = _UABEA_PRIMITIFS[type_nom]
+        valeur = struct.pack(endian + code, 0)
+    elif type_nom == "string":
+        valeur = _uabea_chaine_unity("", endian)
+    elif type_nom == "TypelessData":
+        valeur = struct.pack(endian + "i", 0)
+    elif type_nom in ("vector", "staticvector", "set", "dynamic_array",
+                      "Array", "map") or (
+            enfants and enfants[0]["type"] == "Array"):
+        valeur = struct.pack(endian + "i", 0)
+    elif type_nom.startswith("PPtr<") or type_nom == "PPtr":
+        valeur = struct.pack(endian + "iq", 0, 0)
+    elif enfants:
+        valeur = b"".join(
+            _uabea_encoder_defaut_typetree(enfant, endian, profondeur + 1)
+            for enfant in enfants)
+    elif noeud.get("taille", 0) > 0:
+        valeur = b"\x00" * noeud["taille"]
+    else:
+        valeur = b""
+    if noeud.get("meta", 0) & 0x4000:
+        valeur += b"\x00" * ((-len(valeur)) % 4)
+    return valeur
+
+def _uabea_go_layout_composants(modele, go):
+    """(pas, compte, chemins) de m_Component d'un GameObject."""
+    sf = go["sf"]; endian = sf["endian"]
+    _uabea_decoder_objet(sf, go, complet=True)
+    payload = go["payload"]
+    if len(payload) < 4:
+        raise _UabeaErreur("GameObject illisible (m_Component absent)")
+    compte = struct.unpack(endian + "i", payload[:4])[0]
+    if not 0 <= compte <= 512:
+        raise _UabeaErreur("m_Component du GameObject illisible")
+    chemins = _uabea_liste_pptr((go.get("champs") or {}).get("m_Component"))
+    path_ids = {o["path_id"] for o in sf["objets"]}
+    for pas in (12, 16):
+        if 4 + compte * pas > len(payload):
+            continue
+        lus = []
+        for i in range(compte):
+            base = 4 + i * pas + (4 if pas == 16 else 0)
+            lu = _uabea_pptr_brut(payload, base, endian)
+            if lu and lu[0] == 0 and lu[1] in path_ids:
+                lus.append(lu[1])
+        if len(lus) == compte and (not chemins or lus == chemins):
+            return pas, compte, lus
+    if compte == 0:
+        # Pas déduit d'un autre GameObject du même fichier, sinon 12
+        # (ComponentPair moderne = PPtr seul).
+        for autre in sf["objets"]:
+            if autre["class_id"] == 1 and autre is not go:
+                try:
+                    pas, autre_compte, _lus = \
+                        _uabea_go_layout_composants(modele, autre)
+                except Exception:
+                    continue
+                if autre_compte:
+                    return pas, 0, []
+        return 12, 0, []
+    raise _UabeaErreur(
+        "m_Component du GameObject non reconnu : ajout refusé "
+        "plutôt que risquer de corrompre la scène")
+
+def _uabea_go_ajouter_composant(modele, go, path_id):
+    pas, compte, chemins = _uabea_go_layout_composants(modele, go)
+    if path_id in chemins:
+        return
+    endian = go["sf"]["endian"]
+    entree = b""
+    if pas == 16:
+        entree += struct.pack(endian + "i", 114)
+    entree += struct.pack(endian + "iq", 0, path_id)
+    payload = bytearray(go["payload"])
+    position = 4 + compte * pas
+    payload[position:position] = entree
+    struct.pack_into(endian + "i", payload, 0, compte + 1)
+    go["payload"] = bytes(payload)
+    go["modifie"] = True
+    go["_decode_complet"] = False
+    _uabea_decoder_objet(go["sf"], go, complet=True)
+
+def _uabea_go_retirer_composant(modele, go, path_id):
+    pas, compte, chemins = _uabea_go_layout_composants(modele, go)
+    if path_id not in chemins:
+        return False
+    endian = go["sf"]["endian"]
+    index = chemins.index(path_id)
+    payload = bytearray(go["payload"])
+    debut = 4 + index * pas
+    del payload[debut:debut + pas]
+    struct.pack_into(endian + "i", payload, 0, compte - 1)
+    go["payload"] = bytes(payload)
+    go["modifie"] = True
+    go["_decode_complet"] = False
+    _uabea_decoder_objet(go["sf"], go, complet=True)
+    return True
+
+def _uabea_assembly_norm(assembly):
+    """Assembly comparable : « Assembly-CSharp » == « Assembly-CSharp.dll ».
+
+    Le MonoScript stocke souvent le nom sans .dll, le catalogue
+    Managed avec : sans normalisation, la même classe se dédoublait
+    et l'instance existante n'était pas rattachée à l'entrée choisie.
+    """
+    nom = os.path.basename((assembly or "").replace("\\", "/")).lower()
+    return nom[:-4] if nom.endswith(".dll") else nom
+
+def _uabea_cle_script(info):
+    return (_uabea_assembly_norm(info.get("assembly")),
+            (info.get("namespace") or "").lower(),
+            (info.get("classe") or "").lower())
+
+def _uabea_script_compatible(info, cible):
+    """Même classe, namespace/assembly égaux ou inconnus d'un côté."""
+    if not info.get("classe") or not cible.get("classe"):
+        return False
+    if info["classe"].lower() != cible["classe"].lower():
+        return False
+    ns_a = (info.get("namespace") or "").lower()
+    ns_b = (cible.get("namespace") or "").lower()
+    if ns_a and ns_b and ns_a != ns_b:
+        return False
+    asm_a = _uabea_assembly_norm(info.get("assembly"))
+    asm_b = _uabea_assembly_norm(cible.get("assembly"))
+    return not asm_a or not asm_b or asm_a == asm_b
+
+def _uabea_instance_custom(objet):
+    debut = _uabea_script_debut_custom(objet)
+    if debut is None:
+        return None
+    return bytes(objet["payload"][debut:])
+
+def _uabea_chercher_instance_script(modele, info, choix=None,
+                                    fichier_cible=""):
+    """Instance existante de la même classe, tous levels/objets.
+
+    Cherche dans le modèle (levels lazy matérialisés), par
+    script_info compatible OU par référence MonoScript (PathID du
+    choix, même si script_info n'est pas résolu), puis dans les
+    fichiers voisins d'un level ouvert seul (autres levels,
+    globalgamemanagers, sharedassets, resources).
+    Retourne (custom_bytes, source) ou None. Ne lève jamais :
+    si une instance est trouvée, l'ajout ne doit pas refuser.
+    """
+    ref = (choix or {}).get("_monoscript_ref") or {}
+    ref_path = ref.get("path_id")
+    trouves = []
+    def examiner(objet, source_fichier):
+        if objet["class_id"] != 114:
+            return
+        if not objet.get("champs"):
+            try:
+                _uabea_decoder_objet(objet["sf"], objet, complet=True)
+            except Exception:
+                pass
+        custom = _uabea_instance_custom(objet)
+        if custom is None:
+            return
+        ok = _uabea_script_compatible(
+            objet.get("script_info") or {}, info)
+        if not ok and ref_path:
+            champs = objet.get("champs") or {}
+            script = champs.get("m_Script") or {}
+            if isinstance(script, dict) and \
+                    script.get("$pptr") == ref_path:
+                ok = True
+            if not ok:
+                sf = objet.get("sf") or {}
+                types = sf.get("types") or []
+                type_id = objet.get("type_id", -1)
+                if 0 <= type_id < len(types):
+                    idx = types[type_id].get("script_index", -1)
+                    scripts = sf.get("script_types") or []
+                    if 0 <= idx < len(scripts) and \
+                            scripts[idx].get("path_id") == ref_path:
+                        ok = True
+        if ok:
+            trouves.append((custom,
+                            f"{source_fichier} PathID "
+                            f"{objet['path_id']}"))
+    try:
+        _uabea_assurer_tout(modele)
+    except Exception:
+        pass
+    try:
+        _uabea_annoter_scripts(modele, enrichir=False)
+    except Exception:
+        pass
+    for sf in modele.get("serialized", []):
+        if sf.get("lazy"):
+            continue
+        for objet in sf.get("objets", []):
+            try:
+                examiner(objet, objet.get("fichier") or sf.get("nom", ""))
+            except Exception:
+                continue
+    if not trouves and modele.get("bundle") is None:
+        monoscripts = [o for o in modele.get("objets", [])
+                       if o["class_id"] == 115]
+        for voisin in modele.get("voisins", []):
+            nom = os.path.basename(voisin).lower()
+            if os.path.abspath(voisin) == os.path.abspath(
+                    modele.get("chemin") or ""):
+                continue
+            if not (nom.startswith("globalgamemanagers")
+                    or nom.startswith("sharedassets")
+                    or nom.startswith("resources")
+                    or nom.startswith("level")):
+                continue
+            try:
+                if os.path.getsize(voisin) > 512 * 1024 * 1024:
+                    continue
+                with open(voisin, "rb") as f:
+                    data = f.read()
+                if data[:8] == b"UnityFS\x00":
+                    continue
+                sf = _uabea_lire_serialized(
+                    data, os.path.basename(voisin),
+                    decoder="structurel")
+            except Exception:
+                continue
+            sf["nom"] = os.path.basename(voisin)
+            for objet in sf["objets"]:
+                objet["sf"] = sf
+            temp = {"objets": sf["objets"] + monoscripts,
+                    "serialized": [sf], "chemin": voisin}
+            try:
+                _uabea_annoter_scripts(
+                    temp, enrichir=False,
+                    cibles=[o for o in sf["objets"]
+                            if o["class_id"] == 114])
+            except Exception:
+                pass
+            for objet in sf["objets"]:
+                try:
+                    examiner(objet, os.path.basename(voisin))
+                except Exception:
+                    continue
+            if trouves:
+                break
+    if not trouves:
+        return None
+    # Même fichier que la cible d'abord, valeurs non vides d'abord.
+    trouves.sort(key=lambda t: (
+        0 if fichier_cible and t[1].startswith(fichier_cible) else 1,
+        0 if t[0] else 1))
+    return trouves[0]
+
+def _uabea_defauts_il2cpp(noms, endian):
+    """Valeurs par défaut depuis les noms IL2CPP, types déduits.
+
+    global-metadata.dat donne les noms et l'ordre, pas les types :
+    on déduit du nom (…Id/…Name = string vide, …Items = liste
+    vide, …Object/…Prefab = PPtr null, position = Vector3 zéro,
+    couleur = Color, is…/has… = bool). Le reste = 4 octets à
+    zéro, qui valent string vide / int 0 / float 0 / liste vide.
+    Retourne (custom_bytes, [types déduits]).
+    """
+    morceaux = []
+    types = []
+    for nom in noms:
+        bas = (nom or "").lower()
+        if bas.endswith(("items", "objects", "list", "array",
+                         "children", "reasons", "times", "entries",
+                         "sprites", "textures", "sounds", "clips")):
+            morceaux.append(struct.pack(endian + "i", 0))
+            types.append("vector")
+        elif "color" in bas or "colour" in bas:
+            morceaux.append(b"\x00" * 16)
+            types.append("Color")
+        elif any(m in bas for m in ("position", "scale", "velocity",
+                                    "direction", "euler", "offset3")):
+            morceaux.append(b"\x00" * 12)
+            types.append("Vector3")
+        elif bas.endswith(("object", "prefab", "button", "image",
+                           "sprite", "material", "transform",
+                           "panel", "canvas", "slider", "toggle",
+                           "dropdown", "inputfield", "mesh",
+                           "renderer", "collider", "animator",
+                           "audiosource", "rigidbody")) or \
+                "gameobject" in bas:
+            morceaux.append(struct.pack(endian + "iq", 0, 0))
+            types.append("PPtr")
+        elif bas.startswith(("is", "has", "can", "use", "enable",
+                             "show", "allow", "should")) or \
+                bas.endswith(("enabled", "active", "visible")):
+            morceaux.append(b"\x00")
+            types.append("bool")
+        elif bas.endswith(("id", "name", "text", "title", "head",
+                           "label", "path", "url", "key",
+                           "username", "left", "right")):
+            morceaux.append(_uabea_chaine_unity("", endian))
+            types.append("string")
+        else:
+            morceaux.append(b"\x00" * 4)
+            types.append("int/float/string vide")
+    return b"".join(morceaux), types
+
+def _uabea_classes_script_disponibles(modele, progress=None):
+    """Catalogue des scripts ajoutables.
+
+    MonoScript existants (fichiers ouverts + voisins
+    globalgamemanagers/sharedassets/resources), instances déjà
+    présentes (template type/champs), classes MonoBehaviour des
+    assemblies Managed. À appeler hors thread UI (scan DLL).
+    """
+    _uabea_assurer_tout(modele, progress=progress)
+    catalogue = {}
+    def entree(info):
+        cle = _uabea_cle_script(info)
+        if not info.get("classe"):
+            return None
+        if cle not in catalogue:
+            catalogue[cle] = {
+                "classe": info.get("classe") or "",
+                "namespace": info.get("namespace") or "",
+                "assembly": info.get("assembly") or "",
+                "sources": [], "_monoscript_ref": None,
+                "_schema": None, "_instance_custom": None,
+                "_instance_source": "", "_il2cpp_noms": None,
+                "_type_template": None, "_monoscript_template": b"",
+                "_certain": True}
+        entree_catalogue = catalogue[cle]
+        # Fusion MonoScript (Assembly-CSharp) / Managed (.dll) /
+        # instance : compléter namespace/assembly manquants.
+        if not entree_catalogue["namespace"] and info.get("namespace"):
+            entree_catalogue["namespace"] = info["namespace"]
+        if not entree_catalogue["assembly"] and info.get("assembly"):
+            entree_catalogue["assembly"] = info["assembly"]
+        return entree_catalogue
+    def noter_instance(sf, objet):
+        info = objet.get("script_info") or {}
+        choix = entree(info)
+        if choix is None:
+            return
+        if "instance" not in choix["sources"]:
+            choix["sources"].append("instance")
+        debut = _uabea_script_debut_custom(objet)
+        if debut is not None and (
+                choix["_instance_custom"] is None
+                or (not choix["_instance_custom"]
+                    and debut < len(objet["payload"]))):
+            choix["_instance_custom"] = objet["payload"][debut:]
+            choix["_instance_source"] = (
+                f"{objet.get('fichier', '')} PathID "
+                f"{objet['path_id']}")
+        types = sf.get("types") or []
+        if choix["_type_template"] is None and \
+                0 <= objet["type_id"] < len(types):
+            type_lu = types[objet["type_id"]]
+            choix["_type_template"] = {
+                "raw": type_lu.get("_raw") or b"",
+                "version": sf["version"],
+                "enable_tree": bool(sf.get("enable_tree")),
+                "endian": sf["endian"],
+                "script_id": type_lu.get("script_id") or "",
+                "old_type_hash": type_lu.get("old_type_hash") or "",
+                "arbre": type_lu.get("arbre")}
+    def noter_monoscript(sf, objet, externe_chemin=""):
+        champs = objet.get("champs") or {}
+        info = {"classe": champs.get("m_ClassName") or objet["nom"],
+                "namespace": champs.get("m_Namespace", ""),
+                "assembly": champs.get("m_AssemblyName", "")}
+        choix = entree(info)
+        if choix is None:
+            return
+        if "MonoScript" not in choix["sources"]:
+            choix["sources"].append("MonoScript")
+        if choix["_monoscript_ref"] is None:
+            choix["_monoscript_ref"] = {
+                "fichier": objet["fichier"], "path_id": objet["path_id"],
+                "externe_chemin": externe_chemin}
+        if not choix["_monoscript_template"]:
+            choix["_monoscript_template"] = objet["payload"]
+    for sf in modele["serialized"]:
+        if sf.get("lazy"):
+            continue
+        for objet in sf["objets"]:
+            if objet["class_id"] == 115:
+                if objet.get("champs") is None:
+                    _uabea_decoder_objet(sf, objet, complet=True)
+                noter_monoscript(sf, objet)
+    _uabea_annoter_scripts(modele, enrichir=False)
+    for sf in modele["serialized"]:
+        if sf.get("lazy"):
+            continue
+        for objet in sf["objets"]:
+            if objet["class_id"] == 114:
+                noter_instance(sf, objet)
+    # Fichiers voisins (level ouvert seul : MonoScript dans
+    # globalgamemanagers / sharedassets / resources du dossier).
+    if modele.get("bundle") is None:
+        for voisin in modele.get("voisins", []):
+            nom = os.path.basename(voisin).lower()
+            if os.path.abspath(voisin) == os.path.abspath(
+                    modele.get("chemin") or ""):
+                continue
+            if not (nom.startswith("globalgamemanagers")
+                    or nom.startswith("sharedassets")
+                    or nom.startswith("resources")
+                    or nom.startswith("level")):
+                continue
+            if progress:
+                progress(f"⏳ UABEA : scripts de {os.path.basename(voisin)}…")
+            try:
+                with open(voisin, "rb") as f:
+                    data = f.read()
+                if data[:8] == b"UnityFS\x00":
+                    continue
+                sf = _uabea_lire_serialized(
+                    data, os.path.basename(voisin),
+                    decoder="structurel")
+            except Exception:
+                continue
+            sf["nom"] = os.path.basename(voisin)
+            for objet in sf["objets"]:
+                objet["sf"] = sf
+            temp = {"objets": sf["objets"], "serialized": [sf],
+                    "chemin": voisin}
+            for objet in sf["objets"]:
+                if objet["class_id"] == 115:
+                    noter_monoscript(sf, objet,
+                                     externe_chemin=os.path.basename(voisin))
+            _uabea_annoter_scripts(temp, enrichir=False)
+            for objet in sf["objets"]:
+                if objet["class_id"] == 114:
+                    noter_instance(sf, objet)
+    # Assemblies Managed : classes MonoBehaviour + schéma des champs.
+    recherche = _uabea_recherche_scripts(modele)
+    dlls = []
+    for dossier in recherche["managed"]:
+        for nom in _uabea_listdir_borne(dossier, 500):
+            if not nom.lower().endswith(".dll"):
+                continue
+            bas = nom.lower()
+            if bas.startswith(("unityengine", "unity.", "system",
+                               "mscorlib", "netstandard", "mono.")):
+                continue
+            chemin = os.path.join(dossier, nom)
+            if chemin not in dlls:
+                dlls.append(chemin)
+    dlls.sort(key=lambda c: (
+        0 if os.path.basename(c).lower() == "assembly-csharp.dll" else
+        1 if "assembly-csharp" in os.path.basename(c).lower() else 2,
+        os.path.basename(c).lower()))
+    for rang, chemin in enumerate(dlls[:40]):
+        if progress:
+            progress(f"⏳ UABEA : classes de {os.path.basename(chemin)} "
+                     f"({rang + 1}/{min(len(dlls), 40)})…")
+        try:
+            stat = os.stat(chemin)
+            if stat.st_size > _UABEA_SCAN_MAX_DLL_OCTETS:
+                continue
+            cle = (chemin, stat.st_mtime_ns, stat.st_size)
+            asm = _UABEA_ASSEMBLIES_CACHE.get(cle)
+            if asm is None:
+                asm = _DotNetAssembly(chemin)
+                if len(_UABEA_ASSEMBLIES_CACHE) >= 32:
+                    _UABEA_ASSEMBLIES_CACHE.clear()
+                _UABEA_ASSEMBLIES_CACHE[cle] = asm
+            classes = asm.classes_monobehaviour()
+        except Exception:
+            continue
+        for namespace, classe, certain in classes:
+            info = {"classe": classe, "namespace": namespace,
+                    "assembly": os.path.basename(chemin)}
+            choix = entree(info)
+            if choix is None:
+                continue
+            if os.path.basename(chemin) not in choix["sources"]:
+                choix["sources"].append(os.path.basename(chemin))
+            choix["_certain"] = bool(choix["_certain"] and certain) \
+                if choix["_monoscript_ref"] else certain
+            if choix["_schema"] is None:
+                try:
+                    champs = asm.champs_serialises(namespace, classe)
+                except Exception:
+                    champs = None
+                if champs is not None:
+                    choix["_schema"] = (champs, asm,
+                                        os.path.basename(chemin))
+    # IL2CPP : noms de champs depuis global-metadata.dat pour les
+    # classes sans schéma Managed ni instance à copier (valeurs
+    # par défaut déduites des noms à l'ajout, pas de refus).
+    if recherche.get("metadata"):
+        for choix in catalogue.values():
+            if choix["_schema"] is not None or \
+                    choix["_instance_custom"] is not None:
+                continue
+            try:
+                trouve = _uabea_noms_il2cpp(modele, choix)
+            except Exception:
+                trouve = None
+            if trouve is not None:
+                choix["_il2cpp_noms"] = trouve[0]
+                if "IL2CPP" not in choix["sources"]:
+                    choix["sources"].append("IL2CPP")
+    resultat = list(catalogue.values())
+    def rang_tri(choix):
+        assembly = (choix["assembly"] or "").lower()
+        return (0 if assembly == "assembly-csharp.dll" else
+                1 if choix["_monoscript_ref"] else 2,
+                choix["classe"].lower(), choix["namespace"].lower())
+    resultat.sort(key=rang_tri)
+    return resultat
+
+# ── Script .cs de l'utilisateur + Search Bytes ─────────────────────────
+_UABEA_CS_PRIMITIFS = {
+    "bool": "bool", "byte": "UInt8", "sbyte": "SInt8",
+    "short": "SInt16", "ushort": "UInt16", "int": "int",
+    "uint": "UInt32", "long": "SInt64", "ulong": "UInt64",
+    "float": "float", "double": "double", "string": "string",
+    "char": "UInt16",
+}
+_UABEA_CS_STRUCTS = set(_UABEA_STRUCTS_UNITY) | {
+    "Bounds", "AnimationCurve", "Gradient", "RectOffset"}
+_UABEA_CS_REFS = {
+    "GameObject", "Transform", "RectTransform", "Component",
+    "Behaviour", "MonoBehaviour", "Material", "Texture", "Texture2D",
+    "Sprite", "AudioClip", "Mesh", "MeshFilter", "MeshRenderer",
+    "SkinnedMeshRenderer", "Collider", "BoxCollider", "SphereCollider",
+    "CapsuleCollider", "MeshCollider", "Rigidbody", "Camera", "Light",
+    "Animator", "Animation", "Canvas", "Image", "Text", "Button",
+    "Slider", "Toggle", "InputField", "ScrollRect", "AudioSource",
+    "ParticleSystem", "Renderer", "Shader", "Font", "TextAsset",
+    "ScriptableObject", "Object", "TextMeshProUGUI", "TextMeshPro",
+    "TMP_Text", "TMP_InputField", "VideoPlayer", "NavMeshAgent",
+}
+
+def _uabea_cs_sans_commentaires(source):
+    """Retire // et /* */ en préservant chaînes et positions (espaces)."""
+    sortie = list(source)
+    i, n = 0, len(source)
+    while i < n:
+        if source.startswith('//', i):
+            j = source.find('\n', i)
+            j = n if j < 0 else j
+            for k in range(i, j): sortie[k] = ' '
+            i = j; continue
+        if source.startswith('/*', i):
+            j = source.find('*/', i + 2)
+            j = n if j < 0 else j + 2
+            for k in range(i, j):
+                if sortie[k] != '\n': sortie[k] = ' '
+            i = j; continue
+        if source[i] in '"\'':
+            guillemet = source[i]
+            verbatim = i > 0 and source[i - 1] == '@'
+            i += 1
+            while i < n:
+                if not verbatim and source[i] == '\\':
+                    i += 2; continue
+                if source[i] == guillemet:
+                    if verbatim and i + 1 < n and source[i + 1] == guillemet:
+                        i += 2; continue
+                    i += 1; break
+                i += 1
+            continue
+        i += 1
+    return ''.join(sortie)
+
+def _uabea_cs_accolade(source, debut):
+    """Index de l'accolade fermante assortie (chaînes ignorées)."""
+    profondeur = 0; i = debut; n = len(source)
+    while i < n:
+        c = source[i]
+        if c in '"\'':
+            guillemet = c; i += 1
+            while i < n:
+                if source[i] == '\\': i += 2; continue
+                if source[i] == guillemet: i += 1; break
+                i += 1
+            continue
+        if c == '{': profondeur += 1
+        elif c == '}':
+            profondeur -= 1
+            if profondeur == 0: return i
+        i += 1
+    return n - 1
+
+def _uabea_cs_decouper(texte, separateur=','):
+    morceaux, debut, prof = [], 0, 0
+    for i, c in enumerate(texte):
+        if c in '([{<': prof += 1
+        elif c in ')]}>': prof = max(0, prof - 1)
+        elif c == separateur and prof == 0:
+            morceaux.append(texte[debut:i]); debut = i + 1
+    morceaux.append(texte[debut:])
+    return [m.strip() for m in morceaux if m.strip()]
+
+def _uabea_cs_type_sig(type_cs, classes, avertissements, profondeur=0):
+    """Type C# -> signature schéma ColaNet (ou None si non sérialisable)."""
+    t = re.sub(r'\s+', '', type_cs or '')
+    t = t.replace('global::', '')
+    if t.endswith('?'): t = t[:-1]
+    if profondeur > 12:
+        return None
+    if t.endswith('[]'):
+        element = _uabea_cs_type_sig(t[:-2], classes, avertissements,
+                                     profondeur + 1)
+        return {"kind": "vector", "element": element} if element else None
+    m = re.match(r'^(?:System\.Collections\.Generic\.)?'
+                 r'(?:List|IList|IReadOnlyList|Collection)<(.+)>$', t)
+    if m:
+        element = _uabea_cs_type_sig(m.group(1), classes, avertissements,
+                                     profondeur + 1)
+        return {"kind": "vector", "element": element} if element else None
+    if re.match(r'^(?:Dictionary|HashSet|Queue|Stack|Action|Func|'
+                r'UnityEvent|EventHandler)', t):
+        avertissements.append(f"type {type_cs} non sérialisé par Unity "
+                              "(ignoré dans le payload)")
+        return None
+    court = t.split('.')[-1]
+    if court in _UABEA_CS_PRIMITIFS and (
+            '.' not in t or t.startswith(('System.', 'global'))):
+        return {"kind": "prim", "type": _UABEA_CS_PRIMITIFS[court]}
+    if court in _UABEA_CS_STRUCTS:
+        if court == 'Gradient':
+            avertissements.append("Gradient non décodable exactement "
+                                  "(ignoré dans le payload)")
+            return None
+        return {"kind": "valuetype", "namespace": "UnityEngine",
+                "nom": court, "rid": None}
+    if court in classes:
+        infos = classes[court]
+        if infos.get('enum'):
+            return {"kind": "prim", "type": "int"}
+        if infos.get('serialisable'):
+            champs = []
+            for champ in infos['champs']:
+                sig = _uabea_cs_type_sig(champ['type_cs'], classes,
+                                         avertissements, profondeur + 1)
+                if sig: champs.append((champ['nom'], sig))
+            return {"kind": "struct_libre", "champs": champs}
+        return {"kind": "class", "namespace": infos.get('namespace', ''),
+                "nom": court, "rid": None, "args": []}
+    if court in _UABEA_CS_REFS or (court[:1].isupper()):
+        namespace = 'TMPro' if court.startswith(('TextMeshPro', 'TMP_')) \
+            else 'UnityEngine'
+        return {"kind": "class", "namespace": namespace,
+                "nom": court, "rid": None, "args": []}
+    avertissements.append(f"type {type_cs} inconnu (ignoré)")
+    return None
+
+def _uabea_cs_valeur_initiale(texte, type_cs):
+    """Littéral C# simple -> valeur Python (None = défaut zéro)."""
+    if texte is None:
+        return None
+    t = texte.strip().rstrip(';')
+    if not t or t == 'null':
+        return None
+    if t in ('true', 'false'):
+        return t == 'true'
+    m = re.match(r'^@?"((?:[^"\\]|\\.)*)"$', t, re.S)
+    if m:
+        try:
+            return bytes(m.group(1), 'utf-8').decode('unicode_escape')
+        except Exception:
+            return m.group(1)
+    m = re.match(r"^-?(?:0x[0-9a-fA-F]+|\d[\d_]*)(?:[uUlL]+)?$", t)
+    if m:
+        try: return int(t.replace('_', '').rstrip('uUlL'), 0)
+        except Exception: return None
+    m = re.match(r'^-?(?:\d[\d_]*)?(?:\.\d+)?(?:[eE][+-]?\d+)?[fFdDmM]?$', t)
+    if m and any(c.isdigit() for c in t):
+        try: return float(t.replace('_', '').rstrip('fFdDmM'))
+        except Exception: return None
+    m = re.match(r'^(?:new\s+)?(Vector2|Vector3|Vector4|Quaternion|'
+                 r'Color|Color32|Rect)\s*\(([^)]*)\)$', t)
+    if m:
+        noms = {'Vector2': 'xy', 'Vector3': 'xyz', 'Vector4': 'xyzw',
+                'Quaternion': 'xyzw', 'Color': 'rgba',
+                'Color32': 'rgba', 'Rect': ('x', 'y', 'width', 'height')}
+        cles = noms[m.group(1)]
+        valeurs = [_uabea_cs_valeur_initiale(x, 'float') or 0
+                   for x in _uabea_cs_decouper(m.group(2))]
+        return {cle: (valeurs[i] if i < len(valeurs) else 0)
+                for i, cle in enumerate(cles)}
+    constantes = {
+        'Vector3.zero': {'x': 0, 'y': 0, 'z': 0},
+        'Vector3.one': {'x': 1, 'y': 1, 'z': 1},
+        'Vector3.up': {'x': 0, 'y': 1, 'z': 0},
+        'Vector3.down': {'x': 0, 'y': -1, 'z': 0},
+        'Vector3.left': {'x': -1, 'y': 0, 'z': 0},
+        'Vector3.right': {'x': 1, 'y': 0, 'z': 0},
+        'Vector3.forward': {'x': 0, 'y': 0, 'z': 1},
+        'Vector3.back': {'x': 0, 'y': 0, 'z': -1},
+        'Vector2.zero': {'x': 0, 'y': 0}, 'Vector2.one': {'x': 1, 'y': 1},
+        'Quaternion.identity': {'x': 0, 'y': 0, 'z': 0, 'w': 1},
+        'Color.white': {'r': 1, 'g': 1, 'b': 1, 'a': 1},
+        'Color.black': {'r': 0, 'g': 0, 'b': 0, 'a': 1},
+        'Color.red': {'r': 1, 'g': 0, 'b': 0, 'a': 1},
+        'Color.green': {'r': 0, 'g': 1, 'b': 0, 'a': 1},
+        'Color.blue': {'r': 0, 'g': 0, 'b': 1, 'a': 1},
+        'Color.clear': {'r': 0, 'g': 0, 'b': 0, 'a': 0},
+    }
+    if t in constantes:
+        return dict(constantes[t])
+    m = re.search(r'\{([^}]*)\}\s*$', t)
+    if m and ('[]' in type_cs or 'List<' in type_cs or t.startswith('new')):
+        return [_uabea_cs_valeur_initiale(x, type_cs)
+                for x in _uabea_cs_decouper(m.group(1))]
+    if '.' in t:  # membre d'enum : valeur inconnue sans compilation
+        return 0
+    return None
+
+def _uabea_cs_champs_corps(corps, namespace):
+    """Déclarations de champs au niveau 1 du corps d'une classe."""
+    champs, attributs = [], []
+    i, n = 0, len(corps)
+    while i < n:
+        while i < n and corps[i].isspace(): i += 1
+        if i >= n: break
+        if corps[i] == '[':
+            fin = corps.find(']', i)
+            if fin < 0: break
+            attributs.append(corps[i + 1:fin]); i = fin + 1; continue
+        debut = i; prof = 0; fin_decl = None; bloc = False
+        vu_egal = False
+        while i < n:
+            c = corps[i]
+            if c in '"\'':
+                guillemet = c; i += 1
+                while i < n:
+                    if corps[i] == '\\': i += 2; continue
+                    if corps[i] == guillemet: i += 1; break
+                    i += 1
+                continue
+            if c == '=' and prof == 0:
+                vu_egal = True
+            if c == '{':
+                if prof == 0 and not vu_egal:
+                    # méthode / propriété / classe imbriquée : sauter le bloc
+                    i = _uabea_cs_accolade(corps, i) + 1
+                    bloc = True; break
+                prof += 1
+            elif c == '}':
+                prof = max(0, prof - 1)
+            elif c == ';' and prof == 0:
+                fin_decl = i; i += 1; break
+            i += 1
+        if bloc:
+            attributs = []; continue
+        if fin_decl is None:
+            break
+        decl = corps[debut:fin_decl].strip()
+        attrs = ' '.join(attributs); attributs = []
+        if not decl or re.match(r'^(using|namespace|event|delegate|'
+                                r'operator|implicit|explicit)\b', decl):
+            continue
+        # méthode sans corps (abstract/extern) : '(' avant tout '='
+        pos_paren, pos_egal = decl.find('('), decl.find('=')
+        if pos_paren >= 0 and (pos_egal < 0 or pos_paren < pos_egal) \
+                and not re.search(r'\bnew\s+[\w.]+\s*\(', decl):
+            continue
+        # plusieurs déclarateurs : public int a = 1, b = 2;
+        premier = _uabea_cs_decouper(decl)[0]
+        m = re.match(r'^(?P<avant>.+?)\s+(?P<nom>@?\w+)\s*(?:=.*)?$',
+                     premier, re.S)
+        if not m:
+            continue
+        avant = m.group('avant').strip()
+        modificateurs = {'public', 'private', 'protected', 'internal',
+                         'static', 'readonly', 'const', 'volatile',
+                         'transient', 'new', 'unsafe', 'fixed',
+                         'sealed', 'override', 'virtual', 'abstract',
+                         'extern', 'partial', 'async', 'ref'}
+        mots = avant.split()
+        type_mots = [mot for mot in mots if mot not in modificateurs]
+        if not type_mots:
+            continue
+        type_cs = ' '.join(type_mots)
+        # reconstruire chaque déclarateur avec le même type
+        for morceau in _uabea_cs_decouper(decl):
+            mm = re.match(r'^(?:.+?\s+)?(@?\w+)\s*(?:=\s*(.+))?$',
+                          morceau, re.S) if morceau is not premier else None
+            if morceau == premier:
+                nom = m.group('nom').lstrip('@')
+                init = decl.split('=', 1)[1] if '=' in decl else None
+                # init du 1er déclarateur seulement (avant la virgule)
+                init = _uabea_cs_decouper(decl)[0].split('=', 1)[1] \
+                    if '=' in _uabea_cs_decouper(decl)[0] else None
+            elif mm:
+                nom = mm.group(1).lstrip('@'); init = mm.group(2)
+            else:
+                continue
+            serialise = ('public' in mots or 'SerializeField' in attrs) \
+                and 'NonSerialized' not in attrs \
+                and not ({'static', 'const', 'readonly'} & set(mots))
+            champs.append({
+                'nom': nom, 'type_cs': type_cs, 'namespace': namespace,
+                'serialise': serialise,
+                'valeur': _uabea_cs_valeur_initiale(init, type_cs),
+                'init': (init or '').strip()})
+    return champs
+
+def _uabea_parser_cs(source, nom_fichier=''):
+    """Parse un .cs : [{classe, namespace, base, monobehaviour,
+    champs:[{nom,type_cs,type_sig,valeur}], avertissements}]."""
+    propre = _uabea_cs_sans_commentaires(source.lstrip('\ufeff'))
+    namespace = ''
+    m = re.search(r'\bnamespace\s+([\w.]+)\s*[;{]', propre)
+    if m: namespace = m.group(1)
+    classes_brutes = {}
+    ordre = []
+    for m in re.finditer(
+            r'(?P<attrs>(?:\[[^\]]*\]\s*)*)'
+            r'(?:public|internal|private|protected)?\s*'
+            r'(?P<mods>(?:abstract|sealed|static|partial|unsafe)\s+)*'
+            r'(?P<genre>class|struct|enum)\s+(?P<nom>\w+)'
+            r'(?:\s*<[^>{}]+>)?'
+            r'(?:\s*:\s*(?P<bases>[^{]+?))?\s*\{', propre):
+        nom = m.group('nom')
+        debut = m.end() - 1
+        fin = _uabea_cs_accolade(propre, debut)
+        corps = propre[debut + 1:fin]
+        bases = [b.strip().split('.')[-1].split('<')[0].strip()
+                 for b in _uabea_cs_decouper(m.group('bases') or '')]
+        # namespace englobant le plus proche avant la classe
+        ns_classe = namespace
+        for mn in re.finditer(r'\bnamespace\s+([\w.]+)\s*\{', propre[:m.start()]):
+            ns_classe = mn.group(1)
+        infos = {
+            'classe': nom, 'namespace': ns_classe, 'bases': bases,
+            'genre': m.group('genre'),
+            'enum': m.group('genre') == 'enum',
+            'serialisable': 'Serializable' in (m.group('attrs') or '')
+                            or m.group('genre') == 'struct',
+            'champs_bruts': _uabea_cs_champs_corps(corps, ns_classe)
+                            if m.group('genre') != 'enum' else [],
+            'fichier': nom_fichier}
+        classes_brutes[nom] = infos
+        ordre.append(nom)
+    if not classes_brutes:
+        raise _UabeaErreur(
+            "aucune classe trouvée dans ce .cs — vérifie qu'il contient "
+            "« public class MonScript : MonoBehaviour { … } »")
+    def est_mono(nom, vus=None):
+        vus = vus or set()
+        if nom in vus: return False
+        vus.add(nom)
+        infos = classes_brutes.get(nom)
+        if not infos: return nom == 'MonoBehaviour'
+        return any(b == 'MonoBehaviour' or est_mono(b, vus)
+                   for b in infos['bases'])
+    # champs sérialisés (base du même fichier d'abord)
+    def champs_de(nom, vus=None):
+        vus = vus or set()
+        if nom in vus or nom not in classes_brutes: return []
+        vus.add(nom)
+        infos = classes_brutes[nom]
+        resultat = []
+        for base in infos['bases']:
+            if base in classes_brutes and base != 'MonoBehaviour':
+                resultat += champs_de(base, vus)
+        resultat += [c for c in infos['champs_bruts'] if c['serialise']]
+        return resultat
+    # vue pour la résolution de types (champs bruts des [Serializable])
+    vue = {}
+    for nom, infos in classes_brutes.items():
+        vue[nom] = dict(infos, champs=[c for c in infos['champs_bruts']
+                                       if c['serialise']])
+    resultat = []
+    for nom in ordre:
+        infos = classes_brutes[nom]
+        avertissements = []
+        champs = []
+        for champ in champs_de(nom):
+            sig = _uabea_cs_type_sig(champ['type_cs'], vue, avertissements)
+            if sig is None:
+                continue
+            valeur = champ.get('valeur')
+            if sig.get('kind') == 'struct_libre' and valeur is None:
+                # [Serializable] : instance par défaut, champs initialisés
+                infos_nested = classes_brutes.get(
+                    champ['type_cs'].split('.')[-1], {})
+                valeur = {c2['nom']: c2.get('valeur')
+                          for c2 in infos_nested.get('champs_bruts', [])
+                          if c2['serialise']}
+            champs.append(dict(champ, type_sig=sig, valeur=valeur))
+        resultat.append({
+            'classe': nom, 'namespace': infos['namespace'],
+            'bases': infos['bases'], 'genre': infos['genre'],
+            'monobehaviour': est_mono(nom),
+            'champs': champs, 'avertissements': avertissements,
+            'fichier': nom_fichier})
+    return resultat
+
+def _uabea_encoder_valeur_schema(type_sig, valeur, endian, profondeur=0):
+    """Encode une valeur initiale .cs selon la signature schéma."""
+    if valeur is None or profondeur > 24:
+        return _uabea_encoder_defaut_schema(type_sig, endian, None,
+                                            profondeur)
+    kind = type_sig.get('kind')
+    if kind == 'prim':
+        type_nom = type_sig['type']
+        if type_nom == 'string':
+            return _uabea_chaine_unity(str(valeur), endian)
+        code, _taille = _UABEA_PRIMITIFS[type_nom]
+        if type_nom == 'bool':
+            valeur = 1 if valeur else 0
+        elif type_nom in ('float', 'double'):
+            valeur = float(valeur)
+        else:
+            valeur = int(valeur)
+        return struct.pack(endian + code, valeur)
+    if kind == 'vector':
+        elements = valeur if isinstance(valeur, list) else []
+        brut = b''.join(_uabea_encoder_valeur_schema(
+            type_sig['element'], element, endian, profondeur + 1)
+            for element in elements)
+        brut = struct.pack(endian + 'i', len(elements)) + brut
+        return brut + b'\x00' * ((-len(brut)) % 4)
+    if kind in ('class', 'valuetype'):
+        nom = type_sig.get('nom') or ''
+        if nom in ('List', 'IList', 'IReadOnlyList') and type_sig.get('args'):
+            return _uabea_encoder_valeur_schema(
+                {'kind': 'vector', 'element': type_sig['args'][0]},
+                valeur, endian, profondeur + 1)
+        if nom in _UABEA_STRUCTS_UNITY and isinstance(valeur, dict):
+            return b''.join(_uabea_encoder_valeur_schema(
+                {'kind': 'prim', 'type': type_champ},
+                valeur.get(nom_champ, 0), endian, profondeur + 1)
+                for nom_champ, type_champ in _UABEA_STRUCTS_UNITY[nom])
+        return _uabea_encoder_defaut_schema(type_sig, endian, None,
+                                            profondeur)
+    if kind == 'struct_libre' and isinstance(valeur, dict):
+        return b''.join(_uabea_encoder_valeur_schema(
+            type_champ, valeur.get(nom_champ), endian, profondeur + 1)
+            for nom_champ, type_champ in type_sig['champs'])
+    return _uabea_encoder_defaut_schema(type_sig, endian, None, profondeur)
+
+def _uabea_choix_depuis_cs(classe_cs, assembly='Assembly-CSharp.dll'):
+    """Entrée catalogue ajoutable depuis une classe .cs parsée."""
+    assembly = (assembly or 'Assembly-CSharp.dll').strip()
+    if not assembly.lower().endswith('.dll'):
+        assembly += '.dll'
+    champs = [(c['nom'], c['type_sig']) for c in classe_cs['champs']]
+    return {
+        'classe': classe_cs['classe'],
+        'namespace': classe_cs.get('namespace') or '',
+        'assembly': assembly,
+        'sources': ['script .cs personnel'],
+        '_monoscript_ref': None,
+        '_schema': (champs, None, classe_cs.get('fichier') or 'script .cs'),
+        '_cs_champs': classe_cs['champs'],
+        '_cs_source': classe_cs.get('fichier') or '',
+        '_instance_custom': None, '_instance_source': '',
+        '_il2cpp_noms': None, '_type_template': None,
+        '_monoscript_template': b'', '_certain': True}
+
+def _uabea_search_bytes(modele, motif, limite=500):
+    """Cherche un motif (bytes) dans les payloads chargés.
+
+    Retourne [(index_objet, offset), …] borné à limite résultats.
+    """
+    if not motif:
+        return []
+    resultats = []
+    for index, objet in enumerate(modele.get('objets', [])):
+        payload = objet.get('payload') or b''
+        debut = 0
+        while len(resultats) < limite:
+            pos = payload.find(motif, debut)
+            if pos < 0: break
+            resultats.append((index, pos))
+            debut = pos + 1
+        if len(resultats) >= limite:
+            break
+    return resultats
+
+
+def _uabea_trouver_go(modele, index):
+    """(index_go, go) depuis un GameObject ou un de ses composants."""
+    objet = modele["objets"][index]
+    if objet["class_id"] == 1:
+        return index, objet
+    hierarchie = modele.get("hierarchie") or \
+        _uabea_construire_hierarchie(modele)
+    for entree in (hierarchie.get("par_index") or {}).values():
+        if index in entree.get("composants_index", []):
+            return entree["index"], entree["objet"]
+    go_id = _uabea_pptr_valeur((objet.get("champs") or {})
+                               .get("m_GameObject"))
+    if go_id:
+        for i, candidat in enumerate(modele["objets"]):
+            if candidat["sf"] is objet["sf"] and \
+                    candidat["path_id"] == go_id and \
+                    candidat["class_id"] == 1:
+                return i, candidat
+    raise _UabeaErreur(
+        "sélectionne un GameObject (ou un de ses composants) "
+        "pour lui ajouter un script")
+
+def _uabea_scripts_du_go(modele, index):
+    index_go, _go = _uabea_trouver_go(modele, index)
+    hierarchie = modele.get("hierarchie") or \
+        _uabea_construire_hierarchie(modele)
+    entree = (hierarchie.get("par_index") or {}).get(index_go)
+    if not entree:
+        return []
+    return [(i, modele["objets"][i])
+            for i in entree.get("composants_index", [])
+            if modele["objets"][i]["class_id"] == 114]
+
+def _uabea_ajouter_script(modele, index, choix):
+    """Ajoute un MonoBehaviour au GameObject sélectionné.
+
+    choix : entrée du catalogue _uabea_classes_script_disponibles.
+    Retourne (index du nouveau script, détails). Save copy… écrit.
+    """
+    index_go, go = _uabea_trouver_go(modele, index)
+    sf = go["sf"]; endian = sf["endian"]
+    info = {"classe": choix.get("classe") or "",
+            "namespace": choix.get("namespace") or "",
+            "assembly": choix.get("assembly") or "Assembly-CSharp.dll"}
+    if not info["classe"]:
+        raise _UabeaErreur("classe de script vide")
+    layout = sf.get("_meta_layout") or {}
+    if not layout.get("complet"):
+        raise _UabeaErreur(
+            "métadonnées du fichier incomplètes : ajout de script "
+            "impossible à écrire sûrement dans ce fichier")
+    # ── Champs personnalisés par défaut (validés avant mutation) ──
+    schema = choix.get("_schema")
+    if schema is None:
+        try:
+            schema = _uabea_schema_script(modele, info)
+        except Exception:
+            schema = None
+    custom = None; source_champs = ""
+    if choix.get("_cs_champs") is not None:
+        morceaux = []
+        for champ_cs in choix["_cs_champs"]:
+            morceaux.append(_uabea_encoder_valeur_schema(
+                champ_cs["type_sig"], champ_cs.get("valeur"), endian))
+        custom = b"".join(morceaux)
+        source_champs = (
+            f"{len(choix['_cs_champs'])} champ(s) du script .cs "
+            f"« {choix.get('_cs_source') or info['classe'] + '.cs'} » "
+            "(valeurs initiales du code)")
+    if custom is None and schema is not None:
+        champs_schema, asm, fichier_asm = schema
+        morceaux = []
+        try:
+            for nom_champ, type_sig in champs_schema:
+                morceaux.append(_uabea_encoder_defaut_schema(
+                    type_sig, endian, asm))
+            custom = b"".join(morceaux)
+            source_champs = (f"{len(champs_schema)} champ(s) par défaut "
+                             f"({fichier_asm})")
+        except Exception:
+            # Schéma partiellement non encodable : ne pas refuser,
+            # l'instance existante / IL2CPP prend le relais.
+            custom = None
+    if custom is None:
+        template = choix.get("_type_template") or {}
+        arbre = template.get("arbre") if sf.get("enable_tree") else None
+        if arbre and arbre.get("racine"):
+            enfants = arbre["racine"].get("enfants") or []
+            # Base MonoBehaviour : m_GameObject, m_Enabled, m_Script,
+            # m_Name ; le reste = champs personnalisés.
+            try:
+                custom = b"".join(
+                    _uabea_encoder_defaut_typetree(enfant, endian)
+                    for enfant in enfants[4:])
+                source_champs = "champs par défaut (arbre de types)"
+            except Exception:
+                custom = None
+    if custom is None and choix.get("_instance_custom") is not None:
+        custom = bytes(choix["_instance_custom"])
+        source_champs = (
+            "valeurs copiées d'une instance existante"
+            + (f" ({choix['_instance_source']})"
+               if choix.get("_instance_source") else "")
+            + " (modifiables dans l'Inspector)")
+    if custom is None:
+        # Instance de la même classe dans un autre level / objet :
+        # cherchée maintenant dans tout le modèle, jamais de refus
+        # si elle existe (cas IL2CPP ChangeLeftCosmetic).
+        trouvee = _uabea_chercher_instance_script(
+            modele, info, choix, fichier_cible=go.get("fichier", ""))
+        if trouvee is not None:
+            custom, source_instance = trouvee
+            source_champs = (
+                f"valeurs copiées d'une instance existante "
+                f"({source_instance}) (modifiables dans l'Inspector)")
+    if custom is None:
+        noms_il2cpp = choix.get("_il2cpp_noms")
+        if noms_il2cpp is None:
+            try:
+                resultat_il2cpp = _uabea_noms_il2cpp(modele, info)
+                if resultat_il2cpp is not None:
+                    noms_il2cpp = resultat_il2cpp[0]
+            except Exception:
+                noms_il2cpp = None
+        if noms_il2cpp is not None:
+            if noms_il2cpp == []:
+                custom = b""
+                source_champs = "aucun champ personnalisé (IL2CPP)"
+            else:
+                custom, types_deduits = _uabea_defauts_il2cpp(
+                    noms_il2cpp, endian)
+                source_champs = (
+                    f"{len(noms_il2cpp)} champ(s) IL2CPP par défaut "
+                    f"({', '.join(noms_il2cpp[:8])}"
+                    + ("…" if len(noms_il2cpp) > 8 else "")
+                    + " ; types déduits des noms, modifiables dans "
+                      "l'Inspector)")
+    if custom is None:
+        raise _UabeaErreur(
+            f"champs de {info['classe']} inconnus : aucune instance "
+            "de cette classe dans les levels ouverts, pas de schéma "
+            "Managed ni de noms IL2CPP. Ouvre le dossier du jeu / "
+            "choisis le dossier Managed (📂), ou charge le level où "
+            "ce script est déjà utilisé.")
+    # ── Référence MonoScript ───────────────────────────────────────
+    ref = choix.get("_monoscript_ref")
+    creer_monoscript = ref is None
+    payload_monoscript = b""
+    if creer_monoscript:
+        payload_monoscript = _uabea_payload_monoscript(
+            info, sf, choix.get("_monoscript_template") or b"")
+    # Type MonoScript nécessaire seulement si on crée le MonoScript.
+    type_monoscript_id = None
+    if creer_monoscript:
+        for i, type_lu in enumerate(sf["types"]):
+            if type_lu["class_id"] == 115:
+                type_monoscript_id = i; break
+        if type_monoscript_id is None and sf.get("enable_tree"):
+            raise _UabeaErreur(
+                "bundle avec arbre de types et aucun type MonoScript "
+                "dans ce fichier : création du MonoScript refusée "
+                "(hash/arbre inconnus). Choisis un script dont le "
+                "MonoScript existe déjà (globalgamemanagers…).")
+    # Type MonoBehaviour : existant pour ce script, template cloné,
+    # ou nouveau (sans arbre). Avec arbre et sans template : refus.
+    template = choix.get("_type_template") or {}
+    if sf.get("enable_tree") and not template.get("raw"):
+        # Un type du même script peut déjà être dans ce fichier.
+        deja = False
+        for type_lu in sf["types"]:
+            if type_lu["class_id"] != 114:
+                continue
+            idx = type_lu.get("script_index", -1)
+            if 0 <= idx < len(sf["script_types"]):
+                ptr = sf["script_types"][idx]
+                if ref and ptr["path_id"] == ref["path_id"]:
+                    deja = True; break
+        if not deja:
+            raise _UabeaErreur(
+                "bundle avec arbre de types et script absent de ce "
+                "fichier : type MonoBehaviour non recréé (arbre/hash "
+                "inconnus). Choisis un script déjà utilisé dans ce "
+                "level, ou un fichier joueur sans arbre de types.")
+    # ── Mutation transactionnelle ──────────────────────────────────
+    snapshot = {
+        "objets_sf": len(sf["objets"]), "objets_modele": len(modele["objets"]),
+        "types": len(sf["types"]), "scripts": len(sf["script_types"]),
+        "externals": len(sf["externals"]), "go_payload": go["payload"],
+        "go_modifie": go["modifie"], "dirty": sf.get("_structure_dirty")}
+    try:
+        existants = {o["path_id"] for o in sf["objets"]}
+        prochain = max([abs(p) for p in existants] + [0]) + 1
+        def nouveau_path_id():
+            nonlocal prochain
+            while prochain in existants or prochain == 0:
+                prochain += 1
+            valeur = prochain; existants.add(valeur); prochain += 1
+            return valeur
+        if creer_monoscript:
+            if type_monoscript_id is None:
+                type_monoscript_id = len(sf["types"])
+                sf["types"].append({
+                    "class_id": 115, "stripped": False,
+                    "script_index": -1, "nom_arbre": "MonoScript",
+                    "arbre": None, "dependances": [],
+                    "old_type_hash": _uabea_md4(b"MonoScript").hex(),
+                    "_raw": b""})
+            path_monoscript = nouveau_path_id()
+            objet_ms = {
+                "path_id": path_monoscript, "type_id": type_monoscript_id,
+                "class_id": 115, "type": "MonoScript",
+                "nom": info["classe"], "byte_start": 0,
+                "byte_size": len(payload_monoscript), "pos_start": 0,
+                "pos_size": 0, "payload": payload_monoscript,
+                "modifie": True, "fichier": go["fichier"], "sf": sf,
+                "sf_end": endian,
+                "champs": {"m_Name": info["classe"],
+                           "m_ClassName": info["classe"],
+                           "m_Namespace": info["namespace"],
+                           "m_AssemblyName": info["assembly"]},
+                "_spans": {},
+                "_decode_complet": False, "_entry_raw": b""}
+            sf["objets"].append(objet_ms)
+            modele["objets"].append(objet_ms)
+            script_file_id = 0
+            script_path_id = path_monoscript
+        else:
+            script_path_id = ref["path_id"]
+            if ref["fichier"] == go["fichier"] and any(
+                    o["path_id"] == script_path_id
+                    and o["class_id"] == 115 for o in sf["objets"]):
+                script_file_id = 0
+            else:
+                chemin_ext = ref.get("externe_chemin") or ref["fichier"]
+                base_ext = os.path.basename(
+                    chemin_ext.replace("\\", "/"))
+                script_file_id = None
+                for i, externe in enumerate(sf["externals"]):
+                    base = os.path.basename(
+                        (externe.get("chemin") or "").replace("\\", "/"))
+                    if base.lower() == base_ext.lower():
+                        script_file_id = i + 1; break
+                if script_file_id is None:
+                    sf["externals"].append({
+                        "guid": "00" * 16, "type": 0,
+                        "chemin": base_ext, "_raw": b""})
+                    script_file_id = len(sf["externals"])
+        # ScriptTypes
+        script_index = None
+        for i, ptr in enumerate(sf["script_types"]):
+            if ptr["fichier"] == script_file_id and \
+                    ptr["path_id"] == script_path_id:
+                script_index = i; break
+        if script_index is None:
+            if len(sf["script_types"]) >= 32767:
+                raise _UabeaErreur("trop de ScriptTypes dans ce fichier")
+            sf["script_types"].append({
+                "fichier": script_file_id, "path_id": script_path_id,
+                "_raw": b""})
+            script_index = len(sf["script_types"]) - 1
+        # Type MonoBehaviour
+        type_id = None
+        for i, type_lu in enumerate(sf["types"]):
+            if type_lu["class_id"] == 114 and \
+                    type_lu.get("script_index") == script_index:
+                type_id = i; break
+        if type_id is None:
+            type_id = len(sf["types"])
+            if template.get("raw") and \
+                    template.get("version") == sf["version"] and \
+                    template.get("enable_tree") == bool(sf.get("enable_tree")) and \
+                    template.get("endian") == endian:
+                nouveau_type = {
+                    "class_id": 114, "stripped": False,
+                    "script_index": script_index,
+                    "nom_arbre": "MonoBehaviour",
+                    "arbre": template.get("arbre"), "dependances": [],
+                    "script_id": template.get("script_id") or "",
+                    "old_type_hash": template.get("old_type_hash") or "",
+                    "_raw": template["raw"]}
+            else:
+                identite = (f"{info['assembly']}|{info['namespace']}|"
+                            f"{info['classe']}").encode("utf-8")
+                nouveau_type = {
+                    "class_id": 114, "stripped": False,
+                    "script_index": script_index,
+                    "nom_arbre": "MonoBehaviour", "arbre": None,
+                    "dependances": [],
+                    "script_id": template.get("script_id")
+                    or _uabea_md4(identite).hex(),
+                    "old_type_hash": template.get("old_type_hash")
+                    or _uabea_md4(b"MonoBehaviour|" + identite).hex(),
+                    "_raw": b""}
+            sf["types"].append(nouveau_type)
+        path_id = nouveau_path_id()
+        payload = (struct.pack(endian + "iq", 0, go["path_id"])
+                   + bytes((1, 0, 0, 0))
+                   + struct.pack(endian + "iq", script_file_id,
+                                 script_path_id)
+                   + _uabea_chaine_unity("", endian) + custom)
+        objet = {
+            "path_id": path_id, "type_id": type_id, "class_id": 114,
+            "type": "MonoBehaviour", "nom": "", "byte_start": 0,
+            "byte_size": len(payload), "pos_start": 0, "pos_size": 0,
+            "payload": payload, "modifie": True,
+            "fichier": go["fichier"], "sf": sf, "sf_end": endian,
+            "champs": {}, "_spans": {}, "_decode_complet": False,
+            "_entry_raw": b"", "_script_index": script_index,
+            "script_info": dict(info, fichier=ref["fichier"] if ref
+                                else go["fichier"],
+                                path_id=script_path_id, resolu=True)}
+        sf["objets"].append(objet)
+        modele["objets"].append(objet)
+        _uabea_go_ajouter_composant(modele, go, path_id)
+        sf["_structure_dirty"] = True
+        sf.pop("_path_ids", None)
+        sf["_hierarchie_dirty"] = True
+        modele.pop("_monoscripts_par_path", None)
+        _uabea_decoder_objet(sf, objet, complet=True)
+        if choix.get("_cs_champs") is not None:
+            # Vrais noms du .cs tout de suite dans l'Inspector
+            # (sans attendre un schéma Managed qui n'existe pas encore).
+            schema_cs = ([(c["nom"], c["type_sig"])
+                          for c in choix["_cs_champs"]], None,
+                         choix.get("_cs_source") or "script .cs")
+            resultat_cs, _err_cs = _uabea_decoder_script_schema_diag(
+                objet, schema_cs)
+            if resultat_cs is not None:
+                nouveaux_cs, spans_cs = resultat_cs
+                objet.setdefault("champs", {}).update(nouveaux_cs)
+                objet.setdefault("_spans", {}).update(spans_cs)
+                objet["champs_source"] = (
+                    "script .cs personnel ("
+                    + (choix.get("_cs_source") or info["classe"] + ".cs")
+                    + ") — compilation dans l'assembly du jeu requise")
+                objet["_cs_champs"] = choix["_cs_champs"]
+        if choix.get("_cs_champs") is not None:
+            objet["_cs_classe"] = {
+                "classe": info["classe"],
+                "namespace": info["namespace"],
+                "assembly": info["assembly"],
+                "path_id": script_path_id}
+        _uabea_annoter_scripts(modele, enrichir=False, cibles=[objet])
+        if choix.get("_cs_champs") is not None:
+            # Nom du .cs prioritaire, quoi que dise le cache.
+            objet["script_info"] = dict(
+                info, fichier=go["fichier"],
+                path_id=script_path_id, resolu=True)
+        _uabea_construire_hierarchie(modele)
+        index_nouveau = modele["objets"].index(objet)
+    except Exception:
+        del sf["objets"][snapshot["objets_sf"]:]
+        del modele["objets"][snapshot["objets_modele"]:]
+        del sf["types"][snapshot["types"]:]
+        del sf["script_types"][snapshot["scripts"]:]
+        del sf["externals"][snapshot["externals"]:]
+        go["payload"] = snapshot["go_payload"]
+        go["modifie"] = snapshot["go_modifie"]
+        go["_decode_complet"] = False
+        sf["_structure_dirty"] = snapshot["dirty"]
+        sf["_hierarchie_dirty"] = True
+        modele.pop("_monoscripts_par_path", None)
+        _uabea_decoder_objet(sf, go, complet=True)
+        _uabea_construire_hierarchie(modele)
+        raise
+    details = {"classe": info["classe"], "path_id": path_id,
+               "script_index": script_index,
+               "monoscript_cree": creer_monoscript,
+               "source_champs": source_champs,
+               "cs_source": choix.get("_cs_source") or "",
+               "assembly": info["assembly"],
+               "gameobject": go["nom"] or "(sans nom)"}
+    return index_nouveau, details
+
+def _uabea_retirer_script(modele, index, force=False):
+    """Retire un MonoBehaviour de son GameObject et du fichier."""
+    objet = modele["objets"][index]
+    if objet["class_id"] != 114:
+        raise _UabeaErreur("sélectionne un script MonoBehaviour à retirer")
+    sf = objet["sf"]
+    layout = sf.get("_meta_layout") or {}
+    if not layout.get("complet"):
+        raise _UabeaErreur(
+            "métadonnées du fichier incomplètes : retrait impossible "
+            "à écrire sûrement dans ce fichier")
+    index_go, go = _uabea_trouver_go(modele, index)
+    # Références d'autres objets vers ce composant (champs décodés)
+    references = 0
+    def parcourir(valeur):
+        nonlocal references
+        if isinstance(valeur, dict):
+            if valeur.get("$pptr") == objet["path_id"] and \
+                    not valeur.get("file"):
+                references += 1
+            for sous in valeur.values():
+                parcourir(sous)
+        elif isinstance(valeur, list):
+            for sous in valeur:
+                parcourir(sous)
+    for autre in sf["objets"]:
+        if autre is objet or autre is go:
+            continue
+        parcourir(autre.get("champs") or {})
+    if references and not force:
+        raise _UabeaErreur(
+            f"{references} référence(s) d'autres objets pointent sur "
+            "ce script : retrait refusé (elles deviendraient nulles)")
+    libelle = _uabea_libelle_objet(objet)
+    _uabea_go_retirer_composant(modele, go, objet["path_id"])
+    sf["objets"].remove(objet)
+    modele["objets"].remove(objet)
+    sf["_structure_dirty"] = True
+    sf.pop("_path_ids", None)
+    sf["_hierarchie_dirty"] = True
+    modele.pop("_monoscripts_par_path", None)
+    _uabea_construire_hierarchie(modele)
+    return {"libelle": libelle, "path_id": objet["path_id"],
+            "gameobject": go["nom"] or "(sans nom)",
+            "index_go": modele["objets"].index(go),
+            "references": references}
+
+# ── Dupliquer / supprimer / ajouter (si sûr) ───────────────────────────
+def _uabea_references_pptr(modele, sf):
+    """PathID -> nombre de PPtr entrants (même fichier, fileID 0)."""
+    compte = {}
+    def parcourir(valeur):
+        if isinstance(valeur, dict):
+            if "$pptr" in valeur and not valeur.get("file"):
+                compte[valeur["$pptr"]] = compte.get(valeur["$pptr"], 0) + 1
+            for sous in valeur.values():
+                parcourir(sous)
+        elif isinstance(valeur, list):
+            for sous in valeur:
+                parcourir(sous)
+    for objet in sf["objets"]:
+        parcourir(objet.get("champs") or {})
+    return compte
+
+def _uabea_remapper_pptr(objet, mapping):
+    endian = objet["sf"]["endian"]
+    payload = bytearray(objet["payload"])
+    for chemin, span in (objet.get("_spans") or {}).items():
+        if span["type"] != "PPtr":
+            continue
+        fichier, path_id = struct.unpack(
+            endian + "iq", payload[span["offset"]:span["offset"] + 12])
+        if not fichier and path_id in mapping:
+            struct.pack_into(endian + "q", payload, span["offset"] + 4,
+                             mapping[path_id])
+    objet["payload"] = bytes(payload)
+
+def _uabea_dupliquer_objet(modele, index, nouveau_nom=""):
+    """Duplique un objet (GO + composants) avec de nouveaux PathID."""
+    objet = modele["objets"][index]
+    sf = objet["sf"]
+    cibles = [objet]
+    if objet["class_id"] == 1:
+        hierarchie = modele.get("hierarchie") or {}
+        entree = (hierarchie.get("par_index") or {}).get(index)
+        if entree:
+            cibles += entree["composants"]
+    existants = {o["path_id"] for o in sf["objets"]}
+    prochain = max([abs(p) for p in existants] + [0]) + 1
+    mapping = {}
+    for cible in cibles:
+        while prochain in existants:
+            prochain += 1
+        mapping[cible["path_id"]] = prochain
+        existants.add(prochain); prochain += 1
+    clones = []
+    for cible in cibles:
+        clone = dict(cible)
+        clone["path_id"] = mapping[cible["path_id"]]
+        clone["payload"] = bytes(cible["payload"])
+        clone["modifie"] = True
+        clone["champs"] = json.loads(json.dumps(
+            cible.get("champs") or {}, default=str)) \
+            if cible.get("champs") else {}
+        clone["_spans"] = dict(cible.get("_spans") or {})
+        clones.append(clone)
+    for clone in clones:
+        _uabea_remapper_pptr(clone, mapping)
+        if _uabea_est_transform(clone):
+            # racine : pas d'enfants clonés, pas de parent
+            span_enfants = (clone.get("_spans") or {}).get(
+                (("m_Children", None),))
+            if span_enfants and span_enfants.get("compte"):
+                debut = span_enfants["offset"]
+                fin = debut + span_enfants["taille"]
+                endian = sf["endian"]
+                payload = bytearray(clone["payload"])
+                payload[debut:fin] = struct.pack(endian + "i", 0)
+                clone["payload"] = bytes(payload)
+            span_pere = (clone.get("_spans") or {}).get((("m_Father", None),))
+            if span_pere:
+                payload = bytearray(clone["payload"])
+                struct.pack_into(sf["endian"] + "iq", payload,
+                                 span_pere["offset"], 0, 0)
+                clone["payload"] = bytes(payload)
+    for clone in clones:
+        sf["objets"].append(clone)
+        modele["objets"].append(clone)
+    sf["_structure_dirty"] = True
+    sf.pop("_path_ids", None)
+    _uabea_decoder_objets(sf, seulement_structurel=True)
+    modele.pop('_monoscripts_par_path', None)
+    _uabea_annoter_scripts(modele, enrichir=False)
+    _uabea_construire_hierarchie(modele)
+    index_clone = modele["objets"].index(clones[0])
+    nom = nouveau_nom or ((objet["nom"] + " (copie)") if objet["nom"] else "")
+    if nom:
+        try:
+            _uabea_appliquer_editions(modele, [{
+                "index": index_clone, "chemin": (("m_Name", None),),
+                "label": "m_Name", "texte": nom}])
+        except Exception:
+            pass
+    return index_clone
+
+def _uabea_transform_retirer_enfant(parent_transform, enfant_path):
+    """Retire un enfant de m_Children du Transform parent."""
+    sf = parent_transform["sf"]; endian = sf["endian"]
+    try:
+        _uabea_decoder_objet(sf, parent_transform, complet=True)
+    except Exception:
+        pass
+    span = (parent_transform.get("_spans") or {}).get(
+        (("m_Children", None),))
+    offset = span["offset"] if span else 52
+    payload = bytearray(parent_transform["payload"])
+    if offset + 4 > len(payload):
+        return False
+    compte = struct.unpack(endian + "i", payload[offset:offset + 4])[0]
+    if compte < 0 or offset + 4 + compte * 12 > len(payload):
+        return False
+    gardes = []
+    retire = 0
+    for i in range(compte):
+        debut = offset + 4 + i * 12
+        fichier, path_id = struct.unpack(
+            endian + "iq", payload[debut:debut + 12])
+        if not fichier and path_id == enfant_path:
+            retire += 1
+        else:
+            gardes.append(bytes(payload[debut:debut + 12]))
+    if not retire:
+        return False
+    nouveau = (payload[:offset]
+               + struct.pack(endian + "i", len(gardes))
+               + b"".join(gardes)
+               + payload[offset + 4 + compte * 12:])
+    parent_transform["payload"] = bytes(nouveau)
+    parent_transform["modifie"] = True
+    parent_transform["_decode_complet"] = False
+    try:
+        _uabea_decoder_objet(sf, parent_transform, complet=True)
+    except Exception:
+        pass
+    return True
+
+# Classes binaires où un motif PPtr brut serait un faux positif
+# (mesh/texture/audio/shader…) : pas de scan brut dessus.
+_UABEA_CLASSES_BINAIRES = {28, 43, 48, 49, 83, 128, 213, 117, 119}
+
+def _uabea_references_suppression(modele, sf, ids_cibles, exclus):
+    """Références PPtr entrantes depuis les objets qui restent.
+
+    Connues : spans PPtr décodés (même fichier fileID 0, autres
+    fichiers chargés via leurs externals). Possibles : motif brut
+    aligné dans un composant/script non décodé (champs custom
+    MonoBehaviour sans arbre…) — signalées, pas touchées.
+    Retourne (connues, possibles), listes de dicts.
+    """
+    connues, possibles = [], []
+    nom_cible = os.path.basename(
+        (sf.get("nom") or "").replace("\\", "/")).lower()
+    for autre_sf in modele.get("serialized", []):
+        if autre_sf.get("lazy"):
+            continue
+        if autre_sf is sf:
+            file_ids = {0}
+        else:
+            file_ids = set()
+            for i, externe in enumerate(autre_sf.get("externals", [])):
+                autre_nom = os.path.basename(
+                    (externe.get("chemin") or "").replace(
+                        "\\", "/")).lower()
+                if autre_nom and autre_nom == nom_cible:
+                    file_ids.add(i + 1)
+            if not file_ids:
+                continue
+        endian = autre_sf["endian"]
+        for source in autre_sf.get("objets", []):
+            if id(source) in exclus:
+                continue
+            offsets_connus = set()
+            for chemin, span in (source.get("_spans") or {}).items():
+                if span.get("type") != "PPtr":
+                    continue
+                debut = span["offset"]
+                if debut + 12 > len(source["payload"]):
+                    continue
+                fichier, path_id = struct.unpack(
+                    endian + "iq", source["payload"][debut:debut + 12])
+                if fichier in file_ids and path_id in ids_cibles:
+                    offsets_connus.add(debut)
+                    connues.append({
+                        "source": source, "sf": autre_sf,
+                        "file_id": fichier, "path_id": path_id,
+                        "offset": debut,
+                        "champ": ".".join(
+                            str(c[0]) for c in chemin if c[0] is not None)})
+            # Scan brut seulement si les champs ne sont pas décodés
+            # complètement (sinon les spans font foi) et hors binaires.
+            if source.get("_decode_complet") or \
+                    source["class_id"] in _UABEA_CLASSES_BINAIRES or \
+                    len(source["payload"]) > 2_000_000:
+                continue
+            for file_id in file_ids:
+                for path_id in ids_cibles:
+                    motif = struct.pack(endian + "iq", file_id, path_id)
+                    debut = 0
+                    while True:
+                        pos = source["payload"].find(motif, debut)
+                        if pos < 0:
+                            break
+                        if pos % 4 == 0 and pos not in offsets_connus:
+                            possibles.append({
+                                "source": source, "sf": autre_sf,
+                                "file_id": file_id, "path_id": path_id,
+                                "offset": pos, "champ": "(brut)"})
+                        debut = pos + 1
+    return connues, possibles
+
+def _uabea_plan_suppression(modele, index):
+    """Plan de suppression façon Unity, sans rien modifier.
+
+    Sélection GameObject ou un de ses composants : tout le
+    sous-arbre part (GO + enfants + composants de chacun).
+    Sélection asset libre : l'asset seul.
+    """
+    objet = modele["objets"][index]
+    sf = objet["sf"]
+    hierarchie = modele.get("hierarchie") or \
+        _uabea_construire_hierarchie(modele)
+    go = None
+    try:
+        _index_go, go = _uabea_trouver_go(modele, index)
+    except Exception:
+        go = None
+    if go is not None and go["sf"] is not sf:
+        go = None
+    gos, cibles, parent, parent_transform = [], [], None, None
+    if go is not None:
+        info = {}
+        for fichier in hierarchie.get("fichiers", []):
+            if fichier.get("sf") is sf:
+                info = fichier.get("info") or {}
+                break
+        pile, vus = [go["path_id"]], set()
+        while pile:
+            path_id = pile.pop()
+            if path_id in vus or path_id not in info:
+                continue
+            vus.add(path_id)
+            entree = info[path_id]
+            gos.append(entree["objet"])
+            pile.extend(entree.get("enfants") or [])
+        for go_cible in gos:
+            entree = info[go_cible["path_id"]]
+            cibles.append(go_cible)
+            for comp in entree.get("composants") or []:
+                if comp not in cibles:
+                    cibles.append(comp)
+            transform = entree.get("transform")
+            if transform is not None and transform not in cibles:
+                cibles.append(transform)
+            # Composants rattachés par m_GameObject mais absents de
+            # m_Component (décodés structurellement)
+            for candidat in sf["objets"]:
+                if candidat in cibles or candidat["class_id"] == 1:
+                    continue
+                go_id = _uabea_pptr_valeur(
+                    (candidat.get("champs") or {}).get("m_GameObject"))
+                if go_id == go_cible["path_id"]:
+                    cibles.append(candidat)
+        entree_racine = info.get(go["path_id"]) or {}
+        parent_id = entree_racine.get("parent")
+        if parent_id is not None and parent_id in info:
+            parent = info[parent_id]["objet"]
+            parent_transform = info[parent_id].get("transform")
+        racine = go
+    else:
+        cibles = [objet]
+        racine = objet
+    ids_cibles = {c["path_id"] for c in cibles}
+    exclus = {id(c) for c in cibles}
+    connues, possibles = _uabea_references_suppression(
+        modele, sf, ids_cibles, exclus)
+    # Script non enrichi : le décodage inféré (consommation exacte)
+    # confirme le PPtr custom -> référence connue, mise à null.
+    restantes = []
+    for ref in possibles:
+        source = ref["source"]
+        promue = False
+        if source["class_id"] == 114:
+            try:
+                decode = _uabea_decoder_script_infere(
+                    source,
+                    {o["path_id"] for o in ref["sf"]["objets"]})
+            except Exception:
+                decode = None
+            if decode:
+                _champs, spans = decode
+                promue = any(
+                    span.get("type") == "PPtr"
+                    and span.get("offset") == ref["offset"]
+                    for span in spans.values())
+        if promue:
+            ref = dict(ref, champ="(script inféré)")
+            connues.append(ref)
+        else:
+            restantes.append(ref)
+    possibles = restantes
+    # La référence m_Children du parent est nettoyée proprement :
+    # elle ne compte pas comme référence cassée.
+    racine_transform = None
+    if go is not None:
+        for fichier in hierarchie.get("fichiers", []):
+            if fichier.get("sf") is sf:
+                racine_transform = (fichier.get("info") or {}).get(
+                    go["path_id"], {}).get("transform")
+                break
+    if parent_transform is not None and racine_transform is not None:
+        connues = [r for r in connues
+                   if not (r["source"] is parent_transform
+                           and r["path_id"]
+                           == racine_transform["path_id"])]
+        possibles = [r for r in possibles
+                     if not (r["source"] is parent_transform
+                             and r["path_id"]
+                             == racine_transform["path_id"])]
+    nb_composants = len(cibles) - len(gos) if gos else 0
+    return {
+        "racine": racine, "sf": sf, "est_go": go is not None,
+        "gos": gos, "cibles": cibles,
+        "nb_enfants": max(0, len(gos) - 1),
+        "nb_composants": nb_composants,
+        "parent": parent, "parent_transform": parent_transform,
+        "racine_transform": racine_transform,
+        "references": connues, "references_possibles": possibles,
+        "levels_non_charges": sum(
+            1 for x in modele.get("serialized", []) if x.get("lazy")),
+        "noms": [_uabea_libelle_objet(c) for c in cibles],
+    }
+
+def _uabea_supprimer_objet(modele, index, plan=None):
+    """Supprime comme Unity : sous-arbre entier, parent nettoyé,
+    références PPtr connues mises à null. Retourne le résumé
+    (avec instantané pour Ctrl+Z). Save copy… écrit la copie."""
+    if plan is None:
+        plan = _uabea_plan_suppression(modele, index)
+    sf = plan["sf"]; cibles = plan["cibles"]
+    if not cibles or any(c not in sf["objets"] for c in cibles):
+        raise _UabeaErreur("objet déjà supprimé ou introuvable")
+    # Instantané d'annulation + rollback en cas d'erreur
+    positions = [(c, sf["objets"].index(c), modele["objets"].index(c))
+                 for c in cibles]
+    touches = {}
+    def memoriser(objet_touche):
+        if id(objet_touche) not in touches:
+            touches[id(objet_touche)] = (
+                objet_touche, objet_touche["payload"],
+                objet_touche.get("modifie"))
+    if plan["parent_transform"] is not None:
+        memoriser(plan["parent_transform"])
+    for ref in plan["references"]:
+        memoriser(ref["source"])
+    snapshot = {"positions": positions,
+                "touches": list(touches.values()),
+                "sf": sf, "nom": plan["noms"][0] if plan["noms"] else "",
+                "parent": plan["parent"]}
+    try:
+        if plan["parent_transform"] is not None and \
+                plan["racine_transform"] is not None:
+            _uabea_transform_retirer_enfant(
+                plan["parent_transform"],
+                plan["racine_transform"]["path_id"])
+        # Références connues -> null (comme Unity : missing/null)
+        nullifiees = 0
+        for ref in plan["references"]:
+            source = ref["source"]; endian = ref["sf"]["endian"]
+            payload = bytearray(source["payload"])
+            if ref["offset"] + 12 > len(payload):
+                continue
+            struct.pack_into(endian + "iq", payload,
+                             ref["offset"], 0, 0)
+            source["payload"] = bytes(payload)
+            source["modifie"] = True
+            source["_decode_complet"] = False
+            nullifiees += 1
+        for cible in cibles:
+            sf["objets"].remove(cible)
+            modele["objets"].remove(cible)
+        sf["_structure_dirty"] = True
+        sf["_hierarchie_dirty"] = True
+        sf.pop("_path_ids", None)
+        _uabea_decoder_objets(sf, seulement_structurel=True)
+        for ref in plan["references"]:
+            if ref["sf"] is not sf:
+                try:
+                    _uabea_decoder_objet(ref["sf"], ref["source"],
+                                         complet=True)
+                except Exception:
+                    pass
+        modele.pop("_monoscripts_par_path", None)
+        _uabea_annoter_scripts(modele, enrichir=False)
+        _uabea_construire_hierarchie(modele)
+    except Exception:
+        # Rollback : objets et payloads restaurés à leur place
+        for objet_touche, payload, modifie in snapshot["touches"]:
+            objet_touche["payload"] = payload
+            objet_touche["modifie"] = modifie
+        for cible, pos_sf, pos_modele in sorted(
+                positions, key=lambda x: x[1]):
+            if cible not in sf["objets"]:
+                sf["objets"].insert(min(pos_sf, len(sf["objets"])),
+                                     cible)
+        for cible, pos_sf, pos_modele in sorted(
+                positions, key=lambda x: x[2]):
+            if cible not in modele["objets"]:
+                modele["objets"].insert(
+                    min(pos_modele, len(modele["objets"])), cible)
+        sf["_hierarchie_dirty"] = True
+        sf.pop("_path_ids", None)
+        _uabea_decoder_objets(sf, seulement_structurel=True)
+        _uabea_construire_hierarchie(modele)
+        raise
+    plan["references_nullifiees"] = nullifiees
+    plan["snapshot"] = snapshot
+    return plan
+
+def _uabea_restaurer_suppression(modele, snapshot):
+    """Ctrl+Z : remet les objets supprimés et les payloads touchés."""
+    sf = snapshot["sf"]
+    for objet_touche, payload, modifie in snapshot["touches"]:
+        objet_touche["payload"] = payload
+        objet_touche["modifie"] = modifie
+        objet_touche["_decode_complet"] = False
+    for cible, pos_sf, _pos in sorted(snapshot["positions"],
+                                      key=lambda x: x[1]):
+        if cible not in sf["objets"]:
+            sf["objets"].insert(min(pos_sf, len(sf["objets"])), cible)
+    for cible, _pos, pos_modele in sorted(snapshot["positions"],
+                                          key=lambda x: x[2]):
+        if cible not in modele["objets"]:
+            modele["objets"].insert(
+                min(pos_modele, len(modele["objets"])), cible)
+    sf["_structure_dirty"] = True
+    sf["_hierarchie_dirty"] = True
+    sf.pop("_path_ids", None)
+    _uabea_decoder_objets(sf, seulement_structurel=True)
+    modele.pop("_monoscripts_par_path", None)
+    _uabea_annoter_scripts(modele, enrichir=False)
+    _uabea_construire_hierarchie(modele)
+    racine = snapshot["positions"][0][0] if snapshot["positions"] else None
+    return modele["objets"].index(racine) if racine in \
+        modele["objets"] else None
+
+# ── Créer des objets comme Unity (Cube, Sphere, Light…) ───────────────
+# GameObject + Transform neufs, composants clonés d'un modèle de la
+# scène (MeshFilter pointé sur le vrai mesh primitif quand il est
+# trouvé, MeshRenderer avec le matériau du modèle, collider adapté).
+# Enfant de l'objet sélectionné si demandé, sinon racine du level.
+_UABEA_OBJETS_UNITY = {
+    "cube": {"nom": "Cube", "icone": "🧊", "mesh": ("Cube",),
+             "collider": (65, "BoxCollider")},
+    "sphere": {"nom": "Sphere", "icone": "⚪", "mesh": ("Sphere",),
+               "collider": (135, "SphereCollider")},
+    "capsule": {"nom": "Capsule", "icone": "💊", "mesh": ("Capsule",),
+                "collider": (136, "CapsuleCollider")},
+    "cylinder": {"nom": "Cylinder", "icone": "🛢️", "mesh": ("Cylinder",),
+                 "collider": (136, "CapsuleCollider")},
+    "plane": {"nom": "Plane", "icone": "⬜", "mesh": ("Plane",),
+              "collider": (64, "MeshCollider")},
+    "quad": {"nom": "Quad", "icone": "◻️", "mesh": ("Quad",),
+             "collider": (64, "MeshCollider")},
+    "empty": {"nom": "GameObject", "icone": "◌", "mesh": (),
+              "collider": None},
+    "light": {"nom": "Directional Light", "icone": "💡", "mesh": (),
+              "collider": None},
+    "camera": {"nom": "Camera", "icone": "🎥", "mesh": (),
+               "collider": None},
+    "text": {"nom": "Text", "icone": "🔤", "mesh": (),
+             "collider": None},
+}
+_UABEA_ALIAS_OBJETS = {
+    "cube": "cube", "sphere": "sphere", "sphère": "sphere",
+    "capsule": "capsule", "cylinder": "cylinder",
+    "cylindre": "cylinder", "plane": "plane", "plan": "plane",
+    "quad": "quad", "empty": "empty", "vide": "empty",
+    "gameobject": "empty", "light": "light", "lumiere": "light",
+    "lumière": "light", "camera": "camera", "caméra": "camera",
+    "text": "text", "texte": "text",
+}
+
+def _uabea_nom_unique(sf, base):
+    noms = {(o.get("nom") or "") for o in sf["objets"]
+            if o["class_id"] == 1}
+    if base not in noms:
+        return base
+    compteur = 1
+    while f"{base} ({compteur})" in noms:
+        compteur += 1
+    return f"{base} ({compteur})"
+
+def _uabea_type_pour_classe(sf, class_id, type_nom):
+    for i, type_lu in enumerate(sf["types"]):
+        if type_lu["class_id"] == class_id and \
+                type_lu.get("script_index", -1) in (-1, None):
+            return i
+    if sf.get("enable_tree"):
+        raise _UabeaErreur(
+            f"type {type_nom} absent de ce fichier avec arbre de "
+            "types : création refusée (arbre/hash inconnus). "
+            "Ouvre un level qui contient déjà ce composant.")
+    sf["types"].append({
+        "class_id": class_id, "stripped": False, "script_index": -1,
+        "nom_arbre": type_nom, "arbre": None, "dependances": [],
+        "old_type_hash": _uabea_md4(type_nom.encode("utf-8")).hex(),
+        "_raw": b""})
+    return len(sf["types"]) - 1
+
+def _uabea_external_file_id(sf, fichier_nom):
+    base = os.path.basename((fichier_nom or "").replace("\\", "/"))
+    for i, externe in enumerate(sf["externals"]):
+        autre = os.path.basename(
+            (externe.get("chemin") or "").replace("\\", "/"))
+        if autre.lower() == base.lower():
+            return i + 1
+    sf["externals"].append({"guid": "00" * 16, "type": 0,
+                             "chemin": base, "_raw": b""})
+    return len(sf["externals"])
+
+def _uabea_span_offset(objet, champ):
+    try:
+        _uabea_decoder_objet(objet["sf"], objet, complet=True)
+    except Exception:
+        pass
+    span = (objet.get("_spans") or {}).get(((champ, None),))
+    return span["offset"] if span else None
+
+def _uabea_patch_pptr(payload, offset, endian, fichier, path_id):
+    if offset is None or offset + 12 > len(payload):
+        return payload
+    brut = bytearray(payload)
+    struct.pack_into(endian + "iq", brut, offset, fichier, path_id)
+    return bytes(brut)
+
+def _uabea_template_composant(modele, sf, class_id):
+    """Composant modèle : même fichier d'abord, sinon autre level
+    chargé (transplanté, références externes remappées si connues)."""
+    for candidat_sf in [sf] + [x for x in modele.get("serialized", [])
+                               if x is not sf and not x.get("lazy")]:
+        for objet in candidat_sf.get("objets", []):
+            if objet["class_id"] == class_id:
+                return objet
+    return None
+
+def _uabea_trouver_mesh(modele, sf, noms):
+    voulus = {n.lower() for n in noms}
+    candidats = []
+    for candidat_sf in modele.get("serialized", []):
+        if candidat_sf.get("lazy"):
+            continue
+        for objet in candidat_sf.get("objets", []):
+            if objet["class_id"] != 43:
+                continue
+            nom = (objet.get("nom") or "").strip()
+            if not nom:
+                try:
+                    _uabea_decoder_objet(candidat_sf, objet, complet=True)
+                    nom = (objet.get("champs") or {}).get("m_Name") or ""
+                except Exception:
+                    nom = ""
+            if nom.lower() in voulus:
+                score = 0
+                if candidat_sf is sf:
+                    score += 4
+                fichier = (candidat_sf.get("nom") or "").lower()
+                if "builtin" in fichier or "resources" in fichier:
+                    score += 2
+                candidats.append((score, objet))
+    if not candidats:
+        return None
+    candidats.sort(key=lambda t: -t[0])
+    return candidats[0][1]
+
+def _uabea_clone_composant(modele, sf, template, go_path, path_id):
+    """Clone un composant modèle vers le nouveau GameObject."""
+    endian = sf["endian"]
+    payload = bytes(template["payload"])
+    offset_go = _uabea_span_offset(template, "m_GameObject")
+    payload = _uabea_patch_pptr(
+        payload, offset_go if offset_go is not None else 0,
+        endian, 0, go_path)
+    if template["sf"] is not sf:
+        # Références connues (matériau, cookie…) : remapper les
+        # fileID externes par nom de fichier, et les références
+        # locales au fichier source en référence externe vers lui.
+        try:
+            _uabea_decoder_objet(template["sf"], template, complet=True)
+        except Exception:
+            pass
+        for chemin, span in (template.get("_spans") or {}).items():
+            if span["type"] != "PPtr" or not chemin or \
+                    chemin[0][0] in ("m_GameObject", "m_Mesh"):
+                continue
+            lu = _uabea_pptr_brut(payload, span["offset"], endian)
+            if not lu or not lu[1]:
+                continue
+            if lu[0] > 0:
+                externals = template["sf"].get("externals") or []
+                if lu[0] - 1 < len(externals):
+                    payload = _uabea_patch_pptr(
+                        payload, span["offset"], endian,
+                        _uabea_external_file_id(
+                            sf, externals[lu[0] - 1].get("chemin") or ""),
+                        lu[1])
+            elif lu[0] == 0 and chemin[0][0] in (
+                    "m_Materials", "m_Material", "m_Cookie",
+                    "m_TargetTexture", "m_Font", "m_Sprite"):
+                payload = _uabea_patch_pptr(
+                    payload, span["offset"], endian,
+                    _uabea_external_file_id(
+                        sf, template["sf"].get("nom") or
+                        template.get("fichier") or ""),
+                    lu[1])
+    if template["sf"] is sf:
+        type_id = template["type_id"]
+    else:
+        type_id = _uabea_type_pour_classe(
+            sf, template["class_id"], template["type"])
+    objet = dict(template)
+    objet.update({
+        "path_id": path_id, "type_id": type_id, "payload": payload,
+        "modifie": True, "fichier": sf.get("nom") or template["fichier"],
+        "sf": sf, "sf_end": endian, "champs": {}, "_spans": {},
+        "_decode_complet": False, "_entry_raw": b"",
+        "byte_start": 0, "byte_size": len(payload),
+        "pos_start": 0, "pos_size": 0})
+    objet.pop("script_info", None)
+    return objet
+
+def _uabea_payload_go(modele, sf, nom, composants, template_go=None):
+    """Payload GameObject : m_Component, layer, nom, tag, actif."""
+    endian = sf["endian"]
+    pas = 12
+    layer = 0
+    if template_go is not None:
+        try:
+            pas, _compte, _chemins = _uabea_go_layout_composants(
+                modele, template_go)
+        except Exception:
+            pas = 12
+        layer = (template_go.get("champs") or {}).get("m_Layer") or 0
+    payload = struct.pack(endian + "i", len(composants))
+    for comp in composants:
+        if pas == 16:
+            payload += struct.pack(endian + "i", comp["class_id"])
+        payload += struct.pack(endian + "iq", 0, comp["path_id"])
+    payload += struct.pack(endian + "I", int(layer) & 0xFFFFFFFF)
+    payload += _uabea_chaine_unity(nom, endian)
+    payload += struct.pack(endian + "HB", 0, 1)
+    return payload
+
+def _uabea_payload_transform(sf, template, go_path, genre, parent):
+    endian = sf["endian"]
+    if template is not None:
+        payload = bytes(template["payload"])
+        offset_go = _uabea_span_offset(template, "m_GameObject")
+        payload = _uabea_patch_pptr(
+            payload, offset_go if offset_go is not None else 0,
+            endian, 0, go_path)
+        # Enfants vidés + parent nul (re-parenté ensuite si besoin)
+        span_enfants = (template.get("_spans") or {}).get(
+            (("m_Children", None),))
+        if span_enfants:
+            debut = span_enfants["offset"]
+            payload = (payload[:debut] + struct.pack(endian + "i", 0)
+                       + payload[debut + span_enfants["taille"]:])
+        elif len(payload) >= 56:
+            compte = struct.unpack(endian + "i", payload[52:56])[0]
+            if 0 <= compte <= 100000 and 56 + compte * 12 <= len(payload):
+                payload = (payload[:52] + struct.pack(endian + "i", 0)
+                           + payload[56 + compte * 12:])
+        # m_Father juste après le vecteur d'enfants (maintenant vide)
+        span_enfants = None
+        try:
+            compte = struct.unpack(endian + "i", payload[52:56])[0]
+            if compte == 0:
+                payload = _uabea_patch_pptr(payload, 56, endian, 0, 0)
+        except Exception:
+            pass
+    else:
+        payload = (struct.pack(endian + "iq", 0, go_path)
+                   + struct.pack(endian + "4f", 0, 0, 0, 1)
+                   + struct.pack(endian + "3f", 0, 0, 0)
+                   + struct.pack(endian + "3f", 1, 1, 1)
+                   + struct.pack(endian + "i", 0)
+                   + struct.pack(endian + "iq", 0, 0))
+    if len(payload) >= 52:
+        brut = bytearray(payload)
+        # rotation identité (Light : inclinée comme Unity)
+        import math
+        if genre == "light" and not parent:
+            rx, ry = math.radians(50) / 2, math.radians(-30) / 2
+            quat = (math.sin(rx) * math.cos(ry),
+                    math.cos(rx) * math.sin(ry),
+                    -math.sin(rx) * math.sin(ry),
+                    math.cos(rx) * math.cos(ry))
+        else:
+            quat = (0.0, 0.0, 0.0, 1.0)
+        struct.pack_into(endian + "4f", brut, 12, *quat)
+        position = (0.0, 0.0, 0.0)
+        if genre == "camera" and not parent:
+            position = (0.0, 1.0, -10.0)
+        struct.pack_into(endian + "3f", brut, 28, *position)
+        struct.pack_into(endian + "3f", brut, 40, 1.0, 1.0, 1.0)
+        payload = bytes(brut)
+    return payload
+
+def _uabea_parenter(sf, parent_go, enfant_transform):
+    """m_Father de l'enfant + m_Children du parent, en payload."""
+    endian = sf["endian"]
+    hierarchie_info = None
+    parent_transform = None
+    for objet in sf["objets"]:
+        if _uabea_est_transform(objet):
+            go_id = _uabea_pptr_valeur(
+                (objet.get("champs") or {}).get("m_GameObject"))
+            if go_id == parent_go["path_id"]:
+                parent_transform = objet
+                break
+    if parent_transform is None:
+        raise _UabeaErreur(
+            "le GameObject parent n'a pas de Transform : "
+            "impossible d'y accrocher l'objet")
+    # Enfant -> parent
+    payload = enfant_transform["payload"]
+    try:
+        compte = struct.unpack(endian + "i", payload[52:56])[0]
+        offset_pere = 56 + compte * 12
+    except Exception:
+        offset_pere = None
+    enfant_transform["payload"] = _uabea_patch_pptr(
+        payload, offset_pere, endian, 0, parent_transform["path_id"])
+    enfant_transform["modifie"] = True
+    enfant_transform["_decode_complet"] = False
+    # Parent -> enfant (insertion dans m_Children)
+    _uabea_decoder_objet(sf, parent_transform, complet=True)
+    span = (parent_transform.get("_spans") or {}).get(
+        (("m_Children", None),))
+    brut = bytearray(parent_transform["payload"])
+    if span:
+        debut, taille = span["offset"], span["taille"]
+        compte = struct.unpack(endian + "i", brut[debut:debut + 4])[0]
+        entree = struct.pack(endian + "iq", 0,
+                             enfant_transform["path_id"])
+        brut[debut + taille:debut + taille] = entree
+        struct.pack_into(endian + "i", brut, debut, compte + 1)
+    elif len(brut) >= 56:
+        compte = struct.unpack(endian + "i", brut[52:56])[0]
+        if not 0 <= compte <= 100000:
+            raise _UabeaErreur("m_Children du parent illisible")
+        position = 56 + compte * 12
+        brut[position:position] = struct.pack(
+            endian + "iq", 0, enfant_transform["path_id"])
+        struct.pack_into(endian + "i", brut, 52, compte + 1)
+    else:
+        raise _UabeaErreur("Transform du parent illisible")
+    parent_transform["payload"] = bytes(brut)
+    parent_transform["modifie"] = True
+    parent_transform["_decode_complet"] = False
+    return parent_transform
+
+def _uabea_creer_objet_unity(modele, genre, parent_index=None,
+                             texte="", fichier_cible=""):
+    """Crée un objet comme Unity dans le level cible.
+
+    parent_index : GameObject (ou composant) parent, sinon racine.
+    Retourne (index du nouveau GameObject, détails). Save copy…
+    écrit la copie ; l'original n'est jamais touché.
+    """
+    genre = _UABEA_ALIAS_OBJETS.get((genre or "").strip().lower())
+    if genre is None:
+        raise _UabeaErreur(f"objet Unity inconnu : {genre!r}")
+    spec = _UABEA_OBJETS_UNITY[genre]
+    avertissements = []
+    # ── Fichier cible + parent ─────────────────────────────────────
+    parent_go = None
+    sf = None
+    if parent_index is not None:
+        try:
+            _index_parent, parent_go = _uabea_trouver_go(
+                modele, parent_index)
+            sf = parent_go["sf"]
+        except Exception:
+            parent_go = None
+            avertissements.append(
+                "sélection sans GameObject : objet créé à la racine")
+    if sf is None and fichier_cible:
+        for candidat in modele.get("serialized", []):
+            if candidat.get("nom") == fichier_cible:
+                sf = candidat
+                break
+        if sf is not None and sf.get("lazy"):
+            _uabea_assurer_level(modele, fichier_cible)
+    if sf is None:
+        charges = [x for x in modele.get("serialized", [])
+                   if not x.get("lazy") and not x.get("erreur")]
+        sf = next((x for x in charges
+                   if (x.get("nom") or "").lower().startswith("level")
+                   and any(o["class_id"] == 1 for o in x["objets"])),
+                  None) or next(
+            (x for x in charges
+             if any(o["class_id"] == 1 for o in x["objets"])), None) \
+            or (charges[0] if charges else None)
+    if sf is None:
+        raise _UabeaErreur("ouvre d'abord un level Unity")
+    if sf.get("lazy"):
+        _uabea_assurer_level(modele, sf.get("nom") or "")
+    layout = sf.get("_meta_layout") or {}
+    if layout and not layout.get("complet"):
+        raise _UabeaErreur(
+            "métadonnées du fichier incomplètes : création "
+            "impossible à écrire sûrement dans ce fichier")
+    _uabea_construire_hierarchie(modele)
+    snapshot = {
+        "objets_sf": len(sf["objets"]),
+        "objets_modele": len(modele["objets"]),
+        "types": len(sf["types"]),
+        "externals": len(sf["externals"]),
+        "dirty": sf.get("_structure_dirty"),
+        "payloads": {}}
+    def surveiller(objet):
+        if id(objet) not in snapshot["payloads"]:
+            snapshot["payloads"][id(objet)] = (
+                objet, objet["payload"], objet.get("modifie"))
+    try:
+        existants = {o["path_id"] for o in sf["objets"]}
+        prochain = max([abs(p) for p in existants] + [0]) + 1
+        def nouveau_path_id():
+            nonlocal prochain
+            while prochain in existants or prochain == 0:
+                prochain += 1
+            valeur = prochain
+            existants.add(valeur)
+            prochain += 1
+            return valeur
+        nom_base = (texte.strip() if genre == "text" and texte.strip()
+                    else spec["nom"])
+        nom = _uabea_nom_unique(sf, nom_base)
+        # ── Text TMP/Canvas : clone du modèle entier (police,
+        #    script, matériau et RectTransform restent cohérents) ──
+        if genre == "text":
+            hierarchie = modele.get("hierarchie") or {}
+            meilleur = None
+            for index, entree in (hierarchie.get("par_index")
+                                  or {}).items():
+                if entree["objet"]["sf"] is not sf:
+                    continue
+                types = {c["type"] for c in entree["composants"]}
+                scripts = " ".join(
+                    ((c.get("script_info") or {}).get("classe", "")
+                     for c in entree["composants"])).lower()
+                score = 0
+                if "text" in scripts or "tmp" in scripts:
+                    score += 4
+                if "CanvasRenderer" in types:
+                    score += 2
+                if "text" in (entree["objet"]["nom"] or "").lower():
+                    score += 1
+                if score >= 4 and (meilleur is None
+                                   or score > meilleur[0]):
+                    meilleur = (score, index)
+            if meilleur is not None:
+                index_clone = _uabea_dupliquer_objet(
+                    modele, meilleur[1], nom)
+                clone_go = modele["objets"][index_clone]
+                entree_clone = (modele["hierarchie"]["par_index"]
+                                .get(index_clone) or {})
+                transform_clone = entree_clone.get("transform")
+                if parent_go is not None and transform_clone is not None:
+                    surveiller(transform_clone)
+                    for objet in sf["objets"]:
+                        if _uabea_est_transform(objet):
+                            go_id = _uabea_pptr_valeur(
+                                (objet.get("champs") or {})
+                                .get("m_GameObject"))
+                            if go_id == parent_go["path_id"]:
+                                surveiller(objet)
+                    _uabea_parenter(sf, parent_go, transform_clone)
+                    _uabea_regler_transform_local(
+                        sf, transform_clone, genre, parent=True)
+                sf["_structure_dirty"] = True
+                sf.pop("_path_ids", None)
+                sf["_hierarchie_dirty"] = True
+                _uabea_decoder_objets(sf, seulement_structurel=True)
+                modele.pop("_monoscripts_par_path", None)
+                _uabea_annoter_scripts(modele, enrichir=False)
+                _uabea_construire_hierarchie(modele)
+                index_clone = modele["objets"].index(clone_go)
+                entree_clone = (modele["hierarchie"]["par_index"]
+                                .get(index_clone) or {})
+                return index_clone, {
+                    "genre": genre, "nom": nom,
+                    "path_id": clone_go["path_id"],
+                    "fichier": sf.get("nom") or clone_go["fichier"],
+                    "parent": parent_go["nom"] if parent_go else "",
+                    "composants": [c["type"] for c in
+                                   entree_clone.get("composants", [])],
+                    "mesh": "", "source": "clone du Text modèle "
+                    "de la scène (script/police/matériau conservés)",
+                    "avertissements": avertissements}
+        # ── Construction : GO + Transform neufs, composants clonés ──
+        gos = [o for o in sf["objets"] if o["class_id"] == 1]
+        template_go = gos[0] if gos else None
+        template_transform = _uabea_template_composant(modele, sf, 4)
+        if template_transform is not None and \
+                template_transform["sf"] is not sf:
+            template_transform = None
+        go_path = nouveau_path_id()
+        transform_path = nouveau_path_id()
+        composants = []
+        # Transform (RectTransform si TextMesh sous Canvas : sinon
+        # Transform classique, comme un TextMesh 3D Unity)
+        if template_transform is not None:
+            transform_type_id = template_transform["type_id"]
+            transform_class = template_transform["class_id"]
+            transform_type = template_transform["type"]
+        else:
+            transform_class, transform_type = 4, "Transform"
+            transform_type_id = _uabea_type_pour_classe(
+                sf, transform_class, transform_type)
+        transform_objet = {
+            "path_id": transform_path, "type_id": transform_type_id,
+            "class_id": transform_class, "type": transform_type,
+            "nom": "", "byte_start": 0, "pos_start": 0, "pos_size": 0,
+            "payload": _uabea_payload_transform(
+                sf, template_transform, go_path, genre,
+                parent_go is not None),
+            "modifie": True, "fichier": sf.get("nom") or "",
+            "sf": sf, "sf_end": sf["endian"], "champs": {},
+            "_spans": {}, "_decode_complet": False, "_entry_raw": b""}
+        transform_objet["byte_size"] = len(transform_objet["payload"])
+        composants.append(transform_objet)
+        mesh_nom = ""
+        source = "composants clonés d'un modèle de la scène"
+        def ajouter_composant(class_id, type_nom, obligatoire=True):
+            template = _uabea_template_composant(modele, sf, class_id)
+            if template is None:
+                if obligatoire:
+                    raise _UabeaErreur(
+                        f"aucun {type_nom} modèle dans les levels "
+                        "chargés : ouvre un level qui en contient un, "
+                        f"ColaNet clonera le composant pour le {nom}")
+                avertissements.append(
+                    f"aucun {type_nom} modèle trouvé : objet créé "
+                    "sans ce composant")
+                return None
+            clone = _uabea_clone_composant(
+                modele, sf, template, go_path, nouveau_path_id())
+            composants.append(clone)
+            return clone
+        if spec["mesh"]:
+            mesh_filter = ajouter_composant(33, "MeshFilter")
+            renderer = ajouter_composant(23, "MeshRenderer")
+            mesh = _uabea_trouver_mesh(modele, sf, spec["mesh"])
+            if mesh is not None:
+                mesh_nom = mesh.get("nom") or spec["nom"]
+                fichier_id = 0 if mesh["sf"] is sf else \
+                    _uabea_external_file_id(
+                        sf, mesh["sf"].get("nom") or mesh["fichier"])
+                for clone in (mesh_filter,):
+                    template = _uabea_template_composant(modele, sf, 33)
+                    offset = _uabea_span_offset(template, "m_Mesh") \
+                        if template is not None else None
+                    clone["payload"] = _uabea_patch_pptr(
+                        clone["payload"],
+                        offset if offset is not None else 12,
+                        sf["endian"], fichier_id, mesh["path_id"])
+            else:
+                avertissements.append(
+                    f"mesh {spec['nom']} introuvable dans les "
+                    "fichiers chargés : mesh du modèle conservé "
+                    "(charge resources/unity_builtin_extra pour le "
+                    "vrai mesh primitif)")
+            collider_id, collider_nom = spec["collider"]
+            collider = ajouter_composant(
+                collider_id, collider_nom, obligatoire=False)
+            if collider is not None and mesh is not None and \
+                    collider_id == 64:
+                template = _uabea_template_composant(modele, sf, 64)
+                offset = _uabea_span_offset(template, "m_Mesh") \
+                    if template is not None else None
+                if offset is not None:
+                    fichier_id = 0 if mesh["sf"] is sf else \
+                        _uabea_external_file_id(
+                            sf, mesh["sf"].get("nom") or mesh["fichier"])
+                    collider["payload"] = _uabea_patch_pptr(
+                        collider["payload"], offset, sf["endian"],
+                        fichier_id, mesh["path_id"])
+                else:
+                    # Sans arbre : retrouver le PPtr mesh du modèle
+                    # dans le payload (fileID petit, PathID d'un Mesh)
+                    mesh_ids = {o["path_id"] for o in sf["objets"]
+                                if o["class_id"] == 43}
+                    trouve = None
+                    payload_c = collider["payload"]
+                    for pos in range(12, len(payload_c) - 11, 4):
+                        lu = _uabea_pptr_brut(payload_c, pos,
+                                              sf["endian"])
+                        if lu and 0 <= lu[0] <= 64 and \
+                                lu[1] in mesh_ids:
+                            trouve = pos
+                            break
+                    if trouve is not None:
+                        fichier_id = 0 if mesh["sf"] is sf else \
+                            _uabea_external_file_id(
+                                sf, mesh["sf"].get("nom")
+                                or mesh["fichier"])
+                        collider["payload"] = _uabea_patch_pptr(
+                            collider["payload"], trouve, sf["endian"],
+                            fichier_id, mesh["path_id"])
+                    else:
+                        avertissements.append(
+                            "MeshCollider cloné sans repointer son "
+                            "mesh (m_Mesh introuvable dans le payload)")
+            if renderer is not None:
+                source = ("MeshFilter/MeshRenderer/collider clonés "
+                          "d'un modèle, matériau du modèle conservé")
+        elif genre == "light":
+            ajouter_composant(108, "Light")
+        elif genre == "camera":
+            ajouter_composant(20, "Camera")
+            ajouter_composant(81, "AudioListener", obligatoire=False)
+        elif genre == "text":
+            text_mesh = ajouter_composant(102, "TextMesh")
+            ajouter_composant(23, "MeshRenderer", obligatoire=False)
+            if texte.strip() and text_mesh is not None:
+                template = _uabea_template_composant(modele, sf, 102)
+                offset = _uabea_span_offset(template, "m_Text") \
+                    if template is not None else None
+                span = (template.get("_spans") or {}).get(
+                    (("m_Text", None),)) if template is not None else None
+                if offset is None:
+                    # TextMesh : m_Text juste après m_GameObject
+                    _ancien, fin = _uabea_lire_chaine(
+                        text_mesh["payload"], 12, sf["endian"])
+                    if fin > 12:
+                        offset, span = 12, {"taille": fin - 12}
+                if offset is not None and span:
+                    payload = text_mesh["payload"]
+                    text_mesh["payload"] = (
+                        payload[:offset]
+                        + _uabea_chaine_unity(texte.strip(), sf["endian"])
+                        + payload[offset + span["taille"]:])
+        # GameObject neuf
+        if template_go is not None:
+            go_type_id = template_go["type_id"]
+        else:
+            go_type_id = _uabea_type_pour_classe(sf, 1, "GameObject")
+        go_objet = {
+            "path_id": go_path, "type_id": go_type_id, "class_id": 1,
+            "type": "GameObject", "nom": nom, "byte_start": 0,
+            "pos_start": 0, "pos_size": 0,
+            "payload": _uabea_payload_go(
+                modele, sf, nom, composants, template_go),
+            "modifie": True, "fichier": sf.get("nom") or "",
+            "sf": sf, "sf_end": sf["endian"], "champs": {},
+            "_spans": {}, "_decode_complet": False, "_entry_raw": b""}
+        go_objet["byte_size"] = len(go_objet["payload"])
+        for objet in [go_objet] + composants:
+            objet["byte_size"] = len(objet["payload"])
+            sf["objets"].append(objet)
+            modele["objets"].append(objet)
+        if parent_go is not None:
+            for objet in sf["objets"]:
+                if _uabea_est_transform(objet):
+                    go_id = _uabea_pptr_valeur(
+                        (objet.get("champs") or {}).get("m_GameObject"))
+                    if go_id == parent_go["path_id"]:
+                        surveiller(objet)
+            surveiller(transform_objet)
+            _uabea_parenter(sf, parent_go, transform_objet)
+        sf["_structure_dirty"] = True
+        sf.pop("_path_ids", None)
+        sf["_hierarchie_dirty"] = True
+        _uabea_decoder_objets(sf, seulement_structurel=True)
+        modele.pop("_monoscripts_par_path", None)
+        _uabea_annoter_scripts(modele, enrichir=False)
+        _uabea_construire_hierarchie(modele)
+        index_nouveau = modele["objets"].index(go_objet)
+        return index_nouveau, {
+            "genre": genre, "nom": nom, "path_id": go_path,
+            "fichier": sf.get("nom") or go_objet["fichier"],
+            "parent": parent_go["nom"] if parent_go else "",
+            "composants": [c["type"] for c in composants],
+            "mesh": mesh_nom, "source": source,
+            "avertissements": avertissements}
+    except Exception:
+        del sf["objets"][snapshot["objets_sf"]:]
+        del modele["objets"][snapshot["objets_modele"]:]
+        del sf["types"][snapshot["types"]:]
+        del sf["externals"][snapshot["externals"]:]
+        for objet, payload, modifie in snapshot["payloads"].values():
+            objet["payload"] = payload
+            objet["modifie"] = modifie
+            objet["_decode_complet"] = False
+        sf["_structure_dirty"] = snapshot["dirty"]
+        sf.pop("_path_ids", None)
+        sf["_hierarchie_dirty"] = True
+        try:
+            _uabea_decoder_objets(sf, seulement_structurel=True)
+            modele.pop("_monoscripts_par_path", None)
+            _uabea_annoter_scripts(modele, enrichir=False)
+            _uabea_construire_hierarchie(modele)
+        except Exception:
+            pass
+        raise
+
+def _uabea_regler_transform_local(sf, transform, genre, parent=False):
+    """Position/rotation/échelle par défaut façon Unity."""
+    if len(transform["payload"]) < 52:
+        return
+    import math
+    brut = bytearray(transform["payload"])
+    if genre == "light" and not parent:
+        rx, ry = math.radians(50) / 2, math.radians(-30) / 2
+        quat = (math.sin(rx) * math.cos(ry),
+                math.cos(rx) * math.sin(ry),
+                -math.sin(rx) * math.sin(ry),
+                math.cos(rx) * math.cos(ry))
+    else:
+        quat = (0.0, 0.0, 0.0, 1.0)
+    struct.pack_into(sf["endian"] + "4f", brut, 12, *quat)
+    position = (0.0, 1.0, -10.0) if genre == "camera" and not parent \
+        else (0.0, 0.0, 0.0)
+    struct.pack_into(sf["endian"] + "3f", brut, 28, *position)
+    struct.pack_into(sf["endian"] + "3f", brut, 40, 1.0, 1.0, 1.0)
+    transform["payload"] = bytes(brut)
+    transform["modifie"] = True
+    transform["_decode_complet"] = False
+
+def _uabea_ajouter_depuis_modele(modele, genre, texte=""):
+    """Compatibilité Add Cube / Add Text To Scene."""
+    index, _details = _uabea_creer_objet_unity(
+        modele, genre, texte=texte)
+    return index
+
+def _uabea_comparer_fichiers(modele, nom1, nom2):
+    def resume(nom):
+        objets = [o for o in modele["objets"] if o["fichier"] == nom]
+        types = {}
+        for o in objets:
+            types[o["type"]] = types.get(o["type"], 0) + 1
+        gos = {o["nom"] for o in objets if o["class_id"] == 1 and o["nom"]}
+        scripts = {(o.get("script_info") or {}).get("classe")
+                   for o in objets if o["class_id"] == 114}
+        scripts.discard(None); scripts.discard("")
+        return objets, types, gos, scripts
+    o1, t1, g1, s1 = resume(nom1)
+    o2, t2, g2, s2 = resume(nom2)
+    lignes = [f"Comparer {nom1}  ↔  {nom2}", "",
+              f"Objets : {len(o1)}  ↔  {len(o2)}",
+              f"GameObjects : {len(g1)}  ↔  {len(g2)}",
+              f"Scripts : {len(s1)}  ↔  {len(s2)}", "",
+              "Types (gauche / droite) :"]
+    for type_nom in sorted(set(t1) | set(t2)):
+        lignes.append(f"  {type_nom} : {t1.get(type_nom, 0)} / "
+                      f"{t2.get(type_nom, 0)}")
+    lignes += ["", f"GameObjects seulement dans {nom1} :",
+               "  " + (", ".join(sorted(g1 - g2)) or "(aucun)"),
+               f"GameObjects seulement dans {nom2} :",
+               "  " + (", ".join(sorted(g2 - g1)) or "(aucun)"),
+               f"GameObjects communs ({len(g1 & g2)}) :",
+               "  " + (", ".join(sorted(g1 & g2)) or "(aucun)"),
+               "", "Scripts seulement à gauche : "
+               + (", ".join(sorted(s1 - s2)) or "(aucun)"),
+               "Scripts seulement à droite : "
+               + (", ".join(sorted(s2 - s1)) or "(aucun)"),
+               f"Scripts communs ({len(s1 & s2)}) : "
+               + (", ".join(sorted(s1 & s2)) or "(aucun)")]
+    return "\n".join(lignes)
+
+def _uabea_backup_auto(chemin):
+    """Copie horodatée .bak à côté de l'original, jamais d'écrasement."""
+    if not chemin or not os.path.isfile(chemin):
+        return ""
+    horodatage = time.strftime("%Y%m%d-%H%M%S")
+    destination = f"{chemin}.{horodatage}.bak"
+    compteur = 1
+    while os.path.exists(destination):
+        destination = f"{chemin}.{horodatage}-{compteur}.bak"
+        compteur += 1
+    shutil.copy2(chemin, destination)
+    return destination
+
+def _uabea_positions_scene(modele, fichier=""):
+    """Positions monde approx. (somme des parents) pour la vue 3D."""
+    hierarchie = modele.get("hierarchie") or {}
+    positions = []
+    for fichier_info in hierarchie.get("fichiers", []):
+        if fichier and fichier_info["nom"] != fichier:
+            continue
+        info = fichier_info["info"]
+        def monde(path_id, vus):
+            if path_id in vus or path_id not in info:
+                return (0.0, 0.0, 0.0)
+            entree = info[path_id]
+            pos = (0.0, 0.0, 0.0)
+            if entree.get("transform") is not None:
+                champs = entree["transform"].get("champs") or {}
+                local = champs.get("m_LocalPosition") or {}
+                if isinstance(local, dict):
+                    pos = (float(local.get("x", 0)), float(local.get("y", 0)),
+                           float(local.get("z", 0)))
+            if entree.get("parent") is not None:
+                parent = monde(entree["parent"], vus | {path_id})
+                pos = tuple(pos[i] + parent[i] for i in range(3))
+            return pos
+        for path_id, entree in info.items():
+            positions.append({
+                "index": entree["index"],
+                "nom": entree["objet"]["nom"] or "(sans nom)",
+                "fichier": fichier_info["nom"],
+                "position": monde(path_id, set())})
+    return positions
+
+
+
+
+# Fenêtres multiples façon Windows : chaque page peut s'ouvrir dans sa
+# propre fenêtre (processus séparé, comme une application Windows :
+# déplaçable, redimensionnable, minimisable, fermable par la barre de
+# titre). La fenêtre principale garde une barre des tâches (dock) des
+# fenêtres ouvertes ; recliquer une page déjà ouverte la remet au
+# premier plan au lieu d'en créer un doublon.
+FENETRES_PAGES = {
+    "analyse": ("Dashboard", "ColaNet · Dashboard · fenêtre"),
+    "appareils": ("Appareils", "ColaNet · Appareils · fenêtre"),
+    "vulns": ("Vulnérabilités", "ColaNet · Vulnérabilités · fenêtre"),
+    "securite": ("Sécurité", "ColaNet · Sécurité · fenêtre"),
+    "fiche": ("Fiche appareil", "ColaNet · Fiche appareil · fenêtre"),
+    "facade": ("Façade", "ColaNet · Façade · fenêtre"),
+    "plan": ("Carte réseau", "ColaNet · Carte réseau · fenêtre"),
+    "monde": ("Carte du monde", "ColaNet · Carte du monde · fenêtre"),
+    "wifi": ("Wi-Fi", "ColaNet · Wi-Fi · fenêtre"),
+    "historique": ("Historique", "ColaNet · Historique · fenêtre"),
+    "terminal": ("Terminal", "ColaNet · Terminal · fenêtre"),
+    "vnc": ("Bureau VNC", "ColaNet · Bureau VNC · fenêtre"),
+    "capture": ("Capture", "ColaNet · Capture · fenêtre"),
+    "bluetooth": ("Bluetooth", "ColaNet · Bluetooth · fenêtre"),
+    "limiteur": ("Limiteur", "ColaNet · Limiteur · fenêtre"),
+    "site": ("Scanner site web", "ColaNet · Scanner site web · fenêtre"),
+    "uabea": ("UABEA Unity", "ColaNet · UABEA Unity · fenêtre"),
+    "reglages": ("Apparence", "ColaNet · Apparence · fenêtre"),
+}
+
+
+# ── verrou inter-processus des fenêtres séparées ─────────────────────────
+# Une page = UNE fenêtre, même si ColaNet est lancé plusieurs fois ou si
+# le bouton est cliqué depuis la fenêtre séparée elle-même. Le lanceur
+# réserve la page de façon atomique (O_EXCL) avant de démarrer le
+# processus enfant, qui adopte la réservation avec son jeton ; à la
+# fermeture, seul le détenteur du jeton libère le verrou. Un verrou dont
+# le processus est mort (crash) est nettoyé automatiquement.
+def _fenetre_verrou_dir():
+    force = os.environ.get("COLANET_FENETRES_DIR")
+    if force:
+        return force
+    utilisateur = re.sub(r"[^A-Za-z0-9_.-]+", "_",
+                         os.environ.get("USERNAME")
+                         or os.environ.get("USER") or "utilisateur")
+    return os.path.join(tempfile.gettempdir(),
+                        f"colanet-fenetres-{utilisateur}")
+
+
+def _fenetre_verrou_chemin(cle):
+    return os.path.join(_fenetre_verrou_dir(), f"{cle}.json")
+
+
+def _processus_vivant(pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.OpenProcess(0x1000, False, pid)
+            if not handle:
+                return False
+            try:
+                code = ctypes.c_ulong(0)
+                if not kernel32.GetExitCodeProcess(
+                        handle, ctypes.byref(code)):
+                    return False
+                return code.value == 259  # STILL_ACTIVE
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _fenetre_verrou_lire(cle):
+    try:
+        with open(_fenetre_verrou_chemin(cle), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _fenetre_etat(cle):
+    """None si la page est libre, sinon le verrou du processus vivant."""
+    if cle not in FENETRES_PAGES:
+        return None
+    data = _fenetre_verrou_lire(cle)
+    if not data:
+        return None
+    if _processus_vivant(data.get("pid")):
+        return data
+    # Verrou orphelin (crash/fermeture forcée) : on le retire, mais
+    # seulement s'il n'a pas été remplacé entre-temps.
+    actuel = _fenetre_verrou_lire(cle)
+    if actuel and actuel.get("jeton") == data.get("jeton"):
+        try:
+            os.unlink(_fenetre_verrou_chemin(cle))
+        except OSError:
+            pass
+    return None
+
+
+def _fenetre_reserver(cle):
+    """Réserve atomiquement la page. Retourne (jeton, None) si on a gagné,
+    ou (None, verrou_existant) si la fenêtre est déjà ouverte/en cours."""
+    if cle not in FENETRES_PAGES:
+        return None, None
+    os.makedirs(_fenetre_verrou_dir(), exist_ok=True)
+    chemin = _fenetre_verrou_chemin(cle)
+    for _essai in range(3):
+        jeton = secrets.token_hex(16)
+        data = {"cle": cle, "jeton": jeton, "pid": os.getpid(),
+                "etat": "ouverture", "depuis": time.time()}
+        try:
+            fd = os.open(chemin, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            existant = _fenetre_etat(cle)
+            if existant is not None:
+                return None, existant
+            continue  # verrou orphelin nettoyé : on retente
+        try:
+            os.write(fd, json.dumps(data).encode("utf-8"))
+        finally:
+            os.close(fd)
+        return jeton, None
+    return None, _fenetre_etat(cle)
+
+
+def _fenetre_adopter(cle, jeton=None):
+    """Le processus fenêtre adopte sa réservation (ou réserve lui-même
+    s'il a été lancé directement). Retourne le jeton, ou None si un
+    autre processus détient déjà cette page."""
+    if jeton:
+        data = _fenetre_verrou_lire(cle)
+        if data and data.get("jeton") == jeton:
+            data.update(pid=os.getpid(), etat="ouverte")
+            try:
+                with open(_fenetre_verrou_chemin(cle), "w",
+                          encoding="utf-8") as f:
+                    json.dump(data, f)
+            except OSError:
+                pass
+            return jeton
+        return None
+    jeton, _existant = _fenetre_reserver(cle)
+    if jeton:
+        return _fenetre_adopter(cle, jeton)
+    return None
+
+
+def _fenetre_liberer(cle, jeton):
+    if not cle or not jeton:
+        return
+    data = _fenetre_verrou_lire(cle)
+    if data and data.get("jeton") == jeton:
+        try:
+            os.unlink(_fenetre_verrou_chemin(cle))
+        except OSError:
+            pass
+
+
+def _fenetre_focus_titre(cle):
+    """Remet la fenêtre séparée au premier plan (Windows)."""
+    if sys.platform != "win32" or cle not in FENETRES_PAGES:
+        return False
+    try:
+        import ctypes
+        hwnd = ctypes.windll.user32.FindWindowW(
+            None, FENETRES_PAGES[cle][1])
+        if hwnd:
+            ctypes.windll.user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            ctypes.windll.user32.SetForegroundWindow(hwnd)
+            return True
+    except Exception:
+        pass
+    return False
+
+
 class App(ctk.CTk):
     # Les threads de fond (IP publique, scans, mises à jour…) renvoient leurs
     # résultats à l'interface via after(0, ...). Si ColaNet se ferme ou
@@ -9774,26 +17716,46 @@ class App(ctk.CTk):
         except (RuntimeError, tk.TclError):
             return None
 
-    def __init__(self):
+    def __init__(self, page_fenetre=None, fenetre_jeton=None):
+        self._page_fenetre = page_fenetre if page_fenetre in FENETRES_PAGES else None
+        self._fenetre_jeton = fenetre_jeton
+        self._fenetres_ouvertes = {}   # cle -> subprocess.Popen (fenêtres séparées)
+        self._fenetres_etat_cache = None
+        self._fenetres_jetons = {}     # cle -> jeton du verrou enfant
+        self._fenetres_fermeture = {}  # cle -> instant de demande de fermeture
+        _journal_demarrage("App.__init__")
         charge_cache_oui()
+        _journal_demarrage("cache OUI chargé")
         super().__init__()
-        self.title(f"ColaNet · inventaire réseau · v{VERSION}")
+        _journal_demarrage("fenêtre Tk créée")
+        if self._page_fenetre:
+            self.title(FENETRES_PAGES[self._page_fenetre][1])
+        else:
+            self.title(f"ColaNet · inventaire réseau · v{VERSION}")
         # Affichage « de près » : on ouvre grand, centré, presque plein écran,
         # au lieu d'une fenêtre de taille fixe posée au hasard par le système
         # (loin / petite sur un grand écran, débordante sur un petit).
         ecran_l = max(800, self.winfo_screenwidth())
         ecran_h = max(600, self.winfo_screenheight())
-        largeur = min(1760, max(980, int(ecran_l * 0.98)))
-        hauteur = min(1080, max(680, int(ecran_h * 0.96)))
+        if self._page_fenetre:
+            largeur = min(1280, max(900, int(ecran_l * 0.72)))
+            hauteur = min(860, max(620, int(ecran_h * 0.82)))
+        else:
+            largeur = min(1760, max(980, int(ecran_l * 0.98)))
+            hauteur = min(1080, max(680, int(ecran_h * 0.96)))
         largeur = min(largeur, ecran_l)
         hauteur = min(hauteur, ecran_h)
-        pos_x = max(0, (ecran_l - largeur) // 2)
-        pos_y = max(0, (ecran_h - hauteur) // 2)
+        _decal = (abs(hash(self._page_fenetre)) % 5) * 36 if self._page_fenetre else 0
+        pos_x = max(0, min(ecran_l - largeur, (ecran_l - largeur) // 2 + _decal))
+        pos_y = max(0, min(ecran_h - hauteur, (ecran_h - hauteur) // 2 + _decal))
         self.geometry(f"{largeur}x{hauteur}+{pos_x}+{pos_y}")
         # Taille mini adaptée à l'écran : l'ancienne (1280x820) dépassait les
         # écrans 1366x768 et repoussait la fenêtre hors champ.
-        self.minsize(min(1180, max(900, ecran_l - 24)),
-                     min(760, max(620, ecran_h - 48)))
+        if self._page_fenetre:
+            self.minsize(860, 600)
+        else:
+            self.minsize(min(1180, max(900, ecran_l - 24)),
+                         min(760, max(620, ecran_h - 48)))
         # Léger zoom des widgets CustomTkinter : boutons, menus et cartes
         # plus grands et plus lisibles, sans casser la mise en page défilante.
         ctk.set_widget_scaling(1.08)
@@ -9805,13 +17767,14 @@ class App(ctk.CTk):
         # Maximisée dès l'ouverture (la géométrie ci-dessus reste la taille
         # de restauration, centrée, quand on « dé-maximise »).
         self.update_idletasks()
-        try:
-            if sys.platform == "win32":
-                self.state("zoomed")
-            elif sys.platform.startswith("linux"):
-                self.attributes("-zoomed", True)
-        except Exception:
-            pass  # la géométrie centrée quasi plein écran suffit
+        if not self._page_fenetre:
+            try:
+                if sys.platform == "win32":
+                    self.state("zoomed")
+                elif sys.platform.startswith("linux"):
+                    self.attributes("-zoomed", True)
+            except Exception:
+                pass  # la géométrie centrée quasi plein écran suffit
         self.lift()
         self._charge_logo()
 
@@ -9886,7 +17849,9 @@ class App(ctk.CTk):
         self._ambiance_phase = 0.0
         self._ambiance_id = None
         self._entree_ids = []
+        _journal_demarrage("construction Dashboard…")
         self._build()
+        _journal_demarrage("Dashboard construit, splash affiché")
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.after(80, self._poll)
         self.after(150, self._capture_poll)
@@ -9898,6 +17863,8 @@ class App(ctk.CTk):
                                 start=1):
             self.bind_all(f"<Control-Key-{i}>",
                           lambda e, k=cle: self._nav(k))
+        self.bind_all("<Control-k>", self._palette_commandes)
+        self.bind_all("<Control-K>", self._palette_commandes)
         self.bind_all("<Control-r>", lambda e: self.start()
                       if hasattr(self, "_lancer_analyse") else None)
         self.after(5000, self._analyse_programmee_boucle)
@@ -10075,6 +18042,153 @@ class App(ctk.CTk):
         t -= 1
         return 1 + (depassement + 1) * t ** 3 + depassement * t ** 2
 
+    @property
+    def _mode_anim(self):
+        return _PREFS_POLICE.get("animations") or "equilibre"
+
+    def _duree_anim(self, base):
+        return int(base * {"eco": 0.55, "equilibre": 1.0, "ultra": 1.25}.get(self._mode_anim, 1.0))
+
+    def _toast(self, texte, icone="✓"):
+        """Notification Liquid Glass qui glisse en bas à droite puis s'efface."""
+        try:
+            ancien = getattr(self, "_toast_frame", None)
+            if ancien is not None and ancien.winfo_exists():
+                ancien.destroy()
+            cadre = ctk.CTkFrame(self, fg_color=PANEL2, corner_radius=20,
+                                 border_width=1, border_color=ACCENT)
+            tk.Label(cadre, text=f"{icone}  {texte}", bg=PANEL2, fg=FG,
+                     font=(FONT, 11, "bold"), padx=18, pady=11).pack()
+            self._toast_frame = cadre
+            debut = time.monotonic()
+            def tick():
+                t = min(1.0, (time.monotonic() - debut) * 1000 / 420)
+                e = self._ease_out_back(t, 1.2)
+                try:
+                    cadre.place(relx=1.0, rely=1.0, x=-24, y=round(-24 - 54 * (1 - e)), anchor="se")
+                    cadre.lift()
+                except tk.TclError:
+                    return
+                if t < 1.0:
+                    self.after(16, tick)
+            tick()
+            self.after(3400, lambda: cadre.destroy() if cadre.winfo_exists() else None)
+        except Exception:
+            pass
+
+    def _palette_commandes(self, _event=None):
+        """Ctrl+K : recherche rapide pages et actions, Entrée pour lancer."""
+        if getattr(self, "_palette", None) is not None:
+            try:
+                if self._palette.winfo_exists():
+                    self._palette.destroy(); self._palette = None; return
+            except tk.TclError:
+                pass
+        actions = [
+            ("▦  Dashboard", lambda: self._nav("analyse")),
+            ("▣  Appareils", lambda: self._nav("appareils")),
+            ("△  Vulnérabilités", lambda: self._nav("vulns")),
+            ("🛡  Sécurité du poste", lambda: self._nav("securite")),
+            ("🌐  Scanner site web", lambda: self._nav("site")),
+            ("🧊  UABEA Unity", lambda: self._nav("uabea")),
+            ("🚦  Limiteur", lambda: self._nav("limiteur")),
+            ("📡  Wi-Fi à proximité", lambda: self._nav("wifi")),
+            ("⌘  Carte réseau", lambda: self._nav("plan")),
+            ("▭  Bureau VNC", lambda: self._nav("vnc")),
+            ("◈  Capture", lambda: self._nav("capture")),
+            ("ᛒ  Bluetooth", lambda: self._nav("bluetooth")),
+            ("▱  Terminal", lambda: self._nav("terminal")),
+            ("◷  Historique", lambda: self._nav("historique")),
+            ("⚙  Apparence / thèmes", lambda: self._nav("reglages")),
+            ("▶  Lancer l'analyse réseau", lambda: (self._nav("analyse"), self.start())),
+            ("⚡  Test de débit", lambda: (self._nav("analyse"), self._test_debit())),
+            ("📋  Copier le résumé", self._copier_resume),
+            ("{}  Exporter JSON", lambda: self.export("json")),
+            ("▥  Exporter CSV", lambda: self.export("csv")),
+        ]
+        voile = ctk.CTkFrame(self, fg_color=VERRE_FOND, corner_radius=0)
+        voile.place(relx=0, rely=0, relwidth=1, relheight=1); voile.lift()
+        self._palette = voile
+        boite = ctk.CTkFrame(voile, fg_color=PANEL, corner_radius=26,
+                             border_width=1, border_color=ACCENT, width=620)
+        boite.place(relx=0.5, y=110, anchor="n")
+        tk.Label(boite, text="⌘  Palette de commandes", bg=PANEL, fg=FG,
+                 font=(FONT, 16, "bold")).pack(anchor="w", padx=22, pady=(18, 2))
+        tk.Label(boite, text="Tape pour filtrer · ↑↓ choisir · Entrée lancer · Échap fermer",
+                 bg=PANEL, fg=MUTED, font=(FONT, 9)).pack(anchor="w", padx=22)
+        var = tk.StringVar()
+        entree = ttk.Entry(boite, textvariable=var, font=(FONT, 13))
+        entree.pack(fill="x", padx=22, pady=(12, 10), ipady=7)
+        liste = tk.Listbox(boite, bg=PANEL2, fg=FG, selectbackground=ACCENT,
+                           selectforeground=texte_sur_couleur(ACCENT),
+                           font=(FONT, 12), height=10, bd=0, highlightthickness=0,
+                           activestyle="none")
+        liste.pack(fill="x", padx=22, pady=(0, 18))
+        visibles = list(actions)
+        def remplir(*_):
+            nonlocal visibles
+            q = var.get().strip().lower()
+            visibles = [a for a in actions if q in a[0].lower()] or list(actions)
+            liste.delete(0, "end")
+            for nom, _cmd in visibles:
+                liste.insert("end", "  " + nom)
+            if visibles:
+                liste.selection_set(0); liste.activate(0)
+        def lancer(_e=None):
+            sel = liste.curselection()
+            if not sel or sel[0] >= len(visibles):
+                return
+            cmd = visibles[sel[0]][1]
+            fermer(); cmd()
+        def fermer(_e=None):
+            try: voile.destroy()
+            except tk.TclError: pass
+            self._palette = None
+        def bouger(delta):
+            sel = liste.curselection(); i = sel[0] if sel else 0
+            i = max(0, min(len(visibles) - 1, i + delta))
+            liste.selection_clear(0, "end"); liste.selection_set(i); liste.activate(i); liste.see(i)
+        var.trace_add("write", remplir); remplir()
+        entree.bind("<Return>", lancer); liste.bind("<Double-Button-1>", lancer)
+        entree.bind("<Down>", lambda e: (bouger(1), "break")[1])
+        entree.bind("<Up>", lambda e: (bouger(-1), "break")[1])
+        self.bind_all("<Escape>", fermer)
+        entree.focus_set()
+
+    def _copier_resume(self):
+        texte = (f"ColaNet v{VERSION} — {self.stats['hotes'].get()} appareil(s), "
+                 f"{self.stats['ouverts'].get()} port(s) ouvert(s), "
+                 f"critique {self.stats['CRITIQUE'].get()}, élevé {self.stats['ÉLEVÉ'].get()}, "
+                 f"moyen {self.stats['MOYEN'].get()}, santé {self.stats['sante'].get()}")
+        self.clipboard_clear(); self.clipboard_append(texte)
+        self._toast("Résumé copié dans le presse-papiers", "📋")
+
+    def _anime_compteur(self, cle):
+        """Compteur KPI qui roule en douceur vers sa nouvelle valeur."""
+        lbl = getattr(self, "stats_lbl", {}).get(cle)
+        if lbl is None:
+            return
+        brut = str(self.stats[cle].get())
+        try:
+            cible = float(brut.replace("%", "").strip())
+        except ValueError:
+            lbl.configure(text=brut); return
+        suffixe = "%" if "%" in brut else ""
+        depart = getattr(self, "_compteurs_affiches", {}).get(cle, 0.0)
+        self._compteurs_affiches = getattr(self, "_compteurs_affiches", {})
+        debut = time.monotonic(); duree = self._duree_anim(520)
+        def tick():
+            t = min(1.0, (time.monotonic() - debut) * 1000 / duree)
+            val = depart + (cible - depart) * self._ease_out_cubic(t)
+            self._compteurs_affiches[cle] = val
+            try:
+                lbl.configure(text=f"{round(val)}{suffixe}")
+            except tk.TclError:
+                return
+            if t < 1.0:
+                self.after(16, tick)
+        tick()
+
     def _anime_couleurs(self, widget, cibles, duree=240):
         """Fait fondre les couleurs d'un widget vers leurs cibles.
 
@@ -10173,12 +18287,16 @@ class App(ctk.CTk):
         """La carte s'illumine en fondu quand le pointeur la survole."""
         if not entre and self._pointeur_dans(carte):
             return  # on est passé sur un enfant, pas vraiment sorti
+        try:
+            carte.configure(border_width=2 if entre else 1)
+        except tk.TclError:
+            pass
         if entre:
             self._anime_couleurs(carte, {"fg_color": VERRE_CARTE_SURVOL,
-                                         "border_color": VERRE_REFLET}, 220)
+                                         "border_color": ACCENT}, self._duree_anim(200))
         else:
             self._anime_couleurs(carte, {"fg_color": PANEL,
-                                         "border_color": BORDER}, 300)
+                                         "border_color": BORDER}, self._duree_anim(280))
 
     def _animation_entree(self):
         """Entrée en scène : la coquille monte en ressort, le menu cascade."""
@@ -10239,7 +18357,7 @@ class App(ctk.CTk):
         except tk.TclError:
             self._ambiance_id = None
             return
-        self._ambiance_id = self.after(300, self._anime_ambiance)
+        self._ambiance_id = self.after({"eco": 1200, "equilibre": 650, "ultra": 420}.get(self._mode_anim, 650), self._anime_ambiance)
 
     def _dessine_orbes(self):
         """Reflets d'ambiance (violet, cyan, rose) simulant la lumière qui
@@ -10278,7 +18396,7 @@ class App(ctk.CTk):
                      for i, (rx, ry, rr, _c) in enumerate(orbes)]
         for relx, rely, relr, couleur in orbes:
             cx, cy, r = relx * w, rely * h, relr * base
-            anneaux = 10
+            anneaux = 6 if self._mode_anim == "eco" else 7
             for i in range(anneaux, 0, -1):
                 t = i / anneaux
                 teinte = self._blend_hex(couleur, fond, 1 - (1 - t) ** 2 * 0.92)
@@ -10373,6 +18491,7 @@ class App(ctk.CTk):
         # Le conteneur extérieur garde une largeur fixe ; seul son contenu défile.
         rail = ctk.CTkFrame(corps, width=288, fg_color=VERRE_BARRE, corner_radius=28,
                             border_width=1, border_color=VERRE_BORD)
+        self.rail = rail
         rail.pack(side="left", fill="y", padx=(0, 12))
         rail.pack_propagate(False)
         rail_scroll = ctk.CTkScrollableFrame(
@@ -10391,7 +18510,7 @@ class App(ctk.CTk):
             "analyse": "▦", "appareils": "▣", "vulns": "△", "fiche": "▤",
             "facade": "◎", "plan": "⌘", "monde": "◉", "wifi": "◔",
             "terminal": "▱", "vnc": "▭", "reseau": "⌂", "json": "{}", "csv": "▥",
-            "capture": "◈", "bluetooth": "ᛒ", "limiteur": "🚦", "securite": "🛡", "reglages": "⚙", "historique": "◷", "site": "🌐",
+            "capture": "◈", "bluetooth": "ᛒ", "limiteur": "🚦", "securite": "🛡", "reglages": "⚙", "historique": "◷", "site": "🌐", "uabea": "🧊",
         }
         groupes = (
             ("WORKSPACE", (("analyse", "Dashboard"), ("appareils", "Appareils"),
@@ -10403,7 +18522,7 @@ class App(ctk.CTk):
             ("TOOLS", (("terminal", "Terminal"), ("vnc", "Bureau VNC"),
              ("capture", "Capture"), ("bluetooth", "Bluetooth"),
              ("limiteur", "Limiteur (NetLimiter)"),
-             ("site", "Scanner site web"))),
+             ("site", "Scanner site web"), ("uabea", "UABEA Unity"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORT", (("json", "Exporter JSON"), ("csv", "Exporter CSV"))),
             ("PREFERENCES", (("reglages", "Apparence"),)),
@@ -10414,7 +18533,7 @@ class App(ctk.CTk):
             for cle, libelle in items:
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur", "site",
+                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur", "site", "uabea",
                            "reglages",
                            "historique"):
                     commande = lambda k=cle: self._nav(k)
@@ -10435,11 +18554,14 @@ class App(ctk.CTk):
                 self._nav_tout_boutons.append(b)
                 b.bind("<Enter>", lambda e, btn=b, key=cle: self._nav_hover(btn, key, True), add="+")
                 b.bind("<Leave>", lambda e, btn=b, key=cle: self._nav_hover(btn, key, False), add="+")
+                if cle in FENETRES_PAGES:
+                    b.bind("<Button-3>", lambda e, k=cle: self._ouvrir_fenetre(k), add="+")
+                    b.bind("<Control-Button-1>", lambda e, k=cle: self._ouvrir_fenetre(k), add="+")
                 b.bind("<ButtonPress-1>", lambda e, btn=b: self._bouton_presse(btn, 42, True), add="+")
                 b.bind("<ButtonRelease-1>", lambda e, btn=b: self._bouton_presse(btn, 42, False), add="+")
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur", "site",
+                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur", "site", "uabea",
                            "reglages",
                            "historique"):
                     self.nav_btns[cle] = b
@@ -10456,6 +18578,13 @@ class App(ctk.CTk):
             page_head, text="Vue d'ensemble de votre réseau", text_color="#a79fd0",
             font=(FONT, 11))
         self.page_subheading.pack(side="left", anchor="center", padx=(14, 0), pady=(8, 0))
+        self.btn_fenetre = ctk.CTkButton(
+            page_head, text="⧉  Ouvrir en fenêtre", width=196, height=38,
+            corner_radius=19, fg_color=VERRE_ACTIF, hover_color=VERRE_SURVOL,
+            text_color=VERRE_ACTIF_TEXTE, border_width=1,
+            border_color=VERRE_BORD, font=(FONT, 11, "bold"),
+            command=lambda: self._ouvrir_fenetre(self._page_current or "analyse"))
+        self.btn_fenetre.pack(side="right", anchor="center", padx=(10, 4))
 
         self.pages = tk.Frame(self.centre, bg=BG)
         self.pages.pack(fill="both", expand=True, padx=18, pady=(0, 12))
@@ -10480,6 +18609,7 @@ class App(ctk.CTk):
         self.page_fiche = _page_scrollable()
         self.page_facade = _page_scrollable()
         self.page_site = _page_scrollable()
+        self.page_uabea = _page_scrollable()
         self.page_plan = _page_scrollable()
         self.page_monde = _page_scrollable()
         self.page_wifi = _page_scrollable()
@@ -10528,7 +18658,7 @@ class App(ctk.CTk):
         self._build_en_attente = {
             "appareils": self._build_appareils, "vulns": self._build_vulns,
             "fiche": self._build_fiche, "facade": self._build_facade,
-            "site": self._build_site,
+            "site": self._build_site, "uabea": self._build_uabea,
             "plan": self._build_plan, "monde": self._build_monde,
             "wifi": self._build_wifi, "terminal": self._build_terminal,
             "vnc": self._build_vnc, "capture": self._build_capture,
@@ -10538,8 +18668,20 @@ class App(ctk.CTk):
             "reglages": self._build_reglages,
             "historique": self._build_historique,
         }
-        self._nav("analyse")
-        self.after(60, self._build_differe)
+        if self._page_fenetre:
+            # Fenêtre séparée = une seule page, comme une application :
+            # pas de sidebar doublée, la page prend toute la fenêtre.
+            try:
+                self.rail.pack_forget()
+            except Exception:
+                pass
+        self._nav(self._page_fenetre or "analyse")
+        # LAZY strict : aucune page construite en arrière-plan au
+        # démarrage. Avant, _build_differe construisait les 17 pages
+        # toutes les 90 ms pendant le splash (dont UABEA, qui relançait
+        # l'Auto Load du dernier fichier Unity) : thread UI saturé,
+        # « Ne répond pas » sur le splash. Chaque page se construit
+        # maintenant au premier clic (_nav -> _construire_page).
 
         self.progress = ttk.Progressbar(self.centre, mode="determinate", maximum=100)
         # Masquée au repos : une longue barre vide en bas faisait bizarre.
@@ -10547,6 +18689,7 @@ class App(ctk.CTk):
             self.centre, bg=BG, fg="#9aa3c4", font=(FONT, 9),
             text="Analyse locale · identité MAC/OUI · CVE informatives · données conservées localement.")
         self.pied_label.pack(anchor="w", padx=22, pady=(2, 6))
+        self._build_dock()
         self.after(1500, self._verifier_maj_arriere_plan)
         # Liquid Glass : entrée en ressort + halos d'ambiance en dérive.
         self._animation_entree()
@@ -10556,19 +18699,16 @@ class App(ctk.CTk):
     def _construire_page(self, cle):
         construire = getattr(self, "_build_en_attente", {}).pop(cle, None)
         if construire is not None:
+            _t0 = time.monotonic()
             construire()
+            _journal_demarrage(
+                f"page {cle} construite en "
+                f"{time.monotonic()-_t0:.2f}s")
 
     def _build_differe(self):
-        en_attente = getattr(self, "_build_en_attente", {})
-        if not en_attente:
-            return
-        cle = next(iter(en_attente))
-        try:
-            self._construire_page(cle)
-        except Exception:
-            pass
-        if en_attente:
-            self.after(40, self._build_differe)
+        # Conservé pour compatibilité, volontairement vide : les pages
+        # sont lazy (construites au clic), jamais en arrière-plan.
+        return
 
     def _draw_outer_gradient(self, event=None):
         """Dégradé profond derrière la coquille de verre (+ halos d'ambiance)."""
@@ -10577,6 +18717,9 @@ class App(ctk.CTk):
         canvas = self._bg_canvas
         w = max(1, canvas.winfo_width())
         h = max(1, canvas.winfo_height())
+        if getattr(self, "_gradient_cache", None) == (w, h, THEME_ACTIF):
+            self._dessine_orbes(); return
+        self._gradient_cache = (w, h, THEME_ACTIF)
         canvas.delete("gradient")
         if THEME_ACTIF in THEMES:
             top, bottom = THEMES[THEME_ACTIF]["GRADIENT"]
@@ -10584,7 +18727,7 @@ class App(ctk.CTk):
             top, bottom = (238, 241, 253), (214, 222, 246)
         else:
             top, bottom = (30, 34, 72), (13, 16, 38)
-        bands = 24
+        bands = 16
         for i in range(bands):
             t = i / max(1, bands - 1)
             rgb = tuple(round(top[j] * (1 - t) + bottom[j] * t) for j in range(3))
@@ -10728,13 +18871,14 @@ class App(ctk.CTk):
             tk.Label(body, text=icone, bg=PANEL, fg=coul,
                      font=(FONT, 15, "bold")).pack(anchor="w")
             var = tk.StringVar(value="—" if cle == "sante" else "0")
-            lbl = tk.Label(body, textvariable=var, bg=PANEL, fg=coul,
+            lbl = tk.Label(body, text=var.get(), bg=PANEL, fg=coul,
                            font=(FONT, 22, "bold"))
             lbl.pack(anchor="w", pady=(1, 0))
             tk.Label(body, text=lib, bg=PANEL, fg=MUTED,
                      font=(FONT, 9)).pack(anchor="w")
             self.stats[cle] = var
             self.stats_lbl[cle] = lbl
+            var.trace_add("write", lambda *_, k=cle: self._anime_compteur(k))
         self.repartition = tk.Canvas(self.dash_stats, height=5, bg=BG,
                                      highlightthickness=0, bd=0)
         self.repartition.pack(fill="x", pady=(6, 0))
@@ -10791,6 +18935,32 @@ class App(ctk.CTk):
         tk.Label(debit, textvariable=self.debit_txt, bg=PANEL, fg=MUTED,
                  font=(FONT, 9), wraplength=234, justify="left").pack(
                      side="left", padx=(8, 0))
+        actions = tk.Frame(info, bg=PANEL)
+        actions.pack(anchor="w", pady=(12, 0), fill="x")
+        tk.Label(actions, text="ACTIONS RAPIDES  ·  Ctrl+K partout", bg=PANEL,
+                 fg=ACCENT, font=(FONT, 8, "bold")).pack(anchor="w", pady=(0, 5))
+        rangee = tk.Frame(actions, bg=PANEL); rangee.pack(anchor="w")
+        for _i, (texte, cle) in enumerate((("🌐 Scanner site", "site"), ("🛡 Sécurité", "securite"),
+                           ("🚦 Limiteur", "limiteur"), ("📡 Wi-Fi", "wifi"))):
+            b = ctk.CTkButton(rangee, text=texte, width=128, height=32,
+                              corner_radius=16, fg_color=VERRE_ACTIF,
+                              hover_color=VERRE_SURVOL,
+                              text_color=VERRE_ACTIF_TEXTE,
+                              border_width=1, border_color=VERRE_BORD,
+                              font=(FONT, 9, "bold"),
+                              command=lambda k=cle: self._nav(k))
+            b.grid(row=_i // 2, column=_i % 2, padx=(0, 6), pady=2, sticky="w")
+            b.bind("<ButtonPress-1>", lambda e, w=b: self._bouton_presse(w, 32, True), add="+")
+            b.bind("<ButtonRelease-1>", lambda e, w=b: self._bouton_presse(w, 32, False), add="+")
+        rangee2 = tk.Frame(actions, bg=PANEL); rangee2.pack(anchor="w")
+        for texte, cmd in (("⌘ Palette Ctrl+K", self._palette_commandes),
+                           ("📋 Copier résumé", self._copier_resume)):
+            b = ctk.CTkButton(rangee2, text=texte, width=150, height=32,
+                              corner_radius=16, fg_color=PANEL2,
+                              hover_color=VERRE_SURVOL, text_color=FG,
+                              border_width=1, border_color=BORDER,
+                              font=(FONT, 9, "bold"), command=cmd)
+            b.pack(side="left", padx=(0, 6), pady=2)
         self._draw_risk_overview()
         self._update_overview_health()
 
@@ -10876,13 +19046,22 @@ class App(ctk.CTk):
         except Exception:
             values = [0, 0, 0]
         total = sum(values)
+        # Anneau animé : les arcs grandissent en fondu à chaque nouveau total.
+        if getattr(self, "_risk_total_prec", None) != total:
+            self._risk_total_prec = total
+            self._risk_anim_debut = time.monotonic()
+            self.after(16, self._draw_risk_overview)
+        _t = min(1.0, (time.monotonic() - getattr(self, "_risk_anim_debut", 0)) * 1000 / max(1, self._duree_anim(560)))
+        _facteur = self._ease_out_cubic(_t)
+        if _t < 1.0:
+            self.after(16, self._draw_risk_overview)
         x0, y0, x1, y1 = 10, 10, 106, 106
         canvas.create_oval(x0, y0, x1, y1, outline="#40376f", width=10)
         if total:
             angle = 90
             for value, color in zip(values, colors):
                 if value:
-                    extent = -360 * value / total
+                    extent = -360 * value / total * _facteur
                     canvas.create_arc(x0, y0, x1, y1, start=angle, extent=extent,
                                       style="arc", outline=color, width=10)
                     angle += extent
@@ -11082,6 +19261,4908 @@ class App(ctk.CTk):
         return tk.Label(parent, text=texte, bg=self._TERM["panel"],
                         fg=couleur or self._TERM["blanc"],
                         font=((MONO if mono else FONT), taille, "bold" if gras else "normal"))
+
+
+    # ── UABEA recréé dans ColaNet (1.3.0, natif, aucun outil externe) ──
+    # Interface copier-coller de la capture UABEANext fournie par cola :
+    # menus File/View/Tools, Workspace Explorer + Hierarchy à gauche,
+    # onglet scène + tableau Name/Type/Container/File Name/Path ID/Size/
+    # Modified au centre avec barre d'actions verticale, Inspector à
+    # droite, Previewer en bas, recherche + Filters. Noir + accent thème.
+    def _build_uabea(self):
+        page = self.page_uabea
+        prefs = _uabea_prefs_lire()
+        self._uabea_modele = None
+        self._uabea_selection = None
+        self._uabea_vue = "hierarchie"
+        self._uabea_filtre_type = ""
+        self._uabea_filtre_fichier = ""
+        self._uabea_onglets = []
+        self._uabea_onglet_actif = -1
+        self._uabea_file_ouverture = []
+        self._uabea_chargement = set()
+        self._uabea_page_assets = 500
+        self._uabea_page_racines = 200
+        self._uabea_levels_chargement = set()
+        self._uabea_enrich_en_cours = set()
+        self._uabea_recherche_apres = None
+        self._uabea_preview_angles = [0.6, 0.45]
+        self._uabea_preview_zoom = 1.0
+        self._uabea_fichier = prefs.get("dernier_fichier") or ""
+        if self._uabea_fichier and not os.path.isfile(self._uabea_fichier):
+            self._uabea_fichier = ""
+
+        NOIR, PAN, PAN2, BORD = "#050505", "#0b0b0d", "#141416", "#2b2b30"
+        self._uabea_couleurs = (NOIR, PAN, PAN2, BORD)
+        try:
+            st = ttk.Style(self)
+            st.configure("Uabea.Treeview", background=PAN, fieldbackground=PAN,
+                         foreground=FG, rowheight=24, borderwidth=0,
+                         font=(FONT, 8))
+            st.configure("Uabea.Treeview.Heading", background="#17171a",
+                         foreground=MUTED, relief="flat", font=(FONT, 9),
+                         padding=(5, 5))
+            st.map("Uabea.Treeview", background=[("selected", ACCENT_DIM)],
+                   foreground=[("selected", FG)])
+            st.map("Uabea.Treeview.Heading", background=[("active", PAN2)])
+        except Exception:
+            pass
+
+        hauteur = max(560, min(900, self.winfo_screenheight() - 340))
+        racine = tk.Frame(page, bg=NOIR, highlightthickness=1,
+                          highlightbackground=BORD, height=hauteur)
+        racine.pack(fill="both", expand=True, padx=2, pady=2)
+        racine.pack_propagate(False)
+        racine.grid_rowconfigure(1, weight=1)
+        racine.grid_columnconfigure(0, weight=1)
+
+        def panneau(parent, **kw):
+            return tk.Frame(parent, bg=PAN, highlightthickness=1,
+                            highlightbackground=BORD, **kw)
+
+        def texte(parent, txt, taille=9, couleur=None, gras=False, **kw):
+            return tk.Label(parent, text=txt, bg=kw.pop("bg", PAN),
+                            fg=couleur or FG,
+                            font=(FONT, taille, "bold" if gras else "normal"),
+                            **kw)
+
+        def bouton(parent, txt, commande, accent=False, **kw):
+            b = tk.Button(parent, text=txt, command=commande, relief="flat",
+                          bd=0, cursor="hand2", padx=8, pady=3,
+                          bg=ACCENT if accent else PAN2,
+                          fg=texte_sur_couleur(ACCENT) if accent else FG,
+                          activebackground=ACCENT_DIM, activeforeground=FG,
+                          font=(FONT, 9, "bold" if accent else "normal"), **kw)
+            return b
+
+        self._uabea_bouton = bouton
+
+        # ── Menus File / View / Tools ─────────────────────────────────
+        menus = tk.Frame(racine, bg=NOIR)
+        menus.grid(row=0, column=0, sticky="ew", padx=6, pady=(4, 2))
+        self.uabea_statut = tk.StringVar(
+            value="● Prêt — File > Open… un fichier Unity")
+        self.uabea_fichier_txt = tk.StringVar(
+            value=self._uabea_fichier or "Aucun fichier ouvert")
+        self.uabea_btn_sauver = bouton(
+            menus, "💾 Save copy…", self._uabea_sauver_copie)
+        self.uabea_btn_sauver.configure(state="disabled")
+        self.uabea_btn_backup = bouton(menus, "🛟 .bak", self._uabea_backup)
+        self.uabea_btn_backup.configure(state="disabled")
+
+        def menu_bouton(libelle, entrees):
+            mb = tk.Menubutton(menus, text=libelle, bg=NOIR, fg=FG,
+                               activebackground=PAN2, activeforeground=FG,
+                               relief="flat", font=(FONT, 10), padx=10, pady=2)
+            menu = tk.Menu(mb, tearoff=0, bg=PAN2, fg=FG,
+                           activebackground=ACCENT_DIM, activeforeground=FG,
+                           font=(FONT, 10))
+            for entree in entrees:
+                nom = entree[0]
+                if nom == "-":
+                    menu.add_separator()
+                elif len(entree) > 3 and entree[3] is not None:
+                    menu.add_checkbutton(
+                        label=nom, command=entree[1],
+                        variable=entree[3], onvalue=True, offvalue=False,
+                        selectcolor=ACCENT)
+                else:
+                    menu.add_command(
+                        label=nom, command=entree[1],
+                        accelerator=entree[2] if len(entree) > 2 else "")
+            mb.configure(menu=menu)
+            mb.pack(side="left")
+            return mb
+
+        # Panneaux cochables du menu View (comme UABEANext)
+        self.uabea_vue_workspace = tk.BooleanVar(value=True)
+        self.uabea_vue_hierarchy = tk.BooleanVar(value=True)
+        self.uabea_vue_inspector = tk.BooleanVar(value=True)
+        self.uabea_vue_previewer = tk.BooleanVar(value=True)
+
+        menu_bouton("File", [
+            ("Open", self._uabea_choisir_fichier, "Ctrl+O"),
+            ("Open Folder", self._uabea_choisir_dossier, "Ctrl+Shift+O"),
+            ("-", None),
+            ("Save Selected", lambda: self._uabea_sauver_copie(False),
+             "Ctrl+S"),
+            ("Save Selected As...",
+             lambda: self._uabea_sauver_copie(True), "Ctrl+Shift+S"),
+            ("Save All", self._uabea_save_all, "Ctrl+Alt+S"),
+            ("-", None),
+            ("Close All", self._uabea_close_all, "Ctrl+Shift+W"),
+            ("-", None),
+            ("Load all (Workspace)", self._uabea_load_all),
+            ("Backup original (.bak)", self._uabea_backup),
+            ("Reload current file", lambda: self._uabea_ouvrir(
+                self._uabea_fichier) if self._uabea_fichier else
+                self._uabea_choisir_fichier()),
+        ])
+        menu_bouton("View", [
+            ("Duplicate Tab", self._uabea_duplicate_tab),
+            ("-", None),
+            ("Workspace Explorer",
+             lambda: self._uabea_toggle_panel("workspace"), "",
+             self.uabea_vue_workspace),
+            ("Hierarchy",
+             lambda: self._uabea_toggle_panel("hierarchy"), "",
+             self.uabea_vue_hierarchy),
+            ("Inspector",
+             lambda: self._uabea_toggle_panel("inspector"), "",
+             self.uabea_vue_inspector),
+            ("Previewer",
+             lambda: self._uabea_toggle_panel("previewer"), "",
+             self.uabea_vue_previewer),
+            ("-", None),
+            ("Hierarchy (vue tableau)",
+             lambda: self._uabea_changer_vue("hierarchie")),
+            ("All assets (table)",
+             lambda: self._uabea_changer_vue("assets")),
+            ("Expand all", lambda: self._uabea_deplier(True)),
+            ("Collapse all", lambda: self._uabea_deplier(False)),
+            ("View Scene (Previewer)",
+             lambda: self._uabea_action("scene")),
+            ("Reset layout (tailles panneaux)",
+             self._uabea_reset_layout),
+        ])
+        menu_bouton("GameObject", [
+            ("◌ Create Empty",
+             lambda: self._uabea_creer_objet_scene("empty")),
+            ("-", None),
+            ("🧊 3D Object / Cube",
+             lambda: self._uabea_creer_objet_scene("cube")),
+            ("⚪ 3D Object / Sphere",
+             lambda: self._uabea_creer_objet_scene("sphere")),
+            ("💊 3D Object / Capsule",
+             lambda: self._uabea_creer_objet_scene("capsule")),
+            ("🛢️ 3D Object / Cylinder",
+             lambda: self._uabea_creer_objet_scene("cylinder")),
+            ("⬜ 3D Object / Plane",
+             lambda: self._uabea_creer_objet_scene("plane")),
+            ("◻️ 3D Object / Quad",
+             lambda: self._uabea_creer_objet_scene("quad")),
+            ("-", None),
+            ("💡 Light / Directional Light",
+             lambda: self._uabea_creer_objet_scene("light")),
+            ("🎥 Camera",
+             lambda: self._uabea_creer_objet_scene("camera")),
+            ("🔤 Text",
+             lambda: self._uabea_creer_objet_scene("text")),
+            ("-", None),
+            ("🗑 Delete (Supprimer l'objet)",
+             self._uabea_supprimer_selection, "Suppr"),
+            ("↩ Undo Delete",
+             self._uabea_annuler_suppression, "Ctrl+Z"),
+        ])
+        menu_bouton("Tools", [
+            ("Asset Info", self._uabea_asset_info),
+            ("Search Bytes", self._uabea_search_bytes_dialogue),
+            ("-", None),
+            ("Options", self._uabea_options_dialogue),
+            ("-", None),
+            ("📜 Ajouter un script au GameObject…",
+             self._uabea_ajouter_script_dialogue),
+            ("📜 Ajouter mon script .cs…",
+             self._uabea_ajouter_cs_dialogue),
+            ("📜 Retirer un script de l'objet",
+             self._uabea_retirer_script_selection),
+            ("-", None),
+            ("Export raw (.bin)", self._uabea_exporter_brut),
+            ("Export text/JSON", self._uabea_exporter_texte),
+            ("Import raw…", self._uabea_importer_brut),
+            ("Edit Data (Inspector)", lambda: self._uabea_action("edit")),
+            ("🖼 Export PNG (texture/sprite)", self._uabea_exporter_png),
+            ("🔊 Export son (AudioClip)", self._uabea_exporter_son),
+            ("⧉ Dupliquer l'objet", self._uabea_dupliquer_selection),
+            ("🗑 Supprimer l'objet", self._uabea_supprimer_selection,
+             "Suppr"),
+            ("🔍 Recherche tous les levels",
+             lambda: self._uabea_recherche_tous_levels()),
+            ("⚖ Comparer deux levels…", self._uabea_comparer_levels),
+            ("Plugins", lambda: self._uabea_action("plugins")),
+            ("Playfab", lambda: self._uabea_action("playfab")),
+            ("Methods / scripts", lambda: self._uabea_action("methods")),
+            ("📂 Choisir dossier Managed… (vrais noms de champs)",
+             self._uabea_choisir_managed),
+        ])
+        # Raccourcis File, actifs seulement sur la page UABEA
+        def _raccourci_uabea(action):
+            def _handler(_evenement=None):
+                if getattr(self, "_page_current", None) != "uabea" and \
+                        getattr(self, "_page_fenetre", None) != "uabea":
+                    return None
+                action()
+                return "break"
+            return _handler
+        for sequence, action in (
+                ("<Control-o>", self._uabea_choisir_fichier),
+                ("<Control-O>", self._uabea_choisir_fichier),
+                ("<Control-Shift-O>", self._uabea_choisir_dossier),
+                ("<Control-s>", lambda: self._uabea_sauver_copie(False)),
+                ("<Control-S>", lambda: self._uabea_sauver_copie(False)),
+                ("<Control-Shift-S>",
+                 lambda: self._uabea_sauver_copie(True)),
+                ("<Control-Alt-s>", self._uabea_save_all),
+                ("<Control-Alt-S>", self._uabea_save_all),
+                ("<Control-Shift-W>", self._uabea_close_all)):
+            self.bind_all(sequence, _raccourci_uabea(action), add="+")
+        def _raccourci_suppr(_evenement=None):
+            if getattr(self, "_page_current", None) != "uabea" and \
+                    getattr(self, "_page_fenetre", None) != "uabea":
+                return None
+            focus = self.focus_get()
+            if focus is not None and focus.winfo_class() in (
+                    "Entry", "Text", "Spinbox", "TEntry", "TCombobox"):
+                return None  # saisie en cours : Suppr = effacer du texte
+            self._uabea_supprimer_selection()
+            return "break"
+        self.bind_all("<Delete>", _raccourci_suppr, add="+")
+        def _raccourci_undo(_evenement=None):
+            if getattr(self, "_page_current", None) != "uabea" and \
+                    getattr(self, "_page_fenetre", None) != "uabea":
+                return None
+            focus = self.focus_get()
+            if focus is not None and focus.winfo_class() in (
+                    "Entry", "Text", "Spinbox", "TEntry", "TCombobox"):
+                return None
+            if getattr(self, "_uabea_derniere_suppression", None):
+                self._uabea_annuler_suppression()
+                return "break"
+            return None
+        self.bind_all("<Control-z>", _raccourci_undo, add="+")
+        self.bind_all("<Control-Z>", _raccourci_undo, add="+")
+        self.uabea_backup_auto = tk.BooleanVar(
+            value=bool(prefs.get("backup_auto", True)))
+        tk.Checkbutton(menus, text="🛟 Backup auto",
+                       variable=self.uabea_backup_auto, bg=NOIR, fg=FG,
+                       selectcolor=PAN2, activebackground=NOIR,
+                       font=(FONT, 9),
+                       command=self._uabea_backup_auto_change).pack(
+                           side="left", padx=6)
+        self._uabea_backup_fait = False
+        self._uabea_edition_entrees = []
+        self._uabea_inspector_sections = []
+        self._uabea_inspector_replies = set()
+        self._uabea_inspector_deplies = set()
+        self._uabea_inspector_ouverts = set()
+        self._uabea_inspector_noeuds = {}
+        self._uabea_inspector_tous_noeuds = {}
+        self._uabea_inspector_segments = {}
+        self._uabea_inspector_pour = None
+        self._uabea_inspector_ligne_section = {}
+        self._uabea_inspector_section_clic = None
+        self._uabea_inspector_signature = None
+        self._uabea_edition_signature = None
+        self._uabea_edition_pour = None
+        self._uabea_edit_data_fenetres = {}
+        self._uabea_texture_image = None
+        self._uabea_preview_pan = [0.0, 0.0]
+        bouton(menus, "↔ Reset layout",
+               self._uabea_reset_layout).pack(side="right", padx=(8, 0))
+        texte(menus, "UABEA", 10, FG, True, bg=NOIR).pack(side="right")
+        texte(menus, "ColaNet · intégré  ", 8, ACCENT, True,
+              bg=NOIR).pack(side="right")
+        self.uabea_btn_backup.pack(side="right", padx=(8, 14))
+        self.uabea_btn_sauver.pack(side="right", padx=(8, 0))
+
+        # ── Corps : gauche / centre / droite ──────────────────────────
+        corps = tk.PanedWindow(
+            racine, orient="horizontal", bg=BORD, sashwidth=7,
+            sashrelief="flat", showhandle=False, opaqueresize=True,
+            bd=0, relief="flat")
+        corps.grid(row=1, column=0, sticky="nsew", padx=2)
+        self._uabea_paned_corps = corps
+
+        # Gauche : Workspace Explorer (haut) + Hierarchy (bas),
+        # séparateur horizontal draggables entre les deux.
+        gauche = tk.PanedWindow(
+            corps, orient="vertical", bg=BORD, sashwidth=7,
+            sashrelief="flat", showhandle=False, opaqueresize=True,
+            bd=0, relief="flat")
+        self._uabea_paned_gauche = gauche
+        self._uabea_panneau_gauche = gauche
+
+        ws = panneau(gauche)
+        self._uabea_panneau_workspace = ws
+        tete = tk.Frame(ws, bg=PAN)
+        tete.pack(fill="x", padx=6, pady=(5, 2))
+        texte(tete, "Workspace Explorer", 9, FG, True).pack(side="left")
+        texte(tete, "⋯  ⇅  ✕", 9, MUTED).pack(side="right")
+        barre_ws = tk.Frame(ws, bg=PAN)
+        barre_ws.pack(fill="x", padx=6, pady=(0, 4))
+        bouton(barre_ws, "Load all",
+               self._uabea_load_all).pack(side="left")
+        bouton(barre_ws, "Expand",
+               lambda: self._uabea_deplier(True)).pack(side="left", padx=3)
+        bouton(barre_ws, "Collapse",
+               lambda: self._uabea_deplier(False)).pack(side="left")
+        # Auto Load DÉCOCHÉ FORCÉ à chaque ouverture de la page,
+        # même si une ancienne préférence le gardait coché.
+        self.uabea_auto_load = tk.BooleanVar(value=False)
+        if prefs.get("auto_load"):
+            prefs["auto_load"] = False
+            _uabea_prefs_ecrire(prefs)
+        tk.Checkbutton(barre_ws, text="Auto Load",
+                       variable=self.uabea_auto_load, bg=ACCENT,
+                       fg=texte_sur_couleur(ACCENT), selectcolor=ACCENT_DIM,
+                       activebackground=ACCENT, font=(FONT, 9, "bold"),
+                       relief="flat", bd=0, padx=6,
+                       command=self._uabea_auto_load_change).pack(side="right")
+        barre_managed = tk.Frame(ws, bg=PAN)
+        barre_managed.pack(fill="x", padx=6, pady=(0, 4))
+        bouton(barre_managed, "📂 Choisir dossier Managed…",
+               self._uabea_choisir_managed, accent=True).pack(
+                   side="left")
+        self.uabea_managed_txt = tk.StringVar(
+            value=("Managed : " + prefs["dossier_managed"])
+            if prefs.get("dossier_managed") else
+            "vrais noms des champs scripts")
+        tk.Label(barre_managed, textvariable=self.uabea_managed_txt,
+                 bg=PAN, fg=MUTED, font=(FONT, 8)).pack(
+                     side="left", padx=6)
+        cadre_ws = tk.Frame(ws, bg=PAN)
+        cadre_ws.pack(fill="both", expand=True, padx=2, pady=(0, 2))
+        self.uabea_workspace = ttk.Treeview(
+            cadre_ws, show="tree", selectmode="browse",
+            style="Uabea.Treeview", height=10)
+        self.uabea_workspace.column("#0", width=238, minwidth=160,
+                                    stretch=True)
+        self.uabea_workspace.tag_configure("fichier", foreground=ACCENT)
+        self.uabea_workspace.tag_configure("racine", foreground="#ffb454")
+        self.uabea_workspace.tag_configure("ressource", foreground=MUTED)
+        self.uabea_workspace.tag_configure("erreur", foreground="#ff5252")
+        self.uabea_workspace.tag_configure("externe", foreground="#ffb454")
+        sb_ws = ttk.Scrollbar(cadre_ws, orient="vertical",
+                              command=self.uabea_workspace.yview)
+        self.uabea_workspace.configure(yscrollcommand=sb_ws.set)
+        self.uabea_workspace.pack(side="left", fill="both", expand=True)
+        sb_ws.pack(side="right", fill="y")
+        self.uabea_workspace.bind("<<TreeviewSelect>>",
+                                  self._uabea_workspace_selection)
+        self.uabea_workspace.bind("<Double-Button-1>",
+                                  self._uabea_workspace_double_clic)
+        self.uabea_workspace.bind("<Return>",
+                                  self._uabea_workspace_double_clic)
+        self.uabea_workspace.insert(
+            "", "end", iid="ws-vide", text="▸  (File > Open… un fichier Unity)",
+            tags=("ressource",))
+
+        hier = panneau(gauche)
+        self._uabea_panneau_hierarchy = hier
+        gauche.add(ws, minsize=150, stretch="always")
+        gauche.add(hier, minsize=130, stretch="always")
+        tete_h = tk.Frame(hier, bg=PAN)
+        tete_h.pack(fill="x", padx=6, pady=(5, 2))
+        texte(tete_h, "Hierarchy", 9, FG, True).pack(side="left")
+        texte(tete_h, "⋯  ⇅  ✕", 9, MUTED).pack(side="right")
+        self.uabea_tri_alpha = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            hier, text="Sort root GameObjects alphabetically",
+            variable=self.uabea_tri_alpha, bg=PAN, fg=MUTED,
+            selectcolor=PAN2, activebackground=PAN, activeforeground=FG,
+            font=(FONT, 8), relief="flat", bd=0,
+            command=self._uabea_remplir_liste).pack(anchor="w", padx=4)
+        cadre_h = tk.Frame(hier, bg=PAN)
+        cadre_h.pack(fill="both", expand=True, padx=2, pady=(0, 2))
+        self.uabea_hierarchie = ttk.Treeview(
+            cadre_h, show="tree", selectmode="browse",
+            style="Uabea.Treeview", height=10)
+        self.uabea_hierarchie.column("#0", width=238, minwidth=160,
+                                     stretch=True)
+        self.uabea_hierarchie.tag_configure("scene", foreground=FG)
+        self.uabea_hierarchie.tag_configure("go", foreground=FG)
+        self.uabea_hierarchie.tag_configure("composant", foreground=MUTED)
+        sb_h = ttk.Scrollbar(cadre_h, orient="vertical",
+                             command=self.uabea_hierarchie.yview)
+        self.uabea_hierarchie.configure(yscrollcommand=sb_h.set)
+        self.uabea_hierarchie.pack(side="left", fill="both", expand=True)
+        sb_h.pack(side="right", fill="y")
+        self.uabea_hierarchie.bind("<<TreeviewSelect>>",
+                                   self._uabea_hierarchie_selection)
+        self.uabea_hierarchie.bind("<<TreeviewOpen>>",
+                                   self._uabea_hier_ouvrir)
+        self.uabea_hierarchie.bind("<Button-3>", self._uabea_menu_objet)
+        self.uabea_hierarchie.bind("<Button-2>", self._uabea_menu_objet)
+        self.uabea_hierarchie.insert(
+            "", "end", iid="h-vide", text="▸  level0", tags=("scene",))
+
+        # Centre : onglet scène, actions + tableau, recherche, Previewer
+        centre = tk.Frame(corps, bg=NOIR)
+        self._uabea_panneau_centre = centre
+        onglets = tk.Frame(centre, bg=NOIR)
+        onglets.pack(fill="x")
+        self.uabea_onglets_canvas = tk.Canvas(
+            onglets, bg=NOIR, height=30, highlightthickness=0)
+        self.uabea_onglets_canvas.pack(side="left", fill="x", expand=True)
+        self.uabea_onglets_frame = tk.Frame(
+            self.uabea_onglets_canvas, bg=NOIR)
+        self._uabea_onglets_fenetre = self.uabea_onglets_canvas.create_window(
+            (0, 0), window=self.uabea_onglets_frame, anchor="nw")
+        def _onglets_defiler(_e=None):
+            self.uabea_onglets_frame.update_idletasks()
+            self.uabea_onglets_canvas.configure(
+                scrollregion=(0, 0,
+                              self.uabea_onglets_frame.winfo_reqwidth(), 30))
+            # garder l'onglet actif visible
+            if 0 <= self._uabea_onglet_actif < len(self._uabea_onglets):
+                enfants = self.uabea_onglets_frame.winfo_children()
+                if self._uabea_onglet_actif < len(enfants):
+                    bloc = enfants[self._uabea_onglet_actif]
+                    total = max(1, self.uabea_onglets_frame.winfo_reqwidth())
+                    self.uabea_onglets_canvas.xview_moveto(
+                        max(0.0, (bloc.winfo_x() - 20) / total))
+        self._uabea_onglets_defiler = _onglets_defiler
+        self.uabea_onglets_frame.bind("<Configure>", _onglets_defiler)
+        self.uabea_onglets_canvas.bind(
+            "<MouseWheel>",
+            lambda e: self.uabea_onglets_canvas.xview_scroll(
+                -1 if e.delta > 0 else 1, "units"))
+        self.uabea_onglets_canvas.bind(
+            "<Button-4>", lambda e: self.uabea_onglets_canvas.xview_scroll(-1, "units"))
+        self.uabea_onglets_canvas.bind(
+            "<Button-5>", lambda e: self.uabea_onglets_canvas.xview_scroll(1, "units"))
+        self.uabea_onglet_scene = tk.Label(
+            self.uabea_onglets_frame, text="  level0  ✕  ", bg=ACCENT_DIM,
+            fg=FG, font=(FONT, 10, "bold"), padx=6, pady=4)
+        self.uabea_onglet_scene.pack(side="left")
+        bouton(onglets, "＋", self._uabea_choisir_fichier).pack(
+            side="right", padx=2)
+        self.uabea_titre_liste = texte(onglets, "", 9, MUTED, bg=NOIR)
+        self.uabea_titre_liste.pack(side="right", padx=6)
+        # boutons de vue conservés (état accent selon la vue active)
+        self.uabea_btn_vue_assets = bouton(
+            onglets, "📋 Assets",
+            lambda: self._uabea_changer_vue("assets"))
+        self.uabea_btn_vue_assets.pack(side="right", padx=3)
+        self.uabea_btn_vue_hier = bouton(
+            onglets, "🌳 Hierarchy",
+            lambda: self._uabea_changer_vue("hierarchie"), accent=True)
+        self.uabea_btn_vue_hier.pack(side="right", padx=3)
+
+        paned_centre = tk.PanedWindow(
+            centre, orient="vertical", bg=BORD, sashwidth=7,
+            sashrelief="flat", showhandle=False, opaqueresize=True,
+            bd=0, relief="flat")
+        paned_centre.pack(fill="both", expand=True, pady=(2, 0))
+        self._uabea_paned_centre = paned_centre
+        haut_centre = tk.Frame(paned_centre, bg=NOIR)
+        bloc_table = panneau(haut_centre)
+        bloc_table.pack(fill="both", expand=True, pady=(0, 3))
+        bloc_table.grid_rowconfigure(0, weight=1)
+        bloc_table.grid_columnconfigure(1, weight=1)
+
+        # Barre d'actions verticale, comme la capture
+        rail = tk.Frame(bloc_table, bg=PAN, width=126)
+        rail.grid(row=0, column=0, sticky="ns", padx=(2, 0), pady=4)
+        rail.pack_propagate(False)
+        self.uabea_btn_export = None
+        self.uabea_btn_import = None
+        for icone, libelle, cmd in (
+                ("🧊", "View Scene", lambda: self._uabea_action("scene")),
+                ("⬇", "Export", self._uabea_exporter_brut),
+                ("⬆", "Import", self._uabea_importer_brut),
+                ("✎", "Edit Data", lambda: self._uabea_action("edit")),
+                ("📜", "Ajouter script",
+                 self._uabea_ajouter_script_dialogue),
+                ("📜", "Mon script .cs…",
+                 self._uabea_ajouter_cs_dialogue),
+                ("🗑", "Retirer script",
+                 self._uabea_retirer_script_selection),
+                ("⚙", "Plugins", lambda: self._uabea_action("plugins")),
+                ("🧊", "Créer objet", self._uabea_menu_creer_objet),
+                ("🗑", "Supprimer",
+                 self._uabea_supprimer_selection),
+                ("☰", "Playfab", lambda: self._uabea_action("playfab")),
+                ("☰", "Methods", lambda: self._uabea_action("methods"))):
+            # « Ajouter un script » en gros bouton accent : cola ne
+            # trouvait pas le petit bouton du panneau Modifier.
+            script_btn = libelle.startswith(("Ajouter", "Créer"))
+            delete_btn = libelle.startswith("Supprimer")
+            b = tk.Button(
+                rail, text=f"{icone} {libelle}", command=cmd,
+                anchor="w", padx=6,
+                bg=("#5a1616" if delete_btn else
+                    ACCENT if script_btn else PAN),
+                fg=("#ffb3b3" if delete_btn else
+                    texte_sur_couleur(ACCENT) if script_btn
+                    else "#7fd4c1"),
+                activebackground="#7a1d1d" if delete_btn else ACCENT_DIM,
+                activeforeground=FG,
+                relief="flat", bd=0, cursor="hand2",
+                font=(FONT, 9, "bold") if (script_btn or delete_btn)
+                else (FONT, 8),
+                pady=5 if (script_btn or delete_btn) else 2,
+                highlightthickness=0)
+            b.pack(fill="x", padx=3 if (script_btn or delete_btn) else 0,
+                   pady=2 if (script_btn or delete_btn) else 0)
+            if script_btn:
+                self.uabea_btn_ajouter_script_centre = b
+            if delete_btn:
+                self.uabea_btn_supprimer_centre = b
+            if libelle == "Export":
+                self.uabea_btn_export = b
+            if libelle == "Import":
+                self.uabea_btn_import = b
+        self.uabea_btn_export_txt = bouton(
+            rail, "JSON", self._uabea_exporter_texte)
+        self.uabea_btn_export_txt.pack(fill="x", padx=4, pady=(6, 0))
+        for b in (self.uabea_btn_export, self.uabea_btn_import,
+                  self.uabea_btn_export_txt):
+            b.configure(state="disabled")
+
+        cadre_table = tk.Frame(bloc_table, bg=PAN)
+        cadre_table.grid(row=0, column=1, sticky="nsew", padx=2, pady=2)
+        cols = ("type", "container", "filename", "pathid", "size",
+                "modified")
+        self.uabea_tree = ttk.Treeview(
+            cadre_table, columns=cols, show="tree headings",
+            selectmode="browse", style="Uabea.Treeview", height=10)
+        self.uabea_tree.heading("#0", text="Name")
+        self.uabea_tree.column("#0", width=200, minwidth=110, stretch=True)
+        for col, titre, largeur in (
+                ("type", "Type", 88), ("container", "Container", 58),
+                ("filename", "File Name", 70), ("pathid", "Path ID", 55),
+                ("size", "Size", 45), ("modified", "Modified", 60)):
+            self.uabea_tree.heading(col, text=titre)
+            self.uabea_tree.column(col, width=largeur, minwidth=45,
+                                   stretch=False)
+        self.uabea_tree.tag_configure("modifie", foreground=ACCENT)
+        self.uabea_tree.tag_configure("scene", foreground=ACCENT)
+        self.uabea_tree.tag_configure("composant", foreground=MUTED)
+        sb_t = ttk.Scrollbar(cadre_table, orient="vertical",
+                             command=self.uabea_tree.yview)
+        sb_tx = ttk.Scrollbar(cadre_table, orient="horizontal",
+                              command=self.uabea_tree.xview)
+        self.uabea_tree.configure(yscrollcommand=sb_t.set,
+                                  xscrollcommand=sb_tx.set)
+        self.uabea_tree.grid(row=0, column=0, sticky="nsew")
+        sb_t.grid(row=0, column=1, sticky="ns")
+        sb_tx.grid(row=1, column=0, sticky="ew")
+        cadre_table.grid_rowconfigure(0, weight=1)
+        cadre_table.grid_columnconfigure(0, weight=1)
+        self.uabea_tree.bind("<<TreeviewSelect>>",
+                             self._uabea_selection_changee)
+        self.uabea_tree.bind("<Button-3>", self._uabea_menu_objet)
+        self.uabea_tree.bind("<Button-2>", self._uabea_menu_objet)
+
+        # Recherche + Filters + compteur, comme la capture
+        recherche = tk.Frame(haut_centre, bg=NOIR)
+        recherche.pack(fill="x", pady=(0, 3))
+        self.uabea_recherche = tk.StringVar(value="")
+        entree = tk.Entry(recherche, textvariable=self.uabea_recherche,
+                          bg=PAN2, fg=FG, insertbackground=FG,
+                          relief="flat", font=(FONT, 10), width=12)
+        entree.pack(side="left", fill="x", expand=True, ipady=5, padx=(2, 6))
+        entree.insert(0, "")
+        entree.bind("<KeyRelease>", self._uabea_recherche_change)
+        texte(recherche, "Asset name search  ", 9, MUTED,
+              bg=NOIR).pack(side="left")
+        self.uabea_tous_levels = tk.BooleanVar(value=False)
+        tk.Checkbutton(recherche, text="🔍 Tous levels",
+                       variable=self.uabea_tous_levels, bg=NOIR, fg=FG,
+                       selectcolor="#141416", activebackground=NOIR,
+                       font=(FONT, 9),
+                       command=self._uabea_remplir_liste).pack(side="left")
+        self.uabea_btn_filtres = bouton(recherche, "▼ Filters",
+                                        self._uabea_menu_filtres)
+        self.uabea_btn_filtres.pack(side="left", padx=4)
+        self.uabea_compteur = tk.StringVar(value="0 assets")
+        tk.Label(recherche, textvariable=self.uabea_compteur, bg=NOIR,
+                 fg=MUTED, font=(FONT, 9)).pack(side="left", padx=4)
+
+        # Previewer bas centre : scène schématique orbitale (honnête :
+        # pas un rendu Unity, un repère 3D de l'objet sélectionné)
+        prev = panneau(paned_centre)
+        self._uabea_panneau_previewer = prev
+        paned_centre.add(haut_centre, minsize=220, stretch="always")
+        paned_centre.add(prev, minsize=110, stretch="always")
+        tete_p = tk.Frame(prev, bg=PAN)
+        tete_p.pack(fill="x", padx=6, pady=(4, 2))
+        texte(tete_p, "Previewer", 9, FG, True).pack(side="left")
+        texte(tete_p, "⋯  ⇅  ✕", 9, MUTED).pack(side="right")
+        self.uabea_preview = tk.Canvas(prev, bg="#159cd8", height=100,
+                                       highlightthickness=0, cursor="fleur")
+        self.uabea_preview.pack(fill="both", expand=True, padx=2)
+        self.uabea_preview.bind("<ButtonPress-1>", self._uabea_preview_press)
+        self.uabea_preview.bind("<B1-Motion>", self._uabea_preview_drag)
+        self.uabea_preview.bind("<MouseWheel>", self._uabea_preview_wheel)
+        self.uabea_preview.bind("<Button-4>", self._uabea_preview_wheel)
+        self.uabea_preview.bind("<Button-5>", self._uabea_preview_wheel)
+        self.uabea_preview.bind("<Configure>",
+                                lambda e: self._uabea_preview_draw())
+        for touche in ("w", "a", "s", "d", "q", "e"):
+            self.uabea_preview.bind(
+                f"<KeyPress-{touche}>",
+                lambda _e, t=touche: self._uabea_preview_touche(t))
+        bas_p = tk.Frame(prev, bg=PAN)
+        bas_p.pack(fill="x", padx=6, pady=4)
+        self.uabea_btn_creer_objet = bouton(
+            bas_p, "🧊 Créer un objet ▾",
+            self._uabea_menu_creer_objet, accent=True)
+        self.uabea_btn_creer_objet.pack(side="left", padx=(0, 6))
+        self.uabea_btn_supprimer_previewer = tk.Button(
+            bas_p, text="🗑 Supprimer l'objet",
+            command=self._uabea_supprimer_selection,
+            relief="flat", bd=0, cursor="hand2", padx=8, pady=4,
+            bg="#5a1616", fg="#ffb3b3",
+            activebackground="#7a1d1d", activeforeground=FG,
+            font=(FONT, 10, "bold"))
+        self.uabea_btn_supprimer_previewer.pack(side="left", padx=(0, 6))
+        bouton(bas_p, "Add Cube To Scene",
+               lambda: self._uabea_action("add")).pack(side="left")
+        self.uabea_texte_scene = tk.StringVar(value="text")
+        tk.Entry(bas_p, textvariable=self.uabea_texte_scene, bg=PAN2,
+                 fg=FG, insertbackground=FG, relief="flat",
+                 font=(FONT, 10), width=14).pack(side="left", padx=8, ipady=3)
+        bouton(bas_p, "Add Text To Scene",
+               lambda: self._uabea_action("add_text")).pack(side="left")
+
+        # Droite : Inspector
+        insp = panneau(corps)
+        self._uabea_panneau_inspector = insp
+        corps.add(gauche, minsize=210, width=270, stretch="never")
+        corps.add(centre, minsize=380, stretch="always")
+        corps.add(insp, minsize=240, width=330, stretch="never")
+        tete_i = tk.Frame(insp, bg=PAN)
+        tete_i.pack(fill="x", padx=6, pady=(5, 2))
+        texte(tete_i, "Inspector", 9, FG, True).pack(side="left")
+        bouton(tete_i, "⧉ Copier", self._uabea_copier_inspector).pack(
+            side="right", padx=(4, 0))
+        texte(tete_i, "⋯  ⇅  ✕", 9, MUTED).pack(side="right")
+        # Gros bouton script EN HAUT de l'Inspector, impossible à
+        # rater (avant : 3e rangée en bas du panneau Modifier).
+        barre_script = tk.Frame(insp, bg=PAN)
+        barre_script.pack(fill="x", padx=6, pady=(2, 0))
+        self.uabea_btn_ajouter_script = bouton(
+            barre_script, "📜 Ajouter script",
+            self._uabea_ajouter_script_dialogue, accent=True)
+        self.uabea_btn_ajouter_script.configure(font=(FONT, 11, "bold"))
+        self.uabea_btn_ajouter_script.pack(
+            side="left", fill="x", expand=True, ipady=7)
+        self.uabea_btn_ajouter_cs = bouton(
+            barre_script, "📜 Mon .cs…",
+            self._uabea_ajouter_cs_dialogue, accent=True)
+        self.uabea_btn_ajouter_cs.configure(font=(FONT, 11, "bold"))
+        self.uabea_btn_ajouter_cs.pack(
+            side="left", fill="x", expand=True, padx=(4, 0), ipady=7)
+        barre_retirer = tk.Frame(insp, bg=PAN)
+        barre_retirer.pack(fill="x", padx=6, pady=(4, 0))
+        barre_objet = tk.Frame(insp, bg=PAN)
+        barre_objet.pack(fill="x", padx=6, pady=(4, 0))
+        self.uabea_btn_creer_objet_insp = bouton(
+            barre_objet, "🧊 Créer un objet ▾",
+            self._uabea_menu_creer_objet, accent=True)
+        self.uabea_btn_creer_objet_insp.configure(
+            font=(FONT, 10, "bold"), padx=2)
+        self.uabea_btn_creer_objet_insp.pack(
+            side="left", fill="x", expand=True, ipady=7)
+        self.uabea_btn_supprimer_objet = tk.Button(
+            barre_objet, text="🗑 Supprimer l'objet",
+            command=self._uabea_supprimer_selection,
+            relief="flat", bd=0, cursor="hand2", padx=2, pady=7,
+            bg="#5a1616", fg="#ffb3b3",
+            activebackground="#7a1d1d", activeforeground=FG,
+            font=(FONT, 10, "bold"))
+        self.uabea_btn_supprimer_objet.pack(
+            side="left", fill="x", expand=True, padx=(4, 0))
+        self.uabea_btn_retirer_script = tk.Button(
+            barre_retirer, text="🗑  Retirer un script de l'objet",
+            command=self._uabea_retirer_script_selection,
+            relief="flat", bd=0, cursor="hand2", padx=8, pady=7,
+            bg="#5a1616", fg="#ffb3b3",
+            activebackground="#7a1d1d", activeforeground=FG,
+            font=(FONT, 11, "bold"))
+        self.uabea_btn_retirer_script.pack(fill="x", expand=True)
+        texte(insp, "1. Clique un GameObject dans la Hierarchy   "
+                    "2. 📜 Ajouter un script / Mon script .cs…   "
+                    "3. 🗑 Retirer un script   4. 🧊 Créer un objet = enfant "
+                    "de l'objet sélectionné   5. 🗑 Supprimer l'objet "
+                    "(ou touche Suppr, Ctrl+Z pour annuler)", 8, MUTED,
+              wraplength=300, justify="left").pack(
+                  anchor="w", padx=6, pady=(2, 4))
+        # Panneau d'édition : champs modifiables (GO/Transform/script)
+        paned_insp = tk.PanedWindow(
+            insp, orient="vertical", bg=BORD, sashwidth=7,
+            sashrelief="flat", showhandle=False, opaqueresize=True,
+            bd=0, relief="flat")
+        paned_insp.pack(fill="both", expand=True, padx=2, pady=(0, 2))
+        self._uabea_paned_insp = paned_insp
+        edit_cadre = tk.Frame(paned_insp, bg=PAN, highlightthickness=1,
+                              highlightbackground=BORD)
+        texte(edit_cadre, "✏️ Modifier (puis Appliquer → Save copy…)",
+              9, FG, True).pack(anchor="w", padx=6, pady=(4, 2))
+        self.uabea_edit_titre = tk.StringVar(
+            value="Clique un GameObject ou un script 📜")
+        tk.Label(edit_cadre, textvariable=self.uabea_edit_titre, bg=PAN,
+                 fg=ACCENT, font=(FONT, 9, "bold"), wraplength=255,
+                 justify="left").pack(anchor="w", padx=6)
+        canvas_edit = tk.Canvas(edit_cadre, bg=PAN, height=80,
+                                highlightthickness=0, yscrollincrement=18)
+        self.uabea_edit_canvas = canvas_edit
+        canvas_edit.pack(fill="x", padx=2)
+        sb_edit = ttk.Scrollbar(edit_cadre, orient="vertical",
+                                command=canvas_edit.yview)
+        sb_edit.pack(side="right", fill="y")
+        canvas_edit.configure(yscrollcommand=sb_edit.set)
+        self.uabea_edit_interne = tk.Frame(canvas_edit, bg=PAN)
+        fenetre_edit = canvas_edit.create_window(
+            (0, 0), window=self.uabea_edit_interne, anchor="nw")
+        def _edit_defiler(_e=None):
+            canvas_edit.configure(scrollregion=(
+                0, 0, canvas_edit.winfo_width(),
+                self.uabea_edit_interne.winfo_reqheight()))
+            canvas_edit.itemconfigure(fenetre_edit,
+                                      width=canvas_edit.winfo_width())
+        self.uabea_edit_interne.bind("<Configure>", _edit_defiler)
+        canvas_edit.bind("<Configure>", _edit_defiler)
+        # Molette isolée : sans « break », le CTkScrollableFrame de
+        # la page capte aussi l'événement (bind_all) et ramène
+        # l'affichage en haut pendant qu'on défile l'Inspector.
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            canvas_edit.bind(sequence, self._uabea_edit_molette)
+            self.uabea_edit_interne.bind(sequence,
+                                         self._uabea_edit_molette)
+            sb_edit.bind(sequence, self._uabea_edit_molette)
+        barre_edit = tk.Frame(edit_cadre, bg=PAN)
+        barre_edit.pack(fill="x", padx=4, pady=4)
+        self.uabea_btn_appliquer = bouton(
+            barre_edit, "✔ Appliquer", self._uabea_appliquer_edition,
+            accent=True)
+        self.uabea_btn_appliquer.pack(side="left")
+        bouton(barre_edit, "✎ Edit Data",
+               self._uabea_edition_json).pack(side="left", padx=3)
+        bouton(barre_edit, "⧉ Dupl.",
+               self._uabea_dupliquer_selection).pack(side="left")
+        barre_edit2 = tk.Frame(edit_cadre, bg=PAN)
+        barre_edit2.pack(fill="x", padx=4, pady=(0, 4))
+        bouton(barre_edit2, "🖼 PNG",
+               self._uabea_exporter_png).pack(side="left")
+        bouton(barre_edit2, "🔊 Son",
+               self._uabea_exporter_son).pack(side="left", padx=3)
+        bouton(barre_edit2, "🗑 Supprimer",
+               self._uabea_supprimer_selection).pack(side="left")
+        barre_edit3 = tk.Frame(edit_cadre, bg=PAN)
+        barre_edit3.pack(fill="x", padx=4, pady=(0, 4))
+        bouton(barre_edit3, "📜 Ajouter un script",
+               self._uabea_ajouter_script_dialogue,
+               accent=True).pack(side="left", fill="x", expand=True)
+        bouton(barre_edit3, "🗑 Retirer un script",
+               self._uabea_retirer_script_selection).pack(
+                   side="left", padx=3)
+        cadre_i = tk.Frame(paned_insp, bg=PAN)
+        paned_insp.add(edit_cadre, minsize=150, stretch="never")
+        paned_insp.add(cadre_i, minsize=140, stretch="always")
+        self.uabea_apercu = tk.Text(cadre_i, bg=PAN, fg=FG, font=(MONO, 9),
+                                    width=36, height=12,
+                                    wrap="none", relief="flat",
+                                    highlightthickness=0)
+        self.uabea_apercu.tag_configure("champ", foreground="#ff5a5a")
+        self.uabea_apercu.tag_configure("type", foreground="#ff5a5a")
+        self.uabea_apercu.tag_configure("valeur", foreground=FG)
+        self.uabea_apercu.tag_configure("muet", foreground=MUTED)
+        self.uabea_apercu.tag_configure("titre", foreground=FG,
+                                        font=(FONT, 10, "bold"))
+        sb_i = ttk.Scrollbar(cadre_i, orient="vertical",
+                             command=self.uabea_apercu.yview)
+        sb_ix = ttk.Scrollbar(cadre_i, orient="horizontal",
+                              command=self.uabea_apercu.xview)
+        self.uabea_apercu.configure(yscrollcommand=sb_i.set,
+                                    xscrollcommand=sb_ix.set)
+        self.uabea_apercu.grid(row=0, column=0, sticky="nsew")
+        sb_i.grid(row=0, column=1, sticky="ns")
+        sb_ix.grid(row=1, column=0, sticky="ew")
+        cadre_i.grid_rowconfigure(0, weight=1)
+        cadre_i.grid_columnconfigure(0, weight=1)
+        self.uabea_apercu.insert(
+            "1.0", "▾ GameObject Base\n"
+                   "    (ouvre un fichier Unity, clique un asset\n"
+                   "     dans le tableau ou la Hierarchy)\n"
+                   "    clic droit : Edit Asset / Visit Asset")
+        self.uabea_apercu.configure(state="disabled")
+        # Clic droit Inspector comme UABEANext : Edit Asset,
+        # Visit Asset, Expand Selection, Collapse Selection.
+        self.uabea_apercu.bind("<Button-3>", self._uabea_inspector_menu)
+        self.uabea_apercu.bind("<Button-2>", self._uabea_inspector_menu)
+        self.uabea_apercu.bind("<Button-1>",
+                               self._uabea_inspector_clic)
+        self.uabea_apercu.bind("<Double-Button-1>",
+                               self._uabea_inspector_double_clic)
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>",
+                         "<Shift-MouseWheel>"):
+            self.uabea_apercu.bind(sequence,
+                                   self._uabea_inspector_molette)
+            sb_i.bind(sequence, self._uabea_inspector_molette)
+
+        # Pied : statut + fichier, comme la barre du bas de la capture
+        pied = tk.Frame(racine, bg=NOIR)
+        pied.grid(row=2, column=0, sticky="ew", padx=6, pady=(3, 5))
+        tk.Label(pied, textvariable=self.uabea_statut, bg=NOIR, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(side="left")
+        tk.Label(pied, textvariable=self.uabea_fichier_txt, bg=NOIR,
+                 fg=MUTED, font=(MONO, 8)).pack(side="right")
+        texte(pied, "UABEA · ColaNet   ", 8, MUTED, bg=NOIR).pack(side="right")
+
+        for paned in (corps, gauche, paned_centre, paned_insp):
+            paned.bind("<ButtonRelease-1>",
+                       lambda _e: self.after(30, self._uabea_layout_sauver),
+                       add="+")
+            paned.bind("<Enter>", lambda _e, pw=paned: pw.configure(
+                bg=ACCENT), add="+")
+            paned.bind("<Leave>", lambda _e, pw=paned: pw.configure(
+                bg=BORD), add="+")
+        self.after(80, lambda: self._uabea_layout_restaurer(prefs))
+        self.after(60, self._uabea_preview_draw)
+        # JAMAIS d'ouverture automatique au démarrage / à la
+        # construction de la page, même si Auto Load est coché dans
+        # les préférences : l'Auto Load ne concerne que les voisins
+        # d'un fichier ouvert manuellement. Le dernier fichier se
+        # rouvre uniquement par le bouton manuel « Load all ».
+        if self._uabea_fichier:
+            self.uabea_statut.set(
+                "● Dernier fichier prêt : "
+                + os.path.basename(self._uabea_fichier)
+                + " — clique « Load all » pour l'ouvrir "
+                  "(aucun chargement automatique)")
+            _journal_demarrage(
+                "UABEA : dernier fichier NON chargé (manuel uniquement)")
+    def _uabea_layout_sauver(self):
+        try:
+            layout = {
+                "gauche": self._uabea_paned_corps.sash_coord(0)[0],
+                "centre": self._uabea_paned_corps.sash_coord(1)[0],
+                "workspace": self._uabea_paned_gauche.sash_coord(0)[1],
+                "tableau": self._uabea_paned_centre.sash_coord(0)[1],
+                "modifier": self._uabea_paned_insp.sash_coord(0)[1],
+            }
+            prefs = _uabea_prefs_lire(); prefs["layout"] = layout
+            _uabea_prefs_ecrire(prefs)
+        except Exception:
+            pass
+
+    def _uabea_layout_restaurer(self, prefs=None):
+        try:
+            layout = (prefs or _uabea_prefs_lire()).get("layout") or {}
+            if not layout:
+                return
+            corps = self._uabea_paned_corps
+            total = corps.winfo_width()
+            if total > 700 and layout.get("gauche"):
+                corps.sash_place(0, max(210, min(int(layout["gauche"]),
+                                                 total - 650)), 0)
+            if total > 700 and layout.get("centre"):
+                corps.sash_place(1, max(620, min(int(layout["centre"]),
+                                                 total - 250)), 0)
+            for paned, cle, mini in (
+                    (self._uabea_paned_gauche, "workspace", 150),
+                    (self._uabea_paned_centre, "tableau", 220),
+                    (self._uabea_paned_insp, "modifier", 150)):
+                if layout.get(cle) and paned.winfo_height() > 300:
+                    paned.sash_place(0, 0, max(
+                        mini, min(int(layout[cle]),
+                                  paned.winfo_height() - 140)))
+        except Exception:
+            pass
+
+    def _uabea_reset_layout(self):
+        try:
+            prefs = _uabea_prefs_lire(); prefs.pop("layout", None)
+            _uabea_prefs_ecrire(prefs)
+            corps = self._uabea_paned_corps
+            total = max(corps.winfo_width(), 900)
+            corps.sash_place(0, 270, 0)
+            corps.sash_place(1, total - 330, 0)
+            gauche = self._uabea_paned_gauche
+            gauche.sash_place(0, 0, int(gauche.winfo_height() * 0.55))
+            centre = self._uabea_paned_centre
+            centre.sash_place(0, 0, int(centre.winfo_height() * 0.68))
+            insp = self._uabea_paned_insp
+            insp.sash_place(0, 0, 245)
+            if hasattr(self, "uabea_statut"):
+                self.uabea_statut.set(
+                    "● Layout réinitialisé — glisse les séparateurs "
+                    "pour redimensionner les panneaux")
+        except Exception:
+            pass
+
+    def _uabea_taille(self, taille):
+        valeur = float(taille)
+        for unite in ("o", "Ko", "Mo", "Go"):
+            if valeur < 1024 or unite == "Go":
+                return f"{valeur:.1f} {unite}" if unite != "o" else f"{taille} o"
+            valeur /= 1024
+
+    def _uabea_choisir_fichier(self):
+        chemin = filedialog.askopenfilename(
+            title="Ouvrir un fichier Unity (data.unity3d, level0, .assets…)",
+            filetypes=[("Fichiers Unity",
+                        "*.unity3d *.bundle *.assetbundle *.assets "
+                        "*.serialized *.resource level* globalgamemanagers* "
+                        "sharedassets* resources*"),
+                       ("Tous les fichiers", "*.*")])
+        if chemin:
+            self._uabea_ouvrir(chemin)
+
+    def _uabea_choisir_dossier(self):
+        dossier = filedialog.askdirectory(
+            title="Ouvrir le dossier *_Data du jeu (level0, sharedassets…)")
+        if not dossier:
+            return
+        voisins = _uabea_fichiers_voisins(dossier)
+        if not voisins:
+            self.uabea_statut.set(
+                "■ Aucun fichier Unity dans ce dossier — cherche le "
+                "dossier *_Data (data.unity3d, level0, sharedassets…)")
+            messagebox.showerror(
+                "UABEA intégré",
+                "Aucun fichier Unity trouvé dans ce dossier.\n\n"
+                "Ouvre le dossier *_Data du jeu : il contient "
+                "data.unity3d ou level0, globalgamemanagers, "
+                "sharedassets0.assets, resources.assets…")
+            return
+        self.uabea_statut.set(
+            f"⏳ Dossier : {len(voisins)} fichier(s) Unity trouvé(s)…")
+        self._uabea_ouvrir(voisins[0])
+
+    def _uabea_choisir_managed(self):
+        """Pointe le dossier Managed du jeu : vrais noms de champs.
+
+        Mémorisé dans les préférences, utilisé dès l'ouverture
+        suivante, et re-scan immédiat du fichier déjà ouvert sans
+        le rouvrir (les champ_01 inférés sont remplacés).
+        """
+        prefs = _uabea_prefs_lire()
+        initial = prefs.get("dossier_managed") or ""
+        if not initial or not os.path.isdir(initial):
+            modele = getattr(self, "_uabea_modele", None)
+            chemin = (modele or {}).get("chemin") or \
+                getattr(self, "_uabea_fichier", "")
+            initial = os.path.dirname(chemin) if chemin else ""
+        dossier = filedialog.askdirectory(
+            title="Choisir le dossier Managed du jeu "
+                  "(…_Data/Managed, ou …_Data, ou racine du jeu)",
+            initialdir=initial or None)
+        if not dossier:
+            return
+        ok, description = _uabea_valider_dossier_managed(dossier)
+        if not ok:
+            self.uabea_statut.set("■ Managed : " + description)
+            messagebox.showerror(
+                "UABEA — dossier Managed",
+                "Ce dossier ne contient pas de quoi retrouver les "
+                "vrais noms de champs :\n\n" + dossier + "\n\n"
+                + description + "\n\nExemple : "
+                "…\\NomDuJeu_Data\\Managed (avec "
+                "Assembly-CSharp.dll), ou le dossier du jeu IL2CPP "
+                "avec il2cpp_data\\Metadata\\global-metadata.dat.")
+            return
+        prefs["dossier_managed"] = dossier
+        _uabea_prefs_ecrire(prefs)
+        if hasattr(self, "uabea_managed_txt"):
+            self.uabea_managed_txt.set("Managed : " + dossier)
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self.uabea_statut.set(
+                "✅ Dossier Managed mémorisé — " + description
+                + " · ouvre ton data.unity3d, les vrais noms de "
+                  "champs s'afficheront")
+            self._toast("Dossier Managed mémorisé", "📂")
+            return
+        self.uabea_statut.set(
+            "⏳ Re-scan des noms de champs depuis " + dossier + "…")
+        resultats = queue.Queue()
+        selection = getattr(self, "_uabea_selection", None)
+        cibles = None
+        if selection and selection.startswith(("objet-", "comp-")):
+            idx_sel = int(selection.split("-", 1)[1])
+            if 0 <= idx_sel < len(modele["objets"]):
+                # seulement l'objet sélectionné (+ ses composants)
+                hierarchie = modele.get("hierarchie") or {}
+                entree = (hierarchie.get("par_index") or {}).get(idx_sel)
+                if entree is None:
+                    for cand in (hierarchie.get("par_index")
+                                 or {}).values():
+                        if idx_sel in cand.get("composants_index", []):
+                            entree = cand
+                            break
+                index_cibles = ([entree["index"]]
+                                + list(entree.get(
+                                    "composants_index", []))
+                                if entree else [idx_sel])
+                cibles = [modele["objets"][i] for i in index_cibles
+                          if modele["objets"][i]["class_id"] == 114]
+        def travail():
+            try:
+                stats = _uabea_recharger_noms_scripts(
+                    modele, dossier_managed=dossier, cibles=cibles,
+                    progress=lambda msg: resultats.put(
+                        ("progress", msg)))
+                resultats.put((True, stats))
+            except Exception as e:
+                resultats.put((False, e))
+        threading.Thread(target=travail, daemon=True).start()
+        def relever():
+            try:
+                ok2, valeur = resultats.get_nowait()
+                while ok2 == "progress":
+                    self.uabea_statut.set(valeur)
+                    ok2, valeur = resultats.get_nowait()
+            except queue.Empty:
+                self.after(100, relever)
+                return
+            if not ok2:
+                self.uabea_statut.set(
+                    f"■ Re-scan Managed impossible : {valeur}")
+                return
+            stats = valeur or {}
+            selection = getattr(self, "_uabea_selection", None)
+            self._uabea_remplir_liste()
+            if selection:
+                self._uabea_afficher_selection(selection)
+            message = (
+                f"✅ Noms de champs : {stats.get('vrais', 0)} script(s) "
+                f"avec vrais noms, {stats.get('inferes', 0)} inféré(s) "
+                f"champ_01, {stats.get('echecs', 0)} non décodable(s) "
+                f"— {description}")
+            if stats.get("inferes"):
+                message += (" · clique un script, la ligne "
+                            "« Source champs » de l'Inspector dit "
+                            "exactement ce qui a été cherché")
+            self.uabea_statut.set(message)
+            self._toast("Noms de champs re-scannés", "📜")
+        self.after(100, relever)
+
+    def _uabea_auto_load_change(self):
+        prefs = _uabea_prefs_lire()
+        prefs["auto_load"] = bool(self.uabea_auto_load.get())
+        _uabea_prefs_ecrire(prefs)
+        if self.uabea_auto_load.get():
+            self._uabea_load_all()
+        else:
+            self.uabea_statut.set(
+                "● Auto Load OFF — double-clique un fichier du Workspace "
+                "pour l'ouvrir dans un onglet")
+
+    def _uabea_load_all(self):
+        """Charge tout le Workspace : levels internes + fichiers voisins."""
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            if self._uabea_fichier:
+                # Bouton manuel : voisins autorisés après cette ouverture.
+                self._uabea_load_all_manuel = True
+                self._uabea_ouvrir(self._uabea_fichier)
+            else:
+                self._uabea_choisir_dossier()
+            return
+        # Load all explicite : charger tous les levels lazy (thread)
+        if any(sf.get("lazy") and not sf.get("erreur")
+               for sf in modele["serialized"]):
+            self.uabea_statut.set(
+                "⏳ Load all : chargement de tous les levels…")
+            resultats = queue.Queue()
+            def travail_tout():
+                try:
+                    _uabea_assurer_tout(
+                        modele,
+                        progress=lambda msg: resultats.put(
+                            ("progress", msg)))
+                    resultats.put((True, None))
+                except Exception as e:
+                    resultats.put((False, e))
+            threading.Thread(target=travail_tout, daemon=True).start()
+            def relever_tout():
+                try:
+                    ok, valeur = resultats.get_nowait()
+                    while ok == "progress":
+                        self.uabea_statut.set(valeur)
+                        ok, valeur = resultats.get_nowait()
+                except queue.Empty:
+                    self.after(80, relever_tout)
+                    return
+                if ok:
+                    self._uabea_load_all()
+                else:
+                    self.uabea_statut.set(f"■ Load all : {valeur}")
+            self.after(80, relever_tout)
+            return
+        # onglets pour chaque fichier interne lisible du bundle
+        if modele.get("bundle"):
+            for sf in modele["serialized"]:
+                self._uabea_onglet_interne(sf["nom"], activer=False)
+        # fichiers voisins pas encore ouverts
+        ouverts = {o["chemin"] for o in self._uabea_onglets}
+        a_charger = [v for v in modele.get("voisins", [])
+                     if v not in ouverts
+                     and v != modele["chemin"]]
+        for chemin in a_charger:
+            if chemin not in self._uabea_file_ouverture:
+                self._uabea_file_ouverture.append(chemin)
+        self._uabea_rendre_onglets()
+        if a_charger:
+            self.uabea_statut.set(
+                f"⏳ Load all : {len(a_charger)} fichier(s) voisin(s)…")
+            self._uabea_ouvrir_suivant()
+        else:
+            self.uabea_statut.set(
+                "✅ Load all : tout le Workspace est ouvert "
+                f"({len(self._uabea_onglets)} onglet(s)) — "
+                "double-clique un level pour l'ouvrir")
+
+    def _uabea_ouvrir_suivant(self):
+        while self._uabea_file_ouverture:
+            chemin = self._uabea_file_ouverture.pop(0)
+            if any(o["chemin"] == chemin and not o["filtre"]
+                   for o in self._uabea_onglets):
+                continue
+            self._uabea_ouvrir(chemin, silencieux=True)
+            return
+
+    def _uabea_ouvrir(self, chemin, filtre="", silencieux=False):
+        if os.path.isdir(chemin):
+            voisins = _uabea_fichiers_voisins(chemin)
+            if not voisins:
+                self._uabea_ouverture_ko(chemin, "aucun fichier Unity "
+                                         "dans ce dossier", silencieux)
+                return
+            chemin = voisins[0]
+        # déjà ouvert : focus de l'onglet, pas de doublon
+        for i, onglet in enumerate(self._uabea_onglets):
+            if onglet["chemin"] == chemin and onglet["filtre"] == filtre:
+                self._uabea_activer_onglet(i)
+                return
+        if chemin in self._uabea_chargement:
+            self.uabea_statut.set(
+                f"⏳ {os.path.basename(chemin)} déjà en lecture…")
+            return
+        self._uabea_chargement.add(chemin)
+        self.uabea_statut.set(f"⏳ Lecture de {os.path.basename(chemin)}…")
+        resultats = queue.Queue()
+        def travail():
+            try:
+                resultats.put((True, _uabea_ouvrir_fichier(
+                    chemin,
+                    progress=lambda msg: resultats.put(
+                        ("progress", msg)))))
+            except Exception as e:
+                resultats.put((False, e))
+        threading.Thread(target=travail, daemon=True).start()
+        def relever(essais=0):
+            try:
+                ok, valeur = resultats.get_nowait()
+                while ok == "progress":
+                    self.uabea_statut.set(valeur)
+                    ok, valeur = resultats.get_nowait()
+            except queue.Empty:
+                if essais < 1200:  # ~2 min max (gros data.unity3d)
+                    self.after(100, lambda: relever(essais + 1))
+                else:
+                    self._uabea_chargement.discard(chemin)
+                    self._uabea_ouverture_ko(
+                        chemin, "lecture trop longue (fichier énorme ?)",
+                        silencieux)
+                return
+            self._uabea_chargement.discard(chemin)
+            if ok:
+                self._uabea_ouverture_ok(chemin, valeur, filtre)
+            else:
+                self._uabea_ouverture_ko(chemin, valeur, silencieux)
+        self.after(100, relever)
+
+    def _uabea_ouverture_ko(self, chemin, erreur, silencieux=False):
+        nom = os.path.basename(chemin.rstrip("/\\")) or chemin
+        self.uabea_statut.set(f"■ Impossible d'ouvrir {nom} : {erreur}")
+        if hasattr(self, "uabea_apercu"):
+            self._uabea_ecrire_inspector(
+                "■ Erreur d'ouverture",
+                f"{chemin}\n\n{erreur}\n\n"
+                "Vérifie : le fichier vient bien du dossier *_Data du "
+                "jeu (data.unity3d, level0, sharedassets0.assets…), "
+                "il n'est pas tronqué, et ce n'est pas un .resS seul "
+                "(ressource brute, pas une scène).")
+        if not silencieux and "scan des scripts" not in str(erreur):
+            messagebox.showerror("UABEA intégré",
+                                 f"Impossible d'ouvrir {nom} :\n\n{erreur}")
+        self._uabea_ouvrir_suivant()
+
+    def _uabea_ouverture_ok(self, chemin, modele, filtre=""):
+        prefs = _uabea_prefs_lire(); prefs["dernier_fichier"] = chemin
+        _uabea_prefs_ecrire(prefs)
+        titre = filtre or os.path.basename(chemin)
+        onglet = {"chemin": chemin, "filtre": filtre, "titre": titre,
+                  "modele": modele}
+        # remplace un onglet du même fichier sans filtre
+        for i, ancien in enumerate(self._uabea_onglets):
+            if ancien["chemin"] == chemin and ancien["filtre"] == filtre:
+                self._uabea_onglets[i] = onglet
+                index = i
+                break
+        else:
+            self._uabea_onglets.append(onglet)
+            index = len(self._uabea_onglets) - 1
+        # Onglets par level interne du fichier ouvert manuellement.
+        # Les fichiers VOISINS ne se chargent que si « Load all »
+        # a été cliqué (drapeau manuel), jamais automatiquement.
+        if True:
+            if modele.get("bundle"):
+                for sf in modele["serialized"]:
+                    self._uabea_onglet_interne(sf["nom"], activer=False,
+                                               modele=modele, chemin=chemin)
+                # activer le premier level par défaut
+                for i, o in enumerate(self._uabea_onglets):
+                    if o["chemin"] == chemin and o["filtre"].lower().startswith("level"):
+                        index = i
+                        break
+            if getattr(self, "_uabea_load_all_manuel", False):
+                self._uabea_load_all_manuel = False
+                ouverts = {o["chemin"] for o in self._uabea_onglets}
+                for voisin in modele.get("voisins", []):
+                    if voisin != chemin and voisin not in ouverts \
+                            and voisin not in self._uabea_file_ouverture:
+                        self._uabea_file_ouverture.append(voisin)
+        self._uabea_activer_onglet(index)
+        details = []
+        if modele["bundle"]:
+            b = modele["bundle"]
+            details.append(f"bundle UnityFS v{b['version']} · Unity {b['engine']}")
+            details.append(f"{len(b['noeuds'])} fichier(s) interne(s)")
+        charges = [sf["nom"] for sf in modele["serialized"]
+                   if not sf.get("lazy")]
+        en_attente = [sf["nom"] for sf in modele["serialized"]
+                      if sf.get("lazy") and not sf.get("erreur")]
+        if charges:
+            details.append("chargé : " + ", ".join(charges[:4]))
+        if en_attente:
+            details.append(
+                f"⏳ {len(en_attente)} level(s) non chargé(s) "
+                "(double-clic Workspace / onglet)")
+        if modele.get("_scan_timeout"):
+            details.append("scan scripts interrompu, repli inféré "
+                           "champ_01… (ouverture OK)")
+        details.append("📜 scripts décodés à la sélection")
+        if modele.get("erreurs"):
+            details.append("■ illisible(s) : " + ", ".join(
+                e["nom"] for e in modele["erreurs"][:5]))
+        hierarchie = modele.get("hierarchie") or {}
+        if hierarchie.get("nb_go"):
+            details.append(f"🌳 {hierarchie['nb_go']} GameObject(s)")
+        self.uabea_statut.set(
+            f"✅ {os.path.basename(chemin)} ouvert — "
+            f"{len(modele['objets'])} asset(s) chargé(s) · "
+            + " · ".join(details)
+            + " · double-clic Workspace = ouvrir un level")
+        avertissements = [a for sf in modele["serialized"]
+                          for a in sf.get("avertissements", [])]
+        if avertissements and not modele.get("erreurs") \
+                and hasattr(self, "uabea_apercu"):
+            self._uabea_ecrire_inspector(
+                "● Lisible avec avertissements",
+                "\n".join(avertissements)
+                + "\n\nBouton ⧉ Copier en haut de l'Inspector pour "
+                  "copier ce diagnostic.")
+        if modele.get("erreurs") and hasattr(self, "uabea_apercu"):
+            self._uabea_ecrire_inspector(
+                "■ Fichier(s) interne(s) illisible(s)",
+                "\n\n".join(f"{e['nom']}\n{e['erreur']}"
+                            for e in modele["erreurs"])
+                + "\n\nLes autres levels restent ouverts dans les onglets.")
+        self._toast("Fichier Unity ouvert", "🧊")
+        self._uabea_ouvrir_suivant()
+
+    def _uabea_onglet_interne(self, nom, activer=True, modele=None,
+                              chemin=None):
+        modele = modele or getattr(self, "_uabea_modele", None)
+        chemin = chemin or getattr(self, "_uabea_fichier", "")
+        if not modele or not chemin:
+            return
+        for i, onglet in enumerate(self._uabea_onglets):
+            if onglet["chemin"] == chemin and onglet["filtre"] == nom:
+                if activer:
+                    self._uabea_activer_onglet(i)
+                return
+        self._uabea_onglets.append(
+            {"chemin": chemin, "filtre": nom, "titre": nom,
+             "modele": modele})
+        if activer:
+            self._uabea_activer_onglet(len(self._uabea_onglets) - 1)
+
+    def _uabea_charger_level_async(self, nom, apres=None):
+        """Charge un level lazy en thread, puis callback UI."""
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele or nom in self._uabea_levels_chargement:
+            return
+        sf = next((x for x in modele["serialized"]
+                   if x.get("nom") == nom), None)
+        if sf is None or not sf.get("lazy"):
+            if apres:
+                apres()
+            return
+        if sf.get("erreur"):
+            self.uabea_statut.set(f"■ {nom} illisible : {sf['erreur']}")
+            return
+        self._uabea_levels_chargement.add(nom)
+        self.uabea_statut.set(f"⏳ Chargement de {nom}…")
+        resultats = queue.Queue()
+        def travail():
+            try:
+                _uabea_assurer_level(
+                    modele, nom,
+                    progress=lambda msg: resultats.put(
+                        ("progress", msg)))
+                resultats.put((True, nom))
+            except Exception as e:
+                resultats.put((False, e))
+        threading.Thread(target=travail, daemon=True).start()
+        def relever():
+            try:
+                ok, valeur = resultats.get_nowait()
+                while ok == "progress":
+                    self.uabea_statut.set(valeur)
+                    ok, valeur = resultats.get_nowait()
+            except queue.Empty:
+                self.after(80, relever)
+                return
+            self._uabea_levels_chargement.discard(nom)
+            if not ok:
+                self.uabea_statut.set(
+                    f"■ Impossible de charger {nom} : {valeur}")
+                self._uabea_remplir_workspace(modele)
+                return
+            nb = sum(1 for o in modele["objets"]
+                     if o["fichier"] == nom)
+            self.uabea_statut.set(
+                f"✅ {nom} chargé — {nb} asset(s), scripts décodés "
+                "à la sélection")
+            if apres:
+                apres()
+            else:
+                self._uabea_remplir_liste()
+        self.after(80, relever)
+
+    def _uabea_activer_onglet(self, index):
+        if not 0 <= index < len(self._uabea_onglets):
+            return
+        # mémorise le filtre courant dans l'onglet quitté
+        if 0 <= self._uabea_onglet_actif < len(self._uabea_onglets):
+            actuel = self._uabea_onglets[self._uabea_onglet_actif]
+            if actuel["modele"] is getattr(self, "_uabea_modele", None):
+                actuel["filtre"] = getattr(self, "_uabea_filtre_fichier", "")
+                actuel["titre"] = actuel["filtre"] or os.path.basename(
+                    actuel["chemin"])
+        self._uabea_onglet_actif = index
+        onglet = self._uabea_onglets[index]
+        self._uabea_page_assets = 500
+        self._uabea_page_racines = 200
+        # Onglet level pas encore chargé : chargement lazy en thread
+        filtre_onglet = onglet.get("filtre") or ""
+        sf_lazy = next(
+            (x for x in onglet["modele"].get("serialized", [])
+             if x.get("nom") == filtre_onglet and x.get("lazy")), None)
+        if sf_lazy is not None and not sf_lazy.get("erreur"):
+            self._uabea_modele = onglet["modele"]
+            self._uabea_fichier = onglet["chemin"]
+            self._uabea_filtre_fichier = filtre_onglet
+            self._uabea_rendre_onglets()
+            self._uabea_charger_level_async(
+                filtre_onglet,
+                apres=lambda: self._uabea_activer_onglet(index))
+            return
+        self._uabea_modele = onglet["modele"]
+        self._uabea_fichier = onglet["chemin"]
+        self._uabea_filtre_fichier = onglet["filtre"]
+        self._uabea_selection = None
+        hierarchie = onglet["modele"].get("hierarchie") or {}
+        self._uabea_vue = "hierarchie" if hierarchie.get("nb_go") else "assets"
+        self.uabea_fichier_txt.set(
+            onglet["chemin"] + (f"  →  {onglet['filtre']}"
+                                if onglet["filtre"] else ""))
+        self.uabea_btn_sauver.configure(state="normal")
+        self.uabea_btn_backup.configure(state="normal")
+        self._uabea_rendre_onglets()
+        self._uabea_remplir_liste()
+
+    def _uabea_fermer_onglet(self, index):
+        if not 0 <= index < len(self._uabea_onglets):
+            return
+        del self._uabea_onglets[index]
+        if not self._uabea_onglets:
+            self._uabea_onglet_actif = -1
+            self._uabea_modele = None
+            self._uabea_filtre_fichier = ""
+            self._uabea_rendre_onglets()
+            self._uabea_remplir_liste()
+            self.uabea_statut.set("● Tous les onglets fermés — "
+                                  "File > Open… un fichier Unity")
+            return
+        self._uabea_activer_onglet(
+            min(index, len(self._uabea_onglets) - 1))
+
+    def _uabea_rendre_onglets(self):
+        cadre = getattr(self, "uabea_onglets_frame", None)
+        if cadre is None:
+            return
+        for enfant in cadre.winfo_children():
+            enfant.destroy()
+        if not self._uabea_onglets:
+            self.uabea_onglet_scene = tk.Label(
+                cadre, text="  level0  ✕  ", bg=ACCENT_DIM, fg=FG,
+                font=(FONT, 10, "bold"), padx=6, pady=4)
+            self.uabea_onglet_scene.pack(side="left")
+            return
+        for i, onglet in enumerate(self._uabea_onglets):
+            actif = i == self._uabea_onglet_actif
+            bloc = tk.Frame(cadre, bg=ACCENT_DIM if actif else "#141416")
+            bloc.pack(side="left", padx=(0, 3))
+            tk.Button(bloc, text=onglet["titre"], relief="flat", bd=0,
+                      cursor="hand2", padx=8, pady=4,
+                      bg=ACCENT_DIM if actif else "#141416", fg=FG,
+                      activebackground=ACCENT_DIM, activeforeground=FG,
+                      font=(FONT, 10, "bold" if actif else "normal"),
+                      command=lambda i=i: self._uabea_activer_onglet(i)
+                      ).pack(side="left")
+            tk.Button(bloc, text="✕", relief="flat", bd=0, cursor="hand2",
+                      padx=3, pady=4,
+                      bg=ACCENT_DIM if actif else "#141416", fg=MUTED,
+                      activebackground=ACCENT_DIM, activeforeground=FG,
+                      font=(FONT, 9),
+                      command=lambda i=i: self._uabea_fermer_onglet(i)
+                      ).pack(side="left")
+        if hasattr(self, "_uabea_onglets_defiler"):
+            self.after(30, self._uabea_onglets_defiler)
+
+    def _uabea_changer_vue(self, vue):
+        self._uabea_vue = vue
+        self._uabea_remplir_liste()
+        if vue == "hierarchie" and hasattr(self, "uabea_hierarchie"):
+            self.uabea_hierarchie.focus_set()
+        elif hasattr(self, "uabea_tree"):
+            self.uabea_tree.focus_set()
+
+    def _uabea_deplier(self, ouvert):
+        for arbre in (getattr(self, "uabea_tree", None),
+                      getattr(self, "uabea_workspace", None),
+                      getattr(self, "uabea_hierarchie", None)):
+            if arbre is None:
+                continue
+            def visite(iid, arbre=arbre):
+                arbre.item(iid, open=ouvert)
+                for enfant in arbre.get_children(iid):
+                    visite(enfant)
+            for racine in arbre.get_children():
+                visite(racine)
+
+    def _uabea_recherche_change(self, _evenement=None):
+        # Débounce : pas de reconstruction à chaque frappe.
+        self._uabea_page_assets = 500
+        self._uabea_page_racines = 200
+        if getattr(self, "_uabea_recherche_apres", None) is not None:
+            self.after_cancel(self._uabea_recherche_apres)
+        self._uabea_recherche_apres = self.after(
+            250, self._uabea_remplir_liste)
+
+    def _uabea_remplir_liste(self):
+        if not hasattr(self, "uabea_tree"):
+            return
+        modele = getattr(self, "_uabea_modele", None)
+        vue = getattr(self, "_uabea_vue", "hierarchie")
+        if hasattr(self, "uabea_btn_vue_hier"):
+            self.uabea_btn_vue_hier.configure(
+                bg=ACCENT if vue == "hierarchie" else "#141416",
+                fg=texte_sur_couleur(ACCENT) if vue == "hierarchie" else FG)
+            self.uabea_btn_vue_assets.configure(
+                bg=ACCENT if vue == "assets" else "#141416",
+                fg=texte_sur_couleur(ACCENT) if vue == "assets" else FG)
+        self._uabea_remplir_workspace(modele)
+        self._uabea_remplir_hierarchie(modele)
+        self._uabea_remplir_assets(modele)
+
+    def _uabea_fichiers_internes(self, modele):
+        """Entrées Workspace : internes, erreurs, voisins du dossier."""
+        entrees = []
+        if not modele:
+            return entrees
+        erreurs = {e["nom"]: e["erreur"]
+                   for e in modele.get("erreurs", [])}
+        lazy_noms = {sf["nom"] for sf in modele.get("serialized", [])
+                     if sf.get("lazy")}
+        if modele["bundle"]:
+            for noeud in modele["bundle"]["noeuds"]:
+                entrees.append({
+                    "nom": noeud["nom"],
+                    "ressource": _uabea_est_ressource(noeud["nom"]),
+                    "erreur": erreurs.get(noeud["nom"], ""),
+                    "lazy": noeud["nom"] in lazy_noms,
+                    "externe": ""})
+        else:
+            for sf in modele["serialized"]:
+                entrees.append({"nom": sf.get("nom") or "?",
+                                "ressource": False, "erreur": "",
+                                "externe": ""})
+            for ressource in modele["ressources"]:
+                entrees.append({"nom": ressource["nom"],
+                                "ressource": True,
+                                "erreur": ressource.get("erreur", ""),
+                                "externe": ""})
+        vus = {e["nom"] for e in entrees}
+        for voisin in modele.get("voisins", []):
+            nom = os.path.basename(voisin)
+            if voisin == modele["chemin"] or nom in vus:
+                continue
+            entrees.append({"nom": nom, "ressource": _uabea_est_ressource(nom),
+                            "erreur": "", "externe": voisin})
+        return entrees
+
+    def _uabea_remplir_workspace(self, modele):
+        arbre = getattr(self, "uabea_workspace", None)
+        if arbre is None:
+            return
+        for item in arbre.get_children():
+            arbre.delete(item)
+        if not modele:
+            arbre.insert("", "end", iid="ws-vide",
+                         text="▸  (File > Open… data.unity3d / dossier *_Data)",
+                         tags=("ressource",))
+            return
+        racine = arbre.insert(
+            "", "end", iid="ws-root", open=True,
+            text="▾  " + os.path.basename(modele["chemin"]),
+            tags=("racine",))
+        for i, entree in enumerate(self._uabea_fichiers_internes(modele)):
+            suffixe = ""
+            tag = "fichier"
+            if entree["erreur"]:
+                suffixe, tag = "  ■ illisible", "erreur"
+            elif entree.get("lazy"):
+                suffixe, tag = "  ⏳ non chargé (double-clic)", "ressource"
+            elif entree["externe"]:
+                suffixe, tag = "  ↗ voisin", "externe"
+            elif entree["ressource"]:
+                tag = "ressource"
+            arbre.insert(racine, "end", iid=f"ws-file-{i}",
+                         text="    " + entree["nom"] + suffixe,
+                         tags=(tag,))
+        # resélectionne le fichier de l'onglet actif
+        filtre = getattr(self, "_uabea_filtre_fichier", "")
+        if filtre:
+            for i, entree in enumerate(self._uabea_fichiers_internes(modele)):
+                if entree["nom"] == filtre and not entree["externe"]:
+                    self._uabea_workspace_muet = True
+                    try:
+                        arbre.selection_set(f"ws-file-{i}")
+                        arbre.see(f"ws-file-{i}")
+                    finally:
+                        self.after(80, lambda: setattr(
+                            self, "_uabea_workspace_muet", False))
+                    break
+
+    def _uabea_workspace_entree(self):
+        selection = self.uabea_workspace.selection()
+        modele = getattr(self, "_uabea_modele", None)
+        if not selection or not modele:
+            return None, None
+        iid = selection[0]
+        if not iid.startswith("ws-file-"):
+            return iid, None
+        entrees = self._uabea_fichiers_internes(modele)
+        index = int(iid.split("-")[-1])
+        return iid, (entrees[index] if 0 <= index < len(entrees) else None)
+
+    def _uabea_workspace_selection(self, _evenement=None):
+        if getattr(self, "_uabea_workspace_muet", False):
+            return
+        iid, entree = self._uabea_workspace_entree()
+        modele = getattr(self, "_uabea_modele", None)
+        if not iid or not modele:
+            return
+        if iid == "ws-root":
+            self._uabea_filtre_fichier = ""
+            self._uabea_remplir_hierarchie(modele)
+            self._uabea_remplir_assets(modele)
+            self.uabea_statut.set(
+                "● Workspace : tout afficher — double-clic sur un "
+                "level pour l'ouvrir dans son onglet")
+            return
+        if not entree:
+            return
+        if entree["erreur"]:
+            self.uabea_statut.set(
+                f"■ {entree['nom']} illisible : {entree['erreur']}")
+            self._uabea_ecrire_inspector(
+                f"■ {entree['nom']} — illisible",
+                entree["erreur"] + "\n\nCe fichier interne n'a pas pu "
+                "être lu ; les autres levels restent ouverts.")
+            return
+        if entree["externe"]:
+            self.uabea_statut.set(
+                f"● {entree['nom']} (fichier voisin) — double-clic "
+                "pour l'ouvrir dans un onglet")
+            return
+        if entree.get("lazy"):
+            self.uabea_statut.set(
+                f"⏳ {entree['nom']} pas encore chargé (lazy) — "
+                "double-clic pour le charger")
+            return
+        self._uabea_filtre_fichier = entree["nom"]
+        self._uabea_page_assets = 500
+        self._uabea_page_racines = 200
+        self._uabea_remplir_hierarchie(modele)
+        self._uabea_remplir_assets(modele)
+        nb = sum(1 for o in modele["objets"]
+                 if o["fichier"] == entree["nom"])
+        self.uabea_statut.set(
+            f"● {entree['nom']} : {nb} asset(s) — double-clic pour "
+            "l'ouvrir dans son onglet")
+
+    def _uabea_workspace_double_clic(self, _evenement=None):
+        iid, entree = self._uabea_workspace_entree()
+        if iid == "ws-root":
+            self._uabea_load_all()
+            return "break"
+        if not entree:
+            return "break"
+        if entree["erreur"]:
+            self._uabea_workspace_selection()
+            return "break"
+        if entree["externe"]:
+            self._uabea_ouvrir(entree["externe"])
+        else:
+            self._uabea_onglet_interne(entree["nom"], activer=True)
+            self.uabea_statut.set(
+                f"✅ Onglet {entree['nom']} ouvert — Hierarchy et "
+                "tableau filtrés sur ce level")
+        return "break"
+
+    def _uabea_remplir_hierarchie(self, modele):
+        """Hierarchy paginée : 200 racines/scène, enfants et
+        composants insérés seulement à l'ouverture du nœud.
+        Recherche : ancêtres des correspondances, plafond 1000."""
+        arbre = getattr(self, "uabea_hierarchie", None)
+        if arbre is None:
+            return
+        for item in arbre.get_children():
+            arbre.delete(item)
+        self._uabea_hier_noeuds = {}
+        hierarchie = (modele or {}).get("hierarchie") or {}
+        if not modele or not hierarchie.get("nb_go"):
+            nom = getattr(self, "_uabea_filtre_fichier", "") or "level0"
+            if modele and nom == "level0":
+                fichiers = self._uabea_fichiers_internes(modele)
+                if fichiers:
+                    nom = fichiers[0]["nom"]
+            arbre.insert("", "end", iid="h-vide", text=f"▸  {nom}",
+                         tags=("scene",))
+            return
+        filtre = self.uabea_recherche.get().strip().lower()
+        tri = bool(getattr(self, "uabea_tri_alpha", None)
+                   and self.uabea_tri_alpha.get())
+        filtre_fichier = getattr(self, "_uabea_filtre_fichier", "")
+        if getattr(self, "uabea_tous_levels", None) \
+                and self.uabea_tous_levels.get():
+            filtre_fichier = ""
+        page = getattr(self, "_uabea_page_racines", 200)
+        for f_index, fichier in enumerate(hierarchie["fichiers"]):
+            if not fichier["nb_go"]:
+                continue
+            if filtre_fichier and fichier["nom"] != filtre_fichier:
+                continue
+            parent_scene = arbre.insert(
+                "", "end", iid=f"h-scene-{f_index}", open=True,
+                text=f"▾  {fichier['nom']} "
+                     f"({fichier['nb_go']} GameObject(s))",
+                tags=("scene",))
+            racines = list(fichier["racines"])
+            if tri:
+                racines.sort(key=lambda pid: (
+                    fichier["info"][pid]["objet"]["nom"] or "").lower())
+            if filtre:
+                # Correspondances + ancêtres, calculés en O(n)
+                gardes = set()
+                for pid, entree in fichier["info"].items():
+                    go = entree["objet"]
+                    if filtre in (f"{go['nom']} {go['path_id']}").lower() \
+                            or any(filtre in (
+                                f"{c['nom']} {c['type']} "
+                                f"{_uabea_libelle_objet(c)}").lower()
+                                for c in entree["composants"]):
+                        courant = pid
+                        while courant is not None \
+                                and courant not in gardes:
+                            gardes.add(courant)
+                            courant = fichier["info"][courant]["parent"]
+                compteur = [0]
+                def inserer_filtre(path_id, parent, ancetres):
+                    if compteur[0] >= 1000 or path_id in ancetres \
+                            or path_id not in gardes:
+                        return
+                    entree = fichier["info"][path_id]
+                    go = entree["objet"]
+                    iid = arbre.insert(
+                        parent, "end",
+                        iid=f"h-objet-{entree['index']}", open=True,
+                        text=go["nom"] or "(sans nom)", tags=("go",))
+                    compteur[0] += 1
+                    for comp, comp_index in zip(
+                            entree["composants"],
+                            entree["composants_index"]):
+                        if filtre in (f"{comp['nom']} {comp['type']} "
+                                      f"{_uabea_libelle_objet(comp)}"
+                                      ).lower():
+                            arbre.insert(
+                                iid, "end", iid=f"h-comp-{comp_index}",
+                                text="🧩 " + _uabea_libelle_objet(comp),
+                                tags=("composant",))
+                    for enfant_id in entree["enfants"]:
+                        inserer_filtre(enfant_id, iid,
+                                       ancetres | {path_id})
+                for racine_id in racines:
+                    inserer_filtre(racine_id, parent_scene, set())
+                if compteur[0] >= 1000:
+                    arbre.insert(parent_scene, "end",
+                                 iid=f"h-plus-{f_index}",
+                                 text="▼ 1000 affichés — affine la "
+                                      "recherche",
+                                 tags=("composant",))
+                continue
+            for racine_id in racines[:page]:
+                self._uabea_hier_inserer_go(fichier, racine_id,
+                                            parent_scene)
+            if len(racines) > page:
+                arbre.insert(
+                    parent_scene, "end", iid=f"h-plus-{f_index}",
+                    text=f"▼ Afficher plus de racines "
+                         f"({page}/{len(racines)})",
+                    tags=("composant",))
+
+    def _uabea_hier_inserer_go(self, fichier, path_id, parent):
+        """Un GameObject + placeholder si enfants/composants (lazy)."""
+        arbre = self.uabea_hierarchie
+        entree = fichier["info"][path_id]
+        go = entree["objet"]
+        iid = f"h-objet-{entree['index']}"
+        if arbre.exists(iid):
+            return iid
+        arbre.insert(parent, "end", iid=iid, open=False,
+                     text=go["nom"] or "(sans nom)", tags=("go",))
+        self._uabea_hier_noeuds[iid] = (fichier, path_id)
+        if entree["enfants"] or entree["composants"]:
+            arbre.insert(iid, "end", iid=f"h-attente-{entree['index']}",
+                         text="…", tags=("composant",))
+        return iid
+
+    def _uabea_hier_ouvrir(self, _evenement=None):
+        """Expansion d'un nœud : composants + enfants, à la demande."""
+        arbre = self.uabea_hierarchie
+        iid = arbre.focus()
+        noeud = getattr(self, "_uabea_hier_noeuds", {}).get(iid)
+        if not noeud:
+            return
+        fichier, path_id = noeud
+        attente = [c for c in arbre.get_children(iid)
+                   if c.startswith("h-attente-")]
+        if not attente:
+            return
+        for c in attente:
+            arbre.delete(c)
+        entree = fichier["info"][path_id]
+        for comp, comp_index in zip(entree["composants"],
+                                    entree["composants_index"]):
+            arbre.insert(
+                iid, "end", iid=f"h-comp-{comp_index}",
+                text="🧩 " + _uabea_libelle_objet(comp)
+                + (f" [{comp['type']}]"
+                   if comp["class_id"] == 114 else ""),
+                tags=("composant",))
+        enfants = entree["enfants"]
+        for enfant_id in enfants[:200]:
+            self._uabea_hier_inserer_go(fichier, enfant_id, iid)
+        if len(enfants) > 200:
+            arbre.insert(iid, "end",
+                         iid=f"h-enfants-plus-{entree['index']}",
+                         text=f"▼ {len(enfants) - 200} enfant(s) de "
+                              "plus — utilise la recherche",
+                         tags=("composant",))
+
+    def _uabea_hierarchie_selection(self, _evenement=None):
+        selection = self.uabea_hierarchie.selection()
+        if not selection:
+            return
+        iid = selection[0]
+        if iid.startswith("h-plus-"):
+            self._uabea_page_racines = getattr(
+                self, "_uabea_page_racines", 200) + 200
+            self._uabea_remplir_hierarchie(
+                getattr(self, "_uabea_modele", None))
+            return
+        if iid.startswith("h-objet-"):
+            cible = "objet-" + iid.split("-")[-1]
+        elif iid.startswith("h-comp-"):
+            cible = "comp-" + iid.split("-")[-1]
+        else:
+            return
+        if self.uabea_tree.exists(cible):
+            self.uabea_tree.selection_set(cible)
+            self.uabea_tree.see(cible)
+        self._uabea_afficher_selection(cible)
+
+    def _uabea_remplir_assets(self, modele):
+        """Tableau paginé : 500 lignes insérées, « Afficher plus »
+        pour la suite. Texte de recherche mis en cache par objet."""
+        for item in self.uabea_tree.get_children():
+            self.uabea_tree.delete(item)
+        if not modele:
+            self.uabea_compteur.set("0 assets")
+            if hasattr(self, "uabea_titre_liste"):
+                self.uabea_titre_liste.configure(text="")
+            return
+        filtre = self.uabea_recherche.get().strip().lower()
+        filtre_type = getattr(self, "_uabea_filtre_type", "")
+        filtre_fichier = getattr(self, "_uabea_filtre_fichier", "")
+        if getattr(self, "uabea_tous_levels", None) \
+                and self.uabea_tous_levels.get():
+            filtre_fichier = ""
+        page = getattr(self, "_uabea_page_assets", 500)
+        correspondances = []
+        for index, objet in enumerate(modele["objets"]):
+            if filtre_type and objet["type"] != filtre_type:
+                continue
+            if filtre_fichier and objet["fichier"] != filtre_fichier:
+                continue
+            if filtre:
+                texte = objet.get("_texte_recherche")
+                if texte is None:
+                    texte = (f"{objet['nom']} {objet['type']} "
+                             f"{objet['path_id']} {objet['fichier']} "
+                             f"{_uabea_libelle_objet(objet)}").lower()
+                    objet["_texte_recherche"] = texte
+                if filtre not in texte:
+                    continue
+            correspondances.append(("objet", index, objet))
+        for index, ressource in enumerate(modele["ressources"]):
+            if filtre_type and filtre_type != "Ressource":
+                continue
+            if filtre_fichier and ressource["nom"] != filtre_fichier:
+                continue
+            if filtre and filtre not in ressource["nom"].lower():
+                continue
+            correspondances.append(("ressource", index, ressource))
+        affiches = len(correspondances)
+        for genre, index, objet in correspondances[:page]:
+            if genre == "objet":
+                self.uabea_tree.insert(
+                    "", "end", iid=f"objet-{index}",
+                    text="▣ " + _uabea_libelle_objet(objet),
+                    values=(objet["type"], "", objet["fichier"],
+                            objet["path_id"], len(objet["payload"]),
+                            "●" if objet["modifie"] else ""),
+                    tags=("modifie",) if objet["modifie"] else ())
+            else:
+                taille = objet.get("taille")
+                if taille is None:
+                    taille = len(objet.get("data") or b"")
+                self.uabea_tree.insert(
+                    "", "end", iid=f"ressource-{index}",
+                    text="▣ " + objet["nom"],
+                    values=("Ressource", "", objet["nom"], "—",
+                            taille,
+                            "●" if objet["modifie"] else ""),
+                    tags=("modifie",) if objet["modifie"] else ())
+        if affiches > page:
+            self.uabea_tree.insert(
+                "", "end", iid="assets-plus",
+                text=f"▼ Afficher plus ({page}/{affiches} assets)",
+                values=("", "", "", "", "", ""), tags=("scene",))
+        total = len(modele["objets"]) + len(modele["ressources"])
+        en_attente = sum(1 for sf in modele["serialized"]
+                         if sf.get("lazy") and not sf.get("erreur"))
+        self.uabea_compteur.set(
+            f"{min(page, affiches)}/{affiches} assets"
+            + (f" · ⏳ {en_attente} level(s) non chargé(s)"
+               if en_attente else ""))
+        hierarchie = modele.get("hierarchie") or {}
+        if hasattr(self, "uabea_titre_liste"):
+            self.uabea_titre_liste.configure(
+                text=(f"{affiches}/{total} chargé(s) · "
+                      f"🌳 {hierarchie.get('nb_go', 0)} GO"
+                      + (f" · filtre {filtre_type}" if filtre_type else "")
+                      + (f" · {filtre_fichier}" if filtre_fichier else "")))
+
+    def _uabea_menu_filtres(self):
+        modele = getattr(self, "_uabea_modele", None)
+        menu = tk.Menu(self, tearoff=0, bg="#141416", fg=FG,
+                       activebackground=ACCENT_DIM, activeforeground=FG)
+        def choisir(type_nom):
+            self._uabea_filtre_type = type_nom
+            self._uabea_remplir_liste()
+        menu.add_command(label="Tous les types", command=lambda: choisir(""))
+        if modele:
+            types = sorted({o["type"] for o in modele["objets"]})
+            if modele["ressources"]:
+                types.append("Ressource")
+            menu.add_separator()
+            for type_nom in types:
+                menu.add_command(
+                    label=("● " if type_nom == self._uabea_filtre_type
+                           else "   ") + type_nom,
+                    command=lambda t=type_nom: choisir(t))
+        x = self.uabea_btn_filtres.winfo_rootx()
+        y = self.uabea_btn_filtres.winfo_rooty() \
+            + self.uabea_btn_filtres.winfo_height()
+        menu.tk_popup(x, y)
+
+    def _uabea_action(self, action):
+        """Actions du rail : réelles quand c'est possible, honnêtes sinon."""
+        if action == "scene":
+            self._uabea_preview_draw()
+            self.uabea_preview.focus_set()
+            self.uabea_statut.set(
+                "● Previewer : glisse = orbite, molette = zoom, "
+                "Q/E = bas/haut (repère 3D, pas un rendu Unity)")
+            return
+        if action == "edit":
+            if self._uabea_index_selection() is None:
+                self._toast("Clique d'abord un asset dans le tableau", "🧊")
+                return
+            self._uabea_edition_json()
+            return
+        if action == "add":
+            self._uabea_ajouter_scene("cube")
+            return
+        if action == "add_text":
+            self._uabea_ajouter_scene("text")
+            return
+        if action == "remove":
+            self._uabea_supprimer_selection()
+            return
+        if action == "methods":
+            modele = getattr(self, "_uabea_modele", None)
+            scripts = sorted({(o.get("script_info") or {}).get("classe")
+                              for o in (modele or {}).get("objets", [])
+                              if o["class_id"] == 114} - {None, ""})
+            messagebox.showinfo(
+                "Scripts / Methods",
+                ("Scripts MonoBehaviour trouvés :\n\n"
+                 + "\n".join("📜 " + nom for nom in scripts)
+                 if scripts else
+                 "Aucun script résolu dans les fichiers ouverts.")
+                + "\n\nClique un 📜 dans la Hierarchy pour voir sa "
+                  "classe, son assembly et modifier ses champs. "
+                  "Le code des méthodes (IL2CPP/Mono) n'est pas "
+                  "décompilé par ColaNet.")
+            return
+        messages = {
+            "plugins": ("Plugins",
+                        "Aucun plugin externe n'est chargé ni exécuté "
+                        "dans ColaNet. Les fonctions intégrées sont "
+                        "dans Tools (Export/Import/Edit Data)."),
+            "playfab": ("Playfab",
+                        "PlayFab (service en ligne) n'est pas recréé : "
+                        "aucune connexion, aucun compte. ColaNet reste "
+                        "un éditeur local de tes fichiers Unity."),
+            "methods": ("Methods",
+                        "L'inspection des méthodes IL2CPP/Mono n'est pas "
+                        "recréée. Les champs MonoBehaviour décodés via "
+                        "l'arbre de types sont dans l'Inspector."),
+            "add": ("Add",
+                    "Créer un GameObject/Cube de zéro n'est pas encore "
+                    "recréé : écrire un objet inventé dans la scène "
+                    "risquerait de corrompre ton fichier. Duplique via "
+                    "Export/Import d'un asset existant à la place."),
+            "add_text": ("Add Text To Scene",
+                         "Créer un Text de zéro n'est pas encore recréé "
+                         "(même raison que Add Cube). Modifie un "
+                         "TextAsset existant via Export/Import."),
+            "remove": ("Remove",
+                       "Supprimer un asset n'est pas encore recréé : "
+                       "retirer un objet casserait les références "
+                       "(PathID) de la scène. ColaNet préfère te le "
+                       "dire que corrompre ton level."),
+        }
+        titre, texte_msg = messages.get(action, (action, "Non recréé."))
+        messagebox.showinfo(titre, texte_msg)
+
+    # ── Previewer : repère 3D orbital de l'objet sélectionné ──────────
+    def _uabea_preview_press(self, evenement):
+        self.uabea_preview.focus_set()
+        self._uabea_preview_dernier = (evenement.x, evenement.y)
+
+    def _uabea_preview_drag(self, evenement):
+        dernier = getattr(self, "_uabea_preview_dernier", None)
+        if not dernier:
+            return
+        dx, dy = evenement.x - dernier[0], evenement.y - dernier[1]
+        self._uabea_preview_dernier = (evenement.x, evenement.y)
+        self._uabea_preview_angles[0] += dx * 0.01
+        self._uabea_preview_angles[1] = max(
+            -1.4, min(1.4, self._uabea_preview_angles[1] + dy * 0.01))
+        self._uabea_preview_draw()
+
+    def _uabea_preview_wheel(self, evenement):
+        delta = getattr(evenement, "delta", 0)
+        if getattr(evenement, "num", None) == 4:
+            delta = 120
+        elif getattr(evenement, "num", None) == 5:
+            delta = -120
+        self._uabea_preview_zoom = max(
+            0.3, min(4.0, self._uabea_preview_zoom
+                     * (1.12 if delta > 0 else 0.89)))
+        self._uabea_preview_draw()
+
+    def _uabea_preview_touche(self, touche):
+        pas = 0.5
+        pan = getattr(self, "_uabea_preview_pan", [0.0, 0.0])
+        if touche == "a": pan[0] -= pas
+        elif touche == "d": pan[0] += pas
+        elif touche == "w": pan[1] += pas
+        elif touche == "s": pan[1] -= pas
+        elif touche == "q": self._uabea_preview_zoom *= 0.9
+        elif touche == "e": self._uabea_preview_zoom *= 1.1
+        self._uabea_preview_pan = pan
+        self._uabea_preview_draw()
+
+    def _uabea_preview_3d(self, canvas, largeur, hauteur):
+        """Vrai modèle 3D de l'objet cliqué : faces ombrées,
+        matériau/texture, orbite (glisser) et zoom (molette)."""
+        import math
+        modele = getattr(self, "_uabea_modele", None)
+        iid = getattr(self, "_uabea_selection", None)
+        if not modele or not iid or not iid.startswith(
+                ("objet-", "comp-")):
+            return False
+        index = int(iid.split("-", 1)[1])
+        if not 0 <= index < len(modele["objets"]):
+            return False
+        cle = (id(modele), index, len(modele["objets"]),
+               len(modele["objets"][index]["payload"]))
+        cache = getattr(self, "_uabea_preview_3d_cache", None)
+        if cache and cache[0] == cle:
+            modele_3d, erreur = cache[1], cache[2]
+        else:
+            try:
+                modele_3d = _uabea_modele_3d_selection(modele, index)
+                erreur = ""
+            except Exception as e:
+                modele_3d, erreur = None, str(e)
+            self._uabea_preview_3d_cache = (cle, modele_3d, erreur)
+        if not modele_3d:
+            if erreur:
+                canvas.create_text(
+                    largeur / 2, 24, width=largeur - 40,
+                    text=f"🧊 Modèle 3D non décodé : {erreur}",
+                    fill="#ffffff", font=(FONT, 9, "bold"))
+            return False
+        # Bornes + centre
+        tous = [p for partie in modele_3d["parties"]
+                for p in partie["sommets"]]
+        if not tous:
+            return False
+        mins = [min(p[i] for p in tous) for i in range(3)]
+        maxs = [max(p[i] for p in tous) for i in range(3)]
+        centre = [(mins[i] + maxs[i]) / 2 for i in range(3)]
+        rayon = max(maxs[i] - mins[i] for i in range(3)) / 2 or 1.0
+        ax, ay = self._uabea_preview_angles
+        pan = getattr(self, "_uabea_preview_pan", [0.0, 0.0])
+        echelle = min(largeur, hauteur) * 0.42 / rayon \
+            * self._uabea_preview_zoom
+        cosx, sinx = math.cos(ax), math.sin(ax)
+        cosy, siny = math.cos(ay), math.sin(ay)
+        def projeter(p):
+            x, y, z = p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]
+            x1 = x * cosx - z * sinx
+            z1 = x * sinx + z * cosx
+            y1 = y * cosy - z1 * siny
+            z2 = y * siny + z1 * cosy
+            # perspective légère
+            facteur = 1.0 + z2 / (rayon * 6.0)
+            return (largeur / 2 + pan[0] * 12 + x1 * echelle * facteur,
+                    hauteur * 0.52 - pan[1] * 12 - y1 * echelle * facteur,
+                    z2)
+        # Textures décodées une fois (cache par objet texture)
+        textures = getattr(self, "_uabea_preview_textures", None)
+        if textures is None:
+            textures = self._uabea_preview_textures = {}
+        faces = []
+        total_triangles = modele_3d["triangles"]
+        limite = 15000
+        pas = max(1, total_triangles // limite) \
+            if total_triangles > limite else 1
+        compteur = 0
+        lumiere = (-0.45, 0.75, 0.65)
+        for partie in modele_3d["parties"]:
+            sommets = partie["sommets"]
+            uvs = partie.get("uvs")
+            texture_rgba = None
+            texture_objet = partie.get("texture")
+            if texture_objet is not None:
+                cle_tex = (id(texture_objet),
+                           len(texture_objet["payload"]))
+                if cle_tex not in textures:
+                    try:
+                        _uabea_decoder_objet(
+                            texture_objet["sf"], texture_objet,
+                            complet=True)
+                        textures[cle_tex] = _uabea_texture_rgba(
+                            modele, texture_objet)
+                    except Exception:
+                        textures[cle_tex] = None
+                texture_rgba = textures[cle_tex]
+            projetes = [projeter(p) for p in sommets]
+            for tri in partie["triangles"]:
+                compteur += 1
+                if pas > 1 and compteur % pas:
+                    continue
+                a, b, c = tri[0], tri[1], tri[2]
+                pa, pb, pc = sommets[a], sommets[b], sommets[c]
+                ux, uy, uz = (pb[0] - pa[0], pb[1] - pa[1],
+                              pb[2] - pa[2])
+                vx, vy, vz = (pc[0] - pa[0], pc[1] - pa[1],
+                              pc[2] - pa[2])
+                nx = uy * vz - uz * vy
+                ny = uz * vx - ux * vz
+                nz = ux * vy - uy * vx
+                # normale en espace vue (même rotation que projeter)
+                nx1 = nx * cosx - nz * sinx
+                nz1 = nx * sinx + nz * cosx
+                ny1 = ny * cosy - nz1 * siny
+                nz2 = ny * siny + nz1 * cosy
+                norme = math.sqrt(nx1 * nx1 + ny1 * ny1 + nz2 * nz2) \
+                    or 1.0
+                eclairage = abs(
+                    (nx1 * lumiere[0] + ny1 * lumiere[1]
+                     + nz2 * lumiere[2]) / norme)
+                intensite = 0.38 + 0.62 * eclairage
+                rouge, vert, bleu = partie["couleur"]
+                if texture_rgba is not None and uvs:
+                    larg_t, haut_t, rgba_t, _info = texture_rgba
+                    u = (uvs[a][0] + uvs[b][0] + uvs[c][0]) / 3
+                    v = (uvs[a][1] + uvs[b][1] + uvs[c][1]) / 3
+                    tx = min(larg_t - 1, max(0, int(u * larg_t)))
+                    ty = min(haut_t - 1,
+                             max(0, int((1.0 - v) * haut_t)))
+                    pos_t = (ty * larg_t + tx) * 4
+                    rouge *= rgba_t[pos_t] / 255.0
+                    vert *= rgba_t[pos_t + 1] / 255.0
+                    bleu *= rgba_t[pos_t + 2] / 255.0
+                couleur = "#%02x%02x%02x" % (
+                    min(255, int(rouge * intensite * 255)),
+                    min(255, int(vert * intensite * 255)),
+                    min(255, int(bleu * intensite * 255)))
+                points = []
+                profondeur = 0.0
+                for sommet in (a, b, c):
+                    sx, sy, sz = projetes[sommet]
+                    points += [sx, sy]
+                    profondeur += sz
+                faces.append((profondeur / 3, points, couleur))
+        faces.sort(key=lambda f: f[0])
+        contour = "#12303f" if len(faces) <= 8000 else ""
+        for _prof, points, couleur in faces:
+            canvas.create_polygon(
+                *points, fill=couleur, outline=contour, width=1)
+        partie0 = modele_3d["parties"][0]
+        details = [f"🧊 {modele_3d['nom']}",
+                   f"{modele_3d['sommets']} sommets",
+                   f"{total_triangles} triangles"]
+        if len(modele_3d["parties"]) > 1:
+            details.append(f"{len(modele_3d['parties'])} parties")
+        if partie0.get("materiau"):
+            details.append(f"matériau {partie0['materiau']}")
+        if partie0.get("texture") is not None:
+            details.append(
+                f"texture {partie0['texture'].get('nom') or ''}")
+        if pas > 1:
+            details.append(f"rendu échantillonné 1/{pas}")
+        canvas.create_rectangle(
+            8, hauteur - 30, largeur - 8, hauteur - 8,
+            fill="#0b3a52", outline="")
+        canvas.create_text(
+            14, hauteur - 19, anchor="w",
+            text=" · ".join(details)
+            + " · drag = orbit · scroll = zoom",
+            fill="#cfefff", font=(MONO, 8))
+        return True
+
+    def _uabea_preview_draw(self):
+        canvas = getattr(self, "uabea_preview", None)
+        if canvas is None:
+            return
+        try:
+            largeur = max(canvas.winfo_width(), 200)
+            hauteur = max(canvas.winfo_height(), 120)
+        except Exception:
+            return
+        canvas.delete("all")
+        canvas.create_rectangle(0, 0, largeur, hauteur, fill="#159cd8",
+                                outline="")
+        # sol en grille, horizon comme la capture
+        horizon = hauteur * 0.62
+        for i in range(-8, 9):
+            canvas.create_line(largeur / 2 + i * largeur * 0.06, horizon,
+                               largeur / 2 + i * largeur * 0.22, hauteur,
+                               fill="#0f7fb4")
+        for j in range(5):
+            y = horizon + (hauteur - horizon) * (j / 4) ** 1.6
+            canvas.create_line(0, y, largeur, y, fill="#0f7fb4")
+        # Texture/Sprite sélectionné : vrai aperçu image
+        modele_prev = getattr(self, "_uabea_modele", None)
+        iid_prev = getattr(self, "_uabea_selection", None)
+        if modele_prev and iid_prev and iid_prev.startswith(
+                ("objet-", "comp-")):
+            objet_prev = modele_prev["objets"][int(iid_prev.split("-", 1)[1])]
+            if objet_prev["class_id"] in (28, 213) or objet_prev["type"] \
+                    in ("Texture2D", "Sprite"):
+                try:
+                    larg, haut, rgba, info = _uabea_texture_rgba(
+                        modele_prev, objet_prev)
+                    png = _uabea_png_rgba(larg, haut, rgba)
+                    image = tk.PhotoImage(data=base64.b64encode(png))
+                    facteur = max(1, int(max(larg / max(largeur - 30, 1),
+                                             haut / max(hauteur - 60, 1))) + 1)
+                    if facteur > 1:
+                        image = image.subsample(facteur, facteur)
+                    self._uabea_texture_image = image
+                    canvas.create_image(largeur / 2, hauteur / 2,
+                                        image=image)
+                    canvas.create_text(
+                        largeur / 2, hauteur - 14,
+                        text=f"🖼 {objet_prev['nom']} · {info} · "
+                             "bouton PNG pour exporter",
+                        fill="#ffffff", font=(FONT, 9, "bold"))
+                    return
+                except Exception as e:
+                    canvas.create_text(
+                        largeur / 2, hauteur / 2, width=largeur - 40,
+                        text=f"Texture non décodée : {e}",
+                        fill="#ffffff", font=(FONT, 10, "bold"))
+                    return
+        # Vrai modèle 3D de l'objet cliqué (MeshFilter -> Mesh)
+        try:
+            if self._uabea_preview_3d(canvas, largeur, hauteur):
+                return
+        except Exception:
+            pass
+        # Vue 3D scène : positions des GameObjects (orbitale)
+        import math
+        positions = []
+        if modele_prev:
+            try:
+                positions = _uabea_positions_scene(
+                    modele_prev,
+                    "" if getattr(self, "uabea_tous_levels", None)
+                    and self.uabea_tous_levels.get()
+                    else getattr(self, "_uabea_filtre_fichier", ""))
+            except Exception:
+                positions = []
+        if positions:
+            ax0, ay0 = self._uabea_preview_angles
+            pan = getattr(self, "_uabea_preview_pan", [0.0, 0.0])
+            xs = [p["position"][0] for p in positions]
+            zs = [p["position"][2] for p in positions]
+            centre_x = (min(xs) + max(xs)) / 2 + pan[0]
+            centre_z = (min(zs) + max(zs)) / 2 + pan[1]
+            etendue = max(max(xs) - min(xs), max(zs) - min(zs), 4.0)
+            echelle = min(largeur, hauteur) * 0.72 / etendue \
+                * self._uabea_preview_zoom
+            selection_index = int(iid_prev.split("-", 1)[1]) \
+                if iid_prev and iid_prev.startswith(("objet-", "comp-")) \
+                else -1
+            for point in positions[:400]:
+                x, y, z = point["position"]
+                dx, dz = x - centre_x, z - centre_z
+                rx = dx * math.cos(ax0) - dz * math.sin(ax0)
+                rz = dx * math.sin(ax0) + dz * math.cos(ax0)
+                sx = largeur / 2 + rx * echelle
+                sy = hauteur * 0.58 + rz * echelle * 0.45 \
+                    - y * echelle * 0.6
+                choisi = point["index"] == selection_index
+                rayon = 7 if choisi else 4
+                canvas.create_oval(sx - rayon, sy - rayon, sx + rayon,
+                                   sy + rayon,
+                                   fill=ACCENT if choisi else "#ffffff",
+                                   outline="#0b3a52")
+                if choisi or len(positions) <= 25:
+                    canvas.create_text(
+                        sx, sy - rayon - 8, text=point["nom"],
+                        fill="#ffffff",
+                        font=(FONT, 8, "bold" if choisi else "normal"))
+            canvas.create_text(
+                14, hauteur - 14, anchor="w",
+                text=f"🌐 Scène : {len(positions)} GameObject(s) · "
+                     "drag = orbit · scroll = zoom · WASD/QE",
+                fill="#cfefff", font=(MONO, 8))
+            return
+        # cube filaire orbital = repère de l'objet sélectionné
+        ax, ay = self._uabea_preview_angles
+        taille = min(largeur, hauteur) * 0.20 * self._uabea_preview_zoom
+        sommets = []
+        for x, y, z in ((-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1),
+                        (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)):
+            x1 = x * math.cos(ax) - z * math.sin(ax)
+            z1 = x * math.sin(ax) + z * math.cos(ax)
+            y1 = y * math.cos(ay) - z1 * math.sin(ay)
+            sommets.append((largeur / 2 + x1 * taille,
+                            hauteur * 0.48 + y1 * taille))
+        aretes = ((0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7),
+                  (7, 4), (0, 4), (1, 5), (2, 6), (3, 7))
+        for a, b in aretes:
+            canvas.create_line(*sommets[a], *sommets[b], fill="#ffffff",
+                               width=2)
+        for x, y in sommets:
+            canvas.create_oval(x - 3, y - 3, x + 3, y + 3, fill=ACCENT,
+                               outline="#ffffff")
+        nom = ""
+        modele = getattr(self, "_uabea_modele", None)
+        iid = getattr(self, "_uabea_selection", None)
+        if modele and iid and iid.startswith(("objet-", "comp-")):
+            objet = modele["objets"][int(iid.split("-", 1)[1])]
+            nom = f"{objet['type']} {objet['nom'] or '#' + str(objet['path_id'])}"
+        if nom:
+            canvas.create_text(largeur / 2, hauteur * 0.48 + taille + 22,
+                               text=nom, fill="#ffffff",
+                               font=(FONT, 11, "bold"))
+        aide = "drag = orbit · scroll = zoom · WASD move · Q/E down/up · shift = fast"
+        canvas.create_rectangle(8, 8, 8 + len(aide) * 6.2, 28,
+                                fill="#0b3a52", outline="")
+        canvas.create_text(14, 18, text=aide, anchor="w", fill="#cfefff",
+                           font=(MONO, 8))
+    def _uabea_selection_changee(self, _evenement=None):
+        selection = self.uabea_tree.selection()
+        if not selection:
+            return
+        if selection[0] == "assets-plus":
+            self._uabea_page_assets = getattr(
+                self, "_uabea_page_assets", 500) + 500
+            self._uabea_remplir_assets(
+                getattr(self, "_uabea_modele", None))
+            return
+        if selection[0] == getattr(self, "_uabea_selection", None):
+            # Événement redondant (synchronisation tableau /
+            # Hierarchy, re-clic sur la même ligne) : ne pas
+            # reconstruire l'Inspector, le scroll resterait sinon
+            # remis en haut à chaque fois.
+            return
+        self._uabea_afficher_selection(selection[0])
+
+    def _uabea_champ_type_nom(self, objet, cle, valeur):
+        """Type affiché façon Inspector UABEANext."""
+        if cle == "m_Enabled":
+            return "UInt8"
+        span = (objet.get("_spans") or {}).get(((cle, None),)) or {}
+        type_span = span.get("type")
+        if isinstance(valeur, dict) and "$pptr" in valeur:
+            cible = valeur.get("cible") or {
+                "m_GameObject": "GameObject", "m_Script": "MonoScript",
+                "m_Father": "Transform", "m_Camera": "$Camera",
+            }.get(cle, "Object")
+            if not cle.startswith("m_") and not cible.startswith("$"):
+                cible = "$" + cible
+            return f"PPtr<{cible}>"
+        if isinstance(valeur, list):
+            return "vector"
+        if isinstance(valeur, dict):
+            cles = set(valeur)
+            if cle == "m_LocalRotation" or cles == {"x", "y", "z", "w"}:
+                return "Quaternionf"
+            if cles == {"x", "y", "z"}:
+                return "Vector3f"
+            if cles == {"x", "y"}:
+                return "Vector2f"
+            return "struct"
+        if type_span in ("UInt32", "unsigned int"):
+            return "unsigned int"
+        if type_span:
+            return {"SInt32": "int", "SInt64": "SInt64",
+                    "UInt64": "UInt64"}.get(type_span, type_span)
+        if isinstance(valeur, bool):
+            return "bool"
+        if isinstance(valeur, int):
+            return "int"
+        if isinstance(valeur, float):
+            return "float"
+        if isinstance(valeur, str):
+            return "string"
+        return type(valeur).__name__
+
+    def _uabea_champ_valeur_txt(self, cle, valeur):
+        if cle == "m_Enabled":
+            return "1" if valeur else "0"
+        if isinstance(valeur, bool):
+            return "true" if valeur else "false"
+        if isinstance(valeur, str):
+            return f'"{valeur}"'
+        if isinstance(valeur, float):
+            return repr(valeur)
+        return str(valeur)
+
+    def _uabea_resoudre_pptr(self, modele, objet_source, valeur):
+        """(index, objet) cible d'un PPtr, ou (None, None)."""
+        if not isinstance(valeur, dict) or "$pptr" not in valeur:
+            return None, None
+        path_id = valeur.get("$pptr", 0)
+        fichier_id = valeur.get("file", 0) or 0
+        if not path_id:
+            return None, None
+        fichier = None
+        if fichier_id:
+            sf = objet_source.get("sf") or {}
+            externals = sf.get("externals") or []
+            if 1 <= fichier_id <= len(externals):
+                chemin = externals[fichier_id - 1].get("chemin", "")
+                fichier = os.path.basename(
+                    str(chemin).replace("\\", "/"))
+        else:
+            fichier = objet_source.get("fichier")
+        candidats = [(i, o) for i, o in enumerate(modele["objets"])
+                     if o["path_id"] == path_id
+                     and (not fichier or o.get("fichier") == fichier)]
+        if not candidats and fichier:
+            candidats = [(i, o) for i, o in enumerate(modele["objets"])
+                         if o["path_id"] == path_id]
+        return candidats[0] if candidats else (None, None)
+
+    def _uabea_inspector_sections_texte(self, modele, index):
+        """Arbre Inspector comme les captures UABEANext.
+
+        MonoBehaviour Base dépliable, champs un par un au clic :
+        types en rouge, noms/valeurs en blanc, vector -> Array
+        (size N) -> int size -> indices -> PPtr<$Type> data ->
+        m_FileID / m_PathID / [view asset] -> GameObject Base
+        imbriqué. Retourne (texte, ligne->section) et remplit
+        segments colorés + nœuds/éditions par ligne.
+        """
+        sections = _uabea_sections_inspector(modele, index)
+        self._uabea_inspector_sections = sections
+        ouverts = getattr(self, "_uabea_inspector_ouverts", None)
+        if ouverts is None:
+            ouverts = self._uabea_inspector_ouverts = set()
+        lignes = []
+        correspondance = {}
+        segments = {}
+        noeuds = {}
+        tous_noeuds = {}
+        def ajouter(morceaux, section_index, noeud=None, edition=None):
+            if isinstance(morceaux, str):
+                morceaux = [(morceaux, "valeur")]
+            lignes.append("".join(t for t, _tag in morceaux))
+            ligne = len(lignes)
+            correspondance[ligne] = section_index
+            segments[ligne] = morceaux
+            if noeud is not None or edition is not None:
+                noeuds[ligne] = {"section": section_index,
+                                 "noeud": noeud, "edition": edition}
+            if noeud is not None:
+                tous_noeuds.setdefault(section_index, set()).add(noeud)
+        def est_ouvert(section_index, noeud):
+            return (section_index in self._uabea_inspector_deplies
+                    or noeud in ouverts)
+        def champs_ordonnes(objet):
+            champs = dict(objet.get("champs") or {})
+            ordre = _UABEA_ORDRE_JSON.get(objet["class_id"], ())
+            sortie = [(cle, champs.pop(cle)) for cle in ordre
+                      if cle in champs]
+            sortie.extend(champs.items())
+            return sortie
+        def edition_pour(objet, objet_index, chemin, cle, valeur):
+            span = (objet.get("_spans") or {}).get(chemin)
+            if not span or span.get("type") not in _UABEA_PRIMITIFS \
+                    and span.get("type") != "string":
+                return None
+            if chemin and chemin[0][0] in _UABEA_CHAMPS_LECTURE_SEULE:
+                return None
+            return {"index": objet_index, "chemin": chemin,
+                    "label": ".".join(str(c) for c, _o in chemin),
+                    "valeur": valeur, "type": span.get("type")}
+        def ligne_scalaire(objet, objet_index, cle, valeur, retrait,
+                           chemin, section_index, type_force=None):
+            type_nom = type_force or self._uabea_champ_type_nom(
+                objet, cle, valeur)
+            ajouter([(" " * retrait, "valeur"),
+                     (type_nom + " ", "type"),
+                     (f"{cle} = ", "valeur"),
+                     (self._uabea_champ_valeur_txt(cle, valeur),
+                      "valeur")],
+                    section_index,
+                    edition=edition_pour(objet, objet_index, chemin,
+                                         cle, valeur))
+        def rendre_pptr(objet, objet_index, cle, valeur, retrait,
+                        chemin, node_path, section_index, profondeur,
+                        vus_assets):
+            noeud = (section_index, node_path)
+            ouvert = est_ouvert(section_index, noeud)
+            cible_index, cible = self._uabea_resoudre_pptr(
+                modele, objet, valeur)
+            valeur_affichee = dict(valeur)
+            if cible is not None and valeur_affichee.get(
+                    "cible") in ("", "Object"):
+                valeur_affichee["cible"] = cible["type"]
+            type_nom = self._uabea_champ_type_nom(
+                objet, cle, valeur_affichee)
+            ajouter([(" " * retrait, "valeur"),
+                     (("▾ " if ouvert else "▸ "), "valeur"),
+                     (type_nom + " ", "type"), (cle, "valeur")],
+                    section_index, noeud=noeud)
+            if not ouvert:
+                return
+            fichier_id = valeur.get("file", 0) or 0
+            annotation = ""
+            if cible is not None:
+                if modele.get("bundle") is not None:
+                    annotation = " (" + os.path.basename(
+                        str(modele.get("chemin") or "")) + "/" \
+                        + str(cible.get("fichier") or "") + ")"
+                elif cible.get("fichier"):
+                    annotation = f" ({cible['fichier']})"
+            ajouter([(" " * (retrait + 4), "valeur"),
+                     ("int ", "type"),
+                     (f"m_FileID = {fichier_id}{annotation}",
+                      "valeur")],
+                    section_index,
+                    edition=edition_pour(
+                        objet, objet_index,
+                        chemin + (("m_FileID", None),),
+                        "m_FileID", fichier_id))
+            ajouter([(" " * (retrait + 4), "valeur"),
+                     ("SInt64 ", "type"),
+                     (f"m_PathID = {valeur.get('$pptr', 0)}",
+                      "valeur")],
+                    section_index,
+                    edition=edition_pour(
+                        objet, objet_index,
+                        chemin + (("m_PathID", None),),
+                        "m_PathID", valeur.get("$pptr", 0)))
+            if cible is None:
+                if valeur.get("$pptr"):
+                    ajouter([(" " * (retrait + 4), "muet"),
+                             ("(asset non chargé / introuvable)",
+                              "muet")], section_index)
+                return
+            noeud_view = (section_index, node_path + ("[view asset]",))
+            ouvert_view = est_ouvert(section_index, noeud_view)
+            ajouter([(" " * (retrait + 4), "valeur"),
+                     (("▾ " if ouvert_view else "▸ "), "valeur"),
+                     ("[view asset]", "valeur")],
+                    section_index, noeud=noeud_view)
+            if not ouvert_view:
+                return
+            if cible_index in vus_assets or profondeur > 5:
+                ajouter([(" " * (retrait + 8), "muet"),
+                         ("(déjà affiché plus haut)", "muet")],
+                        section_index)
+                return
+            if cible.get("champs") is None:
+                try:
+                    _uabea_decoder_objet(cible["sf"], cible,
+                                         complet=False)
+                except Exception:
+                    pass
+            titre = f"{cible['type']} Base"
+            info = cible.get("script_info") or {}
+            if cible["class_id"] == 114 and info.get("classe"):
+                titre += f" ({info['classe']})"
+            noeud_base = (section_index,
+                          node_path + ("[view asset]", cible_index))
+            ouvert_base = est_ouvert(section_index, noeud_base)
+            ajouter([(" " * (retrait + 8), "valeur"),
+                     (("▾ " if ouvert_base else "▸ "), "valeur"),
+                     (titre, "valeur")],
+                    section_index, noeud=noeud_base)
+            if not ouvert_base:
+                return
+            for sous_cle, sous_valeur in champs_ordonnes(cible)[:500]:
+                rendre_champ(cible, cible_index, sous_cle, sous_valeur,
+                             retrait + 12, ((sous_cle, None),),
+                             node_path + ("[view asset]", cible_index,
+                                          sous_cle),
+                             section_index, profondeur + 1,
+                             vus_assets | {cible_index})
+        def rendre_liste(objet, objet_index, cle, valeur, retrait,
+                         chemin, node_path, section_index, profondeur,
+                         vus_assets):
+            noeud = (section_index, node_path)
+            ouvert = est_ouvert(section_index, noeud)
+            ajouter([(" " * retrait, "valeur"),
+                     (("▾ " if ouvert else "▸ "), "valeur"),
+                     ("vector ", "type"), (cle, "valeur")],
+                    section_index, noeud=noeud)
+            if not ouvert:
+                return
+            noeud_array = (section_index, node_path + ("Array",))
+            ouvert_array = est_ouvert(section_index, noeud_array)
+            ajouter([(" " * (retrait + 4), "valeur"),
+                     (("▾ " if ouvert_array else "▸ "), "valeur"),
+                     ("Array ", "type"),
+                     (f"Array (size {len(valeur)})", "valeur")],
+                    section_index, noeud=noeud_array)
+            if not ouvert_array:
+                return
+            ajouter([(" " * (retrait + 8), "valeur"),
+                     ("int ", "type"),
+                     (f"size = {len(valeur)}", "valeur")],
+                    section_index)
+            for i, item in enumerate(valeur[:500]):
+                chemin_item = chemin + ((i, None),)
+                node_item = node_path + (i,)
+                if isinstance(item, dict) and "$pptr" in item:
+                    noeud_i = (section_index, node_item)
+                    ouvert_i = est_ouvert(section_index, noeud_i)
+                    ajouter([(" " * (retrait + 8), "valeur"),
+                             (("▾ " if ouvert_i else "▸ "), "valeur"),
+                             (str(i), "valeur")],
+                            section_index, noeud=noeud_i)
+                    if ouvert_i:
+                        rendre_pptr(objet, objet_index, "data", item,
+                                    retrait + 12, chemin_item,
+                                    node_item + ("data",),
+                                    section_index, profondeur + 1,
+                                    vus_assets)
+                elif isinstance(item, (dict, list)):
+                    noeud_i = (section_index, node_item)
+                    ouvert_i = est_ouvert(section_index, noeud_i)
+                    ajouter([(" " * (retrait + 8), "valeur"),
+                             (("▾ " if ouvert_i else "▸ "), "valeur"),
+                             (str(i), "valeur")],
+                            section_index, noeud=noeud_i)
+                    if ouvert_i:
+                        rendre_valeur(objet, objet_index, str(i), item,
+                                      retrait + 12, chemin_item,
+                                      node_item, section_index,
+                                      profondeur + 1, vus_assets,
+                                      sans_entete=True)
+                else:
+                    ajouter([(" " * (retrait + 8), "valeur"),
+                             (f"{i} = ", "valeur"),
+                             (self._uabea_champ_valeur_txt("", item),
+                              "valeur")],
+                            section_index,
+                            edition=edition_pour(
+                                objet, objet_index, chemin_item,
+                                str(i), item))
+            if len(valeur) > 500:
+                ajouter([(" " * (retrait + 8), "muet"),
+                         (f"… {len(valeur) - 500} élément(s) de plus",
+                          "muet")], section_index)
+        def rendre_valeur(objet, objet_index, cle, valeur, retrait,
+                          chemin, node_path, section_index, profondeur,
+                          vus_assets, sans_entete=False):
+            if isinstance(valeur, dict) and "$pptr" in valeur:
+                rendre_pptr(objet, objet_index, cle, valeur, retrait,
+                            chemin, node_path, section_index,
+                            profondeur, vus_assets)
+            elif isinstance(valeur, list):
+                rendre_liste(objet, objet_index, cle, valeur, retrait,
+                             chemin, node_path, section_index,
+                             profondeur, vus_assets)
+            elif isinstance(valeur, dict) and "$tableau" in valeur:
+                rendre_liste(objet, objet_index, cle,
+                             valeur.get("premiers") or [], retrait,
+                             chemin, node_path, section_index,
+                             profondeur, vus_assets)
+            elif isinstance(valeur, dict) and "$octets" in valeur:
+                ajouter([(" " * retrait, "valeur"),
+                         ("vector ", "type"),
+                         (f"{cle} ({valeur['$octets']} octets)",
+                          "valeur")], section_index)
+            elif isinstance(valeur, dict):
+                if not sans_entete:
+                    noeud = (section_index, node_path)
+                    ouvert = est_ouvert(section_index, noeud)
+                    type_nom = self._uabea_champ_type_nom(
+                        objet, cle, valeur)
+                    ajouter([(" " * retrait, "valeur"),
+                             (("▾ " if ouvert else "▸ "), "valeur"),
+                             (type_nom + " ", "type"), (cle, "valeur")],
+                            section_index, noeud=noeud)
+                    if not ouvert:
+                        return
+                    retrait += 4
+                for sous_cle, sous in list(valeur.items())[:500]:
+                    rendre_champ(objet, objet_index, sous_cle, sous,
+                                 retrait, chemin + ((sous_cle, None),),
+                                 node_path + (sous_cle,),
+                                 section_index, profondeur + 1,
+                                 vus_assets)
+            else:
+                ligne_scalaire(objet, objet_index, cle, valeur, retrait,
+                               chemin, section_index)
+        def rendre_champ(objet, objet_index, cle, valeur, retrait,
+                         chemin, node_path, section_index, profondeur,
+                         vus_assets):
+            rendre_valeur(objet, objet_index, cle, valeur, retrait,
+                          chemin, node_path, section_index, profondeur,
+                          vus_assets)
+        for section in sections:
+            objet = section["objet"]
+            s_index = section["index"]
+            replie = s_index in self._uabea_inspector_replies
+            ajouter([(("▸ " if replie else "▾ "), "titre"),
+                     (section["titre"], "titre")], s_index,
+                    noeud=(s_index, ("__section__",)))
+            if replie:
+                continue
+            # Comme les captures : les champs directement sous
+            # MonoBehaviour Base. Le diagnostic Source ne s'affiche
+            # dans l'arbre que s'il y a un problème (⚠ inféré) ;
+            # sinon il reste dans les détails sous l'arbre.
+            if objet["class_id"] == 114 and \
+                    (objet.get("champs_source") or "").startswith("⚠"):
+                source = objet["champs_source"]
+                if source.startswith("⚠"):
+                    ajouter("    ⚠ VRAIS NOMS INTROUVABLES — "
+                            "champ_01… inférés", s_index)
+                    ajouter("    → bouton « 📂 Choisir dossier "
+                            "Managed… » (Workspace, à gauche)",
+                            s_index)
+                for morceau in source.split(" | "):
+                    reste = "Source champs : " + morceau \
+                        if morceau == source.split(" | ")[0] else morceau
+                    while len(reste) > 62:
+                        coupe = reste.rfind(" ", 0, 62)
+                        if coupe < 20:
+                            coupe = 62
+                        ajouter([("    " + reste[:coupe], "muet")],
+                                s_index)
+                        reste = reste[coupe:].strip()
+                    ajouter([("    " + reste, "muet")], s_index)
+            champs = champs_ordonnes(objet)
+            if objet["nom"] and "m_Name" not in (objet.get("champs") or {}):
+                ajouter([("    ", "valeur"), ("string ", "type"),
+                         (f'm_Name = "{objet["nom"]}"', "valeur")],
+                        s_index)
+            if not champs:
+                ajouter([("    (champs non décodés : pas d'arbre "
+                          "de types)", "muet")], s_index)
+            for cle, valeur in champs[:500]:
+                rendre_champ(objet, s_index, cle, valeur, 4,
+                             ((cle, None),), (cle,), s_index, 0,
+                             {s_index})
+            if len(champs) > 500:
+                ajouter([("    ", "muet"),
+                         (f"… {len(champs) - 500} champ(s) de plus "
+                          "(Edit Data pour tout voir)", "muet")],
+                        s_index)
+        self._uabea_inspector_segments = segments
+        self._uabea_inspector_noeuds = noeuds
+        self._uabea_inspector_tous_noeuds = tous_noeuds
+        return "\n".join(lignes), correspondance
+
+    def _uabea_inspector_section_a(self, evenement):
+        ligne = int(self.uabea_apercu.index(
+            f"@{evenement.x},{evenement.y}").split(".")[0])
+        return self._uabea_inspector_ligne_section.get(ligne)
+
+    def _uabea_inspector_menu(self, evenement):
+        """Clic droit Inspector : menu exact des captures."""
+        section = self._uabea_inspector_section_a(evenement)
+        if section is None:
+            section = self._uabea_index_selection()
+        self._uabea_inspector_section_clic = section
+        menu = tk.Menu(self, tearoff=0, bg="#141416", fg=FG,
+                       activebackground=ACCENT_DIM, activeforeground=FG,
+                       font=(FONT, 10))
+        etat = "normal" if section is not None else "disabled"
+        menu.add_command(label="Edit Asset", state=etat,
+                         command=lambda: self._uabea_edition_json(section))
+        menu.add_command(label="Visit Asset", state=etat,
+                         command=lambda: self._uabea_visiter_asset(section))
+        menu.add_command(label="Expand Selection", state=etat,
+                         command=lambda: self._uabea_inspector_deplier(
+                             section, True))
+        menu.add_command(label="Collapse Selection", state=etat,
+                         command=lambda: self._uabea_inspector_deplier(
+                             section, False))
+        try:
+            menu.tk_popup(evenement.x_root, evenement.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
+
+    def _uabea_inspector_ligne_a(self, evenement):
+        return int(self.uabea_apercu.index(
+            f"@{evenement.x},{evenement.y}").split(".")[0])
+
+    def _uabea_inspector_clic(self, evenement):
+        """Clic sur un nœud ▸/▾ : déplie/replie CE nœud seul
+        (vector, Array, indice, PPtr data, [view asset]…)."""
+        ligne = self._uabea_inspector_ligne_a(evenement)
+        info = getattr(self, "_uabea_inspector_noeuds", {}).get(ligne)
+        if not info or not info.get("noeud"):
+            return
+        section, noeud = info["section"], info["noeud"]
+        if noeud == (section, ("__section__",)):
+            self._uabea_inspector_deplier(
+                section, section in self._uabea_inspector_replies)
+            return "break"
+        ouverts = getattr(self, "_uabea_inspector_ouverts", None)
+        if ouverts is None:
+            ouverts = self._uabea_inspector_ouverts = set()
+        if section in self._uabea_inspector_deplies:
+            # Expand Selection actif : matérialiser tout ouvert,
+            # puis replier seulement le nœud cliqué.
+            ouverts.update(getattr(
+                self, "_uabea_inspector_tous_noeuds", {}).get(
+                    section, set()))
+            self._uabea_inspector_deplies.discard(section)
+        if noeud in ouverts:
+            ouverts.discard(noeud)
+        else:
+            ouverts.add(noeud)
+        selection = getattr(self, "_uabea_selection", None)
+        if selection:
+            self._uabea_afficher_selection(selection, garder_etat=True)
+        return "break"
+
+    def _uabea_inspector_double_clic(self, evenement):
+        """Double-clic sur une valeur : la modifier directement."""
+        ligne = self._uabea_inspector_ligne_a(evenement)
+        info = getattr(self, "_uabea_inspector_noeuds", {}).get(ligne)
+        if info and info.get("noeud"):
+            # Deux clics rapides au même endroit (nœud suivant
+            # sous le curseur) arrivent en Double-Button-1 sans
+            # Button-1 : basculer quand même ce nœud.
+            return self._uabea_inspector_clic(evenement)
+        edition = (info or {}).get("edition")
+        if not edition:
+            return
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            return
+        valeur = edition["valeur"]
+        initiale = ("true" if valeur is True else
+                    "false" if valeur is False else str(valeur))
+        nouvelle = simpledialog.askstring(
+            "Modifier la valeur",
+            f"{edition['label']} ({edition['type']})\n"
+            "Nouvelle valeur (Save copy… écrira la copie) :",
+            initialvalue=initiale, parent=self)
+        if nouvelle is None or nouvelle == initiale:
+            return "break"
+        self._uabea_assurer_backup()
+        try:
+            nb = _uabea_appliquer_editions(modele, [{
+                "index": edition["index"], "chemin": edition["chemin"],
+                "label": edition["label"], "texte": nouvelle}])
+        except Exception as e:
+            messagebox.showerror("Modifier la valeur", str(e),
+                                 parent=self)
+            return "break"
+        selection = getattr(self, "_uabea_selection", None)
+        if selection:
+            self._uabea_afficher_selection(selection, garder_etat=True)
+        message = (
+            f"✅ {edition['label']} = {nouvelle} "
+            f"({nb} champ modifié) — Save copy… pour écrire"
+            if nb else "● Aucun changement")
+        self.uabea_statut.set(message)
+        # Le re-décodage async de la sélection écrase le statut :
+        # le remettre une fois les champs réaffichés.
+        self.after(1800, lambda: self.uabea_statut.set(message)
+                   if getattr(self, "_uabea_selection", None)
+                   == selection else None)
+        return "break"
+
+    def _uabea_inspector_deplier(self, section, deplier):
+        if section is None:
+            return
+        if deplier:
+            self._uabea_inspector_replies.discard(section)
+            self._uabea_inspector_deplies.add(section)
+        else:
+            self._uabea_inspector_replies.add(section)
+            self._uabea_inspector_deplies.discard(section)
+            ouverts = getattr(self, "_uabea_inspector_ouverts", set())
+            self._uabea_inspector_ouverts = {
+                n for n in ouverts if n[0] != section}
+        selection = getattr(self, "_uabea_selection", None)
+        if selection:
+            self._uabea_afficher_selection(selection, garder_etat=True)
+
+    def _uabea_visiter_asset(self, index):
+        """Visit Asset : sélectionne l'asset dans tableau/Hierarchy."""
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele or index is None:
+            return
+        objet = modele["objets"][index]
+        for arbre in (self.uabea_tree, self.uabea_hierarchie):
+            for iid in (f"objet-{index}", f"comp-{index}"):
+                if arbre.exists(iid):
+                    arbre.selection_set(iid)
+                    arbre.focus(iid)
+                    arbre.see(iid)
+                    break
+        self._uabea_afficher_selection(f"objet-{index}")
+        self.uabea_statut.set(
+            f"● Visit Asset : {_uabea_libelle_objet(objet)} "
+            f"[{objet['type']}] PathID {objet['path_id']} "
+            f"· {objet['fichier']}")
+
+    def _uabea_afficher_selection(self, iid, garder_etat=False):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            return
+        # Rafraîchissement de la même sélection (décodage async,
+        # Expand/Collapse, Appliquer, re-scan…) : garder la
+        # position de défilement de l'Inspector. Nouvelle
+        # sélection : repartir en haut, comme UABEANext.
+        garder_scroll = bool(
+            garder_etat
+            or getattr(self, "_uabea_selection", None) == iid)
+        self._uabea_selection = iid
+        entete = ""
+        correspondance = {}
+        if iid.startswith(("objet-", "comp-")):
+            index = int(iid.split("-", 1)[1])
+            # Lazy : décoder/enrichir seulement cette sélection
+            objet_sel = modele["objets"][index]
+            a_decoder = not objet_sel.get("_decode_complet")
+            hierarchie_sel = modele.get("hierarchie") or {}
+            entree_sel = (hierarchie_sel.get("par_index")
+                          or {}).get(index)
+            if entree_sel is None:
+                for cand in (hierarchie_sel.get("par_index")
+                             or {}).values():
+                    if index in cand.get("composants_index", []):
+                        entree_sel = cand
+                        break
+            comps_sel = ([modele["objets"][i] for i in
+                          entree_sel.get("composants_index", [])]
+                         if entree_sel else [objet_sel])
+            scripts_a_enrichir = [
+                o for o in comps_sel if o["class_id"] == 114
+                and (o.get("champs_source") or "").startswith(
+                    ("heuristique", "lazy", ""))]
+            if (a_decoder or scripts_a_enrichir) and \
+                    index not in self._uabea_enrich_en_cours:
+                self._uabea_enrich_en_cours.add(index)
+                self.uabea_statut.set(
+                    "⏳ Décodage de la sélection"
+                    + (" + script (Managed/IL2CPP)…"
+                       if scripts_a_enrichir else "…"))
+                resultats = queue.Queue()
+                def travail_sel():
+                    try:
+                        _uabea_decoder_selection(modele, index)
+                        resultats.put((True, None))
+                    except Exception as e:
+                        resultats.put((False, e))
+                threading.Thread(target=travail_sel,
+                                 daemon=True).start()
+                def relever_sel():
+                    try:
+                        ok, valeur = resultats.get_nowait()
+                    except queue.Empty:
+                        self.after(60, relever_sel)
+                        return
+                    self._uabea_enrich_en_cours.discard(index)
+                    if not ok:
+                        self.uabea_statut.set(
+                            f"■ Décodage sélection : {valeur}")
+                        return
+                    if getattr(self, "_uabea_selection", None) == iid:
+                        self._uabea_afficher_selection(
+                            iid, garder_etat=True)
+                self.after(60, relever_sel)
+            if not garder_etat or self._uabea_inspector_pour != index:
+                self._uabea_inspector_replies = set()
+                self._uabea_inspector_deplies = set()
+                self._uabea_inspector_ouverts = set()
+                self._uabea_inspector_pour = index
+            entete, correspondance = self._uabea_inspector_sections_texte(
+                modele, index)
+            apercu = _uabea_details_objet(modele, index).split(
+                "── Champs décodés")[0].rstrip()
+        elif iid.startswith("scene-"):
+            fichier = modele["hierarchie"]["fichiers"][
+                int(iid.split("-", 1)[1])]
+            lignes = [f"📦 {fichier['nom']} — contenu de la scène",
+                      f"{fichier['nb_go']} GameObject(s), "
+                      f"{len(fichier['racines'])} racine(s)", "",
+                      "Racines :"]
+            for racine_id in fichier["racines"]:
+                go = fichier["info"][racine_id]["objet"]
+                lignes.append(f"  🎮 {go['nom'] or '(sans nom)'} "
+                              f"(PathID {racine_id})")
+            apercu = "\n".join(lignes)
+            for bouton in (self.uabea_btn_export, self.uabea_btn_export_txt,
+                           self.uabea_btn_import):
+                bouton.configure(state="disabled")
+            self._uabea_ecrire_inspector(
+                entete, apercu, garder_scroll=garder_scroll)
+            self._uabea_preview_draw()
+            return
+        else:
+            ressource = modele["ressources"][int(iid.split("-", 1)[1])]
+            entete = f"▾ Ressource Base\n    string m_Name = \"{ressource['nom']}\""
+            apercu = json.dumps(
+                {"nom": ressource["nom"], "type": "Ressource (.resS/brut)",
+                 "taille": ressource.get("taille", len(ressource.get("data") or b"")),
+                 "modifie": ressource["modifie"]},
+                ensure_ascii=False, indent=2)
+            apercu += ("\n\nDonnées brutes (textures/meshes/audio souvent ici). "
+                       "Export/import brut possible.")
+        self._uabea_ecrire_inspector(
+            entete, apercu, correspondance,
+            garder_scroll=garder_scroll)
+        if iid.startswith(("objet-", "comp-")):
+            for arbre, prefixe in ((self.uabea_tree, ""),
+                                   (self.uabea_hierarchie, "h-")):
+                cible = prefixe + iid
+                if arbre.exists(cible) \
+                        and arbre.selection() != (cible,):
+                    arbre.selection_set(cible)
+                    arbre.see(cible)
+        self._uabea_remplir_edition(
+            index if iid.startswith(("objet-", "comp-")) else None)
+        for bouton in (self.uabea_btn_export, self.uabea_btn_export_txt,
+                       self.uabea_btn_import):
+            bouton.configure(state="normal")
+        self._uabea_preview_draw()
+
+    # ── Édition Inspector / scripts / textures / sons / idées ──────────
+    def _uabea_backup_auto_change(self):
+        prefs = _uabea_prefs_lire()
+        prefs["backup_auto"] = bool(self.uabea_backup_auto.get())
+        _uabea_prefs_ecrire(prefs)
+        self.uabea_statut.set(
+            "🛟 Backup auto " + ("ON : copie horodatée .bak avant la "
+                                 "première modification"
+                                 if self.uabea_backup_auto.get() else "OFF"))
+
+    def _uabea_assurer_backup(self):
+        """Backup auto une fois par fichier ouvert, avant modification."""
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele or getattr(self, "_uabea_backup_fait", False):
+            return ""
+        if not getattr(self, "uabea_backup_auto", None) \
+                or not self.uabea_backup_auto.get():
+            return ""
+        try:
+            destination = _uabea_backup_auto(modele["chemin"])
+        except OSError as e:
+            self.uabea_statut.set(f"■ Backup auto impossible : {e}")
+            return ""
+        self._uabea_backup_fait = True
+        if destination:
+            self._toast("Backup auto créé", "🛟")
+        return destination
+
+    def _uabea_remplir_edition(self, index):
+        """Formulaire Inspector : GO/Transform/script champs modifiables.
+
+        Même contenu que l'affichage précédent : aucun rebuild
+        (scroll et saisies en cours conservés). Même objet mais
+        valeurs changées : rebuild en gardant la position de
+        défilement. Nouvel objet : repartir en haut."""
+        interne = getattr(self, "uabea_edit_interne", None)
+        if interne is None:
+            return
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele or index is None:
+            signature = (None, None)
+            if getattr(self, "_uabea_edition_signature", None) \
+                    == signature and interne.winfo_children():
+                return
+            for enfant in interne.winfo_children():
+                enfant.destroy()
+            self._uabea_edition_entrees = []
+            self._uabea_edition_signature = signature
+            self._uabea_edition_pour = None
+            self.uabea_edit_titre.set("Clique un GameObject ou un script 📜")
+            return
+        objet = modele["objets"][index]
+        info = objet.get("script_info") or {}
+        titre = _uabea_libelle_objet(objet) + f"  [{objet['type']}]"
+        if objet["class_id"] == 114 and info.get("classe"):
+            titre += "\n" + " · ".join(x for x in (
+                info.get("namespace"), info.get("assembly"),
+                info.get("fichier")) if x)
+        elif objet["class_id"] == 1:
+            comps = []
+            entree = (modele.get("hierarchie", {}).get("par_index")
+                      or {}).get(index)
+            if entree:
+                comps = [_uabea_libelle_objet(c)
+                         for c in entree["composants"]]
+            if comps:
+                titre += "\nComposants : " + ", ".join(comps)
+        entrees = _uabea_champs_editables(modele, index)
+        signature = (index, titre, tuple(
+            (e.get("index"), repr(e.get("chemin")), e.get("label"),
+             repr(e.get("valeur"))) for e in entrees))
+        if getattr(self, "_uabea_edition_signature", None) \
+                == signature and interne.winfo_children():
+            return
+        canvas = getattr(self, "uabea_edit_canvas", None)
+        meme_objet = getattr(self, "_uabea_edition_pour", None) == index
+        fraction = canvas.yview()[0] if canvas is not None \
+            and meme_objet else 0.0
+        for enfant in interne.winfo_children():
+            enfant.destroy()
+        self._uabea_edition_entrees = []
+        self._uabea_edition_signature = signature
+        self._uabea_edition_pour = index
+        self.uabea_edit_titre.set(titre)
+        if not entrees:
+            tk.Label(interne, bg="#0b0b0d", fg=MUTED, wraplength=300,
+                     justify="left", font=(FONT, 9),
+                     text="Aucun champ éditable décodé (sans arbre de "
+                          "types pour ce type) — Export/Import brut "
+                          "reste possible.").pack(anchor="w", padx=6, pady=4)
+            return
+        for entree in entrees:
+            ligne = tk.Frame(interne, bg="#0b0b0d")
+            ligne.pack(fill="x", padx=4, pady=1)
+            libelle_court = entree["label"].replace(
+                "Transform.m_LocalPosition", "Position").replace(
+                "Transform.m_LocalRotation", "Rotation").replace(
+                "Transform.m_LocalScale", "Échelle")
+            etiquette = tk.Label(ligne, text=libelle_court, bg="#0b0b0d",
+                                 fg=MUTED, font=(MONO, 8), width=17,
+                                 anchor="w")
+            etiquette.pack(side="left")
+            variable = tk.StringVar(value=(
+                "true" if entree["valeur"] is True else
+                "false" if entree["valeur"] is False else
+                repr(entree["valeur"]) if isinstance(entree["valeur"], float)
+                else str(entree["valeur"])))
+            champ = tk.Entry(ligne, textvariable=variable, bg="#141416",
+                             fg=FG, insertbackground=FG, relief="flat",
+                             font=(MONO, 9))
+            champ.pack(side="left", fill="x", expand=True, ipady=2)
+            champ.bind("<Return>", lambda _e: self._uabea_appliquer_edition())
+            for widget in (ligne, etiquette, champ):
+                for sequence in ("<MouseWheel>", "<Button-4>",
+                                 "<Button-5>"):
+                    widget.bind(sequence, self._uabea_edit_molette)
+            self._uabea_edition_entrees.append((entree, variable))
+        if canvas is not None:
+            # Restaurer après recalcul de la scrollregion
+            # (événement <Configure> du cadre interne).
+            def _restaurer_scroll(fraction=fraction):
+                try:
+                    canvas.yview_moveto(fraction)
+                except Exception:
+                    pass
+            self.after_idle(_restaurer_scroll)
+
+    def _uabea_appliquer_edition(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele or not getattr(self, "_uabea_edition_entrees", None):
+            self._toast("Clique d'abord un objet à modifier", "🧊")
+            return
+        editions = [{"index": e["index"], "chemin": e["chemin"],
+                     "label": e["label"], "texte": var.get()}
+                    for e, var in self._uabea_edition_entrees]
+        self._uabea_assurer_backup()
+        try:
+            nb = _uabea_appliquer_editions(modele, editions)
+        except Exception as e:
+            messagebox.showerror("UABEA intégré", f"Modification refusée : {e}")
+            self.uabea_statut.set(f"■ Modification refusée : {e}")
+            return
+        if not nb:
+            self.uabea_statut.set("● Aucun changement à appliquer")
+            return
+        selection = getattr(self, "_uabea_selection", None)
+        self._uabea_remplir_liste()
+        if selection:
+            self._uabea_afficher_selection(selection)
+        self.uabea_statut.set(
+            f"✅ {nb} champ(s) modifié(s) en mémoire — "
+            "File > Save copy… pour écrire la copie")
+        self._toast("Modifié (à sauvegarder)", "✏️")
+
+    def _uabea_index_selection(self):
+        iid = getattr(self, "_uabea_selection", None)
+        if iid and iid.startswith(("objet-", "comp-")):
+            return int(iid.split("-", 1)[1])
+        return None
+
+    def _uabea_edition_json(self, index=None):
+        """Fenêtre Edit Data comme UABEANext : JSON coloré, numéros
+        de ligne, OK applique (mémoire + backup auto), Cancel ferme.
+        La copie s'écrit ensuite par File > Save copy…"""
+        modele = getattr(self, "_uabea_modele", None)
+        if index is None:
+            index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique d'abord un objet", "🧊")
+            return
+        objet = modele["objets"][index]
+        existante = self._uabea_edit_data_fenetres.get(index)
+        if existante is not None and existante.winfo_exists():
+            existante.lift()
+            existante.focus_set()
+            return
+        fenetre = tk.Toplevel(self)
+        self._uabea_edit_data_fenetres[index] = fenetre
+        fenetre.title("Edit Data")
+        largeur_f, hauteur_f = 780, 640
+        pos_x = max(0, self.winfo_rootx()
+                    + (self.winfo_width() - largeur_f) // 2)
+        pos_y = max(0, self.winfo_rooty()
+                    + (self.winfo_height() - hauteur_f) // 2)
+        fenetre.geometry(f"{largeur_f}x{hauteur_f}+{pos_x}+{pos_y}")
+        fenetre.minsize(520, 420)
+        fenetre.configure(bg="#111113")
+        fenetre.transient(self)
+        tk.Label(fenetre, bg="#111113", fg=MUTED, font=(FONT, 9),
+                 text=f"{_uabea_libelle_objet(objet)} [{objet['type']}] "
+                      f"· PathID {objet['path_id']} · {objet['fichier']} — "
+                      "modifie les valeurs, OK applique, puis "
+                      "File > Save copy…").pack(anchor="w", padx=10,
+                                                 pady=(8, 4))
+        source_champs = objet.get("champs_source") or ""
+        if objet["class_id"] == 114 and source_champs:
+            inferes = source_champs.startswith("⚠") or any(
+                c.startswith("champ_")
+                for c in (objet.get("champs") or {}))
+            tk.Label(
+                fenetre, bg="#2a1a08" if inferes else "#0d2417",
+                fg="#ffb454" if inferes else "#7ee2a8",
+                font=(FONT, 9, "bold" if inferes else "normal"),
+                wraplength=740, justify="left",
+                text=("⚠ Source champs : " if inferes
+                      else "Source champs : ")
+                + source_champs.replace(" | ", " · ")
+                + ("\n→ Ferme cette fenêtre puis clique "
+                   "« 📂 Choisir dossier Managed… » (Workspace) "
+                   "et pointe le dossier Managed du jeu pour les "
+                   "vrais noms." if inferes else "")
+                ).pack(fill="x", padx=10, pady=(0, 6))
+        cadre = tk.Frame(fenetre, bg="#111113", highlightthickness=1,
+                         highlightbackground="#2b2b30")
+        cadre.pack(fill="both", expand=True, padx=10)
+        cadre.grid_rowconfigure(0, weight=1)
+        cadre.grid_columnconfigure(1, weight=1)
+        numeros = tk.Text(cadre, width=5, bg="#0b0b0d", fg="#6b7280",
+                          font=(MONO, 10), relief="flat", wrap="none",
+                          highlightthickness=0, padx=6)
+        numeros.grid(row=0, column=0, sticky="ns")
+        zone = tk.Text(cadre, bg="#141416", fg="#e5e7eb",
+                       insertbackground="#ffffff", font=(MONO, 10),
+                       relief="flat", wrap="none", highlightthickness=0,
+                       padx=8, pady=4, undo=True)
+        zone.grid(row=0, column=1, sticky="nsew")
+        barre_defil = ttk.Scrollbar(cadre, orient="vertical")
+        barre_defil.grid(row=0, column=2, sticky="ns")
+        def synchroniser(*args):
+            if args:
+                numeros.yview_moveto(args[0])
+                barre_defil.set(*args)
+        zone.configure(yscrollcommand=synchroniser)
+        def defiler(*args):
+            zone.yview(*args)
+            numeros.yview(*args)
+        barre_defil.configure(command=defiler)
+        zone.tag_configure("cle", foreground="#2dd4bf")
+        zone.tag_configure("chaine", foreground="#fb923c")
+        zone.tag_configure("nombre", foreground="#93c5fd")
+        zone.tag_configure("motcle", foreground="#60a5fa")
+        zone.tag_configure("ponctuation", foreground="#9ca3af")
+        etat = {"apres": None}
+        def colorer():
+            etat["apres"] = None
+            texte_json = zone.get("1.0", "end-1c")
+            for tag in ("cle", "chaine", "nombre", "motcle",
+                        "ponctuation"):
+                zone.tag_remove(tag, "1.0", "end")
+            motif = re.compile(
+                r'"(?:\\.|[^"\\])*"'
+                r'|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?'
+                r'|\btrue\b|\bfalse\b|\bnull\b|[{}[\],:]')
+            for trouve in motif.finditer(texte_json):
+                morceau = trouve.group(0)
+                debut_i = f"1.0+{trouve.start()}c"
+                fin_i = f"1.0+{trouve.end()}c"
+                if morceau.startswith('"'):
+                    suite = texte_json[trouve.end():trouve.end() + 8]
+                    tag = "cle" if suite.lstrip().startswith(":") \
+                        else "chaine"
+                elif morceau in ("true", "false", "null"):
+                    tag = "motcle"
+                elif morceau in "{}[],:":
+                    tag = "ponctuation"
+                else:
+                    tag = "nombre"
+                zone.tag_add(tag, debut_i, fin_i)
+            nb_lignes = texte_json.count("\n") + 1
+            numeros.configure(state="normal")
+            numeros.delete("1.0", "end")
+            numeros.insert("1.0", "\n".join(
+                str(i) for i in range(1, nb_lignes + 1)))
+            numeros.configure(state="disabled")
+            numeros.yview_moveto(zone.yview()[0])
+        def colorer_bientot(_evenement=None):
+            if etat["apres"] is not None:
+                fenetre.after_cancel(etat["apres"])
+            etat["apres"] = fenetre.after(180, colorer)
+        zone.insert("1.0", _uabea_json_editable(modele, index))
+        colorer()
+        zone.bind("<KeyRelease>", colorer_bientot)
+        zone.focus_set()
+        def fermer():
+            self._uabea_edit_data_fenetres.pop(index, None)
+            fenetre.destroy()
+        fenetre.protocol("WM_DELETE_WINDOW", fermer)
+        def ok():
+            self._uabea_assurer_backup()
+            try:
+                editions, ignores = _uabea_editions_depuis_json(
+                    modele, index, zone.get("1.0", "end-1c"))
+                nb = _uabea_appliquer_editions(modele, editions)
+            except Exception as e:
+                messagebox.showerror("Edit Data", str(e), parent=fenetre)
+                self.uabea_statut.set(f"■ Edit Data refusé : {e}")
+                return
+            fermer()
+            selection = getattr(self, "_uabea_selection", None)
+            self._uabea_remplir_liste()
+            if selection:
+                self._uabea_afficher_selection(selection)
+            if nb:
+                self.uabea_statut.set(
+                    f"✅ Edit Data : {nb} champ(s) modifié(s) en mémoire"
+                    + (f" · {len(ignores)} non éditable(s) ignoré(s)"
+                       if ignores else "")
+                    + " — File > Save copy… pour écrire la copie")
+                self._toast("Edit Data appliqué — Save copy…", "✎")
+            else:
+                self.uabea_statut.set("● Edit Data : aucun changement")
+        barre = tk.Frame(fenetre, bg="#111113")
+        barre.pack(fill="x", padx=10, pady=10)
+        tk.Button(barre, text="📂 Choisir dossier Managed…",
+                  command=lambda: (fermer(),
+                                   self._uabea_choisir_managed()),
+                  relief="flat", bd=0, cursor="hand2", padx=14,
+                  pady=6, bg="#3a2a12", fg="#ffb454",
+                  activebackground=ACCENT_DIM, activeforeground=FG,
+                  font=(FONT, 10, "bold")).pack(side="left")
+        tk.Button(barre, text="Cancel", command=fermer, relief="flat",
+                  bd=0, cursor="hand2", padx=26, pady=6, bg="#26262b",
+                  fg=FG, activebackground="#33333a",
+                  activeforeground=FG, font=(FONT, 10)).pack(side="right")
+        tk.Button(barre, text="OK", command=ok, relief="flat", bd=0,
+                  cursor="hand2", padx=34, pady=6, bg="#3a3a42",
+                  fg="#ffffff", activebackground=ACCENT_DIM,
+                  activeforeground=FG,
+                  font=(FONT, 10, "bold")).pack(side="right", padx=(0, 8))
+        fenetre.bind("<Escape>", lambda _e: fermer())
+        return fenetre
+
+    def _uabea_exporter_png(self):
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique une Texture2D ou un Sprite", "🖼")
+            return
+        objet = modele["objets"][index]
+        try:
+            largeur, hauteur, rgba, info = _uabea_texture_rgba(modele, objet)
+        except Exception as e:
+            messagebox.showerror("Export PNG", str(e))
+            self.uabea_statut.set(f"■ PNG impossible : {e}")
+            return
+        chemin = filedialog.asksaveasfilename(
+            title="Exporter la texture en PNG",
+            initialfile=self._uabea_nom_sur(
+                objet["nom"] or f"texture_{objet['path_id']}") + ".png",
+            filetypes=[("PNG", "*.png")])
+        if not chemin:
+            return
+        with open(chemin, "wb") as f:
+            f.write(_uabea_png_rgba(largeur, hauteur, rgba))
+        self.uabea_statut.set(f"✅ PNG exporté : {chemin} ({info})")
+        self._toast("PNG exporté", "🖼")
+
+    def _uabea_exporter_son(self):
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique un AudioClip", "🔊")
+            return
+        objet = modele["objets"][index]
+        try:
+            data, extension, info = _uabea_son_export(modele, objet)
+        except Exception as e:
+            messagebox.showerror("Export son", str(e))
+            self.uabea_statut.set(f"■ Son impossible : {e}")
+            return
+        chemin = filedialog.asksaveasfilename(
+            title="Exporter le son",
+            initialfile=self._uabea_nom_sur(
+                objet["nom"] or f"son_{objet['path_id']}") + extension,
+            filetypes=[("Audio", "*" + extension), ("Tous", "*.*")])
+        if not chemin:
+            return
+        with open(chemin, "wb") as f:
+            f.write(data)
+        self.uabea_statut.set(f"✅ Son exporté : {chemin} ({info})")
+        self._toast("Son exporté", "🔊")
+
+    def _uabea_dupliquer_selection(self):
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique d'abord un objet", "🧊")
+            return
+        self._uabea_assurer_backup()
+        try:
+            nouvel_index = _uabea_dupliquer_objet(modele, index)
+        except Exception as e:
+            messagebox.showerror("Dupliquer", str(e))
+            return
+        self._uabea_remplir_liste()
+        self._uabea_afficher_selection(f"objet-{nouvel_index}")
+        self.uabea_statut.set(
+            "✅ Objet dupliqué (nouveaux PathID) — Save copy… pour écrire")
+        self._toast("Dupliqué", "⧉")
+
+    def _uabea_supprimer_selection(self):
+        """Supprimer comme Unity : GO + enfants + composants."""
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique d'abord un objet à supprimer", "🗑")
+            self.uabea_statut.set(
+                "● Supprimer : clique un GameObject dans la "
+                "Hierarchy ou le tableau, puis 🗑 Supprimer l'objet "
+                "(ou touche Suppr)")
+            return
+        try:
+            plan = _uabea_plan_suppression(modele, index)
+        except Exception as e:
+            messagebox.showerror("Supprimer l'objet", str(e))
+            return
+        racine = plan["racine"]
+        nom = racine["nom"] or _uabea_libelle_objet(racine)
+        lignes = [f"Supprimer « {nom} » comme dans Unity ?\n"]
+        if plan["est_go"]:
+            lignes.append(
+                f"• {len(plan['gos'])} GameObject(s)"
+                + (f" (dont {plan['nb_enfants']} enfant(s))"
+                   if plan["nb_enfants"] else ""))
+            lignes.append(
+                f"• {plan['nb_composants']} composant(s) "
+                "(Transform, MeshFilter, scripts…)")
+            if plan["parent"] is not None:
+                lignes.append(
+                    "• Retiré des enfants de « "
+                    + (plan["parent"]["nom"] or "(sans nom)") + " »")
+        else:
+            lignes.append(f"• Asset {racine['type']} "
+                          f"(PathID {racine['path_id']})")
+        if plan["references"]:
+            sources = sorted({
+                _uabea_libelle_objet(r["source"])
+                for r in plan["references"]})[:6]
+            lignes.append(
+                f"• {len(plan['references'])} référence(s) d'autres "
+                "objets seront mises à null : "
+                + ", ".join(sources)
+                + ("…" if len(plan["references"]) > 6 else ""))
+        if plan["references_possibles"]:
+            lignes.append(
+                f"• {len(plan['references_possibles'])} référence(s) "
+                "possible(s) non décodée(s) deviendront « missing » "
+                "dans Unity")
+        if plan["levels_non_charges"]:
+            lignes.append(
+                f"• {plan['levels_non_charges']} level(s) non "
+                "chargé(s) non scanné(s) pour les références")
+        lignes.append(
+            "\nEn mémoire seulement : Ctrl+Z annule, "
+            "Ctrl+S / Save copy… écrit la copie "
+            "(l'original n'est pas touché).")
+        if not messagebox.askyesno(
+                "Supprimer l'objet ?", "\n".join(lignes),
+                icon="warning"):
+            return
+        self._uabea_assurer_backup()
+        try:
+            resultat = _uabea_supprimer_objet(modele, index, plan)
+        except Exception as e:
+            messagebox.showerror("Supprimer l'objet", str(e))
+            self.uabea_statut.set(f"■ Suppression impossible : {e}")
+            return
+        self._uabea_derniere_suppression = resultat["snapshot"]
+        parent = resultat["parent"]
+        self._uabea_selection = None
+        self._uabea_remplir_liste()
+        if parent is not None and parent in modele["objets"]:
+            self._uabea_afficher_selection(
+                f"objet-{modele['objets'].index(parent)}")
+        else:
+            self._uabea_remplir_edition(None)
+            self._uabea_preview_draw()
+        detail = (f"{len(resultat['gos'])} GO, "
+                  f"{resultat['nb_composants']} composant(s)"
+                  if resultat["est_go"] else racine["type"])
+        refs = resultat.get("references_nullifiees") or 0
+        self.uabea_statut.set(
+            f"✅ Supprimé : « {nom} » ({detail})"
+            + (f" · {refs} référence(s) mise(s) à null" if refs else "")
+            + " — Ctrl+Z annule, Ctrl+S / Save copy… pour écrire")
+        self._toast("Objet supprimé (Ctrl+Z pour annuler)", "🗑")
+
+    def _uabea_annuler_suppression(self):
+        """Ctrl+Z : annule la dernière suppression d'objet."""
+        modele = getattr(self, "_uabea_modele", None)
+        snapshot = getattr(self, "_uabea_derniere_suppression", None)
+        if not modele or not snapshot:
+            self._toast("Aucune suppression à annuler", "↩")
+            return
+        try:
+            index = _uabea_restaurer_suppression(modele, snapshot)
+        except Exception as e:
+            messagebox.showerror("Undo Delete", str(e))
+            return
+        self._uabea_derniere_suppression = None
+        self._uabea_remplir_liste()
+        if index is not None:
+            self._uabea_afficher_selection(f"objet-{index}")
+        self.uabea_statut.set(
+            f"↩ Suppression annulée : « {snapshot['nom']} » restauré "
+            "— Ctrl+S / Save copy… pour écrire")
+        self._toast("Suppression annulée", "↩")
+
+    def _uabea_ajouter_script_dialogue(self):
+        """Dialogue : choisir une classe, l'attacher au GameObject."""
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique d'abord un GameObject", "📜")
+            return
+        try:
+            index_go, go = _uabea_trouver_go(modele, index)
+        except Exception as e:
+            messagebox.showerror("Ajouter un script", str(e))
+            return
+        self.uabea_statut.set(
+            "⏳ Scripts : lecture MonoScript + assemblies Managed…")
+        resultats = queue.Queue()
+        def travail():
+            try:
+                catalogue = _uabea_classes_script_disponibles(
+                    modele,
+                    progress=lambda txt: resultats.put(("progress", txt)))
+                resultats.put((True, catalogue))
+            except Exception as e:
+                resultats.put((False, e))
+        threading.Thread(target=travail, daemon=True).start()
+        def relever():
+            try:
+                while True:
+                    ok, valeur = resultats.get_nowait()
+                    if ok == "progress":
+                        self.uabea_statut.set(valeur)
+                        continue
+                    if not ok:
+                        messagebox.showerror("Ajouter un script",
+                                             str(valeur))
+                        self.uabea_statut.set(f"■ {valeur}")
+                        return
+                    self._uabea_script_choisir_classe(
+                        modele, index_go, go, valeur)
+                    return
+            except queue.Empty:
+                self.after(80, relever)
+        self.after(80, relever)
+
+    def _uabea_script_choisir_classe(self, modele, index_go, go, catalogue):
+        NOIR, PAN, PAN2, BORD = getattr(
+            self, "_uabea_couleurs",
+            ("#050505", "#0b0b0d", "#141416", "#2b2b30"))
+        fenetre, contenu, barre, largeur = self._uabea_dialogue(
+            "📜 Ajouter un script", 720, 560)
+        self._uabea_script_dialogue = fenetre
+        tk.Label(contenu, bg=NOIR, fg=FG, font=(FONT, 13, "bold"),
+                 text=f"📜 Ajouter un script à « {go['nom'] or '(sans nom)'} »"
+                 ).pack(anchor="w", padx=14, pady=(12, 2))
+        tk.Label(contenu, bg=NOIR, fg=MUTED, font=(FONT, 9),
+                 wraplength=max(400, largeur - 48), justify="left",
+                 text="Classes des assemblies Managed du jeu + MonoScript "
+                      "déjà présents (globalgamemanagers, levels…). "
+                      "Le composant est créé avec un nouveau PathID et "
+                      "ses champs par défaut ; Save copy… écrira la copie."
+                 ).pack(anchor="w", padx=14, pady=(0, 8))
+        recherche = tk.StringVar()
+        entree = tk.Entry(contenu, textvariable=recherche, bg=PAN2, fg=FG,
+                          insertbackground=FG, relief="flat",
+                          font=(FONT, 11))
+        entree.pack(fill="x", padx=14, pady=(0, 8), ipady=5)
+        entree.focus_set()
+        cadre = tk.Frame(contenu, bg=NOIR)
+        cadre.pack(fill="both", expand=True, padx=14)
+        liste = tk.Listbox(cadre, bg=PAN, fg=FG, font=(FONT, 10),
+                           selectbackground=ACCENT_DIM,
+                           selectforeground=FG, relief="flat",
+                           highlightthickness=1,
+                           highlightbackground=BORD, activestyle="none")
+        liste.pack(side="left", fill="both", expand=True)
+        defilement = ttk.Scrollbar(cadre, orient="vertical",
+                                   command=liste.yview)
+        defilement.pack(side="right", fill="y")
+        liste.configure(yscrollcommand=defilement.set)
+        details = tk.StringVar(value=f"{len(catalogue)} classe(s) trouvée(s)")
+        tk.Label(contenu, textvariable=details, bg=NOIR, fg=ACCENT,
+                 font=(FONT, 9), wraplength=max(400, largeur - 48),
+                 justify="left").pack(
+                     anchor="w", padx=14, pady=8)
+        affiches = []
+        def remplir(*_args):
+            terme = recherche.get().strip().lower()
+            affiches.clear()
+            liste.delete(0, "end")
+            for choix in catalogue:
+                texte = (f"{choix['classe']} {choix['namespace']} "
+                         f"{choix['assembly']}").lower()
+                if terme and terme not in texte:
+                    continue
+                affiches.append(choix)
+                incertain = "" if choix.get("_certain", True) else " (?)"
+                liste.insert(
+                    "end",
+                    f"📜 {choix['classe']}{incertain}"
+                    + (f"  ·  {choix['namespace']}"
+                       if choix["namespace"] else "")
+                    + f"  ·  {choix['assembly'] or '?'}"
+                    + f"  ·  {', '.join(choix['sources'])}")
+            if affiches:
+                liste.selection_set(0)
+                montrer_details()
+            else:
+                details.set("Aucune classe ne correspond. Ouvre le jeu "
+                            "depuis son dossier (Managed/) ou choisis "
+                            "le dossier Managed 📂, puis réessaie.")
+        def montrer_details(*_args):
+            selection = liste.curselection()
+            if not selection or selection[0] >= len(affiches):
+                return
+            choix = affiches[selection[0]]
+            morceaux = []
+            if choix.get("_schema"):
+                champs = choix["_schema"][0]
+                noms = ", ".join(nom for nom, _t in champs[:12])
+                morceaux.append(
+                    f"{len(champs)} champ(s) par défaut : {noms}"
+                    + ("…" if len(champs) > 12 else ""))
+            if choix.get("_monoscript_ref"):
+                morceaux.append("MonoScript existant : "
+                                + choix["_monoscript_ref"]["fichier"])
+            elif choix.get("_schema"):
+                morceaux.append("MonoScript créé dans ce fichier")
+            if choix.get("_instance_custom") is not None and \
+                    not choix.get("_schema"):
+                morceaux.append(
+                    "valeurs copiées d'une instance existante"
+                    + (f" ({choix['_instance_source']})"
+                       if choix.get("_instance_source") else ""))
+            if choix.get("_il2cpp_noms") is not None and \
+                    not choix.get("_schema"):
+                noms = choix["_il2cpp_noms"]
+                morceaux.append(
+                    f"{len(noms)} champ(s) IL2CPP par défaut : "
+                    + ", ".join(noms[:8])
+                    + ("…" if len(noms) > 8 else ""))
+            if not choix.get("_certain", True):
+                morceaux.append("héritage MonoBehaviour probable "
+                                "(base dans une autre assembly)")
+            details.set(" · ".join(morceaux) or
+                        "Instance cherchée dans tous les levels à "
+                        "l'ajout ; sinon dossier Managed 📂.")
+        def confirmer(*_args):
+            selection = liste.curselection()
+            if not selection or selection[0] >= len(affiches):
+                return
+            choix = affiches[selection[0]]
+            self._uabea_assurer_backup()
+            try:
+                nouvel_index, infos = _uabea_ajouter_script(
+                    modele, index_go, choix)
+            except Exception as e:
+                messagebox.showerror("Ajouter un script", str(e),
+                                     parent=fenetre)
+                self.uabea_statut.set(f"■ {e}")
+                return
+            fenetre.destroy()
+            self._uabea_remplir_liste()
+            self._uabea_afficher_selection(f"objet-{nouvel_index}")
+            message = (
+                f"✅ 📜 {infos['classe']} ajouté à "
+                f"« {infos['gameobject']} » (PathID {infos['path_id']}, "
+                f"{infos['source_champs']}) — Save copy… pour écrire")
+            self.uabea_statut.set(message)
+            # Le décodage async de la sélection écrase le statut :
+            # le remettre une fois les champs affichés.
+            self.after(1800, lambda: self.uabea_statut.set(message)
+                       if getattr(self, "_uabea_selection", None)
+                       == f"objet-{nouvel_index}" else None)
+            self._toast(f"Script {infos['classe']} ajouté", "📜")
+        self._uabea_script_confirmer = confirmer
+        self._uabea_script_liste = liste
+        recherche.trace_add("write", remplir)
+        liste.bind("<<ListboxSelect>>", montrer_details)
+        liste.bind("<Double-Button-1>", confirmer)
+        fenetre.bind("<Return>", confirmer)
+        bouton = getattr(self, "_uabea_bouton", None)
+        if bouton:
+            bouton(barre, "📜 Ajouter le script", confirmer,
+                   accent=True).pack(side="right")
+            bouton(barre, "📜 Mon script .cs…",
+                   lambda: (fenetre.destroy(),
+                            self._uabea_ajouter_cs_dialogue())).pack(
+                                side="right", padx=6)
+            bouton(barre, "Annuler", fenetre.destroy).pack(
+                side="right", padx=6)
+        remplir()
+        self.uabea_statut.set(
+            f"📜 {len(catalogue)} classe(s) — choisis celle à ajouter "
+            f"à « {go['nom'] or '(sans nom)'} »")
+
+    def _uabea_retirer_script_selection(self):
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique d'abord un GameObject ou un script", "📜")
+            return
+        objet = modele["objets"][index]
+        if objet["class_id"] == 114:
+            self._uabea_retirer_script_index(modele, index)
+            return
+        try:
+            scripts = _uabea_scripts_du_go(modele, index)
+        except Exception as e:
+            messagebox.showerror("Retirer le script", str(e))
+            return
+        if not scripts:
+            self._toast("Ce GameObject n'a aucun script 📜", "📜")
+            self.uabea_statut.set("● Aucun script sur ce GameObject")
+            return
+        if len(scripts) == 1:
+            self._uabea_retirer_script_index(modele, scripts[0][0])
+            return
+        NOIR, PAN, PAN2, BORD = getattr(
+            self, "_uabea_couleurs",
+            ("#050505", "#0b0b0d", "#141416", "#2b2b30"))
+        fenetre = tk.Toplevel(self)
+        self._uabea_script_dialogue = fenetre
+        fenetre.title("📜 Retirer un script")
+        fenetre.configure(bg=NOIR)
+        fenetre.geometry("520x380")
+        fenetre.transient(self)
+        try:
+            fenetre.geometry(
+                f"+{self.winfo_rootx() + max(0, (self.winfo_width() - 520) // 2)}"
+                f"+{self.winfo_rooty() + max(0, (self.winfo_height() - 380) // 2)}")
+        except Exception:
+            pass
+        tk.Label(fenetre, bg=NOIR, fg=FG, font=(FONT, 12, "bold"),
+                 text="Quel script retirer ?").pack(
+                     anchor="w", padx=14, pady=12)
+        liste = tk.Listbox(fenetre, bg=PAN, fg=FG, font=(FONT, 10),
+                           selectbackground=ACCENT_DIM,
+                           selectforeground=FG, relief="flat",
+                           highlightthickness=1,
+                           highlightbackground=BORD, activestyle="none")
+        liste.pack(fill="both", expand=True, padx=14)
+        for _i, script in scripts:
+            liste.insert("end", _uabea_libelle_objet(script)
+                         + f"  ·  PathID {script['path_id']}")
+        liste.selection_set(0)
+        def confirmer(*_args):
+            selection = liste.curselection()
+            if not selection:
+                return
+            index_script = scripts[selection[0]][0]
+            fenetre.destroy()
+            self._uabea_retirer_script_index(modele, index_script)
+        liste.bind("<Double-Button-1>", confirmer)
+        barre = tk.Frame(fenetre, bg=NOIR)
+        barre.pack(fill="x", padx=14, pady=12)
+        bouton = getattr(self, "_uabea_bouton", None)
+        if bouton:
+            bouton(barre, "📜 Retirer", confirmer,
+                   accent=True).pack(side="right")
+            bouton(barre, "Annuler", fenetre.destroy).pack(
+                side="right", padx=6)
+
+    def _uabea_retirer_script_index(self, modele, index, force=False):
+        objet = modele["objets"][index]
+        if not force and not messagebox.askyesno(
+                "Retirer le script ?",
+                f"Retirer « {_uabea_libelle_objet(objet)} » de son "
+                "GameObject ?\n\nLe MonoScript reste dans le fichier. "
+                "Save copy… écrira la copie."):
+            return
+        self._uabea_assurer_backup()
+        try:
+            infos = _uabea_retirer_script(modele, index, force=force)
+        except Exception as e:
+            if not force and "référence" in str(e) and \
+                    messagebox.askyesno(
+                        "Retirer quand même ?",
+                        str(e) + "\n\nRetirer quand même ? Ces "
+                        "références deviendront nulles dans Unity."):
+                self._uabea_retirer_script_index(modele, index, force=True)
+                return
+            messagebox.showerror("Retirer le script", str(e))
+            self.uabea_statut.set(f"■ {e}")
+            return
+        self._uabea_remplir_liste()
+        self._uabea_afficher_selection(f"objet-{infos['index_go']}")
+        message = (
+            f"✅ {infos['libelle']} retiré de "
+            f"« {infos['gameobject']} » — Save copy… pour écrire")
+        self.uabea_statut.set(message)
+        self.after(1800, lambda: self.uabea_statut.set(message)
+                   if getattr(self, "_uabea_selection", None)
+                   == f"objet-{infos['index_go']}" else None)
+        self._toast("Script retiré", "📜")
+
+    def _uabea_recherche_tous_levels(self):
+        modele0 = getattr(self, "_uabea_modele", None)
+        if modele0 and any(sf.get("lazy") and not sf.get("erreur")
+                           for sf in modele0["serialized"]):
+            self.uabea_statut.set(
+                "⏳ Tous levels : chargement des levels restants…")
+            resultats = queue.Queue()
+            def travail_tl():
+                try:
+                    _uabea_assurer_tout(modele0)
+                    resultats.put((True, None))
+                except Exception as e:
+                    resultats.put((False, e))
+            threading.Thread(target=travail_tl, daemon=True).start()
+            def relever_tl():
+                try:
+                    ok, _v = resultats.get_nowait()
+                except queue.Empty:
+                    self.after(80, relever_tl)
+                    return
+                self._uabea_recherche_tous_levels()
+            self.after(80, relever_tl)
+            return
+        if getattr(self, "uabea_tous_levels", None):
+            self.uabea_tous_levels.set(True)
+        self._uabea_remplir_liste()
+        modele = getattr(self, "_uabea_modele", None)
+        terme = self.uabea_recherche.get().strip().lower()
+        if modele and terme:
+            par_fichier = {}
+            for objet in modele["objets"]:
+                texte = (f"{objet['nom']} {objet['type']} "
+                         f"{_uabea_libelle_objet(objet)}").lower()
+                if terme in texte:
+                    par_fichier[objet["fichier"]] = \
+                        par_fichier.get(objet["fichier"], 0) + 1
+            detail = ", ".join(f"{n} : {c}" for n, c in
+                               sorted(par_fichier.items())) or "aucun"
+            self.uabea_statut.set(
+                f"🔍 « {terme} » dans tous les levels : {detail}")
+        else:
+            self.uabea_statut.set(
+                "🔍 Tous levels activé — tape un nom, un script 📜 "
+                "ou un type dans la recherche")
+
+    def _uabea_comparer_levels(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🧊")
+            return
+        noms = sorted({sf["nom"] for sf in modele["serialized"]
+                       if not sf.get("erreur")})
+        if len(noms) < 2:
+            messagebox.showinfo(
+                "Comparer levels",
+                "Il faut au moins deux fichiers internes ouverts "
+                "(level0 + level1 par exemple).")
+            return
+        fenetre = tk.Toplevel(self)
+        fenetre.title("Comparer deux levels")
+        fenetre.geometry("760x600")
+        fenetre.configure(bg="#0b0b0d")
+        barre = tk.Frame(fenetre, bg="#0b0b0d")
+        barre.pack(fill="x", padx=8, pady=8)
+        var1 = tk.StringVar(value=noms[0])
+        var2 = tk.StringVar(value=noms[1])
+        for var in (var1, var2):
+            combo = ttk.Combobox(barre, textvariable=var, values=noms,
+                                 state="readonly", width=28)
+            combo.pack(side="left", padx=4)
+        zone = tk.Text(fenetre, bg="#141416", fg=FG, font=(MONO, 9),
+                       relief="flat", wrap="word")
+        zone.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        def comparer():
+            _uabea_assurer_level(modele, var1.get())
+            _uabea_assurer_level(modele, var2.get())
+            zone.configure(state="normal")
+            zone.delete("1.0", "end")
+            zone.insert("1.0", _uabea_comparer_fichiers(
+                modele, var1.get(), var2.get()))
+            zone.configure(state="disabled")
+        self._uabea_bouton(barre, "⚖ Comparer", comparer,
+                           accent=True).pack(side="left", padx=6)
+        comparer()
+
+    def _uabea_menu_creer_objet(self, evenement=None):
+        """Menu « Créer un objet » façon Unity (GameObject > 3D…)."""
+        NOIR, PAN, PAN2, BORD = getattr(
+            self, "_uabea_couleurs",
+            ("#050505", "#0b0b0d", "#141416", "#2b2b30"))
+        menu = tk.Menu(self, tearoff=0, bg=PAN2, fg=FG,
+                       activebackground=ACCENT_DIM,
+                       activeforeground=FG, font=(FONT, 10))
+        entrees = [
+            ("◌ Create Empty", "empty"), None,
+            ("🧊 Cube", "cube"), ("⚪ Sphere", "sphere"),
+            ("💊 Capsule", "capsule"), ("🛢️ Cylinder", "cylinder"),
+            ("⬜ Plane", "plane"), ("◻️ Quad", "quad"), None,
+            ("💡 Directional Light", "light"),
+            ("🎥 Camera", "camera"), ("🔤 Text", "text"),
+        ]
+        for entree in entrees:
+            if entree is None:
+                menu.add_separator()
+            else:
+                libelle, genre = entree
+                menu.add_command(
+                    label=libelle,
+                    command=lambda g=genre:
+                        self._uabea_creer_objet_scene(g))
+        menu.add_separator()
+        menu.add_command(
+            label="Enfant de l'objet sélectionné, sinon racine",
+            state="disabled")
+        if evenement is not None and hasattr(evenement, "x_root"):
+            x, y = evenement.x_root, evenement.y_root
+        else:
+            widget = getattr(self, "uabea_btn_creer_objet_insp", None) \
+                or getattr(self, "uabea_btn_creer_objet", None)
+            if widget is not None and widget.winfo_ismapped():
+                x = widget.winfo_rootx()
+                y = widget.winfo_rooty() + widget.winfo_height()
+            else:
+                x = self.winfo_pointerx()
+                y = self.winfo_pointery()
+        menu.tk_popup(x, y)
+        return "break"
+
+    def _uabea_creer_objet_scene(self, genre):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un level", "🧊")
+            return
+        texte = ""
+        if genre == "text" and hasattr(self, "uabea_texte_scene"):
+            texte = self.uabea_texte_scene.get().strip()
+        parent_index = self._uabea_index_selection()
+        fichier_cible = getattr(self, "_uabea_filtre_fichier", "") or ""
+        self._uabea_assurer_backup()
+        try:
+            index, details = _uabea_creer_objet_unity(
+                modele, genre, parent_index=parent_index,
+                texte=texte, fichier_cible=fichier_cible)
+        except Exception as e:
+            messagebox.showinfo("Créer un objet", str(e), parent=self)
+            self.uabea_statut.set(f"■ {e}")
+            return
+        self._uabea_remplir_liste()
+        self._uabea_afficher_selection(f"objet-{index}")
+        ou = (f"enfant de « {details['parent']} »"
+              if details.get("parent") else "à la racine")
+        composants = ", ".join(details.get("composants") or [])
+        statut = (f"✅ {details['nom']} créé {ou} dans "
+                  f"{details['fichier']} ({composants}) — "
+                  "Save copy… (Ctrl+S) pour écrire")
+        if details.get("avertissements"):
+            statut += " · ⚠ " + " · ".join(details["avertissements"])
+        self.uabea_statut.set(statut)
+        self._toast(f"{details['nom']} créé", "🧊")
+
+    def _uabea_ajouter_scene(self, genre):
+        self._uabea_creer_objet_scene(genre)
+
+    def _uabea_copier_inspector(self):
+        texte_copie = self.uabea_apercu.get("1.0", "end-1c")
+        self.clipboard_clear()
+        self.clipboard_append(texte_copie)
+        self.update_idletasks()
+        self._toast("Inspector copié (diagnostic inclus)", "⧉")
+
+    @staticmethod
+    def _uabea_molette_unites(evenement):
+        """Unités de défilement d'un cran de molette (Windows/macOS
+        delta, Linux Button-4/5)."""
+        if getattr(evenement, "num", None) == 4:
+            return -3
+        if getattr(evenement, "num", None) == 5:
+            return 3
+        delta = getattr(evenement, "delta", 0) or 0
+        if not delta:
+            return 0
+        unites = -int(delta / 40)
+        return unites or (-1 if delta > 0 else 1)
+
+    def _uabea_inspector_molette(self, evenement):
+        """Molette Inspector isolée de la page : le
+        CTkScrollableFrame parent capte <MouseWheel> en bind_all
+        et ramenait l'affichage en haut à chaque cran."""
+        unites = self._uabea_molette_unites(evenement)
+        if unites:
+            if evenement.state & 0x0001:  # Shift : horizontal
+                self.uabea_apercu.xview_scroll(unites, "units")
+            else:
+                self.uabea_apercu.yview_scroll(unites, "units")
+        return "break"
+
+    def _uabea_edit_molette(self, evenement):
+        """Molette du panneau Modifier, isolée de la page."""
+        canvas = getattr(self, "uabea_edit_canvas", None)
+        unites = self._uabea_molette_unites(evenement)
+        if canvas is not None and unites:
+            canvas.yview_scroll(
+                -1 if unites < 0 else 1, "units")
+        return "break"
+
+    def _uabea_ecrire_inspector(self, entete, apercu,
+                                correspondance=None,
+                                garder_scroll=False):
+        """Écrit l'Inspector sans casser le défilement.
+
+        Contenu inchangé : aucun rebuild (le delete/insert remettait
+        le scroll en haut à chaque rafraîchissement). Contenu
+        changé pour la même sélection : position verticale/
+        horizontale et sélection de texte conservées."""
+        correspondance = dict(correspondance or {})
+        signature = (entete, apercu,
+                     tuple(sorted(correspondance.items())))
+        if getattr(self, "_uabea_inspector_signature", None) \
+                == signature:
+            self._uabea_inspector_ligne_section = correspondance
+            return
+        texte = self.uabea_apercu
+        fraction_y = texte.yview()[0] if garder_scroll else 0.0
+        fraction_x = texte.xview()[0] if garder_scroll else 0.0
+        selection = []
+        curseur = None
+        if garder_scroll:
+            try:
+                selection = [str(i) for i in texte.tag_ranges("sel")]
+                curseur = texte.index("insert")
+            except Exception:
+                selection, curseur = [], None
+        self._uabea_inspector_signature = signature
+        self._uabea_inspector_ligne_section = correspondance
+        texte.configure(state="normal")
+        texte.delete("1.0", "end")
+        if entete:
+            segments = getattr(self, "_uabea_inspector_segments", {})
+            for numero, ligne in enumerate(entete.split("\n"), 1):
+                morceaux = segments.get(numero)
+                if morceaux and "".join(
+                        t for t, _tag in morceaux) == ligne:
+                    for morceau, tag in morceaux:
+                        texte.insert("end", morceau, tag)
+                    texte.insert("end", "\n")
+                else:
+                    tag = "titre" if ligne.startswith(("▾ ", "▸ ")) \
+                        else "champ"
+                    texte.insert("end", ligne + "\n", tag)
+            texte.insert("end", "\n")
+        texte.insert("end", apercu)
+        texte.configure(state="disabled")
+        if selection:
+            try:
+                texte.tag_add("sel", selection[0], selection[1])
+            except Exception:
+                pass
+        if curseur:
+            try:
+                texte.mark_set("insert", curseur)
+            except Exception:
+                pass
+        texte.update_idletasks()
+        texte.yview_moveto(fraction_y)
+        texte.xview_moveto(fraction_x)
+    def _uabea_cible_selection(self):
+        """(nom, payload, objet_ou_ressource, est_ressource) ou None."""
+        modele = getattr(self, "_uabea_modele", None)
+        iid = getattr(self, "_uabea_selection", None)
+        if not modele or not iid or iid.startswith("scene-"):
+            self._toast("Clique d'abord un GameObject, un composant "
+                        "ou un asset", "🧊")
+            return None
+        if iid.startswith(("objet-", "comp-")):
+            objet = modele["objets"][int(iid.split("-", 1)[1])]
+            nom = objet["nom"] or f"{objet['type']}_{objet['path_id']}"
+            return nom, objet["payload"], objet, False
+        ressource = modele["ressources"][int(iid.split("-", 1)[1])]
+        return (ressource["nom"],
+                _uabea_ressource_data(modele, ressource),
+                ressource, True)
+
+    def _uabea_nom_sur(self, nom):
+        return re.sub(r"[^A-Za-z0-9_.-]+", "_", nom).strip("._") or "asset"
+
+    def _uabea_exporter_brut(self):
+        cible = self._uabea_cible_selection()
+        if not cible:
+            return
+        nom, payload, _objet, _res = cible
+        chemin = filedialog.asksaveasfilename(
+            title="Exporter l'asset en brut",
+            initialfile=self._uabea_nom_sur(nom) + ".bin",
+            filetypes=[("Binaire brut", "*.bin"), ("Tous les fichiers", "*.*")])
+        if not chemin:
+            return
+        try:
+            with open(chemin, "wb") as f:
+                f.write(payload)
+        except OSError as e:
+            messagebox.showerror("UABEA intégré", f"Export impossible : {e}")
+            return
+        self.uabea_statut.set(f"✅ Export brut : {chemin} ({len(payload)} octets)")
+        self._toast("Asset exporté", "🧊")
+
+    def _uabea_exporter_texte(self):
+        cible = self._uabea_cible_selection()
+        if not cible:
+            return
+        nom, _payload, objet, est_ressource = cible
+        chemin = filedialog.asksaveasfilename(
+            title="Exporter l'aperçu texte/JSON",
+            initialfile=self._uabea_nom_sur(nom) + ".txt",
+            filetypes=[("Texte", "*.txt"), ("JSON", "*.json"),
+                       ("Tous les fichiers", "*.*")])
+        if not chemin:
+            return
+        contenu = (json.dumps({"nom": objet["nom"], "taille": objet.get("taille", len(objet.get("data") or b""))},
+                              ensure_ascii=False, indent=2)
+                   if est_ressource else _uabea_details_objet(
+                       self._uabea_modele,
+                       self._uabea_modele["objets"].index(objet)))
+        try:
+            with open(chemin, "w", encoding="utf-8") as f:
+                f.write(contenu)
+        except OSError as e:
+            messagebox.showerror("UABEA intégré", f"Export impossible : {e}")
+            return
+        self.uabea_statut.set(f"✅ Export texte/JSON : {chemin}")
+        self._toast("Aperçu exporté", "🧊")
+
+    def _uabea_importer_brut(self):
+        cible = self._uabea_cible_selection()
+        if not cible:
+            return
+        nom, ancien, objet, est_ressource = cible
+        chemin = filedialog.askopenfilename(
+            title=f"Importer un brut pour remplacer « {nom} »",
+            filetypes=[("Binaire brut", "*.bin"), ("Tous les fichiers", "*.*")])
+        if not chemin:
+            return
+        try:
+            with open(chemin, "rb") as f:
+                nouveau = f.read()
+        except OSError as e:
+            messagebox.showerror("UABEA intégré", f"Import impossible : {e}")
+            return
+        if len(nouveau) != len(ancien) and not messagebox.askyesno(
+                "Taille différente",
+                f"Le fichier importé fait {len(nouveau)} octets contre "
+                f"{len(ancien)} pour l'asset d'origine.\n\nColaNet recalculera "
+                "les offsets à la sauvegarde, mais Unity peut refuser un "
+                "asset de taille différente. Continuer ?"):
+            return
+        self._uabea_assurer_backup()
+        if est_ressource:
+            objet["data"] = nouveau
+        else:
+            objet["payload"] = nouveau
+            objet["nom"] = _uabea_nom_objet(nouveau, objet["sf"]["endian"]) \
+                or objet["nom"]
+        objet["modifie"] = True
+        if not est_ressource:
+            _uabea_decoder_objets(objet["sf"], seulement_structurel=True)
+            if getattr(self, "_uabea_modele", None):
+                _uabea_construire_hierarchie(self._uabea_modele)
+        self.uabea_statut.set(
+            f"● « {nom} » remplacé en mémoire ({len(nouveau)} octets) — "
+            "clique « Sauvegarder une copie » pour écrire le nouveau fichier")
+        self._uabea_remplir_liste()
+        if getattr(self, "_uabea_selection", None):
+            self._uabea_afficher_selection(self._uabea_selection)
+        self._toast("Asset importé (à sauvegarder)", "🧊")
+
+    def _uabea_sauver_vers(self, modele, chemin):
+        """Écrit une copie, mémorise la destination. True si OK."""
+        if os.path.abspath(chemin) == os.path.abspath(modele["chemin"]) \
+                and not messagebox.askyesno(
+                    "Écraser l'original ?",
+                    "Tu as choisi le fichier d'origine. L'écraser quand "
+                    "même ? (« Copie de sauvegarde » fait un .bak avant)"):
+            return False
+        if os.path.exists(chemin):
+            try:
+                _uabea_backup_auto(chemin)
+            except OSError:
+                pass
+        try:
+            taille = _uabea_sauver_modele(modele, chemin)
+        except Exception as e:
+            messagebox.showerror("UABEA intégré",
+                                 f"Sauvegarde impossible : {e}")
+            self.uabea_statut.set(f"■ Sauvegarde impossible : {e}")
+            return False
+        modele["_destination_sauvegarde"] = chemin
+        self.uabea_statut.set(f"✅ Copie sauvegardée : {chemin} "
+                              f"({self._uabea_taille(taille)}, "
+                              "non compressée)")
+        self._toast("Copie Unity sauvegardée", "💾")
+        return True
+
+    def _uabea_sauver_copie(self, save_as=False):
+        """File > Save Selected (Ctrl+S) / Save Selected As…"""
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🧊")
+            return
+        destination = modele.get("_destination_sauvegarde")
+        if destination and not save_as:
+            self._uabea_sauver_vers(modele, destination)
+            return
+        base, ext = os.path.splitext(os.path.basename(modele["chemin"]))
+        chemin = filedialog.asksaveasfilename(
+            title="Save Selected As… (l'original n'est pas écrasé)",
+            initialdir=os.path.dirname(modele["chemin"]) or None,
+            initialfile=f"{base}_modifie{ext or '.bundle'}",
+            filetypes=[("Fichiers Unity", "*.bundle *.unity3d *.assets "
+                        "*.assetbundle"), ("Tous les fichiers", "*.*")])
+        if chemin:
+            self._uabea_sauver_vers(modele, chemin)
+
+    def _uabea_save_all(self):
+        """File > Save All : une copie *_modifie par fichier ouvert."""
+        modeles, vus = [], set()
+        for onglet in getattr(self, "_uabea_onglets", []):
+            modele = onglet["modele"]
+            if id(modele) not in vus:
+                vus.add(id(modele)); modeles.append(modele)
+        if not modeles and getattr(self, "_uabea_modele", None):
+            modeles = [self._uabea_modele]
+        if not modeles:
+            self._toast("Aucun fichier ouvert à sauvegarder", "💾")
+            return
+        destinations = []
+        for modele in modeles:
+            destination = modele.get("_destination_sauvegarde")
+            if not destination:
+                base, ext = os.path.splitext(modele["chemin"])
+                destination = base + "_modifie" + (ext or ".bundle")
+            destinations.append((modele, destination))
+        if not messagebox.askyesno(
+                "Save All",
+                "Sauvegarder " + str(len(destinations))
+                + " copie(s) ?\n\n"
+                + "\n".join("• " + d for _m, d in destinations)
+                + "\n\nLes originaux ne sont pas écrasés."):
+            return
+        ok = 0
+        for modele, destination in destinations:
+            if self._uabea_sauver_vers(modele, destination):
+                ok += 1
+        self.uabea_statut.set(
+            f"✅ Save All : {ok}/{len(destinations)} copie(s) "
+            "sauvegardée(s)")
+        self._toast("Save All terminé", "💾")
+
+    def _uabea_close_all(self):
+        """File > Close All : ferme tous les onglets UABEA."""
+        if not getattr(self, "_uabea_onglets", []):
+            self.uabea_statut.set("● Aucun onglet ouvert")
+            return
+        modifies = sum(
+            1 for onglet in self._uabea_onglets
+            for objet in onglet["modele"].get("objets", [])
+            if objet.get("modifie"))
+        if modifies and not messagebox.askyesno(
+                "Close All",
+                f"{modifies} objet(s) modifié(s) non sauvegardé(s).\n"
+                "Fermer tous les onglets quand même ?"):
+            return
+        self._uabea_onglets = []
+        self._uabea_onglet_actif = -1
+        self._uabea_modele = None
+        self._uabea_selection = None
+        self._uabea_filtre_fichier = ""
+        self._uabea_file_ouverture = []
+        self._uabea_rendre_onglets()
+        self._uabea_remplir_liste()
+        self._uabea_remplir_edition(None)
+        for bouton in (getattr(self, "uabea_btn_sauver", None),
+                       getattr(self, "uabea_btn_backup", None)):
+            if bouton is not None:
+                bouton.configure(state="disabled")
+        self.uabea_statut.set(
+            "● Close All : tous les onglets fermés — "
+            "File > Open… un fichier Unity")
+        self._toast("Tous les onglets fermés", "🧊")
+
+    def _uabea_duplicate_tab(self):
+        """View > Duplicate Tab : même fichier/level, nouvel onglet."""
+        index = getattr(self, "_uabea_onglet_actif", -1)
+        if not (0 <= index < len(getattr(self, "_uabea_onglets", []))):
+            self._toast("Ouvre d'abord un fichier Unity", "🧊")
+            return
+        onglet = dict(self._uabea_onglets[index])
+        titre = onglet.get("titre") or os.path.basename(onglet["chemin"])
+        if not titre.endswith("(copie)"):
+            titre += " (copie)"
+        onglet["titre"] = titre
+        self._uabea_onglets.insert(index + 1, onglet)
+        self._uabea_activer_onglet(index + 1)
+        # _activer réécrit le titre depuis le filtre : le remettre
+        onglet["titre"] = titre
+        self._uabea_rendre_onglets()
+        self.uabea_statut.set(f"✅ Onglet dupliqué : {titre}")
+
+    def _uabea_toggle_panel(self, nom):
+        """View > Workspace/Hierarchy/Inspector/Previewer (cochables)."""
+        config = {
+            "workspace": (self.uabea_vue_workspace,
+                          self._uabea_paned_gauche,
+                          self._uabea_panneau_workspace,
+                          self._uabea_panneau_hierarchy, "before"),
+            "hierarchy": (self.uabea_vue_hierarchy,
+                          self._uabea_paned_gauche,
+                          self._uabea_panneau_hierarchy,
+                          self._uabea_panneau_workspace, "after"),
+            "inspector": (self.uabea_vue_inspector,
+                          self._uabea_paned_corps,
+                          self._uabea_panneau_inspector, None, None),
+            "previewer": (self.uabea_vue_previewer,
+                          self._uabea_paned_centre,
+                          self._uabea_panneau_previewer, None, None),
+        }
+        variable, paned, panneau, voisin, position = config[nom]
+        try:
+            if variable.get():
+                if str(panneau) not in [str(x) for x in paned.panes()]:
+                    if voisin is not None and str(voisin) in \
+                            [str(x) for x in paned.panes()]:
+                        paned.add(panneau, **{position: voisin},
+                                  minsize=130, stretch="always")
+                    else:
+                        paned.add(panneau, minsize=130, stretch="always")
+            else:
+                paned.forget(panneau)
+        except Exception as e:
+            self.uabea_statut.set(f"■ Panneau {nom} : {e}")
+            return
+        self.uabea_statut.set(
+            f"● {nom.capitalize()} "
+            + ("affiché" if variable.get() else "masqué")
+            + " (View pour le réafficher)")
+
+    def _uabea_menu_objet(self, evenement):
+        """Clic droit tableau/Hierarchy : scripts + infos."""
+        arbre = evenement.widget
+        iid = arbre.identify_row(evenement.y)
+        if iid:
+            arbre.selection_set(iid)
+            arbre.focus(iid)
+            base = iid[2:] if iid.startswith("h-") else iid
+            if base.startswith(("objet-", "comp-")):
+                self._uabea_afficher_selection(base)
+        NOIR, PAN, PAN2, BORD = getattr(
+            self, "_uabea_couleurs",
+            ("#050505", "#0b0b0d", "#141416", "#2b2b30"))
+        menu = tk.Menu(self, tearoff=0, bg=PAN2, fg=FG,
+                       activebackground=ACCENT_DIM, activeforeground=FG)
+        sous_menu = tk.Menu(menu, tearoff=0, bg=PAN2, fg=FG,
+                            activebackground=ACCENT_DIM,
+                            activeforeground=FG)
+        for libelle, genre in (
+                ("◌ Create Empty", "empty"), ("🧊 Cube", "cube"),
+                ("⚪ Sphere", "sphere"), ("💊 Capsule", "capsule"),
+                ("🛢️ Cylinder", "cylinder"), ("⬜ Plane", "plane"),
+                ("◻️ Quad", "quad"), ("💡 Directional Light", "light"),
+                ("🎥 Camera", "camera"), ("🔤 Text", "text")):
+            sous_menu.add_command(
+                label=libelle,
+                command=lambda g=genre:
+                    self._uabea_creer_objet_scene(g))
+        menu.add_cascade(
+            label="🧊 Créer un objet ici (enfant de la sélection)",
+            menu=sous_menu)
+        menu.add_separator()
+        menu.add_command(label="📜 Ajouter un script…",
+                         command=self._uabea_ajouter_script_dialogue)
+        menu.add_command(label="📜 Ajouter mon script .cs…",
+                         command=self._uabea_ajouter_cs_dialogue)
+        menu.add_command(label="🗑 Retirer un script",
+                         command=self._uabea_retirer_script_selection)
+        menu.add_separator()
+        menu.add_command(label="Asset Info",
+                         command=self._uabea_asset_info)
+        menu.add_command(label="Edit Data",
+                         command=lambda: self._uabea_action("edit"))
+        menu.add_command(label="⧉ Dupliquer l'objet",
+                         command=self._uabea_dupliquer_selection)
+        menu.add_separator()
+        menu.add_command(label="🗑 Delete (Supprimer l'objet)",
+                         command=self._uabea_supprimer_selection,
+                         accelerator="Suppr")
+        if getattr(self, "_uabea_derniere_suppression", None):
+            menu.add_command(label="↩ Undo Delete",
+                             command=self._uabea_annuler_suppression,
+                             accelerator="Ctrl+Z")
+        menu.tk_popup(evenement.x_root, evenement.y_root)
+        return "break"
+
+    def _uabea_asset_info(self):
+        """Tools > Asset Info : fiche de l'asset sélectionné."""
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique d'abord un asset", "🧊")
+            return
+        objet = modele["objets"][index]
+        info = objet.get("script_info") or {}
+        lignes = [
+            f"Nom : {_uabea_libelle_objet(objet)}",
+            f"Type : {objet['type']} (ClassID {objet['class_id']})",
+            f"Path ID : {objet['path_id']}",
+            f"Fichier interne : {objet['fichier']}",
+            f"Taille payload : {len(objet['payload'])} octet(s)",
+            f"Modifié : {'oui ●' if objet.get('modifie') else 'non'}",
+        ]
+        if info.get("classe"):
+            lignes += ["",
+                       f"Script : {info['classe']}",
+                       f"Namespace : {info.get('namespace') or '(aucun)'}",
+                       f"Assembly : {info.get('assembly') or '?'}",
+                       f"MonoScript : {info.get('fichier') or '?'} "
+                       f"PathID {info.get('path_id') or '?'}"]
+        if objet.get("champs_source"):
+            lignes += ["", "Source champs : " + objet["champs_source"]]
+        champs = objet.get("champs") or {}
+        if champs:
+            lignes += ["", f"Champs décodés ({len(champs)}) : "
+                       + ", ".join(list(champs)[:24])]
+        messagebox.showinfo("Asset Info", "\n".join(lignes), parent=self)
+        self.uabea_statut.set(
+            f"● Asset Info : {_uabea_libelle_objet(objet)} "
+            f"[{objet['type']}] PathID {objet['path_id']}")
+
+    def _uabea_search_bytes_dialogue(self):
+        """Tools > Search Bytes : motif hex/texte dans les payloads."""
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele:
+            self._toast("Ouvre d'abord un fichier Unity", "🧊")
+            return
+        NOIR, PAN, PAN2, BORD = getattr(
+            self, "_uabea_couleurs",
+            ("#050505", "#0b0b0d", "#141416", "#2b2b30"))
+        fenetre = tk.Toplevel(self)
+        self._uabea_search_dialogue = fenetre
+        fenetre.title("Search Bytes")
+        fenetre.configure(bg=NOIR)
+        fenetre.geometry("680x520")
+        fenetre.transient(self)
+        tk.Label(fenetre, bg=NOIR, fg=FG, font=(FONT, 13, "bold"),
+                 text="🔎 Search Bytes").pack(
+                     anchor="w", padx=14, pady=(12, 2))
+        tk.Label(fenetre, bg=NOIR, fg=MUTED, font=(FONT, 9),
+                 wraplength=640, justify="left",
+                 text="Motif hexadécimal (ex. 4D 5A 90 ou DEADBEEF) ou "
+                      "texte (UTF-8), cherché dans les payloads des "
+                      "assets chargés. Double-clic sur un résultat "
+                      "pour visiter l'asset.").pack(
+                          anchor="w", padx=14, pady=(0, 8))
+        motif_var = tk.StringVar()
+        entree = tk.Entry(fenetre, textvariable=motif_var, bg=PAN2,
+                          fg=FG, insertbackground=FG, relief="flat",
+                          font=(MONO, 12))
+        entree.pack(fill="x", padx=14, ipady=6)
+        entree.focus_set()
+        mode = tk.StringVar(value="hex")
+        barre_mode = tk.Frame(fenetre, bg=NOIR)
+        barre_mode.pack(fill="x", padx=14, pady=8)
+        for valeur, libelle in (("hex", "Hexadécimal"),
+                                ("texte", "Texte UTF-8")):
+            tk.Radiobutton(barre_mode, text=libelle, value=valeur,
+                           variable=mode, bg=NOIR, fg=FG,
+                           selectcolor=PAN2, activebackground=NOIR,
+                           font=(FONT, 10)).pack(side="left", padx=(0, 14))
+        statut = tk.StringVar(value="Prêt.")
+        cadre = tk.Frame(fenetre, bg=NOIR)
+        cadre.pack(fill="both", expand=True, padx=14)
+        liste = tk.Listbox(cadre, bg=PAN, fg=FG, font=(MONO, 10),
+                           selectbackground=ACCENT_DIM,
+                           selectforeground=FG, relief="flat",
+                           highlightthickness=1,
+                           highlightbackground=BORD, activestyle="none")
+        liste.pack(side="left", fill="both", expand=True)
+        defilement = ttk.Scrollbar(cadre, orient="vertical",
+                                   command=liste.yview)
+        defilement.pack(side="right", fill="y")
+        liste.configure(yscrollcommand=defilement.set)
+        tk.Label(fenetre, textvariable=statut, bg=NOIR, fg=ACCENT,
+                 font=(FONT, 9), wraplength=640, justify="left").pack(
+                     anchor="w", padx=14, pady=8)
+        resultats = []
+        def chercher(*_args):
+            texte = motif_var.get().strip()
+            if not texte:
+                statut.set("Entre un motif à chercher.")
+                return
+            try:
+                if mode.get() == "hex":
+                    propre = re.sub(r'[^0-9a-fA-F]', '', texte)
+                    if len(propre) % 2:
+                        raise ValueError("nombre de chiffres hex impair")
+                    motif = bytes.fromhex(propre)
+                else:
+                    motif = texte.encode("utf-8")
+            except Exception as e:
+                statut.set(f"■ Motif invalide : {e}")
+                return
+            lazy = [sf["nom"] for sf in modele.get("serialized", [])
+                    if sf.get("lazy")]
+            trouves = _uabea_search_bytes(modele, motif)
+            resultats.clear(); resultats.extend(trouves)
+            liste.delete(0, "end")
+            for index_objet, offset in trouves:
+                objet = modele["objets"][index_objet]
+                liste.insert(
+                    "end",
+                    f"{_uabea_libelle_objet(objet)} [{objet['type']}] "
+                    f"· {objet['fichier']} · PathID {objet['path_id']} "
+                    f"· offset 0x{offset:X}")
+            statut.set(
+                f"{len(trouves)} résultat(s) pour {len(motif)} octet(s)"
+                + (" (limite 500)" if len(trouves) >= 500 else "")
+                + (f" · ⚠ {len(lazy)} level(s) non chargé(s) non "
+                   "cherchés (Load all pour tout charger)"
+                   if lazy else ""))
+            self.uabea_statut.set(
+                f"🔎 Search Bytes : {len(trouves)} résultat(s)")
+        def visiter(*_args):
+            selection = liste.curselection()
+            if not selection or selection[0] >= len(resultats):
+                return
+            index_objet, offset = resultats[selection[0]]
+            fenetre.destroy()
+            self._uabea_visiter_asset(index_objet)
+            self.uabea_statut.set(
+                f"🔎 Search Bytes : asset visité, motif à "
+                f"l'offset 0x{offset:X} du payload")
+        self._uabea_search_chercher = chercher
+        self._uabea_search_liste = liste
+        self._uabea_search_motif = motif_var
+        entree.bind("<Return>", chercher)
+        liste.bind("<Double-Button-1>", visiter)
+        barre = tk.Frame(fenetre, bg=NOIR)
+        barre.pack(fill="x", padx=14, pady=(0, 12))
+        bouton = getattr(self, "_uabea_bouton", None)
+        if bouton:
+            bouton(barre, "🔎 Chercher", chercher,
+                   accent=True).pack(side="right")
+            bouton(barre, "Visiter l'asset", visiter).pack(
+                side="right", padx=6)
+            bouton(barre, "Fermer", fenetre.destroy).pack(
+                side="right", padx=6)
+
+    def _uabea_options_dialogue(self):
+        """Tools > Options : backup, panneaux, Managed, layout."""
+        NOIR, PAN, PAN2, BORD = getattr(
+            self, "_uabea_couleurs",
+            ("#050505", "#0b0b0d", "#141416", "#2b2b30"))
+        fenetre = tk.Toplevel(self)
+        fenetre.title("Options — UABEA")
+        fenetre.configure(bg=NOIR)
+        fenetre.geometry("520x470")
+        fenetre.transient(self)
+        tk.Label(fenetre, bg=NOIR, fg=FG, font=(FONT, 13, "bold"),
+                 text="⚙ Options UABEA").pack(
+                     anchor="w", padx=14, pady=(12, 8))
+        prefs = _uabea_prefs_lire()
+        def case(libelle, variable, commande=None):
+            tk.Checkbutton(
+                fenetre, text=libelle, variable=variable, bg=NOIR,
+                fg=FG, selectcolor=PAN2, activebackground=NOIR,
+                activeforeground=FG, font=(FONT, 10), relief="flat",
+                bd=0, command=commande).pack(anchor="w", padx=18, pady=3)
+        case("🛟 Backup auto (.bak horodaté avant 1re modification)",
+             self.uabea_backup_auto, self._uabea_backup_auto_change)
+        tk.Label(fenetre, bg=NOIR, fg=MUTED, font=(FONT, 9),
+                 wraplength=480, justify="left",
+                 text="Auto Load : jamais automatique au démarrage "
+                      "(ton choix) — bouton « Load all » manuel dans "
+                      "le Workspace.").pack(anchor="w", padx=18, pady=6)
+        tk.Label(fenetre, bg=NOIR, fg=FG, font=(FONT, 10, "bold"),
+                 text="Panneaux (menu View)").pack(
+                     anchor="w", padx=14, pady=(8, 2))
+        case("Workspace Explorer", self.uabea_vue_workspace,
+             lambda: self._uabea_toggle_panel("workspace"))
+        case("Hierarchy", self.uabea_vue_hierarchy,
+             lambda: self._uabea_toggle_panel("hierarchy"))
+        case("Inspector", self.uabea_vue_inspector,
+             lambda: self._uabea_toggle_panel("inspector"))
+        case("Previewer", self.uabea_vue_previewer,
+             lambda: self._uabea_toggle_panel("previewer"))
+        tk.Label(fenetre, bg=NOIR, fg=MUTED, font=(FONT, 9),
+                 wraplength=480, justify="left",
+                 text="Dossier Managed : "
+                      + (prefs.get("dossier_managed")
+                         or "(non choisi — vrais noms de champs)")).pack(
+                             anchor="w", padx=18, pady=8)
+        barre = tk.Frame(fenetre, bg=NOIR)
+        barre.pack(fill="x", padx=14, pady=10)
+        bouton = getattr(self, "_uabea_bouton", None)
+        if bouton:
+            bouton(barre, "📂 Choisir dossier Managed…",
+                   lambda: (fenetre.destroy(),
+                            self._uabea_choisir_managed())).pack(
+                                side="left")
+            bouton(barre, "↔ Reset layout",
+                   self._uabea_reset_layout).pack(side="left", padx=6)
+            bouton(barre, "Fermer", fenetre.destroy,
+                   accent=True).pack(side="right")
+
+    def _uabea_dialogue(self, titre, largeur_voulue, hauteur_voulue):
+        """Fenêtre dialogue bornée à l'écran + barre de boutons FIXE.
+
+        Retourne (fenetre, contenu, barre) : la barre est packée en
+        premier en bas, donc Annuler/Ajouter restent toujours
+        visibles même sur un petit écran ou avec le zoom Windows ;
+        seul le contenu au-dessus défile/rétrécit.
+        """
+        NOIR = getattr(self, "_uabea_couleurs",
+                       ("#050505",))[0]
+        fenetre = tk.Toplevel(self)
+        fenetre.title(titre)
+        fenetre.configure(bg=NOIR)
+        fenetre.transient(self)
+        try:
+            ecran_l = max(640, self.winfo_screenwidth())
+            ecran_h = max(480, self.winfo_screenheight())
+        except Exception:
+            ecran_l, ecran_h = 1470, 900
+        # marge : bordures + barre des tâches Windows en bas
+        largeur = min(largeur_voulue, ecran_l - 48)
+        hauteur = min(hauteur_voulue, ecran_h - 96)
+        largeur = max(480, largeur)
+        hauteur = max(420, hauteur)
+        try:
+            x = self.winfo_rootx() + (self.winfo_width() - largeur) // 2
+            y = self.winfo_rooty() + (self.winfo_height() - hauteur) // 2
+        except Exception:
+            x = (ecran_l - largeur) // 2
+            y = (ecran_h - hauteur) // 2
+        x = min(max(8, x), max(8, ecran_l - largeur - 8))
+        y = min(max(8, y), max(8, ecran_h - hauteur - 56))
+        fenetre.geometry(f"{largeur}x{hauteur}+{x}+{y}")
+        fenetre.minsize(min(520, largeur), min(440, hauteur))
+        barre = tk.Frame(fenetre, bg=NOIR)
+        barre.pack(side="bottom", fill="x", padx=14, pady=(8, 12))
+        contenu = tk.Frame(fenetre, bg=NOIR)
+        contenu.pack(side="top", fill="both", expand=True)
+        fenetre.bind("<Escape>", lambda _e: fenetre.destroy())
+        try:
+            fenetre.lift()
+            fenetre.focus_set()
+        except Exception:
+            pass
+        return fenetre, contenu, barre, largeur
+
+    def _uabea_ajouter_cs_dialogue(self):
+        """Ajouter SON script .cs sur le GameObject sélectionné."""
+        modele = getattr(self, "_uabea_modele", None)
+        index = self._uabea_index_selection()
+        if not modele or index is None:
+            self._toast("Clique d'abord un GameObject", "📜")
+            return
+        try:
+            index_go, go = _uabea_trouver_go(modele, index)
+        except Exception as e:
+            messagebox.showerror("Mon script .cs", str(e))
+            return
+        chemin = filedialog.askopenfilename(
+            title="Choisir ton script C# (.cs)",
+            filetypes=[("Script C# Unity", "*.cs"),
+                       ("Tous les fichiers", "*.*")])
+        if not chemin:
+            return
+        try:
+            with open(chemin, "r", encoding="utf-8-sig",
+                      errors="replace") as f:
+                source = f.read()
+            classes = _uabea_parser_cs(source, os.path.basename(chemin))
+        except Exception as e:
+            messagebox.showerror("Mon script .cs", str(e))
+            self.uabea_statut.set(f"■ Script .cs : {e}")
+            return
+        # MonoBehaviour d'abord, puis les autres classes
+        classes.sort(key=lambda c: (not c["monobehaviour"],
+                                    c["classe"].lower()))
+        NOIR, PAN, PAN2, BORD = getattr(
+            self, "_uabea_couleurs",
+            ("#050505", "#0b0b0d", "#141416", "#2b2b30"))
+        fenetre, contenu, barre, largeur = self._uabea_dialogue(
+            "📜 Ajouter mon script .cs", 760, 640)
+        self._uabea_cs_dialogue = fenetre
+        tk.Label(contenu, bg=NOIR, fg=FG, font=(FONT, 13, "bold"),
+                 text=f"📜 {os.path.basename(chemin)} → "
+                      f"« {go['nom'] or '(sans nom)'} »").pack(
+                          anchor="w", padx=14, pady=(12, 2))
+        tk.Label(
+            contenu, bg="#3a2a08", fg="#ffd27f", font=(FONT, 9, "bold"),
+            wraplength=max(400, largeur - 48), justify="left",
+            padx=10, pady=8,
+            text="⚠ IMPORTANT — ColaNet crée le MonoScript et le "
+                 "composant avec tes champs, mais le CODE du .cs n'est "
+                 "pas dans le fichier Unity : le jeu doit contenir la "
+                 "classe COMPILÉE dans son assembly (Assembly-CSharp.dll "
+                 "en Mono, ou jeu IL2CPP reconstruit avec le script). "
+                 "Sans ça, Unity affichera « script manquant » et ton "
+                 "code ne tournera pas.").pack(
+                     fill="x", padx=14, pady=(0, 8))
+        cadre = tk.Frame(contenu, bg=NOIR)
+        cadre.pack(fill="x", padx=14)
+        liste = tk.Listbox(cadre, bg=PAN, fg=FG, font=(FONT, 10),
+                           selectbackground=ACCENT_DIM,
+                           selectforeground=FG, relief="flat",
+                           highlightthickness=1,
+                           highlightbackground=BORD, activestyle="none",
+                           height=5)
+        liste.pack(fill="x")
+        for classe_cs in classes:
+            liste.insert(
+                "end",
+                f"📜 {classe_cs['classe']}"
+                + (f"  ·  {classe_cs['namespace']}"
+                   if classe_cs["namespace"] else "")
+                + ("  ·  MonoBehaviour" if classe_cs["monobehaviour"]
+                   else "  ·  ⚠ pas MonoBehaviour détecté")
+                + f"  ·  {len(classe_cs['champs'])} champ(s)")
+        liste.selection_set(0)
+        ligne_asm = tk.Frame(contenu, bg=NOIR)
+        ligne_asm.pack(fill="x", padx=14, pady=8)
+        tk.Label(ligne_asm, bg=NOIR, fg=FG, font=(FONT, 10),
+                 text="Assembly du jeu :").pack(side="left")
+        assembly_var = tk.StringVar(value="Assembly-CSharp.dll")
+        tk.Entry(ligne_asm, textvariable=assembly_var, bg=PAN2, fg=FG,
+                 insertbackground=FG, relief="flat",
+                 font=(FONT, 11), width=30).pack(
+                     side="left", padx=8, ipady=4)
+        cadre_details = tk.Frame(contenu, bg=NOIR)
+        cadre_details.pack(fill="both", expand=True, padx=14)
+        details = tk.Text(cadre_details, bg=PAN, fg=FG,
+                          font=(MONO, 10), relief="flat",
+                          highlightthickness=1, height=6,
+                          highlightbackground=BORD, wrap="word")
+        details.pack(side="left", fill="both", expand=True)
+        defilement_details = ttk.Scrollbar(
+            cadre_details, orient="vertical", command=details.yview)
+        defilement_details.pack(side="right", fill="y")
+        details.configure(yscrollcommand=defilement_details.set)
+        def montrer(*_args):
+            selection = liste.curselection()
+            if not selection:
+                return
+            classe_cs = classes[selection[0]]
+            lignes = [
+                f"Classe : {classe_cs['classe']}"
+                + (f"  (namespace {classe_cs['namespace']})"
+                   if classe_cs["namespace"] else ""),
+                "Base : " + (", ".join(classe_cs["bases"]) or "?"),
+                "",
+                f"Champs sérialisés ({len(classe_cs['champs'])}) :"]
+            for champ in classe_cs["champs"]:
+                valeur = champ.get("valeur")
+                lignes.append(
+                    f"  {champ['type_cs']} {champ['nom']}"
+                    + (f" = {valeur!r}" if valeur is not None else ""))
+            if not classe_cs["champs"]:
+                lignes.append("  (aucun champ public/[SerializeField])")
+            for avertissement in classe_cs["avertissements"]:
+                lignes += ["", "⚠ " + avertissement]
+            if not classe_cs["monobehaviour"]:
+                lignes += ["", "⚠ Cette classe n'hérite pas de "
+                               "MonoBehaviour (détecté dans ce .cs) : "
+                               "Unity refusera le composant si ce "
+                               "n'est pas un script de GameObject."]
+            details.configure(state="normal")
+            details.delete("1.0", "end")
+            details.insert("1.0", "\n".join(lignes))
+            details.configure(state="disabled")
+        def confirmer(*_args):
+            selection = liste.curselection()
+            if not selection:
+                return
+            classe_cs = classes[selection[0]]
+            choix = _uabea_choix_depuis_cs(classe_cs,
+                                           assembly_var.get())
+            self._uabea_assurer_backup()
+            try:
+                nouvel_index, infos = _uabea_ajouter_script(
+                    modele, index_go, choix)
+            except Exception as e:
+                messagebox.showerror("Mon script .cs", str(e),
+                                     parent=fenetre)
+                self.uabea_statut.set(f"■ {e}")
+                return
+            fenetre.destroy()
+            self._uabea_remplir_liste()
+            self._uabea_afficher_selection(f"objet-{nouvel_index}")
+            message = (
+                f"✅ 📜 {infos['classe']} (.cs) ajouté à "
+                f"« {infos['gameobject']} » (PathID {infos['path_id']}, "
+                f"{infos['source_champs']}) — Save copy… pour écrire · "
+                f"⚠ compile le .cs dans {infos['assembly']} du jeu, "
+                "sinon script manquant dans Unity")
+            self.uabea_statut.set(message)
+            self.after(2500, lambda: self.uabea_statut.set(message)
+                       if getattr(self, "_uabea_selection", None)
+                       == f"objet-{nouvel_index}" else None)
+            self._toast(f"Script {infos['classe']} ajouté (.cs)", "📜")
+            messagebox.showwarning(
+                "Script .cs ajouté — compilation nécessaire",
+                f"« {infos['classe']} » est sur "
+                f"« {infos['gameobject']} » avec ses champs.\n\n"
+                "Pense à compiler ton .cs dans l'assembly du jeu "
+                f"({infos['assembly']}) : le MonoScript seul ne "
+                "contient pas ton code. Sans la classe compilée, "
+                "Unity affichera « script manquant ».\n\n"
+                "Save copy… (Ctrl+S) écrira la copie du fichier.")
+        self._uabea_cs_confirmer = confirmer
+        self._uabea_cs_liste = liste
+        liste.bind("<<ListboxSelect>>", montrer)
+        liste.bind("<Double-Button-1>", confirmer)
+        fenetre.bind("<Return>", confirmer)
+        bouton = getattr(self, "_uabea_bouton", None)
+        if bouton:
+            bouton(barre, "✅ Ajouter", confirmer,
+                   accent=True).pack(side="right")
+            bouton(barre, "Annuler", fenetre.destroy).pack(
+                side="right", padx=6)
+        self._uabea_cs_barre = barre
+        montrer()
+        self.uabea_statut.set(
+            f"📜 {os.path.basename(chemin)} : {len(classes)} classe(s) "
+            f"— choisis celle à ajouter à « {go['nom'] or '(sans nom)'} »")
+
+    def _uabea_backup(self):
+        modele = getattr(self, "_uabea_modele", None)
+        if not modele or not os.path.isfile(modele["chemin"]):
+            return
+        destination = modele["chemin"] + ".bak"
+        try:
+            shutil.copy2(modele["chemin"], destination)
+        except OSError as e:
+            messagebox.showerror("UABEA intégré", f"Sauvegarde impossible : {e}")
+            return
+        self.uabea_statut.set(f"🛟 Sauvegarde de l'original : {destination}")
+        self._toast("Sauvegarde .bak créée", "🛟")
+
 
     def _build_site(self):
         T = self._TERM
@@ -12530,9 +25611,9 @@ class App(ctk.CTk):
                 self._render_plan()
             except tk.TclError:
                 return
-            self.after(200, self._plan_animation)
+            self.after(260, self._plan_animation)
         else:
-            self.after(700, self._plan_animation)
+            self.after(1500, self._plan_animation)
 
 
     def _canvas_vers_svg(self, cv, fond=None):
@@ -15862,7 +28943,7 @@ class App(ctk.CTk):
                 self._vnc_dessiner()
         except tk.TclError:
             return
-        self.after(50 if getattr(self, "vnc_connecte", False) else 500,
+        self.after(50 if getattr(self, "vnc_connecte", False) else 1200,
                    self._vnc_poll)
 
     def _vnc_dessiner(self, canvas=None):
@@ -18652,7 +31733,7 @@ class App(ctk.CTk):
                     self._term_commande_terminee(onglet)
         except queue.Empty:
             pass
-        self.after(60 if actif else 700, self._term_poll)
+        self.after(60 if actif else 1200, self._term_poll)
 
     def _term_commande_terminee(self, onglet):
         # Programme mort en plein écran (tué, crash) : restauration de
@@ -19218,8 +32299,16 @@ class App(ctk.CTk):
             value=_PREFS_POLICE.get("splash") is not False)
         ttk.Checkbutton(perso, text="Écran de démarrage",
                         variable=self.reglage_splash_var).pack(side="left", padx=(12, 0))
+        anim = tk.Frame(inner, bg=PANEL)
+        anim.grid(row=7, column=0, sticky="w", pady=(0, 12))
+        tk.Label(anim, text="✨ Animations :", bg=PANEL, fg=FG,
+                 font=(FONT, 10, "bold")).pack(side="left")
+        self.reglage_anim_var = tk.StringVar(value=_PREFS_POLICE.get("animations") or "equilibre")
+        for val, lib in (("eco", "Éco (moins de CPU)"), ("equilibre", "Équilibré"), ("ultra", "Ultra smooth")):
+            ttk.Radiobutton(anim, text=lib, value=val,
+                            variable=self.reglage_anim_var).pack(side="left", padx=(10, 0))
         prog = tk.Frame(inner, bg=PANEL)
-        prog.grid(row=7, column=0, sticky="w", pady=(0, 12))
+        prog.grid(row=8, column=0, sticky="w", pady=(0, 12))
         tk.Label(prog, text="📅 Analyse automatique chaque jour à (HH:MM, "
                  "vide = désactivée) :", bg=PANEL, fg=FG,
                  font=(FONT, 10)).pack(side="left")
@@ -19228,14 +32317,14 @@ class App(ctk.CTk):
         ttk.Entry(prog, textvariable=self.reglage_heure_var, width=7,
                   font=(MONO, 11)).pack(side="left", padx=(8, 0))
         tk.Label(inner, text="APERÇU", bg=PANEL, fg=MUTED,
-                 font=(FONT, 9, "bold")).grid(row=8, column=0, sticky="w", pady=(4, 4))
+                 font=(FONT, 9, "bold")).grid(row=9, column=0, sticky="w", pady=(4, 4))
         self.reglage_apercu1 = tk.Label(inner, text="ColaNet — inventaire réseau",
                                         bg=PANEL2, fg=FG, anchor="w")
-        self.reglage_apercu1.grid(row=9, column=0, sticky="ew", pady=(0, 6), ipady=6,
+        self.reglage_apercu1.grid(row=10, column=0, sticky="ew", pady=(0, 6), ipady=6,
                                   ipadx=8)
         self.reglage_apercu2 = tk.Label(inner, text="192.168.1.1   TCP  22  OPEN  ssh",
                                         bg=PANEL2, fg=FG, anchor="w")
-        self.reglage_apercu2.grid(row=10, column=0, sticky="ew", pady=(0, 14), ipady=6,
+        self.reglage_apercu2.grid(row=11, column=0, sticky="ew", pady=(0, 14), ipady=6,
                                   ipadx=8)
         self._reglage_maj_apercu()
         cb1.bind("<<ComboboxSelected>>", lambda _=None: self._reglage_maj_apercu())
@@ -19244,7 +32333,7 @@ class App(ctk.CTk):
         self.reglage_mono_var.trace_add("write", lambda *_: self._reglage_maj_apercu())
 
         boutons = tk.Frame(inner, bg=PANEL)
-        boutons.grid(row=10, column=0, sticky="w")
+        boutons.grid(row=12, column=0, sticky="w")
         ttk.Button(boutons, text="Appliquer et redémarrer", style="Accent.TButton",
                   command=self._reglage_appliquer).pack(side="left")
         ttk.Button(boutons, text="Réinitialiser par défaut", style="Ghost.TButton",
@@ -19295,6 +32384,7 @@ class App(ctk.CTk):
                       "couleur_perso": self.reglage_couleur_var.get().strip(),
                       "neon": bool(self.reglage_neon_var.get()),
                       "splash": bool(self.reglage_splash_var.get()),
+                      "animations": self.reglage_anim_var.get(),
                       "analyse_heure": self.reglage_heure_var.get().strip()})
         sauver_prefs(prefs)
         self._redemarrer()
@@ -19570,7 +32660,10 @@ class App(ctk.CTk):
 
         tick()
         voile.bind("<Button-1>", fermer)
-        self.after(1500, fermer)
+        self.after(1200, fermer)
+        # Watchdog : même si une animation se perd, le splash part.
+        self.after(2500, fermer)
+        _journal_demarrage("splash affiché (fermeture 1,2 s, watchdog 2,5 s)")
 
     def _neon_boucle(self):
         """Mode néon : les halos respirent au rythme du trafic réel."""
@@ -20241,7 +33334,7 @@ class App(ctk.CTk):
             return
 
         debut = time.monotonic()
-        duree = 440
+        duree = self._duree_anim(440)
 
         def _placer(page, x, y):
             # place_configure doit viser le cadre extérieur du
@@ -20269,6 +33362,211 @@ class App(ctk.CTk):
 
         tick()
 
+    # ── fenêtres multiples façon Windows ────────────────────────────────────
+    def _build_dock(self):
+        """Barre des tâches ColaNet : fenêtres ouvertes, clic = premier plan."""
+        self.dock = ctk.CTkFrame(self.centre, fg_color=VERRE_BARRE,
+                                 corner_radius=20, height=46,
+                                 border_width=1, border_color=VERRE_BORD)
+        self.dock.pack(fill="x", padx=18, pady=(0, 8))
+        self.dock.pack_propagate(False)
+        ctk.CTkLabel(self.dock, text="🪟 Fenêtres :", text_color=MUTED,
+                     font=(FONT, 10, "bold")).pack(side="left", padx=(14, 6))
+        self.dock_zone = ctk.CTkFrame(self.dock, fg_color="transparent")
+        self.dock_zone.pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(self.dock,
+                     text="clic droit sur un menu = ouvrir en fenêtre",
+                     text_color=MUTED, font=(FONT, 9)).pack(side="right", padx=14)
+        self._maj_dock()
+        self.after(1200, self._dock_poll)
+
+    def _maj_dock(self):
+        if not hasattr(self, "dock_zone"):
+            return
+        for w in self.dock_zone.winfo_children():
+            w.destroy()
+        # bouton fenêtre principale
+        ctk.CTkButton(self.dock_zone, text="🥤 ColaNet", width=104, height=32,
+                      corner_radius=16, fg_color=VERRE_ACTIF,
+                      hover_color=VERRE_SURVOL, text_color=VERRE_ACTIF_TEXTE,
+                      font=(FONT, 10, "bold"),
+                      command=lambda: (self.deiconify(), self.lift(),
+                                       self.focus_force())).pack(
+                          side="left", padx=3, pady=6)
+        for cle, proc in list(self._fenetres_ouvertes.items()):
+            if proc.poll() is not None:
+                continue
+            cadre = ctk.CTkFrame(self.dock_zone, fg_color="transparent")
+            cadre.pack(side="left", padx=3, pady=6)
+            ctk.CTkButton(cadre, text=f"⧉ {FENETRES_PAGES[cle][0]}",
+                          width=138, height=32, corner_radius=16,
+                          fg_color=VERRE_FOND, hover_color=VERRE_SURVOL,
+                          text_color=FG, border_width=1,
+                          border_color=ACCENT, font=(FONT, 10, "bold"),
+                          command=lambda k=cle: self._focus_fenetre(k)).pack(side="left")
+            ctk.CTkButton(cadre, text="✕", width=30, height=32,
+                          corner_radius=16, fg_color=VERRE_FOND,
+                          hover_color=ACCENT, text_color=MUTED,
+                          font=(FONT, 10, "bold"),
+                          command=lambda k=cle: self._fermer_fenetre(k)).pack(
+                              side="left", padx=(2, 0))
+        if getattr(self, "_page_fenetre", None):
+            cle = self._page_fenetre
+            ctk.CTkButton(self.dock_zone,
+                          text=f"⧉ {FENETRES_PAGES[cle][0]} · cette fenêtre",
+                          width=196, height=32, corner_radius=16,
+                          fg_color=VERRE_FOND, hover_color=VERRE_SURVOL,
+                          text_color=FG, border_width=1,
+                          border_color=ACCENT, font=(FONT, 10, "bold"),
+                          command=lambda: (self.deiconify(), self.lift(),
+                                           self.focus_force())).pack(
+                              side="left", padx=3, pady=6)
+        # Fenêtres ouvertes par un autre ColaNet (verrou inter-processus) :
+        # visibles dans le dock, clic = focus seulement, pas de doublon.
+        for cle in FENETRES_PAGES:
+            if cle in self._fenetres_ouvertes:
+                continue
+            if cle == getattr(self, "_page_fenetre", None):
+                continue
+            if _fenetre_etat(cle) is None:
+                continue
+            ctk.CTkButton(self.dock_zone,
+                          text=f"⧉ {FENETRES_PAGES[cle][0]} · ouverte",
+                          width=168, height=32, corner_radius=16,
+                          fg_color=VERRE_FOND, hover_color=VERRE_SURVOL,
+                          text_color=FG, border_width=1,
+                          border_color=ACCENT, font=(FONT, 10, "bold"),
+                          command=lambda k=cle: self._focus_fenetre(k)).pack(
+                              side="left", padx=3, pady=6)
+        if not self._fenetres_connues():
+            ctk.CTkLabel(self.dock_zone, text="aucune fenêtre séparée ouverte",
+                         text_color=MUTED, font=(FONT, 9)).pack(side="left", padx=8)
+        self._maj_bouton_fenetre()
+
+    def _fenetres_connues(self):
+        """Pages dont une fenêtre séparée est ouverte (ce processus ou un
+        autre, via le verrou inter-processus)."""
+        connues = {k for k, p in self._fenetres_ouvertes.items()
+                   if p.poll() is None}
+        for cle in FENETRES_PAGES:
+            if _fenetre_etat(cle) is not None:
+                connues.add(cle)
+        return connues
+
+    def _maj_bouton_fenetre(self):
+        """Bouton « Ouvrir en fenêtre » : désactivé + état « déjà ouverte »
+        quand la page affichée a déjà sa fenêtre séparée (ou quand on est
+        soi-même cette fenêtre). Le clic ne peut donc pas créer de doublon ;
+        le focus passe par le dock / clic droit menu."""
+        bouton = getattr(self, "btn_fenetre", None)
+        if bouton is None:
+            return
+        cle = getattr(self, "_page_current", None) or "analyse"
+        deja = (cle == getattr(self, "_page_fenetre", None)
+                or cle in self._fenetres_connues())
+        try:
+            if deja:
+                bouton.configure(text="⧉  Fenêtre déjà ouverte",
+                                 state="disabled", fg_color=VERRE_BARRE,
+                                 hover_color=VERRE_BARRE)
+            else:
+                bouton.configure(text="⧉  Ouvrir en fenêtre",
+                                 state="normal", fg_color=VERRE_ACTIF,
+                                 hover_color=VERRE_SURVOL)
+        except tk.TclError:
+            pass
+
+    def _dock_poll(self):
+        for cle, proc in list(self._fenetres_ouvertes.items()):
+            if proc.poll() is not None:
+                # Enfant terminé (fermé, tué via le dock ou crash) : on
+                # libère son verrou pour pouvoir rouvrir la page.
+                _fenetre_liberer(cle, self._fenetres_jetons.pop(cle, None))
+                self._fenetres_fermeture.pop(cle, None)
+                del self._fenetres_ouvertes[cle]
+            elif cle in self._fenetres_fermeture and \
+                    time.monotonic() - self._fenetres_fermeture[cle] > 3:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        etat = frozenset(self._fenetres_connues())
+        if etat != getattr(self, "_fenetres_etat_cache", None):
+            self._fenetres_etat_cache = etat
+            self._maj_dock()
+        else:
+            self._maj_bouton_fenetre()
+        self.after(1200, self._dock_poll)
+
+    def _focus_fenetre(self, cle):
+        """Remet la fenêtre séparée au premier plan (Windows), sinon toast.
+        Ne crée jamais de nouvelle fenêtre."""
+        if _fenetre_focus_titre(cle):
+            return True
+        self._toast(f"Fenêtre {FENETRES_PAGES[cle][0]} déjà ouverte — "
+                    "clique son icône dans la barre des tâches Windows.")
+        return False
+
+    def _fermer_fenetre(self, cle):
+        proc = self._fenetres_ouvertes.get(cle)
+        if proc is not None and proc.poll() is None:
+            self._fenetres_fermeture[cle] = time.monotonic()
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            # Le verrou n'est libéré qu'à la mort réelle de l'enfant
+            # (_dock_poll) : impossible de rouvrir pendant la fermeture.
+        self._fenetres_etat_cache = None
+        self._maj_dock()
+
+    def _ouvrir_fenetre(self, cle):
+        """Ouvre la page dans une vraie fenêtre séparée. Si elle est déjà
+        ouverte (par ce ColaNet, un autre, ou soi-même), impossible d'en
+        créer une deuxième : on la remet seulement au premier plan."""
+        if cle not in FENETRES_PAGES:
+            return
+        if cle == getattr(self, "_page_fenetre", None):
+            self.deiconify()
+            self.lift()
+            self.focus_force()
+            self._toast(f"Fenêtre {FENETRES_PAGES[cle][0]} déjà ouverte — "
+                        "c'est celle-ci.")
+            return
+        proc = self._fenetres_ouvertes.get(cle)
+        if proc is not None and proc.poll() is None:
+            self._focus_fenetre(cle)
+            return
+        # Verrou inter-processus : réservation atomique AVANT de lancer
+        # l'enfant, donc deux clics / deux ColaNet ne peuvent pas gagner
+        # en même temps.
+        jeton, existant = _fenetre_reserver(cle)
+        if jeton is None:
+            self._focus_fenetre(cle)
+            self._fenetres_etat_cache = None
+            self._maj_dock()
+            return
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable, "--fenetre", cle,
+                   "--fenetre-jeton", jeton]
+        else:
+            cmd = [sys.executable, os.path.abspath(__file__),
+                   "--fenetre", cle, "--fenetre-jeton", jeton]
+        try:
+            kwargs = {}
+            if sys.platform == "win32":
+                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            proc = subprocess.Popen(cmd, **kwargs)
+        except Exception as exc:
+            _fenetre_liberer(cle, jeton)
+            self._toast(f"Impossible d'ouvrir la fenêtre : {exc}")
+            return
+        self._fenetres_ouvertes[cle] = proc
+        self._fenetres_jetons[cle] = jeton
+        self._fenetres_etat_cache = None
+        self._maj_dock()
+        self._toast(f"🪟 {FENETRES_PAGES[cle][0]} ouvert en fenêtre séparée.")
+
     def _nav(self, cle):
         titres = {
             "analyse": ("Dashboard", "Vue d'ensemble de votre réseau"),
@@ -20277,6 +33575,7 @@ class App(ctk.CTk):
             "fiche": ("Fiche appareil", "Informations détaillées sur un équipement"),
             "facade": ("Façade publique", "Contrôles DNS, RDAP et TLS"),
             "site": ("Scanner site web", "En ligne, DNS, SSL, ports et sécurité d'un site"),
+            "uabea": ("UABEA Unity", "Éditeur Unity intégré : bundles et assets"),
             "plan": ("Carte réseau", "Visualisation des équipements locaux"),
             "monde": ("Carte du monde", "Localisation géographique des adresses publiques"),
             "wifi": ("Wi-Fi à proximité", "Réseaux sans fil détectés"),
@@ -20292,7 +33591,7 @@ class App(ctk.CTk):
         pages = {
             "analyse": self.page_analyse, "appareils": self.page_appareils,
             "vulns": self.page_vulns, "fiche": self.page_fiche, "site": self.page_site,
-            "facade": self.page_facade, "plan": self.page_plan,
+            "facade": self.page_facade, "uabea": self.page_uabea, "plan": self.page_plan,
             "monde": self.page_monde, "wifi": self.page_wifi,
             "terminal": self.page_terminal, "vnc": self.page_vnc,
             "capture": self.page_capture, "bluetooth": self.page_bluetooth,
@@ -20336,6 +33635,7 @@ class App(ctk.CTk):
             order = list(pages).index(cle) - list(pages).index(previous_key)
             self._transition_page(previous_page, new_page, 1 if order >= 0 else -1)
         self._page_current = cle
+        self._maj_bouton_fenetre()
 
         for nom, button in self.nav_btns.items():
             actif = nom == cle
@@ -20725,7 +34025,7 @@ class App(ctk.CTk):
             self._last_refresh = time.time()
             self._maj_stats()
             self._refresh_ports()
-        self.after(80 if (self.scanning or self._dirty) else 1000, self._poll)
+        self.after(80 if (self.scanning or self._dirty) else 1500, self._poll)
 
     def _termine(self):
         self.scanning = False
@@ -20758,6 +34058,8 @@ class App(ctk.CTk):
         self._sort("risk")
         self._render_plan()
         self._render_vulns()
+        self._toast("Analyse terminée" if not interrompu else "Analyse interrompue",
+                    "✓" if not interrompu else "■")
         self.status.set(("Analyse interrompue" if interrompu else "Analyse terminée")
                         + f" · {len(self.results)} constat(s) · {len(self.vivants)} appareil(s)"
                         + f" · {duree:.1f} s")
@@ -21408,6 +34710,8 @@ class App(ctk.CTk):
                 onglet["ferme"] = True
                 self._term_stop(onglet, silencieux=True)
         sauve_cache_oui()
+        _fenetre_liberer(getattr(self, "_page_fenetre", None),
+                         getattr(self, "_fenetre_jeton", None))
         self.destroy()
 
 
@@ -21445,7 +34749,39 @@ if __name__ == "__main__":
         except Exception:
             pass
     try:
-        App().mainloop()
+        _page = None
+        _jeton = None
+        if "--fenetre" in sys.argv:
+            _i = sys.argv.index("--fenetre")
+            if _i + 1 < len(sys.argv):
+                _page = sys.argv[_i + 1]
+        if "--fenetre-jeton" in sys.argv:
+            _i = sys.argv.index("--fenetre-jeton")
+            if _i + 1 < len(sys.argv):
+                _jeton = sys.argv[_i + 1]
+        if _page in FENETRES_PAGES:
+            # Dernier rempart anti-doublon : même lancé à la main, un
+            # deuxième processus pour la même page se referme aussitôt
+            # après avoir remis la fenêtre existante au premier plan.
+            _jeton = _fenetre_adopter(_page, _jeton)
+            if _jeton is None:
+                _fenetre_focus_titre(_page)
+                raise SystemExit(0)
+            def _fermer_proprement(_sig, _cadre):
+                _fenetre_liberer(_page, _jeton)
+                raise SystemExit(0)
+            try:
+                signal.signal(signal.SIGTERM, _fermer_proprement)
+            except (ValueError, OSError, AttributeError):
+                pass
+        try:
+            _app = App(page_fenetre=_page, fenetre_jeton=_jeton)
+            _journal_demarrage("mainloop démarrée")
+            _app.after(3000, lambda: _journal_demarrage(
+                "réactif après 3 s (UI libre)"))
+            _app.mainloop()
+        finally:
+            _fenetre_liberer(_page, _jeton)
     except Exception:
         _rapporte(*sys.exc_info())
         raise

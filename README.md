@@ -10,14 +10,14 @@
 
 ColaNet répond à tout ça, simplement, sans ligne de commande et sans jargon — sur **PC, Android et iPhone**.
 
-[![Version](https://img.shields.io/badge/version-1.2.1-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.1)
-[![PC](https://img.shields.io/badge/PC-1.2.1%20Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.1)
+[![Version](https://img.shields.io/badge/version-1.3.0-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.3.0)
+[![PC](https://img.shields.io/badge/PC-1.3.0%20Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.3.0)
 [![Android](https://img.shields.io/badge/Android-APK%201.2.0-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0)
 [![iPhone](https://img.shields.io/badge/iPhone-IPA%200.0.2%20exp%C3%A9rimental-111114?style=for-the-badge&logo=apple)](#-iphone--ipa-002-expérimental)
 [![Gratuit](https://img.shields.io/badge/Gratuit-sans%20compte-22c55e?style=for-the-badge)](https://github.com/coladee1/ColaNet)
 
-[⬇️ **Télécharger la V1.2.1**](https://github.com/coladee1/ColaNet/releases/tag/V1.2.1) ·
-[🖥️ PC](#-pc--121) · [📱 Android](#-android--120) · [🍎 iPhone](#-iphone--ipa-002-expérimental) ·
+[⬇️ **Télécharger la V1.3.0**](https://github.com/coladee1/ColaNet/releases/tag/V1.3.0) ·
+[🖥️ PC](#-pc--130) · [📱 Android](#-android--120) · [🍎 iPhone](#-iphone--ipa-002-expérimental) ·
 [⚖️ Comparer](#-pc-android-iphone--qui-fait-quoi) · [🔒 Sécurité](#-sécurité-et-bon-usage) · [❓ FAQ](#-questions-fréquentes)
 
 </div>
@@ -43,11 +43,12 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 | | 🖥️ PC | 📱 Android | 🍎 iPhone |
 |---|---|---|---|
-| **Version** | **1.2.1** | **1.2.0** | **0.0.2** 🚧 expérimental |
+| **Version** | **1.3.0** | **1.2.0** | **0.0.2** 🚧 expérimental |
 | **Système** | Windows / Linux | Android | iOS 16+ (iPhone / iPad) |
 | **Installation** | `ColaNet.exe` ou Python | `ColaNetMobile.apk` directe | IPA à signer |
 | **Audit du réseau** | ✅ Complet | ✅ Appareils + carte bulles | ✅ Analyse locale |
 | **Scanner de site web** | ✅ Terminal, score /100, PDF magazine | 👀 Vérifier un site | 👀 Vérifier un site |
+| **UABEA Unity** | ✅ Éditeur Unity intégré | ❌ | ❌ |
 | **Limiteur** | ✅ Limiter / bloquer (admin) | 👀 Débit + données par app | ❌ Interdit par iOS |
 | **Capture** | ✅ Sans admin (repli direct) | ✅ Intégrée, export `.pcap` | ❌ |
 | **Bureau VNC** | ✅ Chiffré VeNCrypt | ❌ | ❌ |
@@ -59,9 +60,26 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 ---
 
-## 🖥️ PC — 1.2.1
+## 🖥️ PC — 1.3.0
 
-### 🌐 Nouveau : Scanner de site web
+### 🧊 Nouveau : UABEA Unity intégré
+
+- **Éditeur Unity recréé dans ColaNet**, sans outil externe : ouvre `data.unity3d`, les **levels** (`level0`, `level1`…), `sharedassets` et `resources`
+- **Workspace Explorer, Hierarchy, Inspector, Previewer** façon UABEANext, panneaux **redimensionnables**, menus **File / View / Tools** avec raccourcis
+- **Scripts visibles et modifiables** : vrais noms de champs (assemblies `Managed` ou métadonnées IL2CPP), **Edit Data** JSON coloré, ajouter/retirer un script, ajouter **ton propre script .cs**
+- **Créer et supprimer des objets comme Unity** : Cube, Sphere, Capsule, Cylinder, Plane, Quad, Empty, Light, Camera, Text — touche **Suppr**, **Ctrl+Z** pour annuler
+- **Modèle 3D réel** de l'objet cliqué dans le Previewer : orbite à la souris, zoom molette, matériau et texture quand décodables
+- **Textures/sprites** en aperçu + export **PNG**, **sons** exportables, recherche dans tous les levels, comparaison de levels, **backup automatique**
+- Chargement **lazy** des gros `data.unity3d` : seul le premier level charge, les autres à la demande, aucun chargement automatique au démarrage
+- Sauvegarde en **copie** (Ctrl+S) : l'original n'est jamais écrasé sans confirmation
+
+### ✨ Smooth, fenêtres multiples et palette Ctrl+K
+
+- **Palette de commandes Ctrl+K**, actions rapides sur le Dashboard, **Copier résumé** en 1 clic, notifications toast
+- Réglage **Animations Éco / Équilibré / Ultra smooth**, compteurs et anneau de risques animés, démarrage anti-freeze (pages construites au clic)
+- **Fenêtres multiples façon Windows** : chaque page en vraie fenêtre séparée, sans doublon, barre des tâches ColaNet
+
+### 🌐 Scanner de site web
 - Interface **terminal** aux couleurs du **thème actif** : gros bouton circulaire **LANCER LE SCAN**, grille des ports, journal du terminal, historique des scans
 - Statut clair : **En ligne**, **Partiel** (le DNS ou l'hôte répond, mais pas de site web — normal pour une box ou un équipement) ou **Hors ligne**
 - **12 ports courants** testés en parallèle : FTP, SSH, SMTP, DNS, HTTP, POP3, IMAP, HTTPS, IMAPS, POP3S, HTTP/HTTPS alternatifs
@@ -73,7 +91,7 @@ Conçu par **cola**, codé avec **Coca** 🥤
 - **PDF magazine 4 pages** aux couleurs du thème (couverture, score, ports, SSL, DNS, conseils) + export **JSON**
 - Sites **publics ou à toi / autorisés uniquement**, confirmation pour une adresse locale ou privée
 
-### 🛠️ Corrections de la 1.2.1
+### 🛠️ Corrections incluses
 - Statut **Partiel** au lieu de « Hors ligne » quand le DNS ou un port répond sans site web, score recalculé et cohérent
 - Journal du terminal plus coupé, texte du gros bouton rentré dans l'anneau, icônes de statut lisibles partout
 - Optimisation PC incluse : démarrage plus rapide, faible consommation au repos, interface non bloquée pendant les scans
@@ -175,7 +193,7 @@ L'IPA n'est **pas signée** : iOS refuse de l'installer telle quelle (« intégr
 ## ⬇️ Installation
 
 ### 🖥️ PC — Windows
-1. Télécharge **`ColaNet.exe`** depuis la [release V1.2.1](https://github.com/coladee1/ColaNet/releases/tag/V1.2.1).
+1. Télécharge **`ColaNet.exe`** depuis la [release V1.3.0](https://github.com/coladee1/ColaNet/releases/tag/V1.3.0).
 2. Lance-le. Pour limiter/bloquer dans le Limiteur, lance-le en **administrateur**.
 
 ### 🐍 PC — depuis le code
@@ -236,7 +254,7 @@ Projet personnel de **cola**, partagé gratuitement. Utilise-le sur ton réseau,
 
 🥤 **ColaNet — Ton réseau, en un coup d'œil.**
 
-PC 1.2.1 · Android 1.2.0 · iPhone 0.0.2 expérimental
+PC 1.3.0 · Android 1.2.0 · iPhone 0.0.2 expérimental
 
 Merci de tester, et bon audit !
 
