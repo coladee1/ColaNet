@@ -507,6 +507,79 @@ data class ScannerSiteResultat(
     val ports: Map<Int, Boolean>, val ssl: String, val entetes: Map<String, Boolean>,
     val serveur: String)
 
+class UabeaPreviewVue(ctx: Context, val activite: MainActivity, val go: UObjet, val sf: USf) : View(ctx) {
+    private var angleX = -0.5f; private var angleY = 0.7f; private var zoom = 1f
+    private var dernierX = 0f; private var dernierY = 0f; private var derniereDistance = 0f
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { dernierX = event.x; dernierY = event.y }
+            MotionEvent.ACTION_MOVE -> {
+                if (event.pointerCount >= 2) {
+                    val dx = event.getX(0) - event.getX(1); val dy = event.getY(0) - event.getY(1)
+                    val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+                    if (derniereDistance > 0) zoom = (zoom * dist / derniereDistance).coerceIn(0.3f, 4f)
+                    derniereDistance = dist
+                } else {
+                    angleY += (event.x - dernierX) * 0.01f
+                    angleX = (angleX + (event.y - dernierY) * 0.01f).coerceIn(-1.4f, 1.4f)
+                    dernierX = event.x; dernierY = event.y
+                }
+                invalidate()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { derniereDistance = 0f; performClick() }
+        }
+        return true
+    }
+    override fun performClick(): Boolean { super.performClick(); return true }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val accent = activite.accentInt()
+        canvas.drawColor(Color.parseColor("#0b84c4"))
+        val pinceau = Paint(Paint.ANTI_ALIAS_FLAG)
+        // grille sol
+        pinceau.color = Color.argb(90, 255, 255, 255); pinceau.strokeWidth = 2f
+        fun projeter(x: Float, y: Float, z: Float): Pair<Float, Float> {
+            val cy = kotlin.math.cos(angleY); val sy = kotlin.math.sin(angleY)
+            val cx = kotlin.math.cos(angleX); val sx = kotlin.math.sin(angleX)
+            val x1 = x * cy - z * sy; val z1 = x * sy + z * cy
+            val y1 = y * cx - z1 * sx; val z2 = y * sx + z1 * cx
+            val echelle = minOf(width, height) * 0.34f * zoom / (1f + z2 * 0.08f)
+            return width / 2f + x1 * echelle to height / 2f - y1 * echelle
+        }
+        for (i in -4..4) {
+            val a = projeter(i.toFloat(), -1f, -4f); val b = projeter(i.toFloat(), -1f, 4f)
+            canvas.drawLine(a.first, a.second, b.first, b.second, pinceau)
+            val c = projeter(-4f, -1f, i.toFloat()); val d = projeter(4f, -1f, i.toFloat())
+            canvas.drawLine(c.first, c.second, d.first, d.second, pinceau)
+        }
+        // cube filaire ombré de l'objet + enfants en points
+        val sommets = listOf(
+            Triple(-1f, -1f, -1f), Triple(1f, -1f, -1f), Triple(1f, 1f, -1f), Triple(-1f, 1f, -1f),
+            Triple(-1f, -1f, 1f), Triple(1f, -1f, 1f), Triple(1f, 1f, 1f), Triple(-1f, 1f, 1f))
+        val faces = listOf(listOf(0, 1, 2, 3), listOf(4, 5, 6, 7), listOf(0, 1, 5, 4),
+            listOf(2, 3, 7, 6), listOf(1, 2, 6, 5), listOf(0, 3, 7, 4))
+        val projetes = sommets.map { projeter(it.first, it.second, it.third) }
+        faces.forEachIndexed { i, face ->
+            val chemin = Path()
+            face.forEachIndexed { j, idx ->
+                val p = projetes[idx]
+                if (j == 0) chemin.moveTo(p.first, p.second) else chemin.lineTo(p.first, p.second)
+            }
+            chemin.close()
+            pinceau.style = Paint.Style.FILL
+            pinceau.color = avecAlpha(if (i % 2 == 0) accent else assombrirCouleur(accent, 0.35f), 190)
+            canvas.drawPath(chemin, pinceau)
+            pinceau.style = Paint.Style.STROKE; pinceau.color = Color.WHITE; pinceau.strokeWidth = 3f
+            canvas.drawPath(chemin, pinceau)
+        }
+        pinceau.style = Paint.Style.FILL; pinceau.color = Color.WHITE
+        pinceau.textSize = 34f; pinceau.typeface = Typeface.DEFAULT_BOLD; pinceau.textAlign = Paint.Align.CENTER
+        canvas.drawText(uNomAffiche(sf, go), width / 2f, 52f, pinceau)
+        pinceau.textSize = 26f; pinceau.typeface = Typeface.DEFAULT
+        canvas.drawText("drag = orbit · pinch = zoom", width / 2f, height - 28f, pinceau)
+    }
+}
+
 class MainActivity : Activity() {
     companion object {
         val PORTS = linkedMapOf(
@@ -567,6 +640,16 @@ class MainActivity : Activity() {
     private var scannerResultat: ScannerSiteResultat? = null
     private var scannerJournal = mutableListOf<String>()
     private var captureFichier = ""
+    // UABEA Unity mobile
+    private var uabeaModele: UModele? = null
+    private var uabeaFichier = ""
+    private var uabeaSelection: UObjet? = null
+    private var uabeaVue = "hierarchie"
+    private var uabeaRecherche = ""
+    private var uabeaStatut = "Ouvre un data.unity3d, un level ou un .assets de ton jeu."
+    private var uabeaEnCours = false
+    private var uabeaLimite = 200
+    private var uabeaOuverts = mutableSetOf<Long>()
 
 
     fun accent() = accents[accentIndex]
@@ -836,6 +919,7 @@ class MainActivity : Activity() {
             "capture" to ("Capture" to "Domaines et trafic en direct"),
             "internet" to ("Internet" to "Vitesse, ping, Wi-Fi, qui consomme"),
             "scanner" to ("Scanner site web" to "En ligne, DNS, SSL, ports et sécurité d'un site"),
+            "uabea" to ("UABEA Unity" to "Éditeur Unity intégré : bundles, levels, scripts"),
             "stats" to ("Statistiques" to "Suivez les performances de votre réseau."),
             "historique" to ("Historique" to "Consommation et présence, jour par jour"),
             "plus" to ("Réglages" to "Thèmes, Wi-Fi et réglages"))
@@ -880,7 +964,7 @@ class MainActivity : Activity() {
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
             "carte" -> pageCarte(); "securite" -> pageSecurite()
-            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "scanner" -> pageScannerSite(); "stats" -> pageStats(); "historique" -> pageHistorique(); else -> pagePlus()
+            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "scanner" -> pageScannerSite(); "uabea" -> pageUabea(); "stats" -> pageStats(); "historique" -> pageHistorique(); else -> pagePlus()
         }
         appliquerPression(contenu)
         if (changementPage) animerEntreePage(sens)
@@ -908,7 +992,8 @@ class MainActivity : Activity() {
             arrayOf("🔵", "Bluetooth", "Appareils autour", "bluetooth"),
             arrayOf("🌐", "Internet", "Vitesse, ping, Wi-Fi", "internet"),
             arrayOf("📱", "Appareils", "Qui est connecté", "appareils"),
-            arrayOf("🌐", "Scanner site", "Ports, SSL, DNS, score", "scanner"))
+            arrayOf("🌐", "Scanner site", "Ports, SSL, DNS, score", "scanner"),
+            arrayOf("🧊", "UABEA Unity", "data.unity3d, levels, scripts", "uabea"))
         fonctions.chunked(2).forEach { paire ->
             val ligne = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1034,7 +1119,9 @@ class MainActivity : Activity() {
                 "Gérer", "1", "appareils"),
             arrayOf("🌐", "Scanner site", "Ports, SSL, DNS et score d'un site",
                 scannerResultat?.let { "${it.score}/100" } ?: "Scanner",
-                if (scannerResultat != null) "1" else "0", "scanner"))
+                if (scannerResultat != null) "1" else "0", "scanner"),
+            arrayOf("🧊", "UABEA Unity", "Ouvrir data.unity3d, levels et scripts",
+                if (uabeaModele != null) "Ouvert" else "Ouvrir", "1", "uabea"))
         fonctions.chunked(2).forEach { paire ->
             val rang = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) } }
@@ -1971,6 +2058,7 @@ class MainActivity : Activity() {
             else statut.text = "Capture refusée : Android demande ton autorisation VPN."
             return
         }
+        if (requestCode in 4301..4304) { uabeaResultatFichier(requestCode, resultCode, data); return }
         if (requestCode != 4242 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         captureFichier = uri.lastPathSegment ?: "capture.pcap"
@@ -2117,7 +2205,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.2.0 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.3.0 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3088,7 +3176,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.2.0 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.3.0 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3310,4 +3398,517 @@ class MainActivity : Activity() {
             runOnUiThread { debitTexte = texte; statut.text = texte; afficher() }
         }
     }
+    // ── UABEA Unity mobile (comme PC, noir pur + thème) ──
+    private fun uabeaSf(): USf? = uabeaModele?.fichiers?.get(uabeaFichier)
+    private fun uabeaOuvrirChoix() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+        }
+        startActivityForResult(intent, 4301)
+    }
+    private fun uabeaResultatFichier(code: Int, resultat: Int, data: Intent?) {
+        if (resultat != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (code) {
+            4301 -> {
+                uabeaEnCours = true; uabeaStatut = "⏳ Lecture du fichier Unity…"; page = "uabea"; afficher()
+                thread {
+                    try {
+                        val nom = uri.lastPathSegment?.substringAfterLast('/') ?: "data.unity3d"
+                        val octets = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw UabeaErreur("lecture impossible")
+                        if (octets.size > 400 * 1024 * 1024) throw UabeaErreur("fichier trop gros pour le téléphone (${octets.size / 1048576} Mo)")
+                        val modele = uOuvrir(nom, octets)
+                        runOnUiThread {
+                            uabeaModele = modele
+                            uabeaFichier = modele.fichiers.keys.firstOrNull { it.lowercase().startsWith("level") }
+                                ?: modele.fichiers.keys.firstOrNull() ?: ""
+                            uabeaSelection = null; uabeaOuverts.clear(); uabeaLimite = 200
+                            val sf = uabeaSf()
+                            uabeaStatut = "✅ $nom ouvert · ${modele.nomsFichiers().size} fichier(s) interne(s)" +
+                                if (sf != null) " · ${sf.objets.size} assets dans $uabeaFichier" else ""
+                            uabeaEnCours = false; statut.text = uabeaStatut; afficher()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            uabeaEnCours = false
+                            uabeaStatut = "⛔ Impossible d'ouvrir : ${e.message}"
+                            statut.text = uabeaStatut; afficher()
+                        }
+                    }
+                }
+            }
+            4302 -> {
+                val modele = uabeaModele ?: return
+                uabeaEnCours = true; uabeaStatut = "⏳ Sauvegarde de la copie…"; afficher()
+                thread {
+                    try {
+                        val octets = modele.sauver()
+                        contentResolver.openOutputStream(uri)?.use { it.write(octets) }
+                            ?: throw UabeaErreur("écriture impossible")
+                        runOnUiThread {
+                            uabeaEnCours = false; modele.modifie = false
+                            uabeaStatut = "✅ Copie sauvegardée (${octets.size / 1024} Ko). Original non touché."
+                            statut.text = uabeaStatut; Toast.makeText(this, uabeaStatut, Toast.LENGTH_LONG).show(); afficher()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { uabeaEnCours = false; uabeaStatut = "⛔ Sauvegarde impossible : ${e.message}"; afficher() }
+                    }
+                }
+            }
+            4303 -> {
+                val sf = uabeaSf() ?: return; val sel = uabeaSelection ?: return
+                thread {
+                    try {
+                        val octets = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw UabeaErreur("lecture impossible")
+                        runOnUiThread {
+                            sel.payload = octets; sel.modifie = true; sel.champs = null
+                            uabeaModele?.modifie = true
+                            uabeaStatut = "✅ Asset importé (${octets.size} octets) — Sauvegarder copie pour écrire."
+                            afficher()
+                        }
+                    } catch (e: Exception) { runOnUiThread { uabeaStatut = "⛔ Import impossible : ${e.message}"; afficher() } }
+                }
+            }
+            4304 -> {
+                val sel = uabeaSelection ?: return
+                thread {
+                    try {
+                        contentResolver.openOutputStream(uri)?.use { it.write(sel.payload) }
+                            ?: throw UabeaErreur("écriture impossible")
+                        runOnUiThread { uabeaStatut = "✅ Asset exporté (${sel.payload.size} octets)."; afficher() }
+                    } catch (e: Exception) { runOnUiThread { uabeaStatut = "⛔ Export impossible : ${e.message}"; afficher() } }
+                }
+            }
+        }
+    }
+    private fun uabeaBouton(t: String, principal: Boolean = false, action: () -> Unit): Button =
+        bouton(if (principal && !t.contains("▶")) "▶ $t" else t, action)
+    private fun uabeaLigne(icone: String, titre: String, sous: String, actif: Boolean, action: () -> Unit): LinearLayout {
+        val l = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(if (actif) accentSombre() else Color.parseColor("#0a0a0c")); cornerRadius = 40f
+                setStroke(dp(1), if (actif) accentInt() else Color.parseColor("#26262e")) }
+            setPadding(dp(14), dp(12), dp(14), dp(12)); isClickable = true
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            setOnClickListener { action() }
+        }
+        l.addView(texte(icone, 20f, accentClairHex(), true).apply {
+            gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)) })
+        val textes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        textes.addView(texte(titre, 16f, "#ffffff", true))
+        if (sous.isNotEmpty()) textes.addView(texte(sous, 12f, "#a8a8b3"))
+        l.addView(textes)
+        l.addView(texte("›", 24f, accentClairHex(), true))
+        return l
+    }
+    private fun pageUabea() {
+        contenu.addView(accesFonctions())
+        val modele = uabeaModele
+        val c = carteTerminal("")
+        c.addView(texteMono("🧊 UABEA UNITY", 24f, accentClairHex(), true))
+        c.addView(texteMono("Workspace · Hierarchy · Inspector · Previewer\nFichiers de ton jeu uniquement. Original jamais écrasé : sauvegarde en copie.",
+            13f, "#c9c9d1").apply { setPadding(0, dp(6), 0, dp(12)) })
+        c.addView(texteMono(uabeaStatut, 13f, if (uabeaStatut.startsWith("⛔")) "#ff8a1e" else accentClairHex(), true)
+            .apply { setPadding(0, 0, 0, dp(12)) })
+        val ligneBtn = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        ligneBtn.addView(uabeaBouton("📂 Ouvrir", true) { uabeaOuvrirChoix() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(64), 1f).apply { rightMargin = dp(6) } })
+        ligneBtn.addView(uabeaBouton("💾 Sauvegarder copie") {
+            if (modele == null) { uabeaStatut = "Ouvre d'abord un fichier Unity."; afficher(); return@uabeaBouton }
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, modele.nomSource.substringBeforeLast('.') + "_modifie." +
+                    modele.nomSource.substringAfterLast('.', "unity3d"))
+            }
+            startActivityForResult(intent, 4302)
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(64), 1.4f).apply { leftMargin = dp(6) } })
+        c.addView(ligneBtn)
+        if (modele != null) {
+            c.addView(texteMono("📦 ${modele.nomSource}" + if (modele.modifie) " · ● modifié" else "",
+                13f, "#ffffff", true).apply { setPadding(0, dp(12), 0, dp(4)) })
+            // Workspace Explorer : fichiers internes / levels
+            c.addView(texteMono("WORKSPACE EXPLORER", 12f, accentClairHex(), true).apply { setPadding(0, dp(8), 0, dp(8)) })
+            val defile = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+            val rangee = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (nom in modele.nomsFichiers()) {
+                val charge = modele.fichiers.containsKey(nom)
+                val erreur = modele.erreurs[nom]
+                val libelle = when {
+                    erreur != null -> "■ $nom"
+                    modele.estRessource(nom) -> "▫ $nom"
+                    charge -> nom
+                    else -> "⏳ $nom"
+                }
+                rangee.addView(texte(libelle, 13f, if (nom == uabeaFichier) hex(texteSurAccent()) else "#ffffff", true).apply {
+                    background = GradientDrawable().apply {
+                        setColor(if (nom == uabeaFichier) accentInt() else Color.parseColor("#111114")); cornerRadius = 999f
+                        setStroke(dp(1), accentInt()) }
+                    setPadding(dp(14), dp(10), dp(14), dp(10)); isClickable = true
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
+                    setOnClickListener {
+                        if (modele.estRessource(nom)) { uabeaStatut = "$nom : ressource (.resS), pas un level."; afficher(); return@setOnClickListener }
+                        if (erreur != null) { uabeaStatut = "■ $nom illisible : $erreur"; afficher(); return@setOnClickListener }
+                        uabeaEnCours = true; uabeaStatut = "⏳ Chargement de $nom…"; afficher()
+                        thread {
+                            val sf = modele.charger(nom); modele.annoterScripts()
+                            runOnUiThread {
+                                uabeaEnCours = false
+                                if (sf != null) { uabeaFichier = nom; uabeaSelection = null; uabeaLimite = 200
+                                    uabeaStatut = "✅ $nom · ${sf.objets.size} assets · Unity ${sf.unityVersion}" }
+                                else uabeaStatut = "■ $nom illisible : ${modele.erreurs[nom]}"
+                                afficher()
+                            }
+                        }
+                    }
+                })
+            }
+            defile.addView(rangee); c.addView(defile)
+            val ligne2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) } }
+            ligne2.addView(uabeaBouton("Load all") {
+                uabeaEnCours = true; uabeaStatut = "⏳ Chargement de tous les levels…"; afficher()
+                thread { modele.chargerTout(); runOnUiThread { uabeaEnCours = false
+                    uabeaStatut = "✅ ${modele.fichiers.size} fichier(s) chargé(s)"; afficher() } }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(6) } })
+            ligne2.addView(uabeaBouton("🧊 Créer un objet") { uabeaDialogueCreer() }
+                .apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1.2f).apply { leftMargin = dp(6) } })
+            c.addView(ligne2)
+        }
+        contenu.addView(c)
+        if (modele == null) {
+            val aide = carteTerminal("")
+            aide.addView(texteMono("Comment ça marche", 18f, "#ffffff", true))
+            aide.addView(texteMono("1. 📂 Ouvrir → choisis data.unity3d (ou level0 / .assets)\n2. Touche un level en haut\n3. Hierarchy : touche un objet → Inspector\n4. Modifie, crée un Cube, ajoute un script\n5. 💾 Sauvegarder copie",
+                14f, "#c9c9d1").apply { setPadding(0, dp(10), 0, 0) })
+            contenu.addView(aide)
+            return
+        }
+        val sf = uabeaSf()
+        if (sf == null) {
+            contenu.addView(carteTerminal("").apply {
+                addView(texteMono("Touche un level dans le Workspace pour l'ouvrir.", 14f, "#c9c9d1")) })
+            return
+        }
+        // Recherche + vues
+        val cRecherche = carteTerminal("")
+        val champ = EditText(this).apply {
+            setText(uabeaRecherche); hint = "Rechercher un objet, un script, un PathID…"
+            textSize = 16f; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); setSingleLine(true)
+            background = GradientDrawable().apply { setColor(Color.parseColor("#0a0a0c")); cornerRadius = 36f; setStroke(dp(1), accentInt()) }
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        cRecherche.addView(champ)
+        val vues = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
+        for ((cle, libelle) in listOf("hierarchie" to "🌳 Hierarchy", "assets" to "📋 Assets", "inspector" to "🔍 Inspector", "preview" to "🎮 Previewer")) {
+            vues.addView(texte(libelle, 13f, if (uabeaVue == cle) hex(texteSurAccent()) else "#ffffff", true).apply {
+                gravity = Gravity.CENTER; isClickable = true
+                background = GradientDrawable().apply {
+                    setColor(if (uabeaVue == cle) accentInt() else Color.parseColor("#111114")); cornerRadius = 999f
+                    setStroke(dp(1), accentInt()) }
+                setPadding(dp(6), dp(12), dp(6), dp(12))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(3); rightMargin = dp(3) }
+                setOnClickListener { uabeaRecherche = champ.text.toString(); uabeaVue = cle; uabeaLimite = 200; afficher() }
+            })
+        }
+        cRecherche.addView(vues)
+        cRecherche.addView(uabeaBouton("🔍 Rechercher") {
+            uabeaRecherche = champ.text.toString(); uabeaLimite = 200; afficher()
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(10) } })
+        contenu.addView(cRecherche)
+        when (uabeaVue) {
+            "assets" -> uabeaVueAssets(modele, sf)
+            "inspector" -> uabeaVueInspector(modele, sf)
+            "preview" -> uabeaVuePreview(modele, sf)
+            else -> uabeaVueHierarchie(modele, sf)
+        }
+    }
+    private fun uabeaCorrespond(sf: USf, o: UObjet): Boolean {
+        val q = uabeaRecherche.trim().lowercase(); if (q.isEmpty()) return true
+        return uNomAffiche(sf, o).lowercase().contains(q) || o.typeNom.lowercase().contains(q) ||
+            o.pathId.toString() == q || o.scriptNom.lowercase().contains(q)
+    }
+    private fun uabeaSelectionner(o: UObjet, vue: String = "inspector") {
+        uabeaSelection = o; uabeaVue = vue
+        val sf = uabeaSf(); val modele = uabeaModele
+        if (sf != null && modele != null) thread {
+            uDecoderObjet(sf, o, complet = true)
+            if (o.classId == 1) for (comp in uComposants(sf, o)) uDecoderObjet(sf, comp, complet = true)
+            modele.annoterScripts()
+            runOnUiThread { afficher() }
+        }
+        afficher()
+    }
+    private fun uabeaVueHierarchie(modele: UModele, sf: USf) {
+        val c = carteTerminal("")
+        val racines = uRacines(sf)
+        c.addView(texteMono("🌳 HIERARCHY · $uabeaFichier", 18f, "#ffffff", true))
+        c.addView(texteMono("${racines.size} racine(s) · ${sf.objets.count { it.classId == 1 }} GameObject(s) · touche ▸ pour déplier, l'objet pour l'Inspector",
+            12f, "#a8a8b3").apply { setPadding(0, dp(6), 0, dp(12)) })
+        var affichees = 0
+        fun ajouter(go: UObjet, profondeur: Int) {
+            if (affichees >= uabeaLimite) return
+            if (!uabeaCorrespond(sf, go) && uabeaRecherche.isNotBlank()) {
+                for (e in uEnfants(sf, go)) ajouter(e, profondeur + 1); return
+            }
+            affichees++
+            val enfants = uEnfants(sf, go)
+            val ouvert = go.pathId in uabeaOuverts || uabeaRecherche.isNotBlank()
+            val fleche = if (enfants.isEmpty()) "·" else if (ouvert) "▾" else "▸"
+            val scripts = uComposants(sf, go).filter { it.classId == 114 }
+                .joinToString(" ") { "📜${it.scriptNom.ifEmpty { "MonoBehaviour" }}" }
+            c.addView(uabeaLigne(fleche, "  ".repeat(minOf(profondeur, 6)) + uNomAffiche(sf, go),
+                "GameObject · PathID ${go.pathId} · ${uComposants(sf, go).size} composant(s)" +
+                    if (scripts.isNotEmpty()) " · $scripts" else "",
+                uabeaSelection?.pathId == go.pathId) {
+                if (enfants.isNotEmpty() && !ouvert) { uabeaOuverts.add(go.pathId); uabeaSelection = go; afficher() }
+                else uabeaSelectionner(go)
+            })
+            if (ouvert) for (e in enfants) ajouter(e, profondeur + 1)
+        }
+        for (r in racines) ajouter(r, 0)
+        if (affichees == 0) c.addView(texteMono("Aucun GameObject trouvé.", 14f, "#c9c9d1"))
+        if (affichees >= uabeaLimite) c.addView(uabeaBouton("▼ Afficher plus") { uabeaLimite += 200; afficher() }
+            .apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)) })
+        contenu.addView(c)
+    }
+    private fun uabeaVueAssets(modele: UModele, sf: USf) {
+        val c = carteTerminal("")
+        val filtres = sf.objets.filter { uabeaCorrespond(sf, it) }
+        c.addView(texteMono("📋 ASSETS · $uabeaFichier", 18f, "#ffffff", true))
+        c.addView(texteMono("${filtres.size} / ${sf.objets.size} assets · Name / Type / Path ID / Size",
+            12f, "#a8a8b3").apply { setPadding(0, dp(6), 0, dp(12)) })
+        for (o in filtres.take(uabeaLimite)) {
+            val icone = when (o.classId) { 1 -> "🧊"; 114 -> "📜"; 115 -> "📜"; 28, 213 -> "🖼️"; 83 -> "🔊"; 43 -> "🎮"; else -> "▫" }
+            c.addView(uabeaLigne(icone, uNomAffiche(sf, o),
+                "${o.typeNom} · PathID ${o.pathId} · ${o.payload.size} octets" + if (o.modifie) " · ● modifié" else "",
+                uabeaSelection?.pathId == o.pathId) { uabeaSelectionner(o) })
+        }
+        if (filtres.size > uabeaLimite) c.addView(uabeaBouton("▼ Afficher plus (${filtres.size - uabeaLimite} restants)") {
+            uabeaLimite += 200; afficher() }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)) })
+        contenu.addView(c)
+    }
+    private fun uabeaChampsTexte(sf: USf, o: UObjet): String {
+        val champs = uDecoderObjet(sf, o, complet = true)
+        val sb = StringBuilder()
+        val titre = when (o.classId) {
+            1 -> "GameObject Base"; 4, 224 -> "Transform Base"
+            114 -> "MonoBehaviour Base (${o.scriptNom.ifEmpty { "script" }})"
+            else -> "${o.typeNom} Base"
+        }
+        sb.append("▾ $titre\n")
+        if (o.classId == 114 && o.scriptAssembly.isNotEmpty()) sb.append("  ${o.scriptAssembly}\n")
+        for ((k, v) in champs) sb.append("  $k = ${uFormaterValeur(v)}\n")
+        sb.append("  Source : ${o.sourceChamps}")
+        return sb.toString()
+    }
+    private fun uabeaVueInspector(modele: UModele, sf: USf) {
+        val sel = uabeaSelection
+        val c = carteTerminal("")
+        c.addView(texteMono("🔍 INSPECTOR", 18f, "#ffffff", true))
+        if (sel == null) {
+            c.addView(texteMono("Touche un objet dans Hierarchy ou Assets.", 14f, "#c9c9d1").apply { setPadding(0, dp(10), 0, 0) })
+            contenu.addView(c); return
+        }
+        val go = if (sel.classId == 1) sel else uComposants(sf, sel).firstOrNull()
+            ?: sf.objets.firstOrNull { g -> g.classId == 1 && uComposants(sf, g).any { it.pathId == sel.pathId } }
+        c.addView(texteMono(uNomAffiche(sf, sel), 20f, accentClairHex(), true).apply { setPadding(0, dp(8), 0, dp(2)) })
+        c.addView(texteMono("${sel.typeNom} · PathID ${sel.pathId} · ${sel.payload.size} octets · $uabeaFichier",
+            12f, "#a8a8b3").apply { setPadding(0, 0, 0, dp(12)) })
+        // Actions objets / scripts, toujours visibles
+        if (go != null) {
+            val ligne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            ligne.addView(uabeaBouton("📜 Ajouter script", true) { uabeaDialogueAjouterScript(go) }
+                .apply { layoutParams = LinearLayout.LayoutParams(0, dp(60), 1f).apply { rightMargin = dp(6) } })
+            ligne.addView(uabeaBouton("🧊 Créer objet") { uabeaDialogueCreer(go) }
+                .apply { layoutParams = LinearLayout.LayoutParams(0, dp(60), 1f).apply { leftMargin = dp(6) } })
+            c.addView(ligne)
+            val ligne2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } }
+            ligne2.addView(uabeaBouton("🗑 Retirer script") { uabeaDialogueRetirerScript(go) }
+                .apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(6) } })
+            ligne2.addView(uabeaBouton("🗑 Supprimer l'objet") {
+                AlertDialog.Builder(this).setTitle("Supprimer ${uNomAffiche(sf, go)} ?")
+                    .setMessage("L'objet, ses enfants et ses composants seront supprimés de la copie.")
+                    .setPositiveButton("Supprimer") { _, _ ->
+                        uabeaStatut = uSupprimerObjet(modele, sf, go); uabeaSelection = null; uabeaVue = "hierarchie"; afficher() }
+                    .setNegativeButton("Annuler", null).show()
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { leftMargin = dp(6) } })
+            c.addView(ligne2)
+        }
+        val ligne3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(12) } }
+        ligne3.addView(uabeaBouton("⬇ Export brut") {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, uNomAffiche(sf, sel).replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".bin") }
+            startActivityForResult(intent, 4304)
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(6) } })
+        ligne3.addView(uabeaBouton("⬆ Import brut") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
+            startActivityForResult(intent, 4303)
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { leftMargin = dp(6) } })
+        c.addView(ligne3)
+        // Composants du GameObject
+        if (go != null) {
+            c.addView(texteMono("COMPOSANTS", 12f, accentClairHex(), true).apply { setPadding(0, dp(4), 0, dp(8)) })
+            for (comp in uComposants(sf, go)) {
+                c.addView(uabeaLigne(if (comp.classId == 114) "📜" else "🧩",
+                    if (comp.classId == 114) comp.scriptNom.ifEmpty { "MonoBehaviour" } else comp.typeNom,
+                    "PathID ${comp.pathId}", sel.pathId == comp.pathId) { uabeaSelectionner(comp) })
+            }
+            c.addView(uabeaLigne("🧊", uNomAffiche(sf, go), "GameObject · PathID ${go.pathId}", sel.pathId == go.pathId) {
+                uabeaSelectionner(go) })
+        }
+        // Champs dépliables façon capture + édition au toucher
+        val objetsAffiches = if (go != null && sel.classId == 1)
+            listOf(go) + uComposants(sf, go) else listOf(sel)
+        for (o in objetsAffiches) {
+            c.addView(texteMono(uabeaChampsTexte(sf, o), 13f, "#ffffff")
+                .apply { setPadding(0, dp(14), 0, dp(6)) })
+            val champs = uDecoderObjet(sf, o, complet = true)
+            val editables = o.spans.keys.filter { cle ->
+                val type = o.spans[cle]?.type ?: ""
+                type in listOf("string", "bool", "float", "double", "SInt32", "UInt32", "SInt64", "UInt64",
+                    "SInt16", "UInt16", "UInt8", "int", "unsigned int") &&
+                    !cle.startsWith("m_Component") && !cle.startsWith("m_Children")
+            }.take(60)
+            for (cle in editables) {
+                val valeur = champs[cle] ?: cle.substringBefore('.').let { champs[it] }
+                c.addView(uabeaLigne("✏️", cle, uFormaterValeur(
+                    if (cle.contains('.')) (champs[cle.substringBefore('.')] as? Map<*, *>)?.get(cle.substringAfter('.')) else valeur),
+                    false) { uabeaDialogueEditer(sf, o, cle) })
+            }
+        }
+        c.addView(texteMono("HEXADÉCIMAL", 12f, accentClairHex(), true).apply { setPadding(0, dp(16), 0, dp(8)) })
+        c.addView(texteMono(uHex(sel.payload), 11f, "#c9c9d1"))
+        contenu.addView(c)
+    }
+    private fun uabeaDialogueEditer(sf: USf, o: UObjet, cle: String) {
+        val champs = uDecoderObjet(sf, o, complet = true)
+        val actuel = if (cle.contains('.'))
+            (champs[cle.substringBefore('.')] as? Map<*, *>)?.get(cle.substringAfter('.')) else champs[cle]
+        val champ = EditText(this).apply {
+            setText(when (actuel) { is String -> actuel; is Boolean -> actuel.toString(); null -> ""; else -> actuel.toString() })
+            textSize = 17f; setTextColor(Color.WHITE)
+        }
+        AlertDialog.Builder(this).setTitle("✏️ $cle")
+            .setMessage("${uNomAffiche(sf, o)} · ${o.spans[cle]?.type}")
+            .setView(champ)
+            .setPositiveButton("OK") { _, _ ->
+                try {
+                    uabeaStatut = uAppliquerValeur(sf, o, cle, champ.text.toString()) + " — Sauvegarder copie pour écrire."
+                    uabeaModele?.modifie = true
+                } catch (e: Exception) { uabeaStatut = "⛔ ${e.message}" }
+                afficher()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+    private fun uabeaDialogueCreer(parent: UObjet? = null) {
+        val modele = uabeaModele ?: return; val sf = uabeaSf() ?: return
+        val genres = arrayOf("Cube", "Sphere", "Capsule", "Cylinder", "Plane", "Quad", "Empty", "Light", "Camera", "Text")
+        AlertDialog.Builder(this).setTitle("🧊 Créer un objet" + if (parent != null) " dans ${uNomAffiche(sf, parent)}" else "")
+            .setItems(genres) { _, i ->
+                try {
+                    val go = uCreerObjetUnity(modele, sf, genres[i], parent)
+                    uabeaStatut = "✅ ${genres[i]} créé : ${uNomAffiche(sf, go)} — Sauvegarder copie pour écrire."
+                    uabeaSelectionner(go)
+                } catch (e: Exception) { uabeaStatut = "⛔ ${e.message}"; afficher() }
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+    private fun uabeaDialogueAjouterScript(go: UObjet) {
+        val modele = uabeaModele ?: return; val sf = uabeaSf() ?: return
+        uabeaEnCours = true; uabeaStatut = "⏳ Recherche des scripts…"; afficher()
+        thread {
+            modele.chargerScripts(); modele.annoterScripts()
+            val scripts = mutableListOf<Pair<USf, UObjet>>()
+            for ((_, autre) in modele.fichiers) for (o in autre.objets) if (o.classId == 115) scripts.add(autre to o)
+            scripts.sortBy { uNomAffiche(it.first, it.second).lowercase() }
+            runOnUiThread {
+                uabeaEnCours = false
+                if (scripts.isEmpty()) {
+                    uabeaStatut = "⛔ Aucun MonoScript trouvé. Charge tous les levels (Load all) puis réessaie."
+                    afficher(); return@runOnUiThread
+                }
+                val noms = scripts.map { "${uNomAffiche(it.first, it.second)} · ${it.first.nom}" }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("📜 Ajouter un script à ${uNomAffiche(sf, go)}")
+                    .setItems(noms) { _, i ->
+                        try {
+                            uabeaStatut = uAjouterScript(modele, sf, go, scripts[i].second, scripts[i].first) +
+                                " — Sauvegarder copie pour écrire."
+                            modele.annoterScripts(); uabeaSelectionner(go)
+                        } catch (e: Exception) { uabeaStatut = "⛔ ${e.message}"; afficher() }
+                    }
+                    .setNegativeButton("Annuler", null).show()
+                afficher()
+            }
+        }
+    }
+    private fun uabeaDialogueRetirerScript(go: UObjet) {
+        val modele = uabeaModele ?: return; val sf = uabeaSf() ?: return
+        val scripts = uComposants(sf, go).filter { it.classId == 114 }
+        if (scripts.isEmpty()) { uabeaStatut = "Aucun script sur ${uNomAffiche(sf, go)}."; afficher(); return }
+        val noms = scripts.map { it.scriptNom.ifEmpty { "MonoBehaviour #${it.pathId}" } }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("🗑 Retirer un script de ${uNomAffiche(sf, go)}")
+            .setItems(noms) { _, i ->
+                uabeaStatut = uRetirerScript(modele, sf, go, scripts[i]) + " — Sauvegarder copie pour écrire."
+                uabeaSelectionner(go)
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+    private fun uabeaVuePreview(modele: UModele, sf: USf) {
+        val c = carteTerminal("")
+        c.addView(texteMono("🎮 PREVIEWER", 18f, "#ffffff", true))
+        val sel = uabeaSelection
+        if (sel == null) {
+            c.addView(texteMono("Touche un objet dans Hierarchy pour voir son modèle.", 14f, "#c9c9d1")
+                .apply { setPadding(0, dp(10), 0, 0) })
+            contenu.addView(c); return
+        }
+        val go = if (sel.classId == 1) sel else
+            sf.objets.firstOrNull { g -> g.classId == 1 && uComposants(sf, g).any { it.pathId == sel.pathId } } ?: sel
+        c.addView(texteMono(uNomAffiche(sf, go), 18f, accentClairHex(), true).apply { setPadding(0, dp(8), 0, dp(4)) })
+        val comps = if (go.classId == 1) uComposants(sf, go) else emptyList()
+        val meshFilter = comps.firstOrNull { it.classId == 33 }
+        var meshNom = ""
+        if (meshFilter != null) {
+            uDecoderObjet(sf, meshFilter, complet = true)
+            val meshMap = meshFilter.champs?.values?.firstOrNull { it is Map<*, *> } as? Map<*, *>
+            val meshPath = (meshMap?.get("\$pptr") as? Number)?.toLong()
+            val mesh = meshPath?.let { sf.parPath(it) }
+            if (mesh != null) meshNom = uNomAffiche(sf, mesh)
+        }
+        val tr = if (go.classId == 1) uTransformDe(sf, go) else null
+        var position = "0, 0, 0"; var echelle = "1, 1, 1"
+        if (tr != null) {
+            uDecoderObjet(sf, tr, complet = false)
+            val pos = tr.champs?.get("m_LocalPosition") as? Map<*, *>
+            val ech = tr.champs?.get("m_LocalScale") as? Map<*, *>
+            if (pos != null) position = "${pos["x"]}, ${pos["y"]}, ${pos["z"]}"
+            if (ech != null) echelle = "${ech["x"]}, ${ech["y"]}, ${ech["z"]}"
+        }
+        c.addView(UabeaPreviewVue(this, this, go, sf).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(320)).apply { topMargin = dp(10); bottomMargin = dp(10) } })
+        c.addView(texteMono("Glisse pour orbiter · pince / molette pour zoomer\n" +
+            (if (meshNom.isNotEmpty()) "Mesh : $meshNom\n" else "Pas de MeshFilter : repère 3D de l'objet\n") +
+            "Position : $position\nÉchelle : $echelle\nEnfants : ${if (go.classId == 1) uEnfants(sf, go).size else 0}",
+            13f, "#c9c9d1"))
+        val ligne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) } }
+        ligne.addView(uabeaBouton("🧊 Add Cube") {
+            try { val cube = uCreerObjetUnity(modele, sf, "Cube", go)
+                uabeaStatut = "✅ Cube ajouté dans ${uNomAffiche(sf, go)}"; uabeaSelectionner(cube, "preview")
+            } catch (e: Exception) { uabeaStatut = "⛔ ${e.message}"; afficher() }
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(6) } })
+        ligne.addView(uabeaBouton("🔍 Inspector") { uabeaVue = "inspector"; afficher() }
+            .apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { leftMargin = dp(6) } })
+        c.addView(ligne)
+        contenu.addView(c)
+    }
+
 }
