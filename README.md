@@ -12,12 +12,12 @@ ColaNet répond à tout ça, simplement, sans ligne de commande et sans jargon �
 
 [![Version](https://img.shields.io/badge/version-1.4.0-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0)
 [![PC](https://img.shields.io/badge/PC-1.4.0%20Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0)
-[![Android](https://img.shields.io/badge/Android-APK%201.2.0-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0)
+[![Android](https://img.shields.io/badge/Android-APK%201.4.0-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0)
 [![iPhone](https://img.shields.io/badge/iPhone-IPA%200.0.2%20exp%C3%A9rimental-111114?style=for-the-badge&logo=apple)](#-iphone--ipa-002-expérimental)
 [![Gratuit](https://img.shields.io/badge/Gratuit-sans%20compte-22c55e?style=for-the-badge)](https://github.com/coladee1/ColaNet)
 
 [⬇️ **Télécharger la V1.4.0**](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0) ·
-[🖥️ PC](#-pc--140) · [📱 Android](#-android--120) · [🍎 iPhone](#-iphone--ipa-002-expérimental) ·
+[🖥️ PC](#-pc--140) · [📱 Android](#-android--140) · [🍎 iPhone](#-iphone--ipa-002-expérimental) ·
 [⚖️ Comparer](#-pc-android-iphone--qui-fait-quoi) · [🔒 Sécurité](#-sécurité-et-bon-usage) · [❓ FAQ](#-questions-fréquentes)
 
 </div>
@@ -43,12 +43,12 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 | | 🖥️ PC | 📱 Android | 🍎 iPhone |
 |---|---|---|---|
-| **Version** | **1.4.0** | **1.2.0** | **0.0.2** 🚧 expérimental |
+| **Version** | **1.4.0** | **1.4.0** | **0.0.2** 🚧 expérimental |
 | **Système** | Windows / Linux | Android | iOS 16+ (iPhone / iPad) |
 | **Installation** | `ColaNet.exe` ou Python | `ColaNetMobile.apk` directe | IPA à signer |
 | **Audit du réseau** | ✅ Complet | ✅ Appareils + carte bulles | ✅ Analyse locale |
 | **Scanner de site web** | ✅ Terminal, score /100, PDF magazine | 👀 Vérifier un site | 👀 Vérifier un site |
-| **UABEA Unity** | ✅ Éditeur Unity intégré | ❌ | ❌ |
+| **UABEA Unity** | ✅ Éditeur Unity intégré | ✅ UABEA + Scene 3D | ❌ |
 | **Limiteur** | ✅ Limiter / bloquer (admin) | 👀 Débit + données par app | ❌ Interdit par iOS |
 | **Capture** | ✅ Sans admin (repli direct) | ✅ Intégrée, export `.pcap` | ❌ |
 | **Bureau VNC** | ✅ Chiffré VeNCrypt | ❌ | ❌ |
@@ -152,9 +152,17 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 ---
 
-## 📱 Android — 1.2.0
+## 📱 Android — 1.4.0
 
 Application **native**, interface **noir pur**, **logo canette en haut à gauche**, navigation **Accueil / Stats / Appareils / Réglages**. Quand tu changes de thème, **toute l'app change de couleur**, immédiatement.
+
+### 🧊 Nouveau : UABEA et Scene 3D sur mobile
+- **UABEA Unity aussi sur Android** : Fonctions → 🧊 **UABEA Unity**, ouvre ton `data.unity3d` directement depuis le téléphone
+- **Hierarchy / Assets / Scene 3D / Inspector / Previewer / Outils**, comme sur PC
+- **🎮 Scene 3D temps réel** : vrais modèles en **gris neutre**, orbite, zoom pincé, toucher un objet pour l'éditer, **plein écran paysage**
+- **Recherche globale**, **import/export OBJ**, **JSON en lot**, **sons** à écouter et exporter
+- **Galerie textures** : export PNG et remplacement par PNG, **copier un composant**, **couleurs des matériaux**, **code des scripts**, **symétrie**, **étiquettes**, **TextMeshPro**
+- Sauvegarde en **copie** via le sélecteur Android : l'original n'est pas écrasé sur téléphone
 
 ### 🏠 Accueil
 - **Ping en temps réel** : valeur énorme, courbe lisse, Min / Moy. / Max, fréquence Wi-Fi
@@ -225,8 +233,8 @@ python colanet_clean.py
 ```
 
 ### 📱 Android
-1. Télécharge **`ColaNetMobile.apk`** depuis la [release V1.2.0](https://github.com/coladee1/ColaNet/releases/tag/V1.2.0).
-2. Si une ancienne version est installée, désinstalle-la d'abord, puis installe la nouvelle.
+1. Télécharge l'**APK Android 1.4.0** depuis la [release V1.4.0](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0).
+2. Installe-la par-dessus l'ancienne version, ou désinstalle l'ancienne d'abord si Android le demande.
 3. Autorise l'accès à l'usage pour voir les données par application dans le Limiteur.
 
 ### 🍎 iPhone
@@ -276,7 +284,7 @@ Projet personnel de **cola**, partagé gratuitement. Utilise-le sur ton réseau,
 
 🥤 **ColaNet — Ton réseau, en un coup d'œil.**
 
-PC 1.4.0 · Android 1.2.0 · iPhone 0.0.2 expérimental
+PC 1.4.0 · Android 1.4.0 · iPhone 0.0.2 expérimental
 
 Merci de tester, et bon audit !
 
