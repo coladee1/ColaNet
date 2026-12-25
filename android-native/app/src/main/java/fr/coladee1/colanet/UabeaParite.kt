@@ -1,7 +1,7 @@
 package fr.coladee1.colanet
 
-// Parité UABEA mobile / PC (ColaNet 1.4.2 : Scene mobile corrigée —
-// cadrage percentile, clip frustum, budget objets entiers, étiquettes limitées) : Scene 3D réelle, recherche
+// Parité UABEA mobile / PC (ColaNet 1.4.3 : Scene OpenGL ES profondeur
+// réelle comme le PC, caméra/cadrage PC, diagnostic copiable) : Scene 3D réelle, recherche
 // globale, OBJ, JSON en lot, sons, textures, matériaux, scripts,
 // symétrie et TextMeshPro. Aucune dépendance nouvelle, minSdk 21.
 // Rendu Scene : gris neutre 0.82, aucune texture plaquée, aucune
@@ -15,8 +15,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -36,9 +39,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-data class UGeo(val positions: FloatArray, val normals: FloatArray?, val uvs: FloatArray?, val tris: IntArray, val nom: String)
+data class UGeo(val positions: FloatArray, val normals: FloatArray?, val uvs: FloatArray?, val tris: IntArray, val nom: String,
+                // Plages de triangles par sous-maillage : [début0, nombre0, début1, nombre1, ...]
+                // (static batching Combined Mesh : ne dessiner que les sous-maillages du renderer).
+                val sousPlages: IntArray = intArrayOf(0, tris.size / 3))
 data class USceneEntree(val go: UObjet, val geo: UGeo?, val matrice: FloatArray, val nom: String, val actif: Boolean,
-                        val rejetee: Boolean = false)
+                        val rejetee: Boolean = false,
+                        // Diagnostic / fidélité PC (1.4.3)
+                        val raison: String = "",          // pourquoi non dessiné (vide = dessiné)
+                        val typeRendu: String = "",       // MeshFilter / Skinned / MeshCollider / Canvas UI...
+                        val meshNom: String = "",
+                        val parentNom: String = "",
+                        val profondeur: Int = 0,
+                        val sousDebut: Int = 0,           // premier sous-maillage à dessiner
+                        val sousNombre: Int = -1,         // -1 = tous
+                        val matriceIdentite: Boolean = false) // Combined Mesh déjà en monde
 
 // ───────────────────────── helpers généraux ─────────────────────────
 
@@ -381,16 +396,18 @@ private fun upLireSommets(data: ByteArray, compte: Int, canauxBruts: List<UpCana
     return Triple(positions, normales, uvs)
 }
 
-private fun upTriangles(indices: IntArray, sousBruts: List<UpSous>, compteSommets: Int, index32: Boolean): IntArray {
+private fun upTriangles(indices: IntArray, sousBruts: List<UpSous>, compteSommets: Int, index32: Boolean): Pair<IntArray, IntArray> {
     val sous = if (sousBruts.isEmpty()) listOf(UpSous(0, indices.size, 0, 0)) else sousBruts
     val sortie = mutableListOf<Int>()
+    val plages = mutableListOf<Int>()
     fun ajouter(a: Int, b: Int, c: Int) {
         if (a in 0 until compteSommets && b in 0 until compteSommets && c in 0 until compteSommets &&
             a != b && b != c && a != c) { sortie.add(a); sortie.add(b); sortie.add(c) }
     }
     for (s in sous) {
+        val debutPlage = sortie.size / 3
         val debut = (s.firstByte / if (index32) 4 else 2).toInt()
-        if (debut < 0 || debut >= indices.size) continue
+        if (debut < 0 || debut >= indices.size) { plages.add(debutPlage); plages.add(0); continue }
         val fin = min(indices.size, debut + max(0, s.indexCount))
         when (s.topology) {
             0 -> { var i = debut; while (i + 2 < fin) { ajouter(indices[i] + s.baseVertex, indices[i + 1] + s.baseVertex, indices[i + 2] + s.baseVertex); i += 3 } }
@@ -404,13 +421,15 @@ private fun upTriangles(indices: IntArray, sousBruts: List<UpSous>, compteSommet
                 ajouter(a, b, c); ajouter(a, c, d); i += 4 } }
             else -> { /* lignes/points : non rendus */ }
         }
+        plages.add(debutPlage); plages.add(sortie.size / 3 - debutPlage)
     }
     if (sortie.isEmpty() && sousBruts.isNotEmpty()) {
         // Sous-maillages incohérents : repli tout l'index buffer en triangles.
         var i = 0
         while (i + 2 < indices.size) { ajouter(indices[i], indices[i + 1], indices[i + 2]); i += 3 }
+        return sortie.toIntArray() to intArrayOf(0, sortie.size / 3)
     }
-    return sortie.toIntArray()
+    return sortie.toIntArray() to plages.toIntArray()
 }
 
 private fun upGeoDepuisBuffers(sf: USf, nom: String, indexBuffer: ByteArray, vertexBuffer: ByteArray,
@@ -423,9 +442,9 @@ private fun upGeoDepuisBuffers(sf: USf, nom: String, indexBuffer: ByteArray, ver
     val ordre = if (sf.le) ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN
     val bb = ByteBuffer.wrap(indexBuffer).order(ordre)
     for (i in 0 until nb) indices[i] = if (index32) bb.getInt(i * 4) else bb.getShort(i * 2).toInt() and 0xffff
-    val tris = upTriangles(indices, sous, compte, index32)
+    val (tris, plages) = upTriangles(indices, sous, compte, index32)
     if (tris.isEmpty()) throw UabeaErreur("mesh : aucun triangle valide ($nb indices, $compte sommets)")
-    return UGeo(positions, normales, uvs, tris, nom)
+    return UGeo(positions, normales, uvs, tris, nom, plages)
 }
 
 private fun upSousMaillages(sf: USf, mesh: UObjet): List<UpSous> {
@@ -754,9 +773,18 @@ fun uGeoMesh(modele: UModele, sf: USf, mesh: UObjet): UGeo? {
     return geo
 }
 
-/** Géométrie pointée par un composant (MeshFilter/SkinnedMeshRenderer/MeshCollider). */
+/** Géométrie pointée par un composant (MeshFilter/SkinnedMeshRenderer/MeshCollider).
+ *  Primitive builtin STRICTE comme le PC : external « unity default resources »
+ *  ET PathID connu. Un PathID 10202 dans sharedassets est un mesh du jeu,
+ *  jamais un Cube généré (faux cubes empilés sinon). */
 private fun upGeoComposant(modele: UModele, sf: USf, comp: UObjet): UGeo? {
+    // MeshFilter : m_Mesh est le PPtr à l'offset 12, avant tout scan.
+    val candidats = mutableListOf<Pair<Int, Long>>()
+    if (comp.classId == 33) uPptr(comp.payload, 12, sf.le)?.let { candidats.add(it) }
     for ((fileId, pathId, _) in upPptrs(sf, comp)) {
+        if ((fileId to pathId) !in candidats) candidats.add(fileId to pathId)
+    }
+    for ((fileId, pathId) in candidats) {
         if (fileId != 0 && UP_BUILTIN.containsKey(pathId)) {
             val chemin = sf.externals.getOrNull(fileId - 1)?.chemin ?: ""
             if (upEstBuiltin(chemin)) return upPrimitive(UP_BUILTIN[pathId]!!)
@@ -764,23 +792,23 @@ private fun upGeoComposant(modele: UModele, sf: USf, comp: UObjet): UGeo? {
         val cible = upResoudre(modele, sf, fileId, pathId, 43) ?: continue
         uGeoMesh(modele, cible.first, cible.second)?.let { return it }
     }
-    // Mesh introuvable mais PathID de primitive builtin : géométrie générée.
-    for ((_, pathId, _) in upPptrs(sf, comp)) {
-        UP_BUILTIN[pathId]?.let { return upPrimitive(it) }
+    return null
+}
+
+private class UpGeoInfo(val geo: UGeo, val sourceClasse: Int)
+private fun upGeoObjetInfo(modele: UModele, sf: USf, go: UObjet): UpGeoInfo? {
+    if (go.classId == 43) return uGeoMesh(modele, sf, go)?.let { UpGeoInfo(it, 43) }
+    if (go.classId != 1) return null
+    // Ordre des composants comme le PC (MeshFilter/Skinned/MeshCollider).
+    for (comp in upComposants(sf, go)) {
+        if (comp.classId !in listOf(33, 137, 64)) continue
+        upGeoComposant(modele, sf, comp)?.let { return UpGeoInfo(it, comp.classId) }
     }
     return null
 }
 
-fun uGeoObjet(modele: UModele, sf: USf, go: UObjet): UGeo? {
-    if (go.classId == 43) return uGeoMesh(modele, sf, go)
-    if (go.classId != 1) return null
-    val composants = upComposants(sf, go)
-    for (classe in listOf(33, 137, 64)) {
-        val comp = composants.firstOrNull { it.classId == classe } ?: continue
-        upGeoComposant(modele, sf, comp)?.let { return it }
-    }
-    return null
-}
+fun uGeoObjet(modele: UModele, sf: USf, go: UObjet): UGeo? =
+    upGeoObjetInfo(modele, sf, go)?.geo
 
 // ───────────────────────── matrices monde ─────────────────────────
 
@@ -848,23 +876,48 @@ private fun upInverseEnfants(sf: USf): Map<Long, UObjet> {
     return inverse
 }
 
-/** Matrice monde + actif effectif (ancêtres inclus) par PathID de GameObject. */
-private fun upMatricesMonde(sf: USf): Map<Long, Pair<FloatArray, Boolean>> {
+private class UpMonde(val matrice: FloatArray, val actif: Boolean, val parent: UObjet?,
+                      val profondeur: Int)
+
+/** Matrice monde + actif effectif + parent/profondeur par PathID.
+ *  Parent lu en brut : m_Father (offset 56 + enfants*12) -> Transform parent
+ *  -> son m_GameObject (offset 0). Aucun décodage de champs (l'arbre de
+ *  types pouvait ne pas fournir m_GameObject et casser la hiérarchie :
+ *  objets en positions locales empilés au centre). Repli m_Children inverse. */
+private fun upMatricesMonde(sf: USf): Map<Long, UpMonde> {
     val inverse = upInverseEnfants(sf)
-    val cache = mutableMapOf<Long, Pair<FloatArray, Boolean>>()
+    val transformVersGo = mutableMapOf<Long, UObjet>()
+    for (o in sf.objets) if (o.classId == 4 || o.classId == 224) {
+        val goPtr = uPptr(o.payload, 0, sf.le) ?: continue
+        if (goPtr.first == 0) sf.parPath(goPtr.second)?.takeIf { it.classId == 1 }
+            ?.let { transformVersGo[o.pathId] = it }
+    }
+    fun parentDe(go: UObjet): UObjet? {
+        val tr = upTransformDe(sf, go)
+        if (tr != null && tr.payload.size >= 56) {
+            val compte = uLireI32(tr.payload, 52, sf.le)
+            if (compte in 0..100000 && 56 + compte * 12 + 12 <= tr.payload.size) {
+                val pere = uPptr(tr.payload, 56 + compte * 12, sf.le)
+                if (pere != null && pere.first == 0 && pere.second != 0L)
+                    transformVersGo[pere.second]?.let { if (it.pathId != go.pathId) return it }
+            }
+        }
+        return inverse[go.pathId]?.takeIf { it.pathId != go.pathId }
+    }
+    val cache = mutableMapOf<Long, UpMonde>()
     val enCours = mutableSetOf<Long>()
-    fun resoudre(go: UObjet, profondeur: Int = 0): Pair<FloatArray, Boolean> {
+    fun resoudre(go: UObjet, profondeur: Int = 0): UpMonde {
         cache[go.pathId]?.let { return it }
         val locale = upMatriceLocale(sf, upTransformDe(sf, go))
         val actifPropre = upActifGo(sf, go)
-        // Cycle ou hiérarchie démesurée : on garde la locale, sans cacher
-        // un résultat faux qui déformerait tous les descendants.
-        if (profondeur > 128 || !enCours.add(go.pathId)) return locale to actifPropre
-        val parent = upParentGo(sf, go, inverse)
-        val resultat = if (parent == null || parent.pathId == go.pathId) locale to actifPropre
+        if (profondeur > 128 || !enCours.add(go.pathId))
+            return UpMonde(locale, actifPropre, null, profondeur)
+        val parent = parentDe(go)
+        val resultat = if (parent == null) UpMonde(locale, actifPropre, null, 0)
         else {
-            val (matParent, actifParent) = resoudre(parent, profondeur + 1)
-            upMultiplier(matParent, locale) to (actifPropre && actifParent)
+            val pm = resoudre(parent, profondeur + 1)
+            UpMonde(upMultiplier(pm.matrice, locale), actifPropre && pm.actif,
+                parent, pm.profondeur + 1)
         }
         enCours.remove(go.pathId)
         cache[go.pathId] = resultat
@@ -888,33 +941,260 @@ private fun upMatriceValide(m: FloatArray): Boolean {
     return true
 }
 
+// ───────────────────────── renderer / static batch / Canvas ─────────────────────────
+
+private class UpRendu(val type: String, val enabled: Boolean?, val staticPremier: Int,
+                      val staticNombre: Int, val canvasUi: Boolean,
+                      val staticRootTransform: Long = 0L, val staticLu: Boolean = false)
+
+private fun upLireU16(p: ByteArray, pos: Int, le: Boolean): Int =
+    if (le) (p[pos].toInt() and 0xff) or ((p[pos + 1].toInt() and 0xff) shl 8)
+    else ((p[pos].toInt() and 0xff) shl 8) or (p[pos + 1].toInt() and 0xff)
+
+/** Offset du count m_Materials selon la version Unity (l'en-tête Renderer
+ *  contient lightmap index + 2 Vector4 : le scan PC 24..56 est faux ≥2018). */
+private fun upOffsetMateriaux(unityVersion: String): Int? {
+    val m = Regex("""^(\d+)\.(\d+)""").find(unityVersion) ?: return null
+    val maj = m.groupValues[1].toInt(); val min = m.groupValues[2].toInt()
+    return when {
+        maj >= 6000 && min >= 2 -> 80
+        maj >= 6000 || maj > 2023 || (maj == 2023 && min >= 3) -> 72
+        maj >= 2020 -> 68
+        maj == 2019 || (maj == 2018 && min >= 3) -> 64
+        maj == 2018 -> 60
+        maj == 2017 || maj == 5 -> 56
+        else -> null
+    }
+}
+
+/** m_StaticBatchInfo + m_StaticBatchRoot du MeshRenderer.
+ *  Arbre de types d'abord, sinon candidats versionnés scorés/validés.
+ *  Retourne (premier, nombre, rootTransformPathId, lu). */
+private fun upStaticBatch(sf: USf, go: UObjet, renderer: UObjet): List<Any> {
+    try {
+        val champs = uDecoderObjet(sf, renderer, complet = true)
+        val info = champs["m_StaticBatchInfo"] as? Map<*, *>
+        if (info != null) {
+            val root = (champs["m_StaticBatchRoot"] as? Map<*, *>)?.let {
+                if (((it["file"] as? Number)?.toInt() ?: 0) == 0)
+                    (it["\$pptr"] as? Number)?.toLong() ?: 0L else 0L } ?: 0L
+            return listOf((info["firstSubMesh"] as? Number)?.toInt() ?: 0,
+                (info["subMeshCount"] as? Number)?.toInt() ?: 0, root, true)
+        }
+    } catch (e: Exception) { }
+    val payload = renderer.payload
+    val attendu = upOffsetMateriaux(sf.unityVersion)
+    val candidats = (listOfNotNull(attendu) + (56..80 step 4)).distinct()
+    var meilleurScore = -1; var meilleur: List<Any>? = null
+    for (c in candidats) {
+        if (c + 4 > payload.size) continue
+        val compte = uLireI32(payload, c, sf.le)
+        if (compte !in 0..256) continue
+        val fin = c + 4 + compte * 12
+        if (fin + 40 > payload.size) continue
+        var score = if (c == attendu) 20 else 0
+        var valide = true; var nonNull = 0
+        for (i in 0 until compte) {
+            val ptr = uPptr(payload, c + 4 + i * 12, sf.le)!!
+            if (ptr.first !in 0..sf.externals.size) { valide = false; break }
+            if (ptr.second == 0L) continue
+            nonNull++
+            val chemin = sf.externals.getOrNull(ptr.first - 1)?.chemin ?: ""
+            when {
+                ptr.first != 0 && upEstBuiltin(chemin) -> score += 8
+                ptr.first == 0 && sf.parPath(ptr.second)?.classId == 21 -> score += 12
+                ptr.first != 0 -> score += 3
+                else -> { valide = false; break }
+            }
+        }
+        if (!valide || (compte > 0 && nonNull == 0)) continue
+        fun ptrOk(ptr: Pair<Int, Long>, classes: Set<Int>) =
+            ptr.first in 0..sf.externals.size &&
+            (ptr.second == 0L || ptr.first != 0 || sf.parPath(ptr.second)?.classId in classes)
+        val root = uPptr(payload, fin + 4, sf.le)!!
+        if (!ptrOk(root, setOf(4, 224)) ||
+            !ptrOk(uPptr(payload, fin + 16, sf.le)!!, setOf(4, 224)) ||
+            !ptrOk(uPptr(payload, fin + 28, sf.le)!!, setOf(1))) continue
+        val premier = upLireU16(payload, fin, sf.le)
+        val nombre = upLireU16(payload, fin + 2, sf.le)
+        if (nombre > 0) score += 6
+        if (score > meilleurScore) {
+            meilleurScore = score
+            meilleur = listOf(premier, nombre,
+                if (root.first == 0) root.second else 0L, true)
+        }
+    }
+    return meilleur?.takeIf { meilleurScore >= 14 } ?: listOf(0, 0, 0L, false)
+}
+
+private val UP_RENDERERS_SANS_MESH = mapOf(212 to "SpriteRenderer", 199 to "ParticleSystemRenderer",
+    218 to "TrailRenderer", 206 to "LineRenderer", 120 to "TilemapRenderer", 96 to "Terrain",
+    102 to "TextMesh", 222 to "CanvasRenderer", 259 to "SpriteMask",
+    266 to "SpriteShapeRenderer")
+
+/** Canvas écran (renderMode 0/1) ? WorldSpace (2) reste dans la Scene. */
+private fun upCanvasEcran(sf: USf, go: UObjet): Boolean {
+    val canvas = upComposants(sf, go).firstOrNull { it.classId == 223 } ?: return false
+    if (canvas.payload.size < 20) return true
+    return uLireI32(canvas.payload, 16, sf.le) != 2
+}
+
+private fun upInfoRendu(sf: USf, go: UObjet, ancetreCanvasEcran: Boolean): UpRendu {
+    val comps = upComposants(sf, go)
+    val classes = comps.map { it.classId }.toSet()
+    val canvasUi = ancetreCanvasEcran || upCanvasEcran(sf, go)
+    val renderer = comps.firstOrNull { it.classId == 23 || it.classId == 137 }
+    val type = when {
+        renderer?.classId == 137 -> "SkinnedMeshRenderer"
+        renderer != null -> "MeshRenderer"
+        33 in classes -> "MeshFilter sans MeshRenderer"
+        64 in classes -> "MeshCollider"
+        else -> UP_RENDERERS_SANS_MESH.entries.firstOrNull { it.key in classes }?.value ?: ""
+    }
+    // Renderer : m_GameObject (12) puis m_Enabled u8 à l'offset 12, validé.
+    val enabled = renderer?.let { r ->
+        val goPtr = uPptr(r.payload, 0, sf.le)
+        if (goPtr == (0 to go.pathId) && r.payload.size > 12 && r.payload[12].toInt() in 0..1)
+            r.payload[12].toInt() != 0 else null
+    }
+    var premier = 0; var nombre = 0; var root = 0L; var lu = false
+    if (renderer?.classId == 23) {
+        val r = upStaticBatch(sf, go, renderer)
+        premier = r[0] as Int; nombre = r[1] as Int; root = r[2] as Long; lu = r[3] as Boolean
+    }
+    return UpRendu(type, enabled, premier, nombre, canvasUi, root, lu)
+}
+
 fun uSceneEntrees(modele: UModele, sf: USf): List<USceneEntree> {
     val matrices = upMatricesMonde(sf)
+    // Ancêtre Canvas (UI écran) par remontée des parents.
+    fun ancetreCanvas(go: UObjet): Boolean {
+        var courant = matrices[go.pathId]?.parent
+        var garde = 0
+        while (courant != null && garde++ < 128) {
+            if (upCanvasEcran(sf, courant)) return true
+            courant = matrices[courant.pathId]?.parent
+        }
+        return false
+    }
     val sortie = mutableListOf<USceneEntree>()
     var totalTris = 0
     for (go in sf.objets) {
         if (go.classId != 1) continue
         if (sortie.size >= 4000) break
-        val (matrice, actif) = matrices[go.pathId] ?: (upIdentite() to true)
-        var geo = try { uGeoObjet(modele, sf, go) } catch (e: Exception) { null }
+        val monde = matrices[go.pathId]
+        var matrice = monde?.matrice ?: upIdentite()
+        val actif = monde?.actif ?: true
+        val rendu = upInfoRendu(sf, go, ancetreCanvas(go))
+        val info = try { upGeoObjetInfo(modele, sf, go) } catch (e: Exception) { null }
+        var geo = info?.geo
+        var raison = ""
         var rejetee = false
-        if (geo != null && !upMatriceValide(matrice)) { geo = null; rejetee = true }
-        if (geo != null) {
-            // Positions non finies ou démesurées (canal mal lu) : objet écarté
-            // seul, au lieu de triangles géants sur toute la Scene (1.4.1).
-            var valide = geo.positions.isNotEmpty()
-            if (valide) for (v in geo.positions) {
-                if (!v.isFinite() || abs(v) > 1e7f) { valide = false; break }
+        var sousDebut = 0; var sousNombre = -1; var identite = false
+        if (geo == null) {
+            raison = when {
+                rendu.type.isNotEmpty() && rendu.type != "MeshFilter sans MeshRenderer" ->
+                    "renderer sans mesh décodé (${rendu.type})"
+                rendu.type.isNotEmpty() -> "mesh non résolu/décodé"
+                else -> "sans mesh"
             }
-            if (!valide) { geo = null; rejetee = true }
+        } else {
+            if (!upMatriceValide(matrice)) { raison = "matrice invalide/échelle nulle"; rejetee = true }
+            else if (geo.positions.isEmpty() || geo.positions.any { !it.isFinite() || abs(it) > 1e7f }) {
+                raison = "positions mesh invalides"; rejetee = true
+            } else if (rendu.canvasUi) raison = "Canvas UI (écran, pas la Scene 3D)"
+            else if (rendu.enabled == false) raison = "renderer désactivé"
+            // Static batching : le MeshFilter pointe le Combined Mesh (sommets
+            // bakés dans l'espace du root, monde si root nul), seuls les
+            // sous-maillages du renderer lui appartiennent. Dessiner tout le
+            // Combined avec la matrice du GO empilait le niveau entier.
+            if (raison.isEmpty() && rendu.staticNombre > 0) {
+                val nbPlages = geo.sousPlages.size / 2
+                if (info?.sourceClasse != 33 ||
+                    rendu.staticPremier + rendu.staticNombre > nbPlages) {
+                    raison = "static batch incohérent (sous ${rendu.staticPremier}" +
+                        "+${rendu.staticNombre} / $nbPlages)"
+                } else {
+                    sousDebut = rendu.staticPremier; sousNombre = rendu.staticNombre
+                    val rootGo = rendu.staticRootTransform.takeIf { it != 0L }
+                        ?.let { sf.parPath(it) }
+                        ?.let { tr -> uPptr(tr.payload, 0, sf.le)?.second }
+                        ?.let { sf.parPath(it)?.takeIf { g -> g.classId == 1 } }
+                    matrice = rootGo?.let { matrices[it.pathId]?.matrice } ?: upIdentite()
+                    identite = rootGo == null
+                    if (!upMatriceValide(matrice)) raison = "matrice static batch root invalide"
+                }
+            }
+            val tris = trisEntree(geo, sousDebut, sousNombre)
+            if (raison.isEmpty()) {
+                if (totalTris + tris > 700_000) raison = "budget triangles Scene"
+                else totalTris += tris
+            }
+            if (rejetee) geo = null
         }
-        if (geo != null) {
-            val tris = geo.tris.size / 3
-            if (totalTris + tris > 600_000) geo = null else totalTris += tris
-        }
-        sortie.add(USceneEntree(go, geo, matrice, upNomBrut(sf, go), actif, rejetee))
+        sortie.add(USceneEntree(go, geo, matrice, upNomBrut(sf, go), actif, rejetee,
+            raison = raison,
+            typeRendu = rendu.type.ifEmpty {
+                when (info?.sourceClasse) { 33 -> "MeshFilter"; 137 -> "SkinnedMeshRenderer"
+                    64 -> "MeshCollider"; else -> "" } },
+            meshNom = geo?.nom ?: "",
+            parentNom = monde?.parent?.let { upNomBrut(sf, it) } ?: "",
+            profondeur = monde?.profondeur ?: 0,
+            sousDebut = sousDebut, sousNombre = sousNombre, matriceIdentite = identite))
     }
     return sortie
+}
+
+/** Triangles réellement dessinés pour une entrée (sous-maillages static batch). */
+fun trisEntree(geo: UGeo, sousDebut: Int, sousNombre: Int): Int {
+    if (sousNombre < 0) return geo.tris.size / 3
+    var total = 0
+    val nbPlages = geo.sousPlages.size / 2
+    for (i in sousDebut until min(nbPlages, sousDebut + sousNombre))
+        total += geo.sousPlages[i * 2 + 1]
+    return total
+}
+
+/** Diagnostic Scene copiable : compteurs, raisons, plus gros meshes, bornes. */
+fun uSceneDiagnostic(sf: USf, entrees: List<USceneEntree>): String {
+    val dessines = entrees.filter { it.geo != null && it.raison.isEmpty() }
+    val raisons = entrees.filter { it.raison.isNotEmpty() }
+        .groupingBy { it.raison }.eachCount().entries.sortedByDescending { it.value }
+    fun fmt(v: Float) = "%.2f".format(Locale.US, v)
+    val sb = StringBuilder()
+    sb.append("ColaNet Scene 3D mobile 1.4.3 — diagnostic\n")
+    sb.append("Fichier : ${sf.nom} · Unity ${sf.unityVersion}\n")
+    sb.append("Objets : ${entrees.size} · dessinés : ${dessines.size} · " +
+        "triangles dessinés : ${dessines.sumOf { trisEntree(it.geo!!, it.sousDebut, it.sousNombre) }} · " +
+        "inactifs dessinés (gris, comme PC) : ${dessines.count { !it.actif }}\n")
+    sb.append("Profondeur hiérarchie max : ${entrees.maxOfOrNull { it.profondeur } ?: 0} · " +
+        "avec parent : ${entrees.count { it.parentNom.isNotEmpty() }} · " +
+        "static batch : ${entrees.count { it.sousNombre > 0 }} · " +
+        "Combined identité : ${entrees.count { it.matriceIdentite }}\n")
+    if (dessines.isNotEmpty()) {
+        val bas = FloatArray(3) { a -> dessines.minOf { it.matrice[12 + a] } }
+        val haut = FloatArray(3) { a -> dessines.maxOf { it.matrice[12 + a] } }
+        sb.append("Positions monde dessinées : X ${fmt(bas[0])}..${fmt(haut[0])} · " +
+            "Y ${fmt(bas[1])}..${fmt(haut[1])} · Z ${fmt(bas[2])}..${fmt(haut[2])}\n")
+    }
+    sb.append("\nNon dessinés par raison :\n")
+    for ((raison, nb) in raisons) sb.append("- $raison ×$nb\n")
+    sb.append("\nPlus gros meshes dessinés :\n")
+    for (e in dessines.sortedByDescending { trisEntree(it.geo!!, it.sousDebut, it.sousNombre) }.take(15)) {
+        val m = e.matrice
+        val echelle = (0..2).map { c ->
+            sqrt(m[c * 4] * m[c * 4] + m[c * 4 + 1] * m[c * 4 + 1] + m[c * 4 + 2] * m[c * 4 + 2]) }
+        sb.append("- ${e.nom} · mesh ${e.meshNom} · ${trisEntree(e.geo!!, e.sousDebut, e.sousNombre)} tris" +
+            " · ${e.typeRendu} · parent ${e.parentNom.ifEmpty { "(racine)" }} (prof. ${e.profondeur})" +
+            " · pos (${fmt(m[12])}, ${fmt(m[13])}, ${fmt(m[14])})" +
+            " · échelle (${fmt(echelle[0])}, ${fmt(echelle[1])}, ${fmt(echelle[2])})" +
+            (if (e.actif) "" else " · inactif") +
+            (if (e.sousNombre > 0) " · static sous ${e.sousDebut}+${e.sousNombre}" else "") + "\n")
+    }
+    sb.append("\nExemples non dessinés :\n")
+    for (e in entrees.filter { it.raison.isNotEmpty() }.take(15))
+        sb.append("- ${e.nom} : ${e.raison}\n")
+    return sb.toString()
 }
 
 // ───────────────────────── recherche globale ─────────────────────────
@@ -985,7 +1265,7 @@ fun uExporterObj(modele: UModele, sf: USf, goOuMesh: UObjet): String {
             if (profondeur > 64) return
             val geo = try { uGeoObjet(modele, sf, go) } catch (e: Exception) { null }
             if (geo != null) morceaux.add(Morceau(geo,
-                matrices[go.pathId]?.first ?: upIdentite(), upNomBrut(sf, go)))
+                matrices[go.pathId]?.matrice ?: upIdentite(), upNomBrut(sf, go)))
             for (enfant in upEnfants(sf, go)) visiter(enfant, profondeur + 1)
         }
         visiter(goOuMesh, 0)
@@ -2447,263 +2727,158 @@ fun uCreerTextMeshPro(modele: UModele, sf: USf, parent: UObjet?, texte: String,
     return resultat ?: throw UabeaErreur("création TextMeshPro échouée")
 }
 
-// ───────────────────────── Scene 3D Canvas ─────────────────────────
-// Gris neutre 0.82, diffus par normale de face, fond ciel dégradé,
-// grille au sol, tri peintre. Aucune texture, aucune couleur matériau.
+// ───────────────────────── Scene 3D OpenGL ES ─────────────────────────
+// Même principe que le PC : géométrie monde complète envoyée au GPU,
+// depth test par pixel, aucun budget qui omet des objets, aucun tri
+// peintre (les grandes dalles/murs qui se croisent sortaient empilés).
+// Gris neutre, aucune texture, aucune couleur matériau, pas de qualité.
+// Caméra initiale et cadrage = PC (lacet +0,65, tangage 0,48, percentile
+// des positions + bornes des meshes centrés sur la scène).
 
 class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
                     selectionPath: Long, etiquettesInit: Boolean,
-                    private val onSelect: (UObjet) -> Unit) : View(ctx) {
+                    private val onSelect: (UObjet) -> Unit) : FrameLayout(ctx) {
 
     var etiquettes: Boolean = etiquettesInit
-        set(value) { field = value; invalidate() }
+        set(value) { field = value; overlay.invalidate() }
 
     private var selection: Long = selectionPath
     private val densite = resources.displayMetrics.density
 
-    // Géométrie monde précalculée (objets actifs avec mesh seulement :
-    // les inactifs ne doivent ni déformer le cadrage ni manger le budget).
-    private val sommetsMonde: FloatArray
-    private val faceSommets: IntArray
-    private val faceEntree: IntArray
-    private val faceNormales: FloatArray
-    private val faceCentres: FloatArray
-    private val entreeCentre: FloatArray
-    private val entreeRayon: FloatArray
-    private val entreeBornes: FloatArray // min xyz, max xyz par entrée
-    private val entreeDebutFace: IntArray
-    private val entreeNbFaces: IntArray
-    private val entreeDessinable: BooleanArray
-    private val totalTriangles: Int
-    private val nbMesh: Int
+    private val dessinables: List<Int> = entrees.indices.filter {
+        entrees[it].geo != null && entrees[it].raison.isEmpty() }
+    private val nbMesh = dessinables.size
+    private val totalTriangles = dessinables.sumOf {
+        trisEntree(entrees[it].geo!!, entrees[it].sousDebut, entrees[it].sousNombre) }
+
+    // Géométrie monde expansée (1 sommet par coin de triangle).
+    private val positionsMonde: FloatArray
+    private val normalesMonde: FloatArray
+    private val infosMonde: FloatArray // index entrée, actif (0/1)
+    private val entreeCentre = FloatArray(entrees.size * 3)
+    private val entreeRayon = FloatArray(entrees.size) { 0.5f }
+    private val entreeBornes = FloatArray(entrees.size * 6)
     private val centreScene = floatArrayOf(0f, 0f, 0f)
     private val bornesBas = floatArrayOf(-2f, -2f, -2f)
     private val bornesHaut = floatArrayOf(2f, 2f, 2f)
     private var rayonScene = 5f
     private var solY = 0f
 
-    // Caméra orbitale, auto-cadrée tant que cola n'y a pas touché.
-    private var lacet = -0.6f
-    private var tangage = 0.45f
+    // Caméra PC : lacet +0,65 / tangage 0,48 (le mobile était à -0,6 :
+    // vue de l'autre côté, dalles lues comme des murs).
+    private var lacet = 0.65f
+    private var tangage = 0.48f
     private var distance = 12f
     private val cible = floatArrayOf(0f, 0f, 0f)
     private var cameraManuelle = false
+    @Volatile private var fpsAffiche = 0f
 
-    // Budget adaptatif : objets ENTIERS par importance à l'écran,
-    // jamais 1 triangle sur N (trous et pointes déformées, capture 1.4.1).
-    private var budgetTriangles = 70_000
-    private var dureeDessinMs = 0f
-
+    private val glVue: GLSurfaceView
+    private val overlay: View
     private val peinture = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val peintureTexte = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val chemin = Path()
-    private var degradeCiel: LinearGradient? = null
-    private var degradeHauteur = 0
-    private var fpsAffiche = 0f
-    private var camSommets = FloatArray(0)
-    private var dernierDessin = 0L
-    private val ordreFaces: IntArray
-    private val ordreFacesTmp: IntArray
-    private val profondeurFaces: FloatArray
-    private val entreeCam: FloatArray // x, y, z caméra + rayon écran par entrée
-    private val entreeIncluse: BooleanArray
+    private val peintureTexte = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f * densite }
 
     init {
         minimumHeight = (240 * densite).toInt()
-        entreeCentre = FloatArray(entrees.size * 3)
-        entreeRayon = FloatArray(entrees.size)
-        entreeBornes = FloatArray(entrees.size * 6)
-        entreeDebutFace = IntArray(entrees.size)
-        entreeNbFaces = IntArray(entrees.size)
-        entreeDessinable = BooleanArray(entrees.size)
-        entreeCam = FloatArray(entrees.size * 4)
-        entreeIncluse = BooleanArray(entrees.size)
-        var totalSommets = 0
-        var mesh = 0
-        for ((index, e) in entrees.withIndex()) {
-            entreeCentre[index * 3] = e.matrice[12]
-            entreeCentre[index * 3 + 1] = e.matrice[13]
-            entreeCentre[index * 3 + 2] = e.matrice[14]
-            entreeRayon[index] = 0.5f
-            val geo = e.geo
-            if (e.actif && geo != null && geo.positions.isNotEmpty() && geo.tris.size >= 3) {
-                entreeDessinable[index] = true
-                mesh++
-                totalSommets += geo.positions.size / 3
-            }
-        }
-        nbMesh = mesh
-        sommetsMonde = FloatArray(totalSommets * 3)
-        // Faces par entrée, collectées avant aplatissement (le regroupement
-        // de sommets des très gros meshes change leur nombre de triangles).
-        val facesParEntree = arrayOfNulls<IntArray>(entrees.size)
-        var baseSommet = 0
-        var totalFaces = 0
-        for ((index, e) in entrees.withIndex()) {
-            if (!entreeDessinable[index]) continue
-            val geo = e.geo!!
-            val mat = e.matrice
+        positionsMonde = FloatArray(totalTriangles * 9)
+        normalesMonde = FloatArray(totalTriangles * 9)
+        infosMonde = FloatArray(totalTriangles * 6)
+        var curseurTri = 0
+        for (index in dessinables) {
+            val e = entrees[index]; val geo = e.geo!!
+            val mat = if (e.matriceIdentite) upIdentite() else e.matrice
             val nbSommets = geo.positions.size / 3
-            val mins = floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
-            val maxs = floatArrayOf(-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+            // Sommets monde de l'entrée (partagés), puis expansion par triangle.
+            val monde = FloatArray(nbSommets * 3)
             for (i in 0 until nbSommets) {
                 val x = geo.positions[i * 3]; val y = geo.positions[i * 3 + 1]; val z = geo.positions[i * 3 + 2]
-                val wx = mat[0] * x + mat[4] * y + mat[8] * z + mat[12]
-                val wy = mat[1] * x + mat[5] * y + mat[9] * z + mat[13]
-                val wz = mat[2] * x + mat[6] * y + mat[10] * z + mat[14]
-                val pos = (baseSommet + i) * 3
-                sommetsMonde[pos] = wx; sommetsMonde[pos + 1] = wy; sommetsMonde[pos + 2] = wz
-                if (wx < mins[0]) mins[0] = wx; if (wx > maxs[0]) maxs[0] = wx
-                if (wy < mins[1]) mins[1] = wy; if (wy > maxs[1]) maxs[1] = wy
-                if (wz < mins[2]) mins[2] = wz; if (wz > maxs[2]) maxs[2] = wz
+                monde[i * 3] = mat[0] * x + mat[4] * y + mat[8] * z + mat[12]
+                monde[i * 3 + 1] = mat[1] * x + mat[5] * y + mat[9] * z + mat[13]
+                monde[i * 3 + 2] = mat[2] * x + mat[6] * y + mat[10] * z + mat[14]
             }
-            for (a in 0..2) {
-                entreeCentre[index * 3 + a] = (mins[a] + maxs[a]) / 2
-                entreeBornes[index * 6 + a] = mins[a]
-                entreeBornes[index * 6 + 3 + a] = maxs[a]
-            }
-            val dx = maxs[0] - mins[0]; val dy = maxs[1] - mins[1]; val dz = maxs[2] - mins[2]
-            entreeRayon[index] = max(0.05f, 0.5f * sqrt(dx * dx + dy * dy + dz * dz))
-            val trisBruts = geo.tris.size / 3
-            val faces = if (trisBruts > 40_000)
-                regrouperSommets(geo, baseSommet, mins, maxs, 45_000)
-            else {
-                val copie = IntArray(trisBruts * 3)
-                var n = 0
-                var t = 0
-                while (t + 2 < geo.tris.size) {
-                    val a = geo.tris[t]; val b = geo.tris[t + 1]; val c = geo.tris[t + 2]
-                    if (a in 0 until nbSommets && b in 0 until nbSommets && c in 0 until nbSommets &&
-                        a != b && b != c && a != c) {
-                        copie[n++] = baseSommet + a; copie[n++] = baseSommet + b; copie[n++] = baseSommet + c
+            val mins = floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
+            val maxs = floatArrayOf(-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+            val nbPlages = geo.sousPlages.size / 2
+            val plages = if (e.sousNombre < 0) 0 until nbPlages
+                else e.sousDebut until min(nbPlages, e.sousDebut + e.sousNombre)
+            for (plage in plages) {
+                val debutTri = geo.sousPlages[plage * 2]
+                val nbTri = geo.sousPlages[plage * 2 + 1]
+                for (t in debutTri until debutTri + nbTri) {
+                    val a = geo.tris[t * 3]; val b = geo.tris[t * 3 + 1]; val c = geo.tris[t * 3 + 2]
+                    if (a !in 0 until nbSommets || b !in 0 until nbSommets || c !in 0 until nbSommets) continue
+                    val ax = monde[a * 3]; val ay = monde[a * 3 + 1]; val az = monde[a * 3 + 2]
+                    val ux = monde[b * 3] - ax; val uy = monde[b * 3 + 1] - ay; val uz = monde[b * 3 + 2] - az
+                    val vx = monde[c * 3] - ax; val vy = monde[c * 3 + 1] - ay; val vz = monde[c * 3 + 2] - az
+                    var nx = uy * vz - uz * vy; var ny = uz * vx - ux * vz; var nz = ux * vy - uy * vx
+                    val norme = sqrt(nx * nx + ny * ny + nz * nz)
+                    if (norme > 1e-12f && norme.isFinite()) { nx /= norme; ny /= norme; nz /= norme }
+                    else { nx = 0f; ny = 1f; nz = 0f }
+                    for ((rang, sommet) in intArrayOf(a, b, c).withIndex()) {
+                        val base = (curseurTri * 3 + rang) * 3
+                        positionsMonde[base] = monde[sommet * 3]
+                        positionsMonde[base + 1] = monde[sommet * 3 + 1]
+                        positionsMonde[base + 2] = monde[sommet * 3 + 2]
+                        normalesMonde[base] = nx; normalesMonde[base + 1] = ny; normalesMonde[base + 2] = nz
+                        val infoBase = (curseurTri * 3 + rang) * 2
+                        infosMonde[infoBase] = index.toFloat()
+                        infosMonde[infoBase + 1] = if (e.actif) 1f else 0f
+                        for (axe in 0..2) {
+                            val v = monde[sommet * 3 + axe]
+                            if (v < mins[axe]) mins[axe] = v
+                            if (v > maxs[axe]) maxs[axe] = v
+                        }
                     }
-                    t += 3
+                    curseurTri++
                 }
-                copie.copyOf(n)
             }
-            facesParEntree[index] = faces
-            entreeDebutFace[index] = totalFaces
-            entreeNbFaces[index] = faces.size / 3
-            totalFaces += faces.size / 3
-            baseSommet += nbSommets
-        }
-        totalTriangles = totalFaces
-        faceSommets = IntArray(totalFaces * 3)
-        faceEntree = IntArray(totalFaces)
-        faceNormales = FloatArray(totalFaces * 3)
-        faceCentres = FloatArray(totalFaces * 3)
-        profondeurFaces = FloatArray(totalFaces)
-        ordreFaces = IntArray(totalFaces)
-        ordreFacesTmp = IntArray(totalFaces)
-        for ((index, faces) in facesParEntree.withIndex()) {
-            if (faces == null) continue
-            val debut = entreeDebutFace[index]
-            for (f in 0 until faces.size / 3) {
-                val face = debut + f
-                val a = faces[f * 3]; val b = faces[f * 3 + 1]; val c = faces[f * 3 + 2]
-                faceSommets[face * 3] = a; faceSommets[face * 3 + 1] = b; faceSommets[face * 3 + 2] = c
-                faceEntree[face] = index
-                val ax = sommetsMonde[a * 3]; val ay = sommetsMonde[a * 3 + 1]; val az = sommetsMonde[a * 3 + 2]
-                val ux = sommetsMonde[b * 3] - ax; val uy = sommetsMonde[b * 3 + 1] - ay; val uz = sommetsMonde[b * 3 + 2] - az
-                val vx = sommetsMonde[c * 3] - ax; val vy = sommetsMonde[c * 3 + 1] - ay; val vz = sommetsMonde[c * 3 + 2] - az
-                var nx = uy * vz - uz * vy; var ny = uz * vx - ux * vz; var nz = ux * vy - uy * vx
-                val norme = sqrt(nx * nx + ny * ny + nz * nz)
-                if (norme > 1e-12f && norme.isFinite()) { nx /= norme; ny /= norme; nz /= norme }
-                else { nx = 0f; ny = 1f; nz = 0f }
-                faceNormales[face * 3] = nx; faceNormales[face * 3 + 1] = ny; faceNormales[face * 3 + 2] = nz
-                faceCentres[face * 3] = (ax + sommetsMonde[b * 3] + sommetsMonde[c * 3]) / 3
-                faceCentres[face * 3 + 1] = (ay + sommetsMonde[b * 3 + 1] + sommetsMonde[c * 3 + 1]) / 3
-                faceCentres[face * 3 + 2] = (az + sommetsMonde[b * 3 + 2] + sommetsMonde[c * 3 + 2]) / 3
+            if (mins[0] <= maxs[0]) {
+                for (axe in 0..2) {
+                    entreeCentre[index * 3 + axe] = (mins[axe] + maxs[axe]) / 2
+                    entreeBornes[index * 6 + axe] = mins[axe]
+                    entreeBornes[index * 6 + 3 + axe] = maxs[axe]
+                }
+                val dx = maxs[0] - mins[0]; val dy = maxs[1] - mins[1]; val dz = maxs[2] - mins[2]
+                entreeRayon[index] = max(0.05f, 0.5f * sqrt(dx * dx + dy * dy + dz * dz))
             }
         }
-        calculerBornesRobustes()
+        calculerBornesPc()
         cible[0] = centreScene[0]; cible[1] = centreScene[1]; cible[2] = centreScene[2]
-        distance = rayonScene * 2.6f
-        peintureTexte.textSize = 12f * densite
+        distance = max(5f, rayonScene * 2.2f)
+
+        glVue = GLSurfaceView(ctx).apply {
+            setEGLContextClientVersion(2)
+            setRenderer(RenduGl())
+            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+            layoutParams = LayoutParams(-1, -1)
+        }
+        addView(glVue)
+        overlay = object : View(ctx) {
+            override fun onDraw(canvas: Canvas) { dessinerOverlay(canvas) }
+            override fun onTouchEvent(event: MotionEvent): Boolean = toucher(event)
+            override fun performClick(): Boolean { super.performClick(); return true }
+        }.apply { layoutParams = LayoutParams(-1, -1) }
+        addView(overlay)
     }
 
-    /**
-     * LOD d'un très gros mesh par regroupement de sommets sur une grille
-     * monde (comme le PC) : la silhouette reste, aucun trou ni pointe.
-     * Retourne les indices monde des triangles gardés.
-     */
-    private fun regrouperSommets(geo: UGeo, baseSommet: Int, mins: FloatArray,
-                                 maxs: FloatArray, cibleTris: Int): IntArray {
-        val nbSommets = geo.positions.size / 3
-        val etendue = max(maxs[0] - mins[0], max(maxs[1] - mins[1], maxs[2] - mins[2]))
-        if (etendue <= 0f || !etendue.isFinite()) return IntArray(0)
-        var meilleur: IntArray? = null
-        for (divisions in intArrayOf(192, 144, 108, 80, 60, 44, 32, 22, 15, 10)) {
-            val cellule = etendue / divisions
-            val representant = HashMap<Int, Int>()
-            val remap = IntArray(nbSommets)
-            for (i in 0 until nbSommets) {
-                val pos = (baseSommet + i) * 3
-                val ix = ((sommetsMonde[pos] - mins[0]) / cellule).toInt().coerceIn(0, 255)
-                val iy = ((sommetsMonde[pos + 1] - mins[1]) / cellule).toInt().coerceIn(0, 255)
-                val iz = ((sommetsMonde[pos + 2] - mins[2]) / cellule).toInt().coerceIn(0, 255)
-                val cle = (ix shl 16) or (iy shl 8) or iz
-                remap[i] = representant.getOrPut(cle) { baseSommet + i }
-            }
-            val vus = HashSet<Long>()
-            val sortie = ArrayList<Int>()
-            var t = 0
-            while (t + 2 < geo.tris.size) {
-                val ia = geo.tris[t]; val ib = geo.tris[t + 1]; val ic = geo.tris[t + 2]
-                t += 3
-                if (ia !in 0 until nbSommets || ib !in 0 until nbSommets || ic !in 0 until nbSommets) continue
-                val a = remap[ia]; val b = remap[ib]; val c = remap[ic]
-                if (a == b || b == c || a == c) continue
-                if (a < (1 shl 21) && b < (1 shl 21) && c < (1 shl 21)) {
-                    val s = intArrayOf(a, b, c).sorted()
-                    val cle = (s[0].toLong() shl 42) or (s[1].toLong() shl 21) or s[2].toLong()
-                    if (!vus.add(cle)) continue
-                }
-                sortie.add(a); sortie.add(b); sortie.add(c)
-            }
-            meilleur = sortie.toIntArray()
-            if (sortie.size / 3 <= cibleTris) break
-        }
-        return meilleur ?: IntArray(0)
-    }
-
-    /**
-     * Bornes robustes façon PC : percentile 2 %/98 % des centres d'objets,
-     * élargies aux bornes des meshes centrés sur la scène (gros sol,
-     * Combined Mesh), en écartant les meshes aberrants très loin.
-     */
-    private fun calculerBornesRobustes() {
-        val centres = mutableListOf<Int>()
-        for (index in entrees.indices) if (entreeDessinable[index]) centres.add(index)
-        if (centres.isEmpty()) {
-            if (entrees.isNotEmpty()) {
-                var sx = 0f; var sy = 0f; var sz = 0f
-                for (e in entrees) { sx += e.matrice[12]; sy += e.matrice[13]; sz += e.matrice[14] }
-                centreScene[0] = sx / entrees.size; centreScene[1] = sy / entrees.size
-                centreScene[2] = sz / entrees.size
-                for (a in 0..2) { bornesBas[a] = centreScene[a] - 2f; bornesHaut[a] = centreScene[a] + 2f }
-                rayonScene = 3.5f; solY = centreScene[1] - 1f
-            }
-            return
-        }
+    /** Bornes PC : percentile 2/98 % des positions monde de TOUS les objets,
+     *  élargies aux AABB des meshes centrés sur la scène. */
+    private fun calculerBornesPc() {
+        if (entrees.isEmpty()) return
         fun percentile(axe: Int, fraction: Float): Float {
-            val valeurs = FloatArray(centres.size) { entreeCentre[centres[it] * 3 + axe] }
+            val valeurs = FloatArray(entrees.size) { entrees[it].matrice[12 + axe] }
             valeurs.sort()
-            val rang = (fraction * valeurs.size).toInt().coerceIn(0, valeurs.size - 1)
-            return valeurs[rang]
+            return valeurs[(fraction * valeurs.size).toInt().coerceIn(0, valeurs.size - 1)]
         }
         val bas = FloatArray(3) { percentile(it, 0.02f) }
         val haut = FloatArray(3) { percentile(it, 0.98f) }
         val centrePos = FloatArray(3) { (bas[it] + haut[it]) / 2 }
         var etenduePos = 4f
         for (a in 0..2) etenduePos = max(etenduePos, haut[a] - bas[a])
-        for (index in centres) {
+        for (index in dessinables) {
             var pres = true
-            for (a in 0..2) {
-                if (abs(entreeCentre[index * 3 + a] - centrePos[a]) > etenduePos * 1.5f + 10f) {
-                    pres = false; break
-                }
-            }
+            for (a in 0..2) if (abs(entreeCentre[index * 3 + a] - centrePos[a]) >
+                etenduePos * 1.5f + 10f) { pres = false; break }
             if (!pres) continue
             for (a in 0..2) {
                 bas[a] = min(bas[a], entreeBornes[index * 6 + a])
@@ -2719,7 +2894,6 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
         solY = bas[1]
     }
 
-    /** Focale PC : en paysage, min(w,h) seul écrasait la scène au centre. */
     private fun focalePour(w: Int, h: Int): Float =
         max(min(w, h) * 0.95f, min(w * 0.72f, h * 1.45f)).coerceAtLeast(1f)
 
@@ -2739,7 +2913,6 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
         return arrayOf(avant, droite, haut)
     }
 
-    /** Distance pour que les 8 coins des bornes robustes tiennent à l'écran. */
     private fun cadrerAuto() {
         if (cameraManuelle || width <= 0 || height <= 0) return
         cible[0] = centreScene[0]; cible[1] = centreScene[1]; cible[2] = centreScene[2]
@@ -2756,329 +2929,274 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
                     d = max(d, abs(xCam) * focale / (0.92f * max(width / 2f, 1f)) - zCam)
                     d = max(d, abs(yCam) * focale / (0.92f * max(height / 2f, 1f)) - zCam)
                 }
-        distance = d.coerceIn(rayonScene * 0.2f, rayonScene * 30f + 100f)
+        distance = d.coerceIn(0.5f, rayonScene * 17.6f + 100f)
     }
 
     fun recentrer() {
         cameraManuelle = false
-        cadrerAuto()
-        invalidate()
+        lacet = 0.65f; tangage = 0.48f
+        cadrerAuto(); rafraichir()
     }
+
+    private fun rafraichir() { glVue.requestRender(); overlay.invalidate() }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        degradeCiel = null
-        cadrerAuto()
+        cadrerAuto(); rafraichir()
     }
 
-    private class Camera(val oeil: FloatArray, val avant: FloatArray,
-                         val droite: FloatArray, val haut: FloatArray, val focale: Float)
-
-    private fun camera(): Camera {
+    /** MVP colonne-major identique à la projection PC. */
+    private fun mvp(w: Int, h: Int): FloatArray {
         val (avant, droite, haut) = axesCamera()
-        val dirX = -avant[0]; val dirY = -avant[1]; val dirZ = -avant[2]
-        val oeil = floatArrayOf(cible[0] + dirX * distance, cible[1] + dirY * distance,
-            cible[2] + dirZ * distance)
-        return Camera(oeil, avant, droite, haut, focalePour(width, height))
+        val focale = focalePour(w, h)
+        val oeil = FloatArray(3) { cible[it] - avant[it] * distance }
+        val vue = arrayOf(
+            floatArrayOf(droite[0], droite[1], droite[2],
+                -(droite[0] * oeil[0] + droite[1] * oeil[1] + droite[2] * oeil[2])),
+            floatArrayOf(haut[0], haut[1], haut[2],
+                -(haut[0] * oeil[0] + haut[1] * oeil[1] + haut[2] * oeil[2])),
+            floatArrayOf(-avant[0], -avant[1], -avant[2],
+                avant[0] * oeil[0] + avant[1] * oeil[1] + avant[2] * oeil[2]),
+            floatArrayOf(0f, 0f, 0f, 1f))
+        val proche = max(0.01f, min(0.25f, distance * 0.004f))
+        val loin = distance + max(50f, rayonScene * 12f) + 100f
+        val a = -(loin + proche) / (loin - proche)
+        val b = -2f * loin * proche / (loin - proche)
+        val proj = arrayOf(
+            floatArrayOf(2f * focale / max(w, 1), 0f, 0f, 0f),
+            floatArrayOf(0f, 2f * focale / max(h, 1), 0f, 0f),
+            floatArrayOf(0f, 0f, a, b),
+            floatArrayOf(0f, 0f, -1f, 0f))
+        val m = FloatArray(16)
+        for (col in 0..3) for (ligne in 0..3) {
+            var somme = 0f
+            for (k in 0..3) somme += proj[ligne][k] * vue[k][col]
+            m[col * 4 + ligne] = somme
+        }
+        return m
     }
 
-    /** Clip Sutherland d'un polygone caméra contre un plan v(x,y,z) <= 0. */
-    private fun clipPlan(polyX: FloatArray, polyY: FloatArray, polyZ: FloatArray,
-                         nbPoints: Int, plan: Int, proche: Float,
-                         tanH: Float, tanV: Float,
-                         sortieX: FloatArray, sortieY: FloatArray, sortieZ: FloatArray): Int {
-        fun valeur(x: Float, y: Float, z: Float): Float = when (plan) {
-            0 -> proche - z
-            1 -> x - z * tanH
-            2 -> -x - z * tanH
-            3 -> y - z * tanV
-            else -> -y - z * tanV
-        }
-        var nb = 0
-        for (j in 0 until nbPoints) {
-            val precedent = (j + nbPoints - 1) % nbPoints
-            val v = valeur(polyX[j], polyY[j], polyZ[j])
-            val vPrec = valeur(polyX[precedent], polyY[precedent], polyZ[precedent])
-            val dedans = v <= 0f
-            val dedansPrec = vPrec <= 0f
-            if (dedans != dedansPrec) {
-                val t = if (vPrec - v != 0f) vPrec / (vPrec - v) else 0f
-                sortieX[nb] = polyX[precedent] + (polyX[j] - polyX[precedent]) * t
-                sortieY[nb] = polyY[precedent] + (polyY[j] - polyY[precedent]) * t
-                sortieZ[nb] = polyZ[precedent] + (polyZ[j] - polyZ[precedent]) * t
-                nb++
-            }
-            if (dedans) {
-                sortieX[nb] = polyX[j]; sortieY[nb] = polyY[j]; sortieZ[nb] = polyZ[j]
-                nb++
-            }
-        }
-        return nb
+    private fun projeterEcran(x: Float, y: Float, z: Float): FloatArray? {
+        if (width == 0 || height == 0) return null
+        val (avant, droite, haut) = axesCamera()
+        val oeil = FloatArray(3) { cible[it] - avant[it] * distance }
+        val dx = x - oeil[0]; val dy = y - oeil[1]; val dz = z - oeil[2]
+        val camZ = dx * avant[0] + dy * avant[1] + dz * avant[2]
+        if (camZ < 0.02f) return null
+        val focale = focalePour(width, height)
+        return floatArrayOf(
+            width / 2f + (dx * droite[0] + dy * droite[1] + dz * droite[2]) * focale / camZ,
+            height / 2f - (dx * haut[0] + dy * haut[1] + dz * haut[2]) * focale / camZ,
+            camZ, focale)
     }
 
-    /** Segment caméra clippé au frustum, dessiné ou rien. */
-    private fun dessinerSegment(canvas: Canvas, cam: Camera, cx: Float, cy: Float,
-                                proche: Float, tanH: Float, tanV: Float,
-                                a: FloatArray, b: FloatArray) {
-        // Plans v <= 0, interpolation paramétrique t dans [0,1].
-        var t0 = 0f; var t1 = 1f
-        for (plan in 0..4) {
-            fun valeur(x: Float, y: Float, z: Float): Float = when (plan) {
-                0 -> proche - z
-                1 -> x - z * tanH
-                2 -> -x - z * tanH
-                3 -> y - z * tanV
-                else -> -y - z * tanV
+    // ── Rendu GL ──
+    private inner class RenduGl : GLSurfaceView.Renderer {
+        private var programmeMesh = 0
+        private var programmeCiel = 0
+        private var programmeLigne = 0
+        private var tamponPos = 0; private var tamponNor = 0; private var tamponInfo = 0
+        private var dernierCadre = 0L
+
+        private fun compiler(type: Int, source: String): Int {
+            val shader = GLES20.glCreateShader(type)
+            GLES20.glShaderSource(shader, source); GLES20.glCompileShader(shader)
+            return shader
+        }
+        private fun programme(vs: String, fs: String): Int {
+            val p = GLES20.glCreateProgram()
+            GLES20.glAttachShader(p, compiler(GLES20.GL_VERTEX_SHADER, vs))
+            GLES20.glAttachShader(p, compiler(GLES20.GL_FRAGMENT_SHADER, fs))
+            GLES20.glLinkProgram(p)
+            return p
+        }
+        private fun tampon(data: FloatArray): Int {
+            val ids = IntArray(1); GLES20.glGenBuffers(1, ids, 0)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, ids[0])
+            val bb = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder())
+            bb.asFloatBuffer().put(data); bb.position(0)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, bb, GLES20.GL_STATIC_DRAW)
+            return ids[0]
+        }
+
+        override fun onSurfaceCreated(gl: javax.microedition.khronos.opengles.GL10?,
+                                      config: javax.microedition.khronos.egl.EGLConfig?) {
+            programmeCiel = programme(
+                "attribute vec2 aPos; varying float vY;" +
+                "void main(){ vY = aPos.y * 0.5 + 0.5; gl_Position = vec4(aPos, 0.999, 1.0); }",
+                "precision mediump float; varying float vY;" +
+                "void main(){ vec3 haut = vec3(0.36,0.55,0.78);" +
+                " vec3 horizon = vec3(0.78,0.85,0.90); vec3 sol = vec3(0.30,0.29,0.27);" +
+                " vec3 c = vY > 0.52 ? mix(horizon, haut, pow((vY-0.52)/0.48, 0.7))" +
+                " : mix(sol, horizon, pow(vY/0.52, 1.5)); gl_FragColor = vec4(c, 1.0); }")
+            programmeMesh = programme(
+                "attribute vec3 aPos; attribute vec3 aNor; attribute vec2 aInfo;" +
+                "uniform mat4 uMvp; varying vec3 vNor; varying vec2 vInfo;" +
+                "void main(){ vNor = aNor; vInfo = aInfo;" +
+                " gl_Position = uMvp * vec4(aPos, 1.0); }",
+                "precision mediump float; varying vec3 vNor; varying vec2 vInfo;" +
+                "uniform float uSelection;" +
+                "void main(){ vec3 n = normalize(vNor);" +
+                " if (!gl_FrontFacing) n = -n;" +
+                " vec3 lumiere = normalize(vec3(0.321, 0.766, -0.557));" +
+                " float diffus = max(dot(n, lumiere), 0.0);" +
+                " float ambiant = 0.42 + 0.28 * max(n.y, 0.0);" +
+                " float intensite = ambiant + 0.55 * diffus;" +
+                " vec3 couleur = vec3(0.82) * intensite;" +
+                " if (vInfo.y < 0.5) couleur *= vec3(0.55, 0.62, 0.75);" +
+                " if (abs(vInfo.x - uSelection) < 0.5)" +
+                "   couleur = mix(couleur, vec3(1.0, 0.55, 0.1), 0.55);" +
+                " gl_FragColor = vec4(couleur, 1.0); }")
+            programmeLigne = programme(
+                "attribute vec3 aPos; uniform mat4 uMvp;" +
+                "void main(){ gl_Position = uMvp * vec4(aPos, 1.0); }",
+                "precision mediump float; uniform vec4 uCouleur;" +
+                "void main(){ gl_FragColor = uCouleur; }")
+            tamponPos = tampon(positionsMonde)
+            tamponNor = tampon(normalesMonde)
+            tamponInfo = tampon(infosMonde)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDepthFunc(GLES20.GL_LEQUAL)
+            GLES20.glDisable(GLES20.GL_CULL_FACE)
+        }
+
+        override fun onSurfaceChanged(gl: javax.microedition.khronos.opengles.GL10?,
+                                      w: Int, h: Int) {
+            GLES20.glViewport(0, 0, w, h)
+        }
+
+        override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
+            val maintenant = System.nanoTime()
+            if (dernierCadre != 0L) {
+                val dt = (maintenant - dernierCadre) / 1e9f
+                if (dt in 0.001f..1f) {
+                    val fps = 1f / dt
+                    fpsAffiche = if (fpsAffiche == 0f) fps else fpsAffiche * 0.8f + fps * 0.2f
+                }
             }
-            val va = valeur(a[0], a[1], a[2])
-            val vb = valeur(b[0], b[1], b[2])
-            val dv = vb - va
-            if (abs(dv) < 1e-12f) {
-                if (va > 0f) return
-            } else {
-                val t = -va / dv
-                if (dv > 0f) t1 = min(t1, t) else t0 = max(t0, t)
-                if (t0 > t1) return
+            dernierCadre = maintenant
+            val w = max(width, 1); val h = max(height, 1)
+            GLES20.glClearColor(0.5f, 0.65f, 0.82f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            // Ciel dégradé
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            GLES20.glUseProgram(programmeCiel)
+            val ciel = floatArrayOf(-1f, -1f, 3f, -1f, -1f, 3f)
+            val bbCiel = ByteBuffer.allocateDirect(ciel.size * 4).order(ByteOrder.nativeOrder())
+            bbCiel.asFloatBuffer().put(ciel); bbCiel.position(0)
+            val attrCiel = GLES20.glGetAttribLocation(programmeCiel, "aPos")
+            GLES20.glEnableVertexAttribArray(attrCiel)
+            GLES20.glVertexAttribPointer(attrCiel, 2, GLES20.GL_FLOAT, false, 0, bbCiel)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
+            GLES20.glDisableVertexAttribArray(attrCiel)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            val matrice = mvp(w, h)
+            // Grille au sol
+            dessinerGrille(matrice)
+            // Meshes : tout, depth test, aucun budget
+            if (totalTriangles > 0) {
+                GLES20.glUseProgram(programmeMesh)
+                GLES20.glUniformMatrix4fv(
+                    GLES20.glGetUniformLocation(programmeMesh, "uMvp"), 1, false, matrice, 0)
+                val indexSel = entrees.indexOfFirst { it.go.pathId == selection }
+                GLES20.glUniform1f(
+                    GLES20.glGetUniformLocation(programmeMesh, "uSelection"),
+                    indexSel.toFloat())
+                fun attribut(nom: String, tamponId: Int, taille: Int) {
+                    val loc = GLES20.glGetAttribLocation(programmeMesh, nom)
+                    GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, tamponId)
+                    GLES20.glEnableVertexAttribArray(loc)
+                    GLES20.glVertexAttribPointer(loc, taille, GLES20.GL_FLOAT, false, 0, 0)
+                }
+                attribut("aPos", tamponPos, 3)
+                attribut("aNor", tamponNor, 3)
+                attribut("aInfo", tamponInfo, 2)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, totalTriangles * 3)
+                for (nom in listOf("aPos", "aNor", "aInfo"))
+                    GLES20.glDisableVertexAttribArray(
+                        GLES20.glGetAttribLocation(programmeMesh, nom))
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
             }
         }
-        val x0 = a[0] + (b[0] - a[0]) * t0; val y0 = a[1] + (b[1] - a[1]) * t0
-        val z0 = a[2] + (b[2] - a[2]) * t0
-        val x1 = a[0] + (b[0] - a[0]) * t1; val y1 = a[1] + (b[1] - a[1]) * t1
-        val z1 = a[2] + (b[2] - a[2]) * t1
-        if (z0 < proche * 0.5f || z1 < proche * 0.5f) return
-        canvas.drawLine(cx + x0 * cam.focale / z0, cy - y0 * cam.focale / z0,
-            cx + x1 * cam.focale / z1, cy - y1 * cam.focale / z1, peinture)
+
+        private fun dessinerGrille(matrice: FloatArray) {
+            val pasBrut = rayonScene / 5f
+            val pas = 10f.pow(floor(Math.log10(max(0.001f, pasBrut).toDouble())).toFloat())
+            val pasGrille = when {
+                pasBrut / pas >= 5 -> pas * 5
+                pasBrut / pas >= 2 -> pas * 2
+                else -> pas
+            }
+            val etendue = rayonScene * 1.3f
+            val lignes = mutableListOf<Float>()
+            var gx = floor((centreScene[0] - etendue) / pasGrille) * pasGrille
+            var garde = 0
+            while (gx <= centreScene[0] + etendue && garde++ < 64) {
+                lignes.addAll(listOf(gx, solY, centreScene[2] - etendue,
+                    gx, solY, centreScene[2] + etendue))
+                gx += pasGrille
+            }
+            var gz = floor((centreScene[2] - etendue) / pasGrille) * pasGrille
+            garde = 0
+            while (gz <= centreScene[2] + etendue && garde++ < 64) {
+                lignes.addAll(listOf(centreScene[0] - etendue, solY, gz,
+                    centreScene[0] + etendue, solY, gz))
+                gz += pasGrille
+            }
+            if (lignes.isEmpty()) return
+            GLES20.glUseProgram(programmeLigne)
+            GLES20.glUniformMatrix4fv(
+                GLES20.glGetUniformLocation(programmeLigne, "uMvp"), 1, false, matrice, 0)
+            GLES20.glUniform4f(
+                GLES20.glGetUniformLocation(programmeLigne, "uCouleur"),
+                1f, 1f, 1f, 0.35f)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            val data = lignes.toFloatArray()
+            val bb = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder())
+            bb.asFloatBuffer().put(data); bb.position(0)
+            val loc = GLES20.glGetAttribLocation(programmeLigne, "aPos")
+            GLES20.glEnableVertexAttribArray(loc)
+            GLES20.glVertexAttribPointer(loc, 3, GLES20.GL_FLOAT, false, 0, bb)
+            GLES20.glDrawArrays(GLES20.GL_LINES, 0, data.size / 3)
+            GLES20.glDisableVertexAttribArray(loc)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
     }
 
-    /** Tri radix des faces incluses, profondeur décroissante (painter). */
-    private fun trierFaces(nb: Int) {
-        if (nb < 2) return
-        var source = ordreFaces
-        var destination = ordreFacesTmp
-        val comptes = IntArray(256)
-        for (passe in 0..3) {
-            comptes.fill(0)
-            for (i in 0 until nb) {
-                val bits = profondeurFaces[source[i]].toRawBits()
-                val cle = if (bits >= 0) bits xor Int.MIN_VALUE else bits.inv()
-                comptes[((cle.inv() ushr (passe * 8)) and 0xff)]++
-            }
-            var somme = 0
-            for (i in 0..255) { val c = comptes[i]; comptes[i] = somme; somme += c }
-            for (i in 0 until nb) {
-                val face = source[i]
-                val bits = profondeurFaces[face].toRawBits()
-                val cle = if (bits >= 0) bits xor Int.MIN_VALUE else bits.inv()
-                destination[comptes[((cle.inv() ushr (passe * 8)) and 0xff)]++] = face
-            }
-            val echange = source; source = destination; destination = echange
-        }
-        // 4 passes (pair) : le résultat est revenu dans ordreFaces.
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val debutNs = System.nanoTime()
-        if (dernierDessin != 0L) {
-            val dt = (debutNs - dernierDessin) / 1e9f
-            if (dt in 0.001f..1f) {
-                val fps = 1f / dt
-                fpsAffiche = if (fpsAffiche == 0f) fps else fpsAffiche * 0.8f + fps * 0.2f
-            }
-        }
-        dernierDessin = debutNs
+    // ── Overlay : compteurs, étiquettes limitées, boîte de sélection ──
+    private fun dessinerOverlay(canvas: Canvas) {
         if (width == 0 || height == 0) return
-        if (degradeCiel == null || degradeHauteur != height) {
-            degradeHauteur = height
-            degradeCiel = LinearGradient(0f, 0f, 0f, height.toFloat(),
-                intArrayOf(Color.rgb(92, 140, 199), Color.rgb(199, 217, 230), Color.rgb(77, 74, 69)),
-                floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP)
-        }
-        peinture.style = Paint.Style.FILL
-        peinture.shader = degradeCiel
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), peinture)
-        peinture.shader = null
-        val cam = camera()
-        val cx = width / 2f; val cy = height / 2f
-        val proche = min(0.25f, max(0.02f, distance * 0.004f)).coerceAtMost(distance * 0.1f + 0.001f)
-        val tanH = (width / 2f) / cam.focale * 1.03f
-        val tanV = (height / 2f) / cam.focale * 1.03f
-        fun projeter(x: Float, y: Float, z: Float, sortie: FloatArray) {
-            val dx = x - cam.oeil[0]; val dy = y - cam.oeil[1]; val dz = z - cam.oeil[2]
-            sortie[0] = dx * cam.droite[0] + dy * cam.droite[1] + dz * cam.droite[2]
-            sortie[1] = dx * cam.haut[0] + dy * cam.haut[1] + dz * cam.haut[2]
-            sortie[2] = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
-        }
-        // Grille au sol, segments clippés au frustum.
-        peinture.style = Paint.Style.STROKE
-        peinture.strokeWidth = 1f
-        peinture.color = Color.argb(90, 255, 255, 255)
-        val pasBrut = rayonScene / 5f
-        val pas = 10f.pow(floor(Math.log10(max(0.001f, pasBrut).toDouble())).toFloat())
-        val pasGrille = when {
-            pasBrut / pas >= 5 -> pas * 5
-            pasBrut / pas >= 2 -> pas * 2
-            else -> pas
-        }
-        val etendue = rayonScene * 1.3f
-        val tmpA = FloatArray(3); val tmpB = FloatArray(3)
-        var gx = floor((centreScene[0] - etendue) / pasGrille) * pasGrille
-        var garde = 0
-        while (gx <= centreScene[0] + etendue && garde++ < 64) {
-            projeter(gx, solY, centreScene[2] - etendue, tmpA)
-            projeter(gx, solY, centreScene[2] + etendue, tmpB)
-            dessinerSegment(canvas, cam, cx, cy, proche, tanH, tanV, tmpA, tmpB)
-            gx += pasGrille
-        }
-        var gz = floor((centreScene[2] - etendue) / pasGrille) * pasGrille
-        garde = 0
-        while (gz <= centreScene[2] + etendue && garde++ < 64) {
-            projeter(centreScene[0] - etendue, solY, gz, tmpA)
-            projeter(centreScene[0] + etendue, solY, gz, tmpB)
-            dessinerSegment(canvas, cam, cx, cy, proche, tanH, tanV, tmpA, tmpB)
-            gz += pasGrille
-        }
-        // Sommets en espace caméra.
-        val nbSommets = sommetsMonde.size / 3
-        if (camSommets.size != sommetsMonde.size) camSommets = FloatArray(sommetsMonde.size)
-        for (i in 0 until nbSommets) {
-            val dx = sommetsMonde[i * 3] - cam.oeil[0]
-            val dy = sommetsMonde[i * 3 + 1] - cam.oeil[1]
-            val dz = sommetsMonde[i * 3 + 2] - cam.oeil[2]
-            camSommets[i * 3] = dx * cam.droite[0] + dy * cam.droite[1] + dz * cam.droite[2]
-            camSommets[i * 3 + 1] = dx * cam.haut[0] + dy * cam.haut[1] + dz * cam.haut[2]
-            camSommets[i * 3 + 2] = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
-        }
-        // Culling par sphère englobante + importance écran, budget objets entiers.
-        val candidats = ArrayList<Int>()
-        val loin = distance + rayonScene * 6f
-        for (index in entrees.indices) {
-            entreeIncluse[index] = false
-            if (!entreeDessinable[index]) continue
-            val tmp = FloatArray(3)
-            projeter(entreeCentre[index * 3], entreeCentre[index * 3 + 1],
-                entreeCentre[index * 3 + 2], tmp)
-            val rayon = entreeRayon[index]
-            entreeCam[index * 4] = tmp[0]; entreeCam[index * 4 + 1] = tmp[1]
-            entreeCam[index * 4 + 2] = tmp[2]
-            entreeCam[index * 4 + 3] = rayon * cam.focale / max(tmp[2], proche)
-            if (tmp[2] + rayon < proche) continue
-            if (tmp[2] - rayon > loin) continue
-            if (tmp[2] > proche) {
-                if (abs(tmp[0]) - rayon > tmp[2] * tanH) continue
-                if (abs(tmp[1]) - rayon > tmp[2] * tanV) continue
-            }
-            candidats.add(index)
-        }
-        candidats.sortWith(compareByDescending<Int> {
-            if (entrees[it].go.pathId == selection) Float.MAX_VALUE
-            else min(entreeCam[it * 4 + 3], width.toFloat())
-        })
-        var facesIncluses = 0
-        var objetsInclus = 0
-        for (index in candidats) {
-            val nb = entreeNbFaces[index]
-            val choisi = entrees[index].go.pathId == selection
-            if (!choisi && facesIncluses > 0 && facesIncluses + nb > budgetTriangles) continue
-            entreeIncluse[index] = true
-            objetsInclus++
-            for (f in entreeDebutFace[index] until entreeDebutFace[index] + nb) {
-                val dx = faceCentres[f * 3] - cam.oeil[0]
-                val dy = faceCentres[f * 3 + 1] - cam.oeil[1]
-                val dz = faceCentres[f * 3 + 2] - cam.oeil[2]
-                profondeurFaces[f] = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
-                ordreFaces[facesIncluses++] = f
-            }
-        }
-        trierFaces(facesIncluses)
-        val lx = 0.321f; val ly = 0.766f; val lz = -0.557f
-        var polyX = FloatArray(16); var polyY = FloatArray(16); var polyZ = FloatArray(16)
-        var clipX = FloatArray(16); var clipY = FloatArray(16); var clipZ = FloatArray(16)
-        var trianglesDessines = 0
-        for (rang in 0 until facesIncluses) {
-            val f = ordreFaces[rang]
-            if (profondeurFaces[f] < proche * 0.5f) continue
-            var nbPoints = 3
-            for (j in 0..2) {
-                val sommet = faceSommets[f * 3 + j]
-                polyX[j] = camSommets[sommet * 3]
-                polyY[j] = camSommets[sommet * 3 + 1]
-                polyZ[j] = camSommets[sommet * 3 + 2]
-            }
-            // Clip frustum complet : proche + 4 côtés, coordonnées bornées.
-            for (plan in 0..4) {
-                nbPoints = clipPlan(polyX, polyY, polyZ, nbPoints, plan, proche,
-                    tanH, tanV, clipX, clipY, clipZ)
-                if (nbPoints < 3) break
-                val ex = polyX; polyX = clipX; clipX = ex
-                val ey = polyY; polyY = clipY; clipY = ey
-                val ez = polyZ; polyZ = clipZ; clipZ = ez
-            }
-            if (nbPoints < 3) continue
-            var nx = faceNormales[f * 3]; var ny = faceNormales[f * 3 + 1]; var nz = faceNormales[f * 3 + 2]
-            val vueX = cam.oeil[0] - faceCentres[f * 3]
-            val vueY = cam.oeil[1] - faceCentres[f * 3 + 1]
-            val vueZ = cam.oeil[2] - faceCentres[f * 3 + 2]
-            if (nx * vueX + ny * vueY + nz * vueZ < 0) { nx = -nx; ny = -ny; nz = -nz }
-            val diffus = max(0f, nx * lx + ny * ly + nz * lz)
-            val intensite = 0.38f + 0.62f * diffus
-            val gris = (0.82f * intensite * 255f).roundToInt().coerceIn(0, 255)
-            val indexEntree = faceEntree[f]
-            val selectionne = entrees[indexEntree].go.pathId == selection
-            peinture.color = if (selectionne) Color.rgb(
-                (gris + (255 - gris) * 0.55f).roundToInt(),
-                (gris + (140 - gris) * 0.55f).roundToInt().coerceIn(0, 255),
-                (gris * 0.45f).roundToInt())
-            else Color.rgb(gris, gris, gris)
-            chemin.reset()
-            for (j in 0 until nbPoints) {
-                val sx = cx + polyX[j] * cam.focale / polyZ[j]
-                val sy = cy - polyY[j] * cam.focale / polyZ[j]
-                if (j == 0) chemin.moveTo(sx, sy) else chemin.lineTo(sx, sy)
-            }
-            chemin.close()
-            peinture.style = Paint.Style.FILL
-            canvas.drawPath(chemin, peinture)
-            trianglesDessines++
-            if (selectionne && entreeCam[indexEntree * 4 + 3] > 14 * densite) {
-                peinture.style = Paint.Style.STROKE
-                peinture.strokeWidth = 1.4f * densite
-                peinture.color = Color.rgb(255, 110, 0)
-                canvas.drawPath(chemin, peinture)
-            }
-        }
-        // Boîte englobante orange de la sélection (lisible, pas un gribouillis).
+        // Boîte englobante orange de la sélection
         val indexSel = entrees.indexOfFirst { it.go.pathId == selection }
-        if (indexSel >= 0 && entreeDessinable[indexSel]) {
+        if (indexSel >= 0 && indexSel in dessinables) {
             peinture.style = Paint.Style.STROKE
             peinture.strokeWidth = 2f * densite
             peinture.color = Color.rgb(255, 110, 0)
-            val coins = Array(8) { FloatArray(3) }
-            for (i in 0..7) {
-                projeter(
+            val coins = Array(8) { i ->
+                projeterEcran(
                     if (i and 1 == 0) entreeBornes[indexSel * 6] else entreeBornes[indexSel * 6 + 3],
                     if (i and 2 == 0) entreeBornes[indexSel * 6 + 1] else entreeBornes[indexSel * 6 + 4],
-                    if (i and 4 == 0) entreeBornes[indexSel * 6 + 2] else entreeBornes[indexSel * 6 + 5],
-                    coins[i])
+                    if (i and 4 == 0) entreeBornes[indexSel * 6 + 2] else entreeBornes[indexSel * 6 + 5])
             }
             for ((a, b) in listOf(0 to 1, 1 to 3, 3 to 2, 2 to 0, 4 to 5, 5 to 7, 7 to 6, 6 to 4,
-                    0 to 4, 1 to 5, 2 to 6, 3 to 7))
-                dessinerSegment(canvas, cam, cx, cy, proche, tanH, tanV, coins[a], coins[b])
+                    0 to 4, 1 to 5, 2 to 6, 3 to 7)) {
+                val pa = coins[a]; val pb = coins[b]
+                if (pa != null && pb != null) canvas.drawLine(pa[0], pa[1], pb[0], pb[1], peinture)
+            }
         }
-        // Étiquettes limitées : gros objets à l'écran + sélection, max 24.
         if (etiquettes) {
             data class Etiquette(val index: Int, val sx: Float, val sy: Float, val rayonEcran: Float)
             val candidates = mutableListOf<Etiquette>()
-            for (index in candidats) {
+            for (index in dessinables) {
+                val projete = projeterEcran(entreeCentre[index * 3],
+                    entreeCentre[index * 3 + 1], entreeCentre[index * 3 + 2]) ?: continue
+                val rayonEcran = entreeRayon[index] * projete[3] / projete[2]
                 val choisi = entrees[index].go.pathId == selection
-                val rayonEcran = entreeCam[index * 4 + 3]
                 if (!choisi && rayonEcran < 22 * densite) continue
-                val z = entreeCam[index * 4 + 2]
-                if (z < proche) continue
-                val sx = cx + entreeCam[index * 4] * cam.focale / z
-                val sy = cy - entreeCam[index * 4 + 1] * cam.focale / z
-                if (sx < 0 || sx > width || sy < 0 || sy > height) continue
-                candidates.add(Etiquette(index, sx, sy, if (choisi) Float.MAX_VALUE else rayonEcran))
+                if (projete[0] < 0 || projete[0] > width || projete[1] < 0 || projete[1] > height) continue
+                candidates.add(Etiquette(index, projete[0], projete[1],
+                    if (choisi) Float.MAX_VALUE else rayonEcran))
             }
             candidates.sortByDescending { it.rayonEcran }
             val cellules = mutableSetOf<Long>()
@@ -3086,9 +3204,8 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
             peintureTexte.textAlign = Paint.Align.CENTER
             for (etiquette in candidates) {
                 if (dessinees >= 24) break
-                val celluleX = (etiquette.sx / (140 * densite)).toInt()
-                val celluleY = (etiquette.sy / (36 * densite)).toInt()
-                val cle = (celluleX + 1000).toLong() * 100000L + (celluleY + 1000)
+                val cle = ((etiquette.sx / (140 * densite)).toInt() + 1000).toLong() * 100000L +
+                    ((etiquette.sy / (36 * densite)).toInt() + 1000)
                 if (!cellules.add(cle)) continue
                 val nom = entrees[etiquette.index].nom.take(22)
                 if (nom.isEmpty()) continue
@@ -3104,14 +3221,11 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
                 dessinees++
             }
         }
-        // Compteurs réels du dessin.
         peinture.style = Paint.Style.FILL
         peinture.color = Color.argb(160, 0, 0, 0)
         val texteCompteurs = buildString {
             if (fpsAffiche > 0) append("${fpsAffiche.roundToInt()} FPS · ")
-            append("$objetsInclus/$nbMesh mesh · ")
-            if (trianglesDessines < totalTriangles) append("$trianglesDessines/$totalTriangles triangles")
-            else append("$totalTriangles triangles")
+            append("$nbMesh mesh · $totalTriangles triangles · OpenGL")
         }
         peintureTexte.textAlign = Paint.Align.LEFT
         val largeurCompteurs = peintureTexte.measureText(texteCompteurs)
@@ -3121,147 +3235,102 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
         canvas.drawText(texteCompteurs, 12 * densite, 25 * densite, peintureTexte)
         if (nbMesh == 0) {
             peintureTexte.textAlign = Paint.Align.CENTER
-            peintureTexte.color = Color.WHITE
-            canvas.drawText("Aucun mesh actif décodé dans ce fichier", cx, cy, peintureTexte)
+            canvas.drawText("Aucun mesh décodé dans ce fichier",
+                width / 2f, height / 2f, peintureTexte)
         }
-        // Budget adaptatif selon le temps de dessin mesuré.
-        val ms = (System.nanoTime() - debutNs) / 1e6f
-        dureeDessinMs = if (dureeDessinMs == 0f) ms else dureeDessinMs * 0.8f + ms * 0.2f
-        if (dureeDessinMs > 30f) budgetTriangles = max(25_000, (budgetTriangles * 0.92f).toInt())
-        else if (dureeDessinMs < 15f) budgetTriangles = min(140_000, (budgetTriangles * 1.05f).toInt() + 1)
     }
 
-    // ── Touch : orbite 1 doigt, pinch zoom, pan 2 doigts / long-press, tap sélection ──
+    // ── Touch : orbite 1 doigt, pinch zoom, pan 2 doigts, tap sélection ──
     private var dernierX = 0f; private var dernierY = 0f
     private var debutX = 0f; private var debutY = 0f
     private var debutTemps = 0L
     private var modePan = false
-    private var modeDecide = false
     private var distancePinch = 0f
     private var centrePinchX = 0f; private var centrePinchY = 0f
 
-    override fun performClick(): Boolean { super.performClick(); return true }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
+    private fun toucher(event: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 dernierX = event.x; dernierY = event.y
                 debutX = event.x; debutY = event.y
-                debutTemps = event.eventTime
-                modePan = false; modeDecide = false
+                debutTemps = System.currentTimeMillis()
+                modePan = false
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.pointerCount >= 2) {
-                    distancePinch = distanceDoigts(event)
+                    val dx = event.getX(0) - event.getX(1)
+                    val dy = event.getY(0) - event.getY(1)
+                    distancePinch = sqrt(dx * dx + dy * dy)
                     centrePinchX = (event.getX(0) + event.getX(1)) / 2
                     centrePinchY = (event.getY(0) + event.getY(1)) / 2
-                    modeDecide = true
+                    modePan = true
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (event.pointerCount >= 2) {
-                    cameraManuelle = true
-                    val nouvelleDistance = distanceDoigts(event)
-                    if (distancePinch > 0 && nouvelleDistance > 0) {
-                        distance = (distance * distancePinch / nouvelleDistance)
+                cameraManuelle = true
+                if (event.pointerCount >= 2 && modePan) {
+                    val dx = event.getX(0) - event.getX(1)
+                    val dy = event.getY(0) - event.getY(1)
+                    val nouvelle = sqrt(dx * dx + dy * dy)
+                    if (distancePinch > 0 && nouvelle > 0)
+                        distance = (distance * distancePinch / nouvelle)
                             .coerceIn(rayonScene * 0.05f, rayonScene * 30f + 100f)
-                    }
-                    distancePinch = nouvelleDistance
-                    val nouveauCentreX = (event.getX(0) + event.getX(1)) / 2
-                    val nouveauCentreY = (event.getY(0) + event.getY(1)) / 2
-                    pan(nouveauCentreX - centrePinchX, nouveauCentreY - centrePinchY)
-                    centrePinchX = nouveauCentreX; centrePinchY = nouveauCentreY
-                    invalidate()
+                    distancePinch = nouvelle
+                    val cx = (event.getX(0) + event.getX(1)) / 2
+                    val cy = (event.getY(0) + event.getY(1)) / 2
+                    pan(cx - centrePinchX, cy - centrePinchY)
+                    centrePinchX = cx; centrePinchY = cy
                 } else if (event.pointerCount == 1) {
-                    val dx = event.x - dernierX
-                    val dy = event.y - dernierY
-                    if (!modeDecide) {
-                        val deplacement = sqrt((event.x - debutX) * (event.x - debutX) +
-                            (event.y - debutY) * (event.y - debutY))
-                        if (event.eventTime - debutTemps > 450 && deplacement < 24 * densite) {
-                            modePan = true; modeDecide = true
-                        } else if (deplacement > 12 * densite) {
-                            modePan = false; modeDecide = true
-                        }
-                    }
-                    if (modeDecide) cameraManuelle = true
-                    if (modePan) pan(dx, dy)
-                    else {
-                        lacet -= dx * 0.008f
-                        tangage = (tangage + dy * 0.008f).coerceIn(-1.45f, 1.45f)
-                    }
+                    lacet += (event.x - dernierX) * 0.008f
+                    tangage = (tangage + (event.y - dernierY) * 0.008f)
+                        .coerceIn(-1.45f, 1.45f)
                     dernierX = event.x; dernierY = event.y
-                    invalidate()
                 }
+                rafraichir()
             }
             MotionEvent.ACTION_UP -> {
-                val deplacement = sqrt((event.x - debutX) * (event.x - debutX) +
+                val bouge = sqrt((event.x - debutX) * (event.x - debutX) +
                     (event.y - debutY) * (event.y - debutY))
-                if (event.eventTime - debutTemps < 300 && deplacement < 12 * densite) {
-                    performClick()
+                if (!modePan && bouge < 18 * densite &&
+                    System.currentTimeMillis() - debutTemps < 400) {
+                    overlay.performClick()
                     selectionner(event.x, event.y)
                 }
+                modePan = false
             }
-            MotionEvent.ACTION_POINTER_UP -> {
-                val restant = if (event.actionIndex == 0) 1 else 0
-                if (restant < event.pointerCount) {
-                    dernierX = event.getX(restant); dernierY = event.getY(restant)
-                    debutX = dernierX; debutY = dernierY
-                    debutTemps = event.eventTime
-                    modeDecide = true; modePan = false
-                }
-            }
+            MotionEvent.ACTION_CANCEL -> modePan = false
         }
         return true
     }
 
-    private fun distanceDoigts(event: MotionEvent): Float {
-        val dx = event.getX(0) - event.getX(1)
-        val dy = event.getY(0) - event.getY(1)
-        return sqrt(dx * dx + dy * dy)
-    }
-
     private fun pan(dx: Float, dy: Float) {
-        val cam = camera()
-        val echelle = distance / cam.focale
+        val (_, droite, haut) = axesCamera()
+        val echelle = distance / focalePour(max(width, 1), max(height, 1))
         for (a in 0..2) {
-            cible[a] -= cam.droite[a] * dx * echelle
-            cible[a] += cam.haut[a] * dy * echelle
+            cible[a] -= droite[a] * dx * echelle
+            cible[a] += haut[a] * dy * echelle
         }
     }
 
     private fun selectionner(x: Float, y: Float) {
-        if (width == 0 || height == 0) return
-        val cam = camera()
-        val cx = width / 2f; val cy = height / 2f
-        val proche = min(0.25f, max(0.02f, distance * 0.004f))
         var meilleur: UObjet? = null
         var meilleurScore = Float.MAX_VALUE
-        for ((index, e) in entrees.withIndex()) {
-            if (!e.actif) continue
-            val dx = entreeCentre[index * 3] - cam.oeil[0]
-            val dy = entreeCentre[index * 3 + 1] - cam.oeil[1]
-            val dz = entreeCentre[index * 3 + 2] - cam.oeil[2]
-            val camZ = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
-            if (camZ < proche) continue
-            val camX = dx * cam.droite[0] + dy * cam.droite[1] + dz * cam.droite[2]
-            val camY = dx * cam.haut[0] + dy * cam.haut[1] + dz * cam.haut[2]
-            val sx = cx + camX * cam.focale / camZ
-            val sy = cy - camY * cam.focale / camZ
-            val rayonEcran = entreeRayon[index] * cam.focale / camZ
-            val distEcran = sqrt((x - sx) * (x - sx) + (y - sy) * (y - sy))
-            // Un sol géant ne doit pas capturer tous les taps.
+        for (index in dessinables) {
+            val projete = projeterEcran(entreeCentre[index * 3],
+                entreeCentre[index * 3 + 1], entreeCentre[index * 3 + 2]) ?: continue
+            val rayonEcran = entreeRayon[index] * projete[3] / projete[2]
+            val distEcran = sqrt((x - projete[0]) * (x - projete[0]) +
+                (y - projete[1]) * (y - projete[1]))
             val seuil = max(40 * densite, min(rayonEcran, 120 * densite))
             if (distEcran > seuil) continue
-            var score = distEcran - min(rayonEcran, 80 * densite) * 0.5f + camZ * 0.01f
-            if (e.geo == null) score += 200 * densite
+            var score = distEcran - min(rayonEcran, 80 * densite) * 0.5f + projete[2] * 0.01f
             if (rayonEcran > 300 * densite) score += rayonEcran * 0.1f
-            if (score < meilleurScore) { meilleurScore = score; meilleur = e.go }
+            if (score < meilleurScore) { meilleurScore = score; meilleur = entrees[index].go }
         }
         meilleur?.let {
             selection = it.pathId
-            invalidate()
+            rafraichir()
             onSelect(it)
         }
     }

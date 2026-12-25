@@ -2278,7 +2278,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.4.2 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.4.3 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3249,7 +3249,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.4.2 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.4.3 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -4248,13 +4248,14 @@ class MainActivity : Activity() {
                 }
             }
         } else {
-            val nbMesh = entrees.count { it.actif && it.geo != null }
-            val nbTris = entrees.filter { it.actif }.sumOf { (it.geo?.tris?.size ?: 0) / 3 }
-            val nbInactifs = entrees.count { !it.actif && it.geo != null }
-            val nbRejetes = entrees.count { it.rejetee }
-            c.addView(texteMono("${entrees.size} objet(s) · $nbMesh mesh actif(s) · $nbTris triangle(s)" +
-                (if (nbInactifs > 0) " · $nbInactifs inactif(s) masqué(s)" else "") +
-                (if (nbRejetes > 0) " · $nbRejetes rejeté(s) (matrice/positions invalides)" else ""),
+            val dessines = entrees.filter { it.geo != null && it.raison.isEmpty() }
+            val nbMesh = dessines.size
+            val nbTris = dessines.sumOf { trisEntree(it.geo!!, it.sousDebut, it.sousNombre) }
+            val nbInactifs = dessines.count { !it.actif }
+            val nbNonDessines = entrees.count { it.raison.isNotEmpty() && it.raison != "sans mesh" }
+            c.addView(texteMono("${entrees.size} objet(s) · $nbMesh mesh dessiné(s) · $nbTris triangle(s)" +
+                (if (nbInactifs > 0) " · $nbInactifs inactif(s) en gris (comme PC)" else "") +
+                (if (nbNonDessines > 0) " · $nbNonDessines non dessiné(s), voir diagnostic" else ""),
                 13f, "#a8a8b3").apply { setPadding(0, dp(6), 0, dp(10)) })
             if (entrees.isEmpty()) {
                 c.addView(texteMono("Aucun objet 3D dans $uabeaFichier. Essaie un autre level du Workspace.",
@@ -4305,7 +4306,17 @@ class MainActivity : Activity() {
                 uabeaPleinEcran = !uabeaPleinEcran; afficher()
             }))
         c.addView(uabeaRangee(
-            uabeaBouton("🔍 Inspector") { uabeaVue = "inspector"; afficher() }))
+            uabeaBouton("🔍 Inspector") { uabeaVue = "inspector"; afficher() },
+            uabeaBouton("⧉ Diagnostic Scene") {
+                val entreesDiag = uabeaSceneEntrees
+                if (entreesDiag == null) uabeaMajStatut("⏳ Scene pas encore chargée", true)
+                else {
+                    val texte = uSceneDiagnostic(sf, entreesDiag)
+                    val presse = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    presse.setPrimaryClip(ClipData.newPlainText("diagnostic scene", texte))
+                    uabeaMajStatut("✅ Diagnostic Scene copié — colle-le dans le chat", true)
+                }
+            }))
         c.addView(uabeaRangee(
             uabeaBouton("🪞 Symétrie X") { uabeaSymetrie(0) },
             uabeaBouton("🪞 Symétrie Y") { uabeaSymetrie(1) },
