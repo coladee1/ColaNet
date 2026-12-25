@@ -1,6 +1,6 @@
 package fr.coladee1.colanet
 
-// Parité UABEA mobile / PC (ColaNet 1.4.3 : Scene OpenGL ES profondeur
+// Parité UABEA mobile / PC (ColaNet 1.4.0 : Scene OpenGL ES profondeur
 // réelle comme le PC, caméra/cadrage PC, diagnostic copiable) : Scene 3D réelle, recherche
 // globale, OBJ, JSON en lot, sons, textures, matériaux, scripts,
 // symétrie et TextMeshPro. Aucune dépendance nouvelle, minSdk 21.
@@ -45,7 +45,7 @@ data class UGeo(val positions: FloatArray, val normals: FloatArray?, val uvs: Fl
                 val sousPlages: IntArray = intArrayOf(0, tris.size / 3))
 data class USceneEntree(val go: UObjet, val geo: UGeo?, val matrice: FloatArray, val nom: String, val actif: Boolean,
                         val rejetee: Boolean = false,
-                        // Diagnostic / fidélité PC (1.4.3)
+                        // Diagnostic / fidélité PC (1.4.0)
                         val raison: String = "",          // pourquoi non dessiné (vide = dessiné)
                         val typeRendu: String = "",       // MeshFilter / Skinned / MeshCollider / Canvas UI...
                         val meshNom: String = "",
@@ -1162,7 +1162,7 @@ fun uSceneDiagnostic(sf: USf, entrees: List<USceneEntree>): String {
         .groupingBy { it.raison }.eachCount().entries.sortedByDescending { it.value }
     fun fmt(v: Float) = "%.2f".format(Locale.US, v)
     val sb = StringBuilder()
-    sb.append("ColaNet Scene 3D mobile 1.4.3 — diagnostic\n")
+    sb.append("ColaNet Scene 3D mobile 1.4.0 — diagnostic\n")
     sb.append("Fichier : ${sf.nom} · Unity ${sf.unityVersion}\n")
     sb.append("Objets : ${entrees.size} · dessinés : ${dessines.size} · " +
         "triangles dessinés : ${dessines.sumOf { trisEntree(it.geo!!, it.sousDebut, it.sousNombre) }} · " +
