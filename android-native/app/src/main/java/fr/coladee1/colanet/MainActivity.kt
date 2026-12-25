@@ -665,6 +665,10 @@ class MainActivity : Activity() {
     private var uabeaSceneCleChargement = ""
     private var uabeaSceneGeneration = 0
     private var uabeaSceneVueRef: UabeaSceneVue? = null
+    private var uabeaPleinEcran = false
+    private var racineVue: LinearLayout? = null
+    private var enteteVue: LinearLayout? = null
+    private var scrollVue: ScrollView? = null
     private var uabeaSceneSelVue: TextView? = null
     private var uabeaOutilPanneau = ""
     private var uabeaResultatsRecherche: List<Triple<String, USf, UObjet>> = emptyList()
@@ -801,6 +805,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.TRANSPARENT)
             setPadding(dp(18), dp(14), dp(18), 0)
         }
+        racineVue = racine
         val entete = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
@@ -829,6 +834,7 @@ class MainActivity : Activity() {
             }
             boutonsEntete.add(bEntete); entete.addView(bEntete)
         }
+        enteteVue = entete
         racine.addView(entete)
         bandeauIp = texte("🌍 IP publique : $ipPublique", 12f, "#a8a8b3").apply {
             background = verre("#111114", 999f); setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -849,10 +855,11 @@ class MainActivity : Activity() {
         }
         racine.addView(progressionAnalyse)
         contenu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        racine.addView(ScrollView(this).apply {
+        scrollVue = ScrollView(this).apply {
             addView(contenu)
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 12 }
-        })
+        }
+        racine.addView(scrollVue)
         navCadre = FrameLayout(this).apply {
             background = verre("#111114", 999f); elevation = 0f
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
@@ -906,10 +913,37 @@ class MainActivity : Activity() {
         return b
     }
 
+    private fun appliquerPleinEcran() {
+        val plein = uabeaPleinEcran && page == "uabea" && uabeaVue == "scene"
+        enteteVue?.visibility = if (plein) View.GONE else View.VISIBLE
+        if (::statut.isInitialized) statut.visibility = if (plein) View.GONE else View.VISIBLE
+        if (::navCadre.isInitialized) navCadre.visibility = if (plein) View.GONE else View.VISIBLE
+        racineVue?.setPadding(if (plein) 0 else dp(18), if (plein) 0 else dp(14),
+            if (plein) 0 else dp(18), 0)
+        (scrollVue?.layoutParams as? LinearLayout.LayoutParams)?.topMargin = if (plein) 0 else 12
+        requestedOrientation = if (plein)
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (plein)
+            (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+        else View.SYSTEM_UI_FLAG_VISIBLE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (uabeaPleinEcran) {
+            uabeaPleinEcran = false; afficher()
+        } else super.onBackPressed()
+    }
+
     private fun afficher() {
+        appliquerPleinEcran()
         val changementPage = page != pagePrecedente
         val ordreNav = listOf("dashboard", "stats", "appareils", "plus")
-        val indexNav = ordreNav.indexOf(page).let { if (it < 0) navIndexPrecedent else it }
+        val indexNavBrut = ordreNav.indexOf(page)
+        val indexNav = if (indexNavBrut < 0) navIndexPrecedent else indexNavBrut
         val sens = if (indexNav >= navIndexPrecedent) 1 else -1
         contenu.removeAllViews(); nav.removeAllViews()
         val pages = listOf(Triple("dashboard", "🏠", "Accueil"), Triple("stats", "📊", "Stats"),
@@ -930,7 +964,9 @@ class MainActivity : Activity() {
                     leftMargin = 3; rightMargin = 3 }
             })
         }
-        // Pilule active qui glisse jusqu'a l'onglet choisi
+        // Pilule active qui glisse jusqu'a l'onglet choisi ; hors onglets
+        // (UABEA, Sécurité…) aucune pilule : Accueil ne doit pas paraître actif.
+        navPill.visibility = if (indexNavBrut < 0) View.GONE else View.VISIBLE
         navPill.background = GradientDrawable().apply { setColor(accentInt()); cornerRadius = 999f }
         nav.post {
             val largeurItem = (nav.width - dp(12)) / 4f
@@ -958,7 +994,10 @@ class MainActivity : Activity() {
             "historique" to ("Historique" to "Consommation et présence, jour par jour"),
             "plus" to ("Réglages" to "Thèmes, Wi-Fi et réglages"))
         val (titrePage, sousTitre) = titres[page] ?: ("ColaNet" to "")
-        if (page == "dashboard") {
+        val pleinScene = uabeaPleinEcran && page == "uabea" && uabeaVue == "scene"
+        if (pleinScene) {
+            // Scene plein écran : aucun titre, la vue prend toute la hauteur.
+        } else if (page == "dashboard") {
             val ligneTitre = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(18), dp(4), dp(2)) }
             ligneTitre.addView(texte("Accueil", 36f, "#ffffff", true).apply {
@@ -2239,7 +2278,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.4.1 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.4.2 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3210,7 +3249,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.4.1 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.4.2 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3623,6 +3662,10 @@ class MainActivity : Activity() {
         return l
     }
     private fun pageUabea() {
+        if (uabeaPleinEcran && uabeaVue == "scene" && uabeaModele != null) {
+            val sfPlein = uabeaSf()
+            if (sfPlein != null) { uabeaVueScene(uabeaModele!!, sfPlein); return }
+        }
         contenu.addView(accesFonctions())
         val modele = uabeaModele
         val c = carteTerminal("")
@@ -3736,6 +3779,7 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
                 setOnClickListener {
                     uabeaRecherche = champ.text.toString(); uabeaVue = cle; uabeaLimite = 200
+                    if (cle != "scene") uabeaPleinEcran = false
                     if (cle == "scene") { uabeaSceneEntrees = null; uabeaSceneCle = "" }
                     afficher()
                 }
@@ -4204,9 +4248,13 @@ class MainActivity : Activity() {
                 }
             }
         } else {
-            val nbMesh = entrees.count { it.geo != null }
-            val nbTris = entrees.sumOf { (it.geo?.tris?.size ?: 0) / 3 }
-            c.addView(texteMono("${entrees.size} objet(s) · $nbMesh vrai(s) mesh · $nbTris triangle(s)",
+            val nbMesh = entrees.count { it.actif && it.geo != null }
+            val nbTris = entrees.filter { it.actif }.sumOf { (it.geo?.tris?.size ?: 0) / 3 }
+            val nbInactifs = entrees.count { !it.actif && it.geo != null }
+            val nbRejetes = entrees.count { it.rejetee }
+            c.addView(texteMono("${entrees.size} objet(s) · $nbMesh mesh actif(s) · $nbTris triangle(s)" +
+                (if (nbInactifs > 0) " · $nbInactifs inactif(s) masqué(s)" else "") +
+                (if (nbRejetes > 0) " · $nbRejetes rejeté(s) (matrice/positions invalides)" else ""),
                 13f, "#a8a8b3").apply { setPadding(0, dp(6), 0, dp(10)) })
             if (entrees.isEmpty()) {
                 c.addView(texteMono("Aucun objet 3D dans $uabeaFichier. Essaie un autre level du Workspace.",
@@ -4228,8 +4276,11 @@ class MainActivity : Activity() {
                     }
                 }
                 uabeaSceneVueRef = vue
+                val hauteurScene = if (uabeaPleinEcran)
+                    max(dp(320), resources.displayMetrics.heightPixels - dp(150))
+                else dp(520)
                 c.addView(vue.apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, dp(520)).apply { bottomMargin = dp(6) } })
+                    layoutParams = LinearLayout.LayoutParams(-1, hauteurScene).apply { bottomMargin = dp(6) } })
             }
         }
         val sel = uabeaSelection
@@ -4249,6 +4300,11 @@ class MainActivity : Activity() {
             uabeaMajStatut(if (uabeaEtiquettes) "🏷 Étiquettes affichées" else "🏷 Étiquettes masquées")
         }
         c.addView(uabeaRangee(btnEtiq,
+            uabeaBouton("◎ Recentrer") { uabeaSceneVueRef?.recentrer() },
+            uabeaBouton(if (uabeaPleinEcran) "✕ Quitter plein écran" else "⛶ Plein écran paysage") {
+                uabeaPleinEcran = !uabeaPleinEcran; afficher()
+            }))
+        c.addView(uabeaRangee(
             uabeaBouton("🔍 Inspector") { uabeaVue = "inspector"; afficher() }))
         c.addView(uabeaRangee(
             uabeaBouton("🪞 Symétrie X") { uabeaSymetrie(0) },

@@ -1,6 +1,7 @@
 package fr.coladee1.colanet
 
-// Parité UABEA mobile / PC (ColaNet 1.4.1) : Scene 3D réelle, recherche
+// Parité UABEA mobile / PC (ColaNet 1.4.2 : Scene mobile corrigée —
+// cadrage percentile, clip frustum, budget objets entiers, étiquettes limitées) : Scene 3D réelle, recherche
 // globale, OBJ, JSON en lot, sons, textures, matériaux, scripts,
 // symétrie et TextMeshPro. Aucune dépendance nouvelle, minSdk 21.
 // Rendu Scene : gris neutre 0.82, aucune texture plaquée, aucune
@@ -36,7 +37,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class UGeo(val positions: FloatArray, val normals: FloatArray?, val uvs: FloatArray?, val tris: IntArray, val nom: String)
-data class USceneEntree(val go: UObjet, val geo: UGeo?, val matrice: FloatArray, val nom: String, val actif: Boolean)
+data class USceneEntree(val go: UObjet, val geo: UGeo?, val matrice: FloatArray, val nom: String, val actif: Boolean,
+                        val rejetee: Boolean = false)
 
 // ───────────────────────── helpers généraux ─────────────────────────
 
@@ -821,7 +823,7 @@ private fun upParentGo(sf: USf, go: UObjet, inverse: Map<Long, UObjet>): UObjet?
     val tr = upTransformDe(sf, go)
     if (tr != null && tr.payload.size >= 56) {
         val compte = uLireI32(tr.payload, 52, sf.le)
-        if (compte in 0..100000) {
+        if (compte in 0..10000 && 56 + compte * 12 + 12 <= tr.payload.size) {
             val posPere = 56 + compte * 12
             val pere = uPptr(tr.payload, posPere, sf.le)
             if (pere != null && pere.first == 0 && pere.second != 0L) {
@@ -851,15 +853,17 @@ private fun upMatricesMonde(sf: USf): Map<Long, Pair<FloatArray, Boolean>> {
     val inverse = upInverseEnfants(sf)
     val cache = mutableMapOf<Long, Pair<FloatArray, Boolean>>()
     val enCours = mutableSetOf<Long>()
-    fun resoudre(go: UObjet): Pair<FloatArray, Boolean> {
+    fun resoudre(go: UObjet, profondeur: Int = 0): Pair<FloatArray, Boolean> {
         cache[go.pathId]?.let { return it }
-        if (!enCours.add(go.pathId)) return upIdentite() to true
         val locale = upMatriceLocale(sf, upTransformDe(sf, go))
         val actifPropre = upActifGo(sf, go)
+        // Cycle ou hiérarchie démesurée : on garde la locale, sans cacher
+        // un résultat faux qui déformerait tous les descendants.
+        if (profondeur > 128 || !enCours.add(go.pathId)) return locale to actifPropre
         val parent = upParentGo(sf, go, inverse)
         val resultat = if (parent == null || parent.pathId == go.pathId) locale to actifPropre
         else {
-            val (matParent, actifParent) = resoudre(parent)
+            val (matParent, actifParent) = resoudre(parent, profondeur + 1)
             upMultiplier(matParent, locale) to (actifPropre && actifParent)
         }
         enCours.remove(go.pathId)
@@ -868,6 +872,20 @@ private fun upMatricesMonde(sf: USf): Map<Long, Pair<FloatArray, Boolean>> {
     }
     for (o in sf.objets) if (o.classId == 1) resoudre(o)
     return cache
+}
+
+/** Matrice monde plausible : finie, translation et échelles bornées, non nulle. */
+private fun upMatriceValide(m: FloatArray): Boolean {
+    if (m.size < 16 || m.any { !it.isFinite() }) return false
+    if (abs(m[12]) > 1e6f || abs(m[13]) > 1e6f || abs(m[14]) > 1e6f) return false
+    for (colonne in 0..2) {
+        val longueur = sqrt(m[colonne * 4] * m[colonne * 4] +
+            m[colonne * 4 + 1] * m[colonne * 4 + 1] +
+            m[colonne * 4 + 2] * m[colonne * 4 + 2])
+        // Échelle nulle = invisible dans Unity ; démesurée = canal mal lu.
+        if (longueur < 1e-9f || longueur > 1e5f) return false
+    }
+    return true
 }
 
 fun uSceneEntrees(modele: UModele, sf: USf): List<USceneEntree> {
@@ -879,11 +897,22 @@ fun uSceneEntrees(modele: UModele, sf: USf): List<USceneEntree> {
         if (sortie.size >= 4000) break
         val (matrice, actif) = matrices[go.pathId] ?: (upIdentite() to true)
         var geo = try { uGeoObjet(modele, sf, go) } catch (e: Exception) { null }
+        var rejetee = false
+        if (geo != null && !upMatriceValide(matrice)) { geo = null; rejetee = true }
+        if (geo != null) {
+            // Positions non finies ou démesurées (canal mal lu) : objet écarté
+            // seul, au lieu de triangles géants sur toute la Scene (1.4.1).
+            var valide = geo.positions.isNotEmpty()
+            if (valide) for (v in geo.positions) {
+                if (!v.isFinite() || abs(v) > 1e7f) { valide = false; break }
+            }
+            if (!valide) { geo = null; rejetee = true }
+        }
         if (geo != null) {
             val tris = geo.tris.size / 3
             if (totalTris + tris > 600_000) geo = null else totalTris += tris
         }
-        sortie.add(USceneEntree(go, geo, matrice, upNomBrut(sf, go), actif))
+        sortie.add(USceneEntree(go, geo, matrice, upNomBrut(sf, go), actif, rejetee))
     }
     return sortie
 }
@@ -2432,28 +2461,38 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
     private var selection: Long = selectionPath
     private val densite = resources.displayMetrics.density
 
-    // Géométrie monde précalculée.
+    // Géométrie monde précalculée (objets actifs avec mesh seulement :
+    // les inactifs ne doivent ni déformer le cadrage ni manger le budget).
     private val sommetsMonde: FloatArray
     private val faceSommets: IntArray
     private val faceEntree: IntArray
     private val faceNormales: FloatArray
     private val faceCentres: FloatArray
-    private val ordreFaces: Array<Int>
-    private val profondeurFaces: FloatArray
     private val entreeCentre: FloatArray
     private val entreeRayon: FloatArray
+    private val entreeBornes: FloatArray // min xyz, max xyz par entrée
+    private val entreeDebutFace: IntArray
+    private val entreeNbFaces: IntArray
+    private val entreeDessinable: BooleanArray
     private val totalTriangles: Int
     private val nbMesh: Int
     private val centreScene = floatArrayOf(0f, 0f, 0f)
+    private val bornesBas = floatArrayOf(-2f, -2f, -2f)
+    private val bornesHaut = floatArrayOf(2f, 2f, 2f)
     private var rayonScene = 5f
     private var solY = 0f
 
-    // Caméra orbitale.
+    // Caméra orbitale, auto-cadrée tant que cola n'y a pas touché.
     private var lacet = -0.6f
     private var tangage = 0.45f
     private var distance = 12f
     private val cible = floatArrayOf(0f, 0f, 0f)
-    private var cadreFait = false
+    private var cameraManuelle = false
+
+    // Budget adaptatif : objets ENTIERS par importance à l'écran,
+    // jamais 1 triangle sur N (trous et pointes déformées, capture 1.4.1).
+    private var budgetTriangles = 70_000
+    private var dureeDessinMs = 0f
 
     private val peinture = Paint(Paint.ANTI_ALIAS_FLAG)
     private val peintureTexte = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -2463,49 +2502,50 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
     private var fpsAffiche = 0f
     private var camSommets = FloatArray(0)
     private var dernierDessin = 0L
+    private val ordreFaces: IntArray
+    private val ordreFacesTmp: IntArray
+    private val profondeurFaces: FloatArray
+    private val entreeCam: FloatArray // x, y, z caméra + rayon écran par entrée
+    private val entreeIncluse: BooleanArray
 
     init {
         minimumHeight = (240 * densite).toInt()
-        var totalSommets = 0
-        var totalFacesBrut = 0
-        var mesh = 0
-        for (e in entrees) {
-            val geo = e.geo ?: continue
-            mesh++
-            totalSommets += geo.positions.size / 3
-            totalFacesBrut += geo.tris.size / 3
-        }
-        nbMesh = mesh
-        totalTriangles = totalFacesBrut
-        // Budget dessin Canvas : décimation uniforme au-delà de 50 000 faces
-        // (le compteur affiche triangles dessinés / total, rien de caché).
-        val pasFaces = if (totalFacesBrut > 50_000) ceil(totalFacesBrut / 50_000.0).toInt() else 1
-        val nbFaces = if (pasFaces == 1) totalFacesBrut
-            else (totalFacesBrut + pasFaces - 1) / pasFaces
-        sommetsMonde = FloatArray(totalSommets * 3)
-        faceSommets = IntArray(nbFaces * 3)
-        faceEntree = IntArray(nbFaces)
-        faceNormales = FloatArray(nbFaces * 3)
-        faceCentres = FloatArray(nbFaces * 3)
-        profondeurFaces = FloatArray(nbFaces)
-        ordreFaces = Array(nbFaces) { it }
         entreeCentre = FloatArray(entrees.size * 3)
         entreeRayon = FloatArray(entrees.size)
-        val mins = floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
-        val maxs = floatArrayOf(-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+        entreeBornes = FloatArray(entrees.size * 6)
+        entreeDebutFace = IntArray(entrees.size)
+        entreeNbFaces = IntArray(entrees.size)
+        entreeDessinable = BooleanArray(entrees.size)
+        entreeCam = FloatArray(entrees.size * 4)
+        entreeIncluse = BooleanArray(entrees.size)
+        var totalSommets = 0
+        var mesh = 0
+        for ((index, e) in entrees.withIndex()) {
+            entreeCentre[index * 3] = e.matrice[12]
+            entreeCentre[index * 3 + 1] = e.matrice[13]
+            entreeCentre[index * 3 + 2] = e.matrice[14]
+            entreeRayon[index] = 0.5f
+            val geo = e.geo
+            if (e.actif && geo != null && geo.positions.isNotEmpty() && geo.tris.size >= 3) {
+                entreeDessinable[index] = true
+                mesh++
+                totalSommets += geo.positions.size / 3
+            }
+        }
+        nbMesh = mesh
+        sommetsMonde = FloatArray(totalSommets * 3)
+        // Faces par entrée, collectées avant aplatissement (le regroupement
+        // de sommets des très gros meshes change leur nombre de triangles).
+        val facesParEntree = arrayOfNulls<IntArray>(entrees.size)
         var baseSommet = 0
-        var face = 0
-        var faceBrute = 0
-        for ((indexEntree, e) in entrees.withIndex()) {
+        var totalFaces = 0
+        for ((index, e) in entrees.withIndex()) {
+            if (!entreeDessinable[index]) continue
+            val geo = e.geo!!
             val mat = e.matrice
-            entreeCentre[indexEntree * 3] = mat[12]
-            entreeCentre[indexEntree * 3 + 1] = mat[13]
-            entreeCentre[indexEntree * 3 + 2] = mat[14]
-            entreeRayon[indexEntree] = 0.5f
-            val geo = e.geo ?: continue
             val nbSommets = geo.positions.size / 3
-            val eMins = floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
-            val eMaxs = floatArrayOf(-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+            val mins = floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
+            val maxs = floatArrayOf(-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
             for (i in 0 until nbSommets) {
                 val x = geo.positions[i * 3]; val y = geo.positions[i * 3 + 1]; val z = geo.positions[i * 3 + 2]
                 val wx = mat[0] * x + mat[4] * y + mat[8] * z + mat[12]
@@ -2513,111 +2553,341 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
                 val wz = mat[2] * x + mat[6] * y + mat[10] * z + mat[14]
                 val pos = (baseSommet + i) * 3
                 sommetsMonde[pos] = wx; sommetsMonde[pos + 1] = wy; sommetsMonde[pos + 2] = wz
-                if (wx < eMins[0]) eMins[0] = wx; if (wx > eMaxs[0]) eMaxs[0] = wx
-                if (wy < eMins[1]) eMins[1] = wy; if (wy > eMaxs[1]) eMaxs[1] = wy
-                if (wz < eMins[2]) eMins[2] = wz; if (wz > eMaxs[2]) eMaxs[2] = wz
+                if (wx < mins[0]) mins[0] = wx; if (wx > maxs[0]) maxs[0] = wx
+                if (wy < mins[1]) mins[1] = wy; if (wy > maxs[1]) maxs[1] = wy
+                if (wz < mins[2]) mins[2] = wz; if (wz > maxs[2]) maxs[2] = wz
             }
-            if (nbSommets > 0) {
-                for (a in 0..2) {
-                    entreeCentre[indexEntree * 3 + a] = (eMins[a] + eMaxs[a]) / 2
-                    if (eMins[a] < mins[a]) mins[a] = eMins[a]
-                    if (eMaxs[a] > maxs[a]) maxs[a] = eMaxs[a]
+            for (a in 0..2) {
+                entreeCentre[index * 3 + a] = (mins[a] + maxs[a]) / 2
+                entreeBornes[index * 6 + a] = mins[a]
+                entreeBornes[index * 6 + 3 + a] = maxs[a]
+            }
+            val dx = maxs[0] - mins[0]; val dy = maxs[1] - mins[1]; val dz = maxs[2] - mins[2]
+            entreeRayon[index] = max(0.05f, 0.5f * sqrt(dx * dx + dy * dy + dz * dz))
+            val trisBruts = geo.tris.size / 3
+            val faces = if (trisBruts > 40_000)
+                regrouperSommets(geo, baseSommet, mins, maxs, 45_000)
+            else {
+                val copie = IntArray(trisBruts * 3)
+                var n = 0
+                var t = 0
+                while (t + 2 < geo.tris.size) {
+                    val a = geo.tris[t]; val b = geo.tris[t + 1]; val c = geo.tris[t + 2]
+                    if (a in 0 until nbSommets && b in 0 until nbSommets && c in 0 until nbSommets &&
+                        a != b && b != c && a != c) {
+                        copie[n++] = baseSommet + a; copie[n++] = baseSommet + b; copie[n++] = baseSommet + c
+                    }
+                    t += 3
                 }
-                val dx = eMaxs[0] - eMins[0]; val dy = eMaxs[1] - eMins[1]; val dz = eMaxs[2] - eMins[2]
-                entreeRayon[indexEntree] = max(0.05f, 0.5f * sqrt(dx * dx + dy * dy + dz * dz))
+                copie.copyOf(n)
             }
-            var t = 0
-            while (t + 2 < geo.tris.size) {
-                if (faceBrute % pasFaces == 0 && face < nbFaces) {
-                    val a = baseSommet + geo.tris[t]
-                    val b = baseSommet + geo.tris[t + 1]
-                    val c = baseSommet + geo.tris[t + 2]
-                    faceSommets[face * 3] = a; faceSommets[face * 3 + 1] = b; faceSommets[face * 3 + 2] = c
-                    faceEntree[face] = indexEntree
-                    val ax = sommetsMonde[a * 3]; val ay = sommetsMonde[a * 3 + 1]; val az = sommetsMonde[a * 3 + 2]
-                    val ux = sommetsMonde[b * 3] - ax; val uy = sommetsMonde[b * 3 + 1] - ay; val uz = sommetsMonde[b * 3 + 2] - az
-                    val vx = sommetsMonde[c * 3] - ax; val vy = sommetsMonde[c * 3 + 1] - ay; val vz = sommetsMonde[c * 3 + 2] - az
-                    var nx = uy * vz - uz * vy; var ny = uz * vx - ux * vz; var nz = ux * vy - uy * vx
-                    val norme = sqrt(nx * nx + ny * ny + nz * nz)
-                    if (norme > 1e-12f) { nx /= norme; ny /= norme; nz /= norme }
-                    else { nx = 0f; ny = 1f; nz = 0f }
-                    faceNormales[face * 3] = nx; faceNormales[face * 3 + 1] = ny; faceNormales[face * 3 + 2] = nz
-                    faceCentres[face * 3] = (ax + sommetsMonde[b * 3] + sommetsMonde[c * 3]) / 3
-                    faceCentres[face * 3 + 1] = (ay + sommetsMonde[b * 3 + 1] + sommetsMonde[c * 3 + 1]) / 3
-                    faceCentres[face * 3 + 2] = (az + sommetsMonde[b * 3 + 2] + sommetsMonde[c * 3 + 2]) / 3
-                    face++
-                }
-                faceBrute++
-                t += 3
-            }
+            facesParEntree[index] = faces
+            entreeDebutFace[index] = totalFaces
+            entreeNbFaces[index] = faces.size / 3
+            totalFaces += faces.size / 3
             baseSommet += nbSommets
         }
-        if (mins[0] != Float.MAX_VALUE) {
-            for (a in 0..2) centreScene[a] = (mins[a] + maxs[a]) / 2
-            val dx = maxs[0] - mins[0]; val dy = maxs[1] - mins[1]; val dz = maxs[2] - mins[2]
-            rayonScene = max(0.5f, 0.5f * sqrt(dx * dx + dy * dy + dz * dz))
-            solY = mins[1]
-        } else if (entrees.isNotEmpty()) {
-            var sx = 0f; var sy = 0f; var sz = 0f
-            for (e in entrees) { sx += e.matrice[12]; sy += e.matrice[13]; sz += e.matrice[14] }
-            centreScene[0] = sx / entrees.size; centreScene[1] = sy / entrees.size; centreScene[2] = sz / entrees.size
-            solY = centreScene[1] - 1f
+        totalTriangles = totalFaces
+        faceSommets = IntArray(totalFaces * 3)
+        faceEntree = IntArray(totalFaces)
+        faceNormales = FloatArray(totalFaces * 3)
+        faceCentres = FloatArray(totalFaces * 3)
+        profondeurFaces = FloatArray(totalFaces)
+        ordreFaces = IntArray(totalFaces)
+        ordreFacesTmp = IntArray(totalFaces)
+        for ((index, faces) in facesParEntree.withIndex()) {
+            if (faces == null) continue
+            val debut = entreeDebutFace[index]
+            for (f in 0 until faces.size / 3) {
+                val face = debut + f
+                val a = faces[f * 3]; val b = faces[f * 3 + 1]; val c = faces[f * 3 + 2]
+                faceSommets[face * 3] = a; faceSommets[face * 3 + 1] = b; faceSommets[face * 3 + 2] = c
+                faceEntree[face] = index
+                val ax = sommetsMonde[a * 3]; val ay = sommetsMonde[a * 3 + 1]; val az = sommetsMonde[a * 3 + 2]
+                val ux = sommetsMonde[b * 3] - ax; val uy = sommetsMonde[b * 3 + 1] - ay; val uz = sommetsMonde[b * 3 + 2] - az
+                val vx = sommetsMonde[c * 3] - ax; val vy = sommetsMonde[c * 3 + 1] - ay; val vz = sommetsMonde[c * 3 + 2] - az
+                var nx = uy * vz - uz * vy; var ny = uz * vx - ux * vz; var nz = ux * vy - uy * vx
+                val norme = sqrt(nx * nx + ny * ny + nz * nz)
+                if (norme > 1e-12f && norme.isFinite()) { nx /= norme; ny /= norme; nz /= norme }
+                else { nx = 0f; ny = 1f; nz = 0f }
+                faceNormales[face * 3] = nx; faceNormales[face * 3 + 1] = ny; faceNormales[face * 3 + 2] = nz
+                faceCentres[face * 3] = (ax + sommetsMonde[b * 3] + sommetsMonde[c * 3]) / 3
+                faceCentres[face * 3 + 1] = (ay + sommetsMonde[b * 3 + 1] + sommetsMonde[c * 3 + 1]) / 3
+                faceCentres[face * 3 + 2] = (az + sommetsMonde[b * 3 + 2] + sommetsMonde[c * 3 + 2]) / 3
+            }
         }
+        calculerBornesRobustes()
         cible[0] = centreScene[0]; cible[1] = centreScene[1]; cible[2] = centreScene[2]
         distance = rayonScene * 2.6f
         peintureTexte.textSize = 12f * densite
     }
 
+    /**
+     * LOD d'un très gros mesh par regroupement de sommets sur une grille
+     * monde (comme le PC) : la silhouette reste, aucun trou ni pointe.
+     * Retourne les indices monde des triangles gardés.
+     */
+    private fun regrouperSommets(geo: UGeo, baseSommet: Int, mins: FloatArray,
+                                 maxs: FloatArray, cibleTris: Int): IntArray {
+        val nbSommets = geo.positions.size / 3
+        val etendue = max(maxs[0] - mins[0], max(maxs[1] - mins[1], maxs[2] - mins[2]))
+        if (etendue <= 0f || !etendue.isFinite()) return IntArray(0)
+        var meilleur: IntArray? = null
+        for (divisions in intArrayOf(192, 144, 108, 80, 60, 44, 32, 22, 15, 10)) {
+            val cellule = etendue / divisions
+            val representant = HashMap<Int, Int>()
+            val remap = IntArray(nbSommets)
+            for (i in 0 until nbSommets) {
+                val pos = (baseSommet + i) * 3
+                val ix = ((sommetsMonde[pos] - mins[0]) / cellule).toInt().coerceIn(0, 255)
+                val iy = ((sommetsMonde[pos + 1] - mins[1]) / cellule).toInt().coerceIn(0, 255)
+                val iz = ((sommetsMonde[pos + 2] - mins[2]) / cellule).toInt().coerceIn(0, 255)
+                val cle = (ix shl 16) or (iy shl 8) or iz
+                remap[i] = representant.getOrPut(cle) { baseSommet + i }
+            }
+            val vus = HashSet<Long>()
+            val sortie = ArrayList<Int>()
+            var t = 0
+            while (t + 2 < geo.tris.size) {
+                val ia = geo.tris[t]; val ib = geo.tris[t + 1]; val ic = geo.tris[t + 2]
+                t += 3
+                if (ia !in 0 until nbSommets || ib !in 0 until nbSommets || ic !in 0 until nbSommets) continue
+                val a = remap[ia]; val b = remap[ib]; val c = remap[ic]
+                if (a == b || b == c || a == c) continue
+                if (a < (1 shl 21) && b < (1 shl 21) && c < (1 shl 21)) {
+                    val s = intArrayOf(a, b, c).sorted()
+                    val cle = (s[0].toLong() shl 42) or (s[1].toLong() shl 21) or s[2].toLong()
+                    if (!vus.add(cle)) continue
+                }
+                sortie.add(a); sortie.add(b); sortie.add(c)
+            }
+            meilleur = sortie.toIntArray()
+            if (sortie.size / 3 <= cibleTris) break
+        }
+        return meilleur ?: IntArray(0)
+    }
+
+    /**
+     * Bornes robustes façon PC : percentile 2 %/98 % des centres d'objets,
+     * élargies aux bornes des meshes centrés sur la scène (gros sol,
+     * Combined Mesh), en écartant les meshes aberrants très loin.
+     */
+    private fun calculerBornesRobustes() {
+        val centres = mutableListOf<Int>()
+        for (index in entrees.indices) if (entreeDessinable[index]) centres.add(index)
+        if (centres.isEmpty()) {
+            if (entrees.isNotEmpty()) {
+                var sx = 0f; var sy = 0f; var sz = 0f
+                for (e in entrees) { sx += e.matrice[12]; sy += e.matrice[13]; sz += e.matrice[14] }
+                centreScene[0] = sx / entrees.size; centreScene[1] = sy / entrees.size
+                centreScene[2] = sz / entrees.size
+                for (a in 0..2) { bornesBas[a] = centreScene[a] - 2f; bornesHaut[a] = centreScene[a] + 2f }
+                rayonScene = 3.5f; solY = centreScene[1] - 1f
+            }
+            return
+        }
+        fun percentile(axe: Int, fraction: Float): Float {
+            val valeurs = FloatArray(centres.size) { entreeCentre[centres[it] * 3 + axe] }
+            valeurs.sort()
+            val rang = (fraction * valeurs.size).toInt().coerceIn(0, valeurs.size - 1)
+            return valeurs[rang]
+        }
+        val bas = FloatArray(3) { percentile(it, 0.02f) }
+        val haut = FloatArray(3) { percentile(it, 0.98f) }
+        val centrePos = FloatArray(3) { (bas[it] + haut[it]) / 2 }
+        var etenduePos = 4f
+        for (a in 0..2) etenduePos = max(etenduePos, haut[a] - bas[a])
+        for (index in centres) {
+            var pres = true
+            for (a in 0..2) {
+                if (abs(entreeCentre[index * 3 + a] - centrePos[a]) > etenduePos * 1.5f + 10f) {
+                    pres = false; break
+                }
+            }
+            if (!pres) continue
+            for (a in 0..2) {
+                bas[a] = min(bas[a], entreeBornes[index * 6 + a])
+                haut[a] = max(haut[a], entreeBornes[index * 6 + 3 + a])
+            }
+        }
+        for (a in 0..2) {
+            bornesBas[a] = bas[a]; bornesHaut[a] = haut[a]
+            centreScene[a] = (bas[a] + haut[a]) / 2
+        }
+        val dx = haut[0] - bas[0]; val dy = haut[1] - bas[1]; val dz = haut[2] - bas[2]
+        rayonScene = max(0.5f, 0.5f * sqrt(dx * dx + dy * dy + dz * dz))
+        solY = bas[1]
+    }
+
+    /** Focale PC : en paysage, min(w,h) seul écrasait la scène au centre. */
+    private fun focalePour(w: Int, h: Int): Float =
+        max(min(w, h) * 0.95f, min(w * 0.72f, h * 1.45f)).coerceAtLeast(1f)
+
+    private fun axesCamera(): Array<FloatArray> {
+        val dirX = sin(lacet) * cos(tangage)
+        val dirY = sin(tangage)
+        val dirZ = cos(lacet) * cos(tangage)
+        val avant = floatArrayOf(-dirX, -dirY, -dirZ)
+        var rx = -avant[2]; var rz = avant[0]
+        val normeR = sqrt(rx * rx + rz * rz)
+        if (normeR < 1e-6f) { rx = 1f; rz = 0f } else { rx /= normeR; rz /= normeR }
+        val droite = floatArrayOf(rx, 0f, rz)
+        val haut = floatArrayOf(
+            droite[1] * avant[2] - droite[2] * avant[1],
+            droite[2] * avant[0] - droite[0] * avant[2],
+            droite[0] * avant[1] - droite[1] * avant[0])
+        return arrayOf(avant, droite, haut)
+    }
+
+    /** Distance pour que les 8 coins des bornes robustes tiennent à l'écran. */
+    private fun cadrerAuto() {
+        if (cameraManuelle || width <= 0 || height <= 0) return
+        cible[0] = centreScene[0]; cible[1] = centreScene[1]; cible[2] = centreScene[2]
+        val (avant, droite, haut) = axesCamera()
+        val focale = focalePour(width, height)
+        var d = rayonScene * 1.15f + 0.5f
+        for (coinX in floatArrayOf(bornesBas[0], bornesHaut[0]))
+            for (coinY in floatArrayOf(bornesBas[1], bornesHaut[1]))
+                for (coinZ in floatArrayOf(bornesBas[2], bornesHaut[2])) {
+                    val relX = coinX - cible[0]; val relY = coinY - cible[1]; val relZ = coinZ - cible[2]
+                    val xCam = relX * droite[0] + relY * droite[1] + relZ * droite[2]
+                    val yCam = relX * haut[0] + relY * haut[1] + relZ * haut[2]
+                    val zCam = relX * avant[0] + relY * avant[1] + relZ * avant[2]
+                    d = max(d, abs(xCam) * focale / (0.92f * max(width / 2f, 1f)) - zCam)
+                    d = max(d, abs(yCam) * focale / (0.92f * max(height / 2f, 1f)) - zCam)
+                }
+        distance = d.coerceIn(rayonScene * 0.2f, rayonScene * 30f + 100f)
+    }
+
+    fun recentrer() {
+        cameraManuelle = false
+        cadrerAuto()
+        invalidate()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (!cadreFait && w > 0 && h > 0) {
-            cadreFait = true
-            distance = rayonScene * 2.6f
-        }
         degradeCiel = null
+        cadrerAuto()
     }
 
     private class Camera(val oeil: FloatArray, val avant: FloatArray,
                          val droite: FloatArray, val haut: FloatArray, val focale: Float)
 
     private fun camera(): Camera {
-        val dirX = (sin(lacet) * cos(tangage))
-        val dirY = sin(tangage)
-        val dirZ = (cos(lacet) * cos(tangage))
+        val (avant, droite, haut) = axesCamera()
+        val dirX = -avant[0]; val dirY = -avant[1]; val dirZ = -avant[2]
         val oeil = floatArrayOf(cible[0] + dirX * distance, cible[1] + dirY * distance,
             cible[2] + dirZ * distance)
-        val avant = floatArrayOf(-dirX, -dirY, -dirZ)
-        var rx = avant[2] * 0f - avant[1] * 0f + 0f
-        // droite = normalize(cross(avant, hautMonde))
-        rx = avant[1] * 0f - avant[2] * 1f
-        var ry = avant[2] * 0f - avant[0] * 0f
-        var rz = avant[0] * 1f - avant[1] * 0f
-        // cross((fx,fy,fz),(0,1,0)) = (fy*0-fz*1, fz*0-fx*0, fx*1-fy*0)
-        rx = -avant[2]; ry = 0f; rz = avant[0]
-        val normeR = sqrt(rx * rx + ry * ry + rz * rz)
-        if (normeR < 1e-6f) { rx = 1f; ry = 0f; rz = 0f } else { rx /= normeR; rz /= normeR }
-        val droite = floatArrayOf(rx, ry, rz)
-        val haut = floatArrayOf(
-            droite[1] * avant[2] - droite[2] * avant[1],
-            droite[2] * avant[0] - droite[0] * avant[2],
-            droite[0] * avant[1] - droite[1] * avant[0])
-        val focale = min(width, height) * 0.95f
-        return Camera(oeil, avant, droite, haut, max(1f, focale))
+        return Camera(oeil, avant, droite, haut, focalePour(width, height))
+    }
+
+    /** Clip Sutherland d'un polygone caméra contre un plan v(x,y,z) <= 0. */
+    private fun clipPlan(polyX: FloatArray, polyY: FloatArray, polyZ: FloatArray,
+                         nbPoints: Int, plan: Int, proche: Float,
+                         tanH: Float, tanV: Float,
+                         sortieX: FloatArray, sortieY: FloatArray, sortieZ: FloatArray): Int {
+        fun valeur(x: Float, y: Float, z: Float): Float = when (plan) {
+            0 -> proche - z
+            1 -> x - z * tanH
+            2 -> -x - z * tanH
+            3 -> y - z * tanV
+            else -> -y - z * tanV
+        }
+        var nb = 0
+        for (j in 0 until nbPoints) {
+            val precedent = (j + nbPoints - 1) % nbPoints
+            val v = valeur(polyX[j], polyY[j], polyZ[j])
+            val vPrec = valeur(polyX[precedent], polyY[precedent], polyZ[precedent])
+            val dedans = v <= 0f
+            val dedansPrec = vPrec <= 0f
+            if (dedans != dedansPrec) {
+                val t = if (vPrec - v != 0f) vPrec / (vPrec - v) else 0f
+                sortieX[nb] = polyX[precedent] + (polyX[j] - polyX[precedent]) * t
+                sortieY[nb] = polyY[precedent] + (polyY[j] - polyY[precedent]) * t
+                sortieZ[nb] = polyZ[precedent] + (polyZ[j] - polyZ[precedent]) * t
+                nb++
+            }
+            if (dedans) {
+                sortieX[nb] = polyX[j]; sortieY[nb] = polyY[j]; sortieZ[nb] = polyZ[j]
+                nb++
+            }
+        }
+        return nb
+    }
+
+    /** Segment caméra clippé au frustum, dessiné ou rien. */
+    private fun dessinerSegment(canvas: Canvas, cam: Camera, cx: Float, cy: Float,
+                                proche: Float, tanH: Float, tanV: Float,
+                                a: FloatArray, b: FloatArray) {
+        // Plans v <= 0, interpolation paramétrique t dans [0,1].
+        var t0 = 0f; var t1 = 1f
+        for (plan in 0..4) {
+            fun valeur(x: Float, y: Float, z: Float): Float = when (plan) {
+                0 -> proche - z
+                1 -> x - z * tanH
+                2 -> -x - z * tanH
+                3 -> y - z * tanV
+                else -> -y - z * tanV
+            }
+            val va = valeur(a[0], a[1], a[2])
+            val vb = valeur(b[0], b[1], b[2])
+            val dv = vb - va
+            if (abs(dv) < 1e-12f) {
+                if (va > 0f) return
+            } else {
+                val t = -va / dv
+                if (dv > 0f) t1 = min(t1, t) else t0 = max(t0, t)
+                if (t0 > t1) return
+            }
+        }
+        val x0 = a[0] + (b[0] - a[0]) * t0; val y0 = a[1] + (b[1] - a[1]) * t0
+        val z0 = a[2] + (b[2] - a[2]) * t0
+        val x1 = a[0] + (b[0] - a[0]) * t1; val y1 = a[1] + (b[1] - a[1]) * t1
+        val z1 = a[2] + (b[2] - a[2]) * t1
+        if (z0 < proche * 0.5f || z1 < proche * 0.5f) return
+        canvas.drawLine(cx + x0 * cam.focale / z0, cy - y0 * cam.focale / z0,
+            cx + x1 * cam.focale / z1, cy - y1 * cam.focale / z1, peinture)
+    }
+
+    /** Tri radix des faces incluses, profondeur décroissante (painter). */
+    private fun trierFaces(nb: Int) {
+        if (nb < 2) return
+        var source = ordreFaces
+        var destination = ordreFacesTmp
+        val comptes = IntArray(256)
+        for (passe in 0..3) {
+            comptes.fill(0)
+            for (i in 0 until nb) {
+                val bits = profondeurFaces[source[i]].toRawBits()
+                val cle = if (bits >= 0) bits xor Int.MIN_VALUE else bits.inv()
+                comptes[((cle.inv() ushr (passe * 8)) and 0xff)]++
+            }
+            var somme = 0
+            for (i in 0..255) { val c = comptes[i]; comptes[i] = somme; somme += c }
+            for (i in 0 until nb) {
+                val face = source[i]
+                val bits = profondeurFaces[face].toRawBits()
+                val cle = if (bits >= 0) bits xor Int.MIN_VALUE else bits.inv()
+                destination[comptes[((cle.inv() ushr (passe * 8)) and 0xff)]++] = face
+            }
+            val echange = source; source = destination; destination = echange
+        }
+        // 4 passes (pair) : le résultat est revenu dans ordreFaces.
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val maintenant = System.nanoTime()
+        val debutNs = System.nanoTime()
         if (dernierDessin != 0L) {
-            val dt = (maintenant - dernierDessin) / 1e9f
+            val dt = (debutNs - dernierDessin) / 1e9f
             if (dt in 0.001f..1f) {
                 val fps = 1f / dt
                 fpsAffiche = if (fpsAffiche == 0f) fps else fpsAffiche * 0.8f + fps * 0.2f
             }
         }
-        dernierDessin = maintenant
+        dernierDessin = debutNs
         if (width == 0 || height == 0) return
-        // Fond ciel dégradé.
         if (degradeCiel == null || degradeHauteur != height) {
             degradeHauteur = height
             degradeCiel = LinearGradient(0f, 0f, 0f, height.toFloat(),
@@ -2630,15 +2900,16 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
         peinture.shader = null
         val cam = camera()
         val cx = width / 2f; val cy = height / 2f
-        val proche = max(0.01f, distance * 0.005f)
+        val proche = min(0.25f, max(0.02f, distance * 0.004f)).coerceAtMost(distance * 0.1f + 0.001f)
+        val tanH = (width / 2f) / cam.focale * 1.03f
+        val tanV = (height / 2f) / cam.focale * 1.03f
         fun projeter(x: Float, y: Float, z: Float, sortie: FloatArray) {
             val dx = x - cam.oeil[0]; val dy = y - cam.oeil[1]; val dz = z - cam.oeil[2]
-            val camX = dx * cam.droite[0] + dy * cam.droite[1] + dz * cam.droite[2]
-            val camY = dx * cam.haut[0] + dy * cam.haut[1] + dz * cam.haut[2]
-            val camZ = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
-            sortie[0] = camX; sortie[1] = camY; sortie[2] = camZ
+            sortie[0] = dx * cam.droite[0] + dy * cam.droite[1] + dz * cam.droite[2]
+            sortie[1] = dx * cam.haut[0] + dy * cam.haut[1] + dz * cam.haut[2]
+            sortie[2] = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
         }
-        // Grille au sol.
+        // Grille au sol, segments clippés au frustum.
         peinture.style = Paint.Style.STROKE
         peinture.strokeWidth = 1f
         peinture.color = Color.argb(90, 255, 255, 255)
@@ -2649,26 +2920,22 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
             pasBrut / pas >= 2 -> pas * 2
             else -> pas
         }
-        val etendue = rayonScene * 1.6f
-        val debutGrilleX = floor((centreScene[0] - etendue) / pasGrille) * pasGrille
-        val debutGrilleZ = floor((centreScene[2] - etendue) / pasGrille) * pasGrille
+        val etendue = rayonScene * 1.3f
         val tmpA = FloatArray(3); val tmpB = FloatArray(3)
-        var gx = debutGrilleX
-        while (gx <= centreScene[0] + etendue) {
+        var gx = floor((centreScene[0] - etendue) / pasGrille) * pasGrille
+        var garde = 0
+        while (gx <= centreScene[0] + etendue && garde++ < 64) {
             projeter(gx, solY, centreScene[2] - etendue, tmpA)
             projeter(gx, solY, centreScene[2] + etendue, tmpB)
-            if (tmpA[2] > proche && tmpB[2] > proche)
-                canvas.drawLine(cx + tmpA[0] * cam.focale / tmpA[2], cy - tmpA[1] * cam.focale / tmpA[2],
-                    cx + tmpB[0] * cam.focale / tmpB[2], cy - tmpB[1] * cam.focale / tmpB[2], peinture)
+            dessinerSegment(canvas, cam, cx, cy, proche, tanH, tanV, tmpA, tmpB)
             gx += pasGrille
         }
-        var gz = debutGrilleZ
-        while (gz <= centreScene[2] + etendue) {
+        var gz = floor((centreScene[2] - etendue) / pasGrille) * pasGrille
+        garde = 0
+        while (gz <= centreScene[2] + etendue && garde++ < 64) {
             projeter(centreScene[0] - etendue, solY, gz, tmpA)
             projeter(centreScene[0] + etendue, solY, gz, tmpB)
-            if (tmpA[2] > proche && tmpB[2] > proche)
-                canvas.drawLine(cx + tmpA[0] * cam.focale / tmpA[2], cy - tmpA[1] * cam.focale / tmpA[2],
-                    cx + tmpB[0] * cam.focale / tmpB[2], cy - tmpB[1] * cam.focale / tmpB[2], peinture)
+            dessinerSegment(canvas, cam, cx, cy, proche, tanH, tanV, tmpA, tmpB)
             gz += pasGrille
         }
         // Sommets en espace caméra.
@@ -2682,22 +2949,54 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
             camSommets[i * 3 + 1] = dx * cam.haut[0] + dy * cam.haut[1] + dz * cam.haut[2]
             camSommets[i * 3 + 2] = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
         }
-        val nbFaces = faceEntree.size
-        for (f in 0 until nbFaces) {
-            val dx = faceCentres[f * 3] - cam.oeil[0]
-            val dy = faceCentres[f * 3 + 1] - cam.oeil[1]
-            val dz = faceCentres[f * 3 + 2] - cam.oeil[2]
-            profondeurFaces[f] = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
+        // Culling par sphère englobante + importance écran, budget objets entiers.
+        val candidats = ArrayList<Int>()
+        val loin = distance + rayonScene * 6f
+        for (index in entrees.indices) {
+            entreeIncluse[index] = false
+            if (!entreeDessinable[index]) continue
+            val tmp = FloatArray(3)
+            projeter(entreeCentre[index * 3], entreeCentre[index * 3 + 1],
+                entreeCentre[index * 3 + 2], tmp)
+            val rayon = entreeRayon[index]
+            entreeCam[index * 4] = tmp[0]; entreeCam[index * 4 + 1] = tmp[1]
+            entreeCam[index * 4 + 2] = tmp[2]
+            entreeCam[index * 4 + 3] = rayon * cam.focale / max(tmp[2], proche)
+            if (tmp[2] + rayon < proche) continue
+            if (tmp[2] - rayon > loin) continue
+            if (tmp[2] > proche) {
+                if (abs(tmp[0]) - rayon > tmp[2] * tanH) continue
+                if (abs(tmp[1]) - rayon > tmp[2] * tanV) continue
+            }
+            candidats.add(index)
         }
-        java.util.Arrays.sort(ordreFaces) { a, b -> profondeurFaces[b].compareTo(profondeurFaces[a]) }
-        // Lumière directionnelle Unity approx.
+        candidats.sortWith(compareByDescending<Int> {
+            if (entrees[it].go.pathId == selection) Float.MAX_VALUE
+            else min(entreeCam[it * 4 + 3], width.toFloat())
+        })
+        var facesIncluses = 0
+        var objetsInclus = 0
+        for (index in candidats) {
+            val nb = entreeNbFaces[index]
+            val choisi = entrees[index].go.pathId == selection
+            if (!choisi && facesIncluses > 0 && facesIncluses + nb > budgetTriangles) continue
+            entreeIncluse[index] = true
+            objetsInclus++
+            for (f in entreeDebutFace[index] until entreeDebutFace[index] + nb) {
+                val dx = faceCentres[f * 3] - cam.oeil[0]
+                val dy = faceCentres[f * 3 + 1] - cam.oeil[1]
+                val dz = faceCentres[f * 3 + 2] - cam.oeil[2]
+                profondeurFaces[f] = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
+                ordreFaces[facesIncluses++] = f
+            }
+        }
+        trierFaces(facesIncluses)
         val lx = 0.321f; val ly = 0.766f; val lz = -0.557f
-        peinture.style = Paint.Style.FILL
-        val polyX = FloatArray(8); val polyY = FloatArray(8); val polyZ = FloatArray(8)
-        val clipX = FloatArray(8); val clipY = FloatArray(8); val clipZ = FloatArray(8)
-        for (f in ordreFaces) {
-            val entree = entrees[faceEntree[f]]
-            if (!entree.actif) continue
+        var polyX = FloatArray(16); var polyY = FloatArray(16); var polyZ = FloatArray(16)
+        var clipX = FloatArray(16); var clipY = FloatArray(16); var clipZ = FloatArray(16)
+        var trianglesDessines = 0
+        for (rang in 0 until facesIncluses) {
+            val f = ordreFaces[rang]
             if (profondeurFaces[f] < proche * 0.5f) continue
             var nbPoints = 3
             for (j in 0..2) {
@@ -2706,30 +3005,16 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
                 polyY[j] = camSommets[sommet * 3 + 1]
                 polyZ[j] = camSommets[sommet * 3 + 2]
             }
-            if (polyZ[0] < proche || polyZ[1] < proche || polyZ[2] < proche) {
-                // Clip Sutherland au plan proche.
-                var nbClip = 0
-                for (j in 0 until nbPoints) {
-                    val precedent = (j + nbPoints - 1) % nbPoints
-                    val dedans = polyZ[j] >= proche
-                    val dedansPrec = polyZ[precedent] >= proche
-                    if (dedans != dedansPrec) {
-                        val dz = polyZ[j] - polyZ[precedent]
-                        val t = if (dz != 0f) (proche - polyZ[precedent]) / dz else 0f
-                        clipX[nbClip] = polyX[precedent] + (polyX[j] - polyX[precedent]) * t
-                        clipY[nbClip] = polyY[precedent] + (polyY[j] - polyY[precedent]) * t
-                        clipZ[nbClip] = proche
-                        nbClip++
-                    }
-                    if (dedans) {
-                        clipX[nbClip] = polyX[j]; clipY[nbClip] = polyY[j]; clipZ[nbClip] = polyZ[j]
-                        nbClip++
-                    }
-                }
-                if (nbClip < 3) continue
-                for (j in 0 until nbClip) { polyX[j] = clipX[j]; polyY[j] = clipY[j]; polyZ[j] = clipZ[j] }
-                nbPoints = nbClip
+            // Clip frustum complet : proche + 4 côtés, coordonnées bornées.
+            for (plan in 0..4) {
+                nbPoints = clipPlan(polyX, polyY, polyZ, nbPoints, plan, proche,
+                    tanH, tanV, clipX, clipY, clipZ)
+                if (nbPoints < 3) break
+                val ex = polyX; polyX = clipX; clipX = ex
+                val ey = polyY; polyY = clipY; clipY = ey
+                val ez = polyZ; polyZ = clipZ; clipZ = ez
             }
+            if (nbPoints < 3) continue
             var nx = faceNormales[f * 3]; var ny = faceNormales[f * 3 + 1]; var nz = faceNormales[f * 3 + 2]
             val vueX = cam.oeil[0] - faceCentres[f * 3]
             val vueY = cam.oeil[1] - faceCentres[f * 3 + 1]
@@ -2738,10 +3023,13 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
             val diffus = max(0f, nx * lx + ny * ly + nz * lz)
             val intensite = 0.38f + 0.62f * diffus
             val gris = (0.82f * intensite * 255f).roundToInt().coerceIn(0, 255)
-            val selectionne = entree.go.pathId == selection
-            peinture.color = if (selectionne)
-                Color.rgb(255, (120 + 80 * intensite).roundToInt().coerceIn(0, 255), 40)
-                else Color.rgb(gris, gris, gris)
+            val indexEntree = faceEntree[f]
+            val selectionne = entrees[indexEntree].go.pathId == selection
+            peinture.color = if (selectionne) Color.rgb(
+                (gris + (255 - gris) * 0.55f).roundToInt(),
+                (gris + (140 - gris) * 0.55f).roundToInt().coerceIn(0, 255),
+                (gris * 0.45f).roundToInt())
+            else Color.rgb(gris, gris, gris)
             chemin.reset()
             for (j in 0 until nbPoints) {
                 val sx = cx + polyX[j] * cam.focale / polyZ[j]
@@ -2751,59 +3039,78 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
             chemin.close()
             peinture.style = Paint.Style.FILL
             canvas.drawPath(chemin, peinture)
-            if (selectionne) {
+            trianglesDessines++
+            if (selectionne && entreeCam[indexEntree * 4 + 3] > 14 * densite) {
                 peinture.style = Paint.Style.STROKE
-                peinture.strokeWidth = 1.6f * densite
-                peinture.color = Color.rgb(255, 80, 0)
+                peinture.strokeWidth = 1.4f * densite
+                peinture.color = Color.rgb(255, 110, 0)
                 canvas.drawPath(chemin, peinture)
             }
         }
-        // Étiquettes anti-chevauchement (grille écran, max 80).
-        if (etiquettes) {
-            data class Etiquette(val index: Int, val sx: Float, val sy: Float, val z: Float)
-            val candidates = mutableListOf<Etiquette>()
-            val tmp = FloatArray(3)
-            for ((index, e) in entrees.withIndex()) {
-                if (!e.actif) continue
-                projeter(entreeCentre[index * 3], entreeCentre[index * 3 + 1], entreeCentre[index * 3 + 2], tmp)
-                if (tmp[2] < proche) continue
-                val sx = cx + tmp[0] * cam.focale / tmp[2]
-                val sy = cy - tmp[1] * cam.focale / tmp[2]
-                if (sx < -40 || sx > width + 40 || sy < 0 || sy > height) continue
-                candidates.add(Etiquette(index, sx, sy, tmp[2]))
+        // Boîte englobante orange de la sélection (lisible, pas un gribouillis).
+        val indexSel = entrees.indexOfFirst { it.go.pathId == selection }
+        if (indexSel >= 0 && entreeDessinable[indexSel]) {
+            peinture.style = Paint.Style.STROKE
+            peinture.strokeWidth = 2f * densite
+            peinture.color = Color.rgb(255, 110, 0)
+            val coins = Array(8) { FloatArray(3) }
+            for (i in 0..7) {
+                projeter(
+                    if (i and 1 == 0) entreeBornes[indexSel * 6] else entreeBornes[indexSel * 6 + 3],
+                    if (i and 2 == 0) entreeBornes[indexSel * 6 + 1] else entreeBornes[indexSel * 6 + 4],
+                    if (i and 4 == 0) entreeBornes[indexSel * 6 + 2] else entreeBornes[indexSel * 6 + 5],
+                    coins[i])
             }
-            candidates.sortBy { it.z }
+            for ((a, b) in listOf(0 to 1, 1 to 3, 3 to 2, 2 to 0, 4 to 5, 5 to 7, 7 to 6, 6 to 4,
+                    0 to 4, 1 to 5, 2 to 6, 3 to 7))
+                dessinerSegment(canvas, cam, cx, cy, proche, tanH, tanV, coins[a], coins[b])
+        }
+        // Étiquettes limitées : gros objets à l'écran + sélection, max 24.
+        if (etiquettes) {
+            data class Etiquette(val index: Int, val sx: Float, val sy: Float, val rayonEcran: Float)
+            val candidates = mutableListOf<Etiquette>()
+            for (index in candidats) {
+                val choisi = entrees[index].go.pathId == selection
+                val rayonEcran = entreeCam[index * 4 + 3]
+                if (!choisi && rayonEcran < 22 * densite) continue
+                val z = entreeCam[index * 4 + 2]
+                if (z < proche) continue
+                val sx = cx + entreeCam[index * 4] * cam.focale / z
+                val sy = cy - entreeCam[index * 4 + 1] * cam.focale / z
+                if (sx < 0 || sx > width || sy < 0 || sy > height) continue
+                candidates.add(Etiquette(index, sx, sy, if (choisi) Float.MAX_VALUE else rayonEcran))
+            }
+            candidates.sortByDescending { it.rayonEcran }
             val cellules = mutableSetOf<Long>()
             var dessinees = 0
             peintureTexte.textAlign = Paint.Align.CENTER
             for (etiquette in candidates) {
-                if (dessinees >= 80) break
-                val celluleX = (etiquette.sx / (90 * densite)).toInt()
-                val celluleY = (etiquette.sy / (26 * densite)).toInt()
+                if (dessinees >= 24) break
+                val celluleX = (etiquette.sx / (140 * densite)).toInt()
+                val celluleY = (etiquette.sy / (36 * densite)).toInt()
                 val cle = (celluleX + 1000).toLong() * 100000L + (celluleY + 1000)
                 if (!cellules.add(cle)) continue
-                val nom = entrees[etiquette.index].nom.take(28)
+                val nom = entrees[etiquette.index].nom.take(22)
                 if (nom.isEmpty()) continue
                 val largeurTexte = peintureTexte.measureText(nom)
                 peinture.style = Paint.Style.FILL
                 peinture.color = Color.argb(150, 0, 0, 0)
-                val rect = RectF(etiquette.sx - largeurTexte / 2 - 4 * densite,
+                canvas.drawRoundRect(RectF(etiquette.sx - largeurTexte / 2 - 4 * densite,
                     etiquette.sy - 13 * densite, etiquette.sx + largeurTexte / 2 + 4 * densite,
-                    etiquette.sy + 4 * densite)
-                canvas.drawRoundRect(rect, 4 * densite, 4 * densite, peinture)
+                    etiquette.sy + 4 * densite), 4 * densite, 4 * densite, peinture)
                 peintureTexte.color = if (entrees[etiquette.index].go.pathId == selection)
                     Color.rgb(255, 160, 60) else Color.WHITE
                 canvas.drawText(nom, etiquette.sx, etiquette.sy, peintureTexte)
                 dessinees++
             }
         }
-        // Compteurs.
+        // Compteurs réels du dessin.
         peinture.style = Paint.Style.FILL
         peinture.color = Color.argb(160, 0, 0, 0)
         val texteCompteurs = buildString {
             if (fpsAffiche > 0) append("${fpsAffiche.roundToInt()} FPS · ")
-            append("${entrees.size} objets · $nbMesh mesh · ")
-            if (faceEntree.size < totalTriangles) append("${faceEntree.size}/$totalTriangles triangles")
+            append("$objetsInclus/$nbMesh mesh · ")
+            if (trianglesDessines < totalTriangles) append("$trianglesDessines/$totalTriangles triangles")
             else append("$totalTriangles triangles")
         }
         peintureTexte.textAlign = Paint.Align.LEFT
@@ -2815,8 +3122,13 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
         if (nbMesh == 0) {
             peintureTexte.textAlign = Paint.Align.CENTER
             peintureTexte.color = Color.WHITE
-            canvas.drawText("Aucun mesh décodé dans ce fichier", cx, cy, peintureTexte)
+            canvas.drawText("Aucun mesh actif décodé dans ce fichier", cx, cy, peintureTexte)
         }
+        // Budget adaptatif selon le temps de dessin mesuré.
+        val ms = (System.nanoTime() - debutNs) / 1e6f
+        dureeDessinMs = if (dureeDessinMs == 0f) ms else dureeDessinMs * 0.8f + ms * 0.2f
+        if (dureeDessinMs > 30f) budgetTriangles = max(25_000, (budgetTriangles * 0.92f).toInt())
+        else if (dureeDessinMs < 15f) budgetTriangles = min(140_000, (budgetTriangles * 1.05f).toInt() + 1)
     }
 
     // ── Touch : orbite 1 doigt, pinch zoom, pan 2 doigts / long-press, tap sélection ──
@@ -2827,6 +3139,8 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
     private var modeDecide = false
     private var distancePinch = 0f
     private var centrePinchX = 0f; private var centrePinchY = 0f
+
+    override fun performClick(): Boolean { super.performClick(); return true }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
@@ -2847,10 +3161,11 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
             }
             MotionEvent.ACTION_MOVE -> {
                 if (event.pointerCount >= 2) {
+                    cameraManuelle = true
                     val nouvelleDistance = distanceDoigts(event)
                     if (distancePinch > 0 && nouvelleDistance > 0) {
                         distance = (distance * distancePinch / nouvelleDistance)
-                            .coerceIn(rayonScene * 0.05f, rayonScene * 30f)
+                            .coerceIn(rayonScene * 0.05f, rayonScene * 30f + 100f)
                     }
                     distancePinch = nouvelleDistance
                     val nouveauCentreX = (event.getX(0) + event.getX(1)) / 2
@@ -2870,6 +3185,7 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
                             modePan = false; modeDecide = true
                         }
                     }
+                    if (modeDecide) cameraManuelle = true
                     if (modePan) pan(dx, dy)
                     else {
                         lacet -= dx * 0.008f
@@ -2882,8 +3198,10 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
             MotionEvent.ACTION_UP -> {
                 val deplacement = sqrt((event.x - debutX) * (event.x - debutX) +
                     (event.y - debutY) * (event.y - debutY))
-                if (event.eventTime - debutTemps < 300 && deplacement < 12 * densite)
+                if (event.eventTime - debutTemps < 300 && deplacement < 12 * densite) {
+                    performClick()
                     selectionner(event.x, event.y)
+                }
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 val restant = if (event.actionIndex == 0) 1 else 0
@@ -2917,6 +3235,7 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
         if (width == 0 || height == 0) return
         val cam = camera()
         val cx = width / 2f; val cy = height / 2f
+        val proche = min(0.25f, max(0.02f, distance * 0.004f))
         var meilleur: UObjet? = null
         var meilleurScore = Float.MAX_VALUE
         for ((index, e) in entrees.withIndex()) {
@@ -2925,18 +3244,19 @@ class UabeaSceneVue(ctx: Context, private val entrees: List<USceneEntree>,
             val dy = entreeCentre[index * 3 + 1] - cam.oeil[1]
             val dz = entreeCentre[index * 3 + 2] - cam.oeil[2]
             val camZ = dx * cam.avant[0] + dy * cam.avant[1] + dz * cam.avant[2]
-            if (camZ < distance * 0.005f) continue
+            if (camZ < proche) continue
             val camX = dx * cam.droite[0] + dy * cam.droite[1] + dz * cam.droite[2]
             val camY = dx * cam.haut[0] + dy * cam.haut[1] + dz * cam.haut[2]
             val sx = cx + camX * cam.focale / camZ
             val sy = cy - camY * cam.focale / camZ
             val rayonEcran = entreeRayon[index] * cam.focale / camZ
             val distEcran = sqrt((x - sx) * (x - sx) + (y - sy) * (y - sy))
-            val seuil = max(48 * densite, rayonEcran)
+            // Un sol géant ne doit pas capturer tous les taps.
+            val seuil = max(40 * densite, min(rayonEcran, 120 * densite))
             if (distEcran > seuil) continue
-            // Préférer les objets avec mesh et les plus proches de l'écran.
-            val score = distEcran - rayonEcran * 0.5f + camZ * 0.01f +
-                if (e.geo == null) 200 * densite else 0f
+            var score = distEcran - min(rayonEcran, 80 * densite) * 0.5f + camZ * 0.01f
+            if (e.geo == null) score += 200 * densite
+            if (rayonEcran > 300 * densite) score += rayonEcran * 0.1f
             if (score < meilleurScore) { meilleurScore = score; meilleur = e.go }
         }
         meilleur?.let {
