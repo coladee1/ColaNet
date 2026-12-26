@@ -2293,7 +2293,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.5.0 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.5.1 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3264,7 +3264,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.0 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.1 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3622,9 +3622,9 @@ class MainActivity : Activity() {
             if (seg.italique) ss.setSpan(android.text.style.StyleSpan(Typeface.ITALIC), debut, fin, 0)
             if (seg.souligne) ss.setSpan(android.text.style.UnderlineSpan(), debut, fin, 0)
             if (seg.barre) ss.setSpan(android.text.style.StrikethroughSpan(), debut, fin, 0)
-            seg.taille?.let { ss.setSpan(android.text.style.AbsoluteSizeSpan(it, true), debut, fin, 0) }
+            seg.taille?.let { ss.setSpan(android.text.style.AbsoluteSizeSpan(it.coerceIn(12, 36), true), debut, fin, 0) }
         }
-        return texte("", 18f, "#ffffff").apply { text = ss }
+        return texte("", 18f, "#ffffff").apply { text = ss; maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }
     }
     private fun pageMetadata() {
         contenu.addView(accesFonctions())
@@ -3767,6 +3767,12 @@ class MainActivity : Activity() {
             }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(60)) })
         contenu.addView(liste)
     }
+    private fun metaBoutonCompact(libelle: String, action: () -> Unit): Button =
+        bouton(libelle, action).apply {
+            textSize = 15f; setPadding(dp(6), dp(8), dp(6), dp(8))
+            minWidth = 0; minimumWidth = 0; maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
     private fun metaEditDialog(index: Int) {
         val doc = metaDoc ?: return
         val racine = LinearLayout(this).apply {
@@ -3778,7 +3784,7 @@ class MainActivity : Activity() {
         val champ = EditText(this).apply {
             setText(doc.texte(index)); textSize = 18f; setTextColor(Color.WHITE)
             background = verre("#1f1f24", 36f); setPadding(dp(16), dp(14), dp(16), dp(14))
-            minLines = 3; gravity = Gravity.TOP
+            minLines = 2; maxLines = 4; gravity = Gravity.TOP
         }
         racine.addView(champ)
         // Historique local EditForm (couleur/gras/emoji/taille/texte)
@@ -3813,15 +3819,16 @@ class MainActivity : Activity() {
             val d = champ.selectionStart.coerceAtLeast(0); val f = champ.selectionEnd.coerceAtLeast(d)
             return d to f
         }
+        racine.addView(metaBoutonCompact("🎨 Couleur Unity") { metaCouleurDialog(champ, ::appliquerTexte) }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) } })
         val barre1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
-        barre1.addView(bouton("🎨 Couleur Unity") { metaCouleurDialog(champ, ::appliquerTexte) }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1.6f).apply { rightMargin = dp(6) } })
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } }
         for ((libelle, balise) in listOf("B" to "b", "I" to "i", "U" to "u", "S" to "s")) {
-            barre1.addView(bouton(libelle) {
+            barre1.addView(metaBoutonCompact(libelle) {
                 val (d, f) = selection()
                 appliquerTexte(metaBalise(champ.text.toString(), d, f, balise))
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 0.6f).apply { rightMargin = dp(6) } })
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+                if (libelle != "S") rightMargin = dp(6) } })
         }
         racine.addView(barre1)
         // Taille : barre genre volume + numéro double-tap éditable
@@ -3876,9 +3883,9 @@ class MainActivity : Activity() {
         racine.addView(texte("Touche le numéro pour écrire la taille voulue.", 12f, "#a8a8b3"))
         val barre2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
-        barre2.addView(bouton("😀 Emoji / caractères") { metaCaracteresDialog(champ, ::appliquerTexte) }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1.8f).apply { rightMargin = dp(6) } })
-        barre2.addView(bouton("↩") {
+        barre2.addView(metaBoutonCompact("😀 Emoji / caractères") { metaCaracteresDialog(champ, ::appliquerTexte) }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(54), 1.8f).apply { rightMargin = dp(6) } })
+        barre2.addView(metaBoutonCompact("↩") {
             pousserHisto()
             if (histoAnnuler.isNotEmpty()) {
                 histoRefaire.add(champ.text.toString())
@@ -3886,17 +3893,21 @@ class MainActivity : Activity() {
                 ignoreChangement = true; champ.setText(t); champ.setSelection(t.length)
                 ignoreChangement = false; dernierTexte = t; majApercu()
             }
-        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 0.6f).apply { rightMargin = dp(6) } })
-        barre2.addView(bouton("↪") {
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(54), 0.6f).apply { rightMargin = dp(6) } })
+        barre2.addView(metaBoutonCompact("↪") {
             if (histoRefaire.isNotEmpty()) {
                 histoAnnuler.add(champ.text.toString())
                 val t = histoRefaire.removeAt(histoRefaire.size - 1)
                 ignoreChangement = true; champ.setText(t); champ.setSelection(t.length)
                 ignoreChangement = false; dernierTexte = t; majApercu()
             }
-        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 0.6f) })
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(54), 0.6f) })
         racine.addView(barre2)
-        racine.addView(apercuBoite); majApercu()
+        val apercuScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(150))
+            addView(apercuBoite)
+        }
+        racine.addView(apercuScroll); majApercu()
         val scroll = ScrollView(this).apply { addView(racine) }
         AlertDialog.Builder(this)
             .setTitle("Edit Form — string #$index")
