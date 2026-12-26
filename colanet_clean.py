@@ -8,6 +8,183 @@ Usage défensif : n'analysez QUE vos propres équipements ou pour lesquels vous
 disposez d'une autorisation écrite.
 
 Cette version :
+  • 1.6.1 : UABEA « Mettre en DLL » — shim EasyInputs/
+    EasyHand natif généré quand ils sont absents de
+    l'interop du jeu (CS0103 EasyInputs après retrait du
+    using easyInputs) : usages réels du .cs parsés
+    (méthodes statiques, arguments, contexte bool/float/
+    Vector2/IEnumerator), implémentation Quest via
+    UnityEngine.XR InputDevices/CommonUsages (trigger,
+    grip, primary/secondary, thumbstick, touches,
+    vibration SendHapticImpulse, fronts Down/Up par
+    frame), repli honnête journalisé si XR absent ;
+    EasyHand = enum LeftHand/RightHand du shim, champ
+    hand réglé depuis le côté détecté dans la scène au
+    lieu d'une résolution composant. Types réels présents
+    dans l'interop : aucun shim, comportement inchangé.
+  • 1.6.0 : UABEA « Mettre en DLL » — attributs Unity
+    Inspector (Header/Tooltip/Range/Space/HideInInspector/
+    SerializeField…) retirés du code compilé en DLL
+    (l'interop HeaderAttribute n'hérite pas de
+    System.Attribute : CS0616), alias de types du jeu
+    seulement pour les types de champs et les usages de
+    type réels du code utilisateur (plus d'alias parasites
+    Message/Runtime/IntPtr venus de e.Message, des noms
+    qualifiés, des commentaires, des chaînes ou du code
+    généré par ColaNet).
+  • 1.5.9 : UABEA « Mettre en DLL » modèle MelonLoader/
+    LemonLoader réel : Il2Cppmscorlib et Il2CppSystem.*
+    d'interop RÉFÉRENCÉS (UnityEngine en dépend, CS0012
+    sinon ; seuls mscorlib/System.* non préfixés, doublons
+    du ref-pack .NET 6, sont écartés), alias seulement
+    pour un type top-level au namespace réel (les types
+    imbriqués, namespace vide en métadonnées, donnaient
+    de faux alias global::Controller/Message CS0400),
+    usings inconnus retirés avant compilation (Il2Cpp,
+    easyInputs… absents des assemblies), type de champ
+    absent de l'interop (EasyHand) remplacé par
+    UnityEngine.Component résolu au runtime par chemin/
+    nom de scène au lieu d'un CS0246 bloquant.
+  • 1.5.8 : UABEA « Mettre en DLL » compilation Roslyn
+    réparée après interop réussie (113 assemblies) :
+    références .NET 6 toujours présentes (plus d'essai
+    sans System.Runtime qui masquait la vraie erreur en
+    CS0518), doublons mscorlib/System interop écartés et
+    déduplication par identité d'assembly, fichier de
+    réponse .rsp (274 références dépassaient la ligne de
+    commande Windows), types du jeu (EasyHand…) résolus
+    depuis les assemblies d'interop/dummy et aliasés en
+    nom complet, erreurs de chaque essai complètes et
+    non tronquées dans le diagnostic.
+  • 1.5.7 : UABEA « Mettre en DLL » — arguments Cpp2IL
+    exacts des --help pre18/pre21 (retrait de l'option
+    inconnue --disable-registration-prompts), lecture
+    structurée de l'en-tête global-metadata.dat (magie
+    0xFAB11BAF + version, sinon metadata chiffré/obfusqué
+    annoncé clairement), Il2CppDumper en config
+    non interactive (RequireAnyKey=false, DummyDll).
+  • 1.5.6 : UABEA outils .NET hors AppData : dossier
+    ColaNet/mods/.outils (ou Documents/ColaNet/outils),
+    permissions utilisateur RX via icacls, déblocage des
+    fichiers téléchargés, test --help avant génération,
+    environnement système propre (plus de TEMP/DOTNET isolés),
+    repli DLL via runtime .NET portable et diagnostic
+    permissions complet si un outil refuse de démarrer.
+  • 1.5.5 : UABEA « Mettre en DLL » Unity 6 : Cpp2IL
+    pre-release.21 (metadata récentes) en premier, repli
+    pre-release.18 puis Il2CppDumper 6.7.46, Il2CppInterop
+    CLI 1.5.1 puis 1.4.6-ci.545 ; exe lancé sous son nom
+    d'origine, cwd dossier outil, extraction single-file
+    .NET isolée, stdin fermé, sorties complètes au diagnostic.
+  • 1.5.4 : UABEA « Mettre en DLL » — notification de fin :
+    toast Windows + son système + statut/toast ColaNet à la
+    fin (DLL compilée/injection, APK requis, erreur, thread
+    arrêté, watchdog), même si le dialogue a été fermé
+    pendant la compilation (suivi repris par la fenêtre
+    principale). Base exacte 1.5.3 fournie par cola.
+  • 1.5.3 : UABEA import .cs — classe unique auto-sélectionnée
+    à l'ouverture, sélection visuelle persistante
+    (exportselection=False : cliquer dans les champs
+    Inspector/APK ne perd plus la classe sous Windows),
+    index gardé en mémoire et « Mettre en DLL » / Ajouter
+    resélectionnent automatiquement la seule classe :
+    plus jamais « Aucune classe sélectionnée » quand il
+    n'y en a qu'une.
+  • 1.5.2 : UABEA « Mettre en DLL » IL2CPP Quest automatique :
+    localisation global-metadata.dat + libil2cpp.so dans le
+    dossier APK décompilé ou l'APK original/split choisi dans le
+    dialogue (extraction bornée), Cpp2IL 2022.1.0-pre-release.18
+    + Il2CppInterop 1.4.6-ci.545 (versions MelonLoader 0.6.5 /
+    LemonLoader) + runtime .NET 6 portable + Roslyn, tous
+    officiels épinglés SHA-256 et téléchargés au clic seulement,
+    génération des assemblies d'interop du jeu, compilation
+    réelle FlyLikeAProMod.dll validée types/méthodes, DLL seule
+    + zip Mods/ prêts. Plus de « compile le projet » manuel si
+    metadata + lib sont présents ; lib absente = demande APK
+    en ligne dans le dialogue, pas un cul-de-sac.
+  • 1.5.1 : UABEA « Mettre en DLL » anti-blocage
+    « préparation » : détection Mono/IL2CPP mise en cache
+    (aucun rescan des dossiers APK au clic ni dans le
+    package), scans bornés en temps/dossiers, clic sans
+    attente de vérification (backend inconnu = package
+    projet, jamais injection Mono à l'aveugle), journal à
+    chaque branche du handler, watchdog 5 s avec erreur
+    visible + réarmement du bouton, anti double-clic avec
+    statut, plus de focus_force/update_idletasks au clic.
+  • 1.5.0 : UABEA import .cs — aperçu Inspector comme Unity :
+    attributs Header/Tooltip/HideInInspector/SerializeField/
+    NonSerialized/Range/Space/Min/TextArea parsés, libellés
+    lisibles (gorillaPlayer -> Gorilla Player), enums en menu
+    déroulant (Hand : Left Hand / Right Hand) appliqués à la
+    DLL et adaptant la référence EasyHand du même côté, champs
+    cachés non affichés mais conservés sérialisés/DLL, custom
+    editor détecté et signalé sans exécuter son code.
+  • 1.4.9 : UABEA « Mettre en DLL » sans modale bloquante :
+    plus de confirmation native ni de choix de dossier
+    obligatoire (cause probable du clic sans suite sous
+    Windows), sortie par défaut dans ~/ColaNet/mods,
+    dossier modifiable en ligne dans le dialogue, clic =
+    thread package immédiat, journal de chaque étape dans
+    le statut + diagnostic copiable, watchdog si le thread
+    meurt ou dépasse le délai, résultat sans fenêtre modale.
+  • 1.4.8 : UABEA « Mettre en DLL » — clic toujours visible :
+    bouton jamais désactivé en silence, statut + progression
+    immédiats dans le dialogue, confirmation et choix de
+    dossier ramenés au premier plan (parent + topmost bref),
+    annulation et erreurs affichées/copiables, jamais « rien ».
+  • 1.4.7 : UABEA import .cs / Mettre en DLL — références
+    de scène détectées automatiquement dans le fichier Unity
+    chargé (type exact Rigidbody/EasyHand/etc., chemin
+    Hierarchy complet, candidats classés par nom/proximité/
+    actif, menus déroulants si plusieurs, auto-remplissage ;
+    la DLL cherche chemin complet, puis nom, puis type).
+  • 1.4.6 : pas d'onglet DLL séparé (retiré) — retour dans
+    UABEA de l'action « Importer mon script .cs… » sur le
+    GameObject sélectionné, avec bouton « Mettre en DLL » :
+    Mono = compilation + injection dans Assembly-CSharp.dll
+    (backup/rollback), IL2CPP fan game VR Quest = DLL mod
+    LemonLoader/MelonLoader compilée si les assemblies
+    d'interop du jeu sont présentes (sinon projet complet +
+    zip, jamais de fausse DLL, data.unity3d jamais modifié),
+    IL2CPP Windows = DLL mod BepInEx IL2CPP. Références de
+    scène résolues par nom/type, noms réglables dans le
+    dialogue, erreurs et diagnostic copiables.
+  • 1.4.3 : UABEA compiler + injecter son propre .cs dans le
+    jeu — détection Mono (Managed/*.dll) / IL2CPP
+    (global-metadata.dat, libil2cpp.so, GameAssembly.dll),
+    compilation locale Roslyn contre les DLL du jeu (types
+    Rigidbody/EasyHand résolus), fusion du type dans
+    Assembly-CSharp.dll via ILRepack (outils NuGet officiels
+    téléchargés au clic, SHA-256 vérifié, cache ColaNet),
+    backup horodaté de la DLL + écriture atomique + relecture
+    types/champs/méthodes + rollback si échec, étapes visibles
+    et diagnostic copiable ; IL2CPP Android/Quest/PC détecté =
+    arrêt propre avant modification (pas de faux inject C#
+    dans data.unity3d, voie modloader expliquée). Le code
+    compilé n'est jamais exécuté par ColaNet.
+  • 1.4.2 : UABEA import de son propre .cs absent du jeu
+    corrigé — alignement Unity des champs bool/byte/short
+    (4 octets, tableaux primitifs compactés, Color32 compact),
+    types sérialisés non encodables refusés avant modification
+    au lieu d'être supprimés du payload (Gradient, UnityEvent…),
+    MonoScript existant réutilisé, hash MonoScript/type à zéro
+    comme UABEA au lieu d'un MD4 inventé, convention assembly
+    du jeu respectée, pré-contrôle Managed/IL2CPP/MonoScript
+    avec confirmation explicite si la classe n'est pas compilée
+    dans le jeu (vrai UABEA/Unity en erreur tant que la DLL
+    n'est pas reconstruite), diagnostic copiable, validation
+    transactionnelle du composant avant écriture.
+  • 1.4.1 : nouveaux onglets « Localiser » (retrouver un
+    appareil par IP/MAC/nom, ping, Wake-on-LAN, accès direct
+    Bureau distant/VNC) et « Nettoyage » (temporaires, caches,
+    miniatures, corbeille : analyse, sélection, suppression
+    confirmée, jamais de documents personnels).
+  • 1.4.1 : nouvel onglet « Bureau distant » (RDP) — machines
+    détectées au port 3389, test de connexion réel (négociation
+    NLA/TLS), favoris sans mot de passe, options écran/tous
+    écrans/presse-papiers/imprimantes/disques/son/session admin,
+    export .rdp, copie de la commande et lancement du Bureau à
+    distance Windows (mstsc) ; bouton depuis Appareils.
   • 1.4.0 : UABEA Scene 3D temps réel façon Unity (mini-onglet
     et plein écran, vrais modèles, shading Unity, ombres,
     gris neutre, rendu GPU natif WGL/moderngl pleine qualité,
@@ -684,7 +861,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "1.4.0"  # UABEA Scene 3D Unity + GPU + outils
+VERSION = "1.5.0"  # UABEA DLL EasyInputs + onglets TOOLS
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -706,6 +883,9 @@ import math as _math
 _sin, _cos = _math.sin, _math.cos
 import json
 import os
+from collections import deque as _deque
+from itertools import islice as _islice
+from heapq import nsmallest as _nsmallest
 import queue
 import re
 import secrets
@@ -6571,7 +6751,14 @@ def verifications_securite():
 def notifier_windows(titre, message):
     """Notification système Windows (toast), sans dépendance."""
     if not sys.platform.startswith("win"):
-        return
+        return False
+    # Texte sûr pour la chaîne PowerShell entre apostrophes :
+    # apostrophes doublées, retours/contrôles retirés, borné.
+    def _sur(texte, maxi):
+        texte = " ".join(str(texte or "").split())
+        return texte[:maxi].replace("'", "''")
+    titre = _sur(titre, 90) or "ColaNet"
+    message = _sur(message, 240)
     script = (
         "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI."
         "Notifications, ContentType = WindowsRuntime] | Out-Null; "
@@ -6588,8 +6775,31 @@ def notifier_windows(titre, message):
         subprocess.Popen(["powershell", "-NoProfile", "-Command", script],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return True
     except Exception:
-        pass
+        return False
+
+
+def son_notification_windows(succes=True):
+    """Son système Windows de fin (succès/erreur), sans dépendance."""
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        import winsound
+        # MessageBeep = son système choisi par l'utilisateur.
+        winsound.MessageBeep(
+            winsound.MB_ICONASTERISK if succes
+            else winsound.MB_ICONHAND)
+        return True
+    except Exception:
+        try:
+            import winsound
+            winsound.PlaySound(
+                "SystemAsterisk" if succes else "SystemHand",
+                winsound.SND_ALIAS | winsound.SND_ASYNC)
+            return True
+        except Exception:
+            return False
 
 
 MOTS_DE_PASSE_DEFAUT = (("admin", "admin"), ("admin", "password"),
@@ -9610,6 +9820,7 @@ def parallel(items, fn, workers, stop, on_result, on_progress=None):
 
 PRESENCE_PATH = os.path.join(os.path.expanduser("~"), ".colanet_presence.json")
 VNC_FAVORIS_PATH = os.path.join(os.path.expanduser("~"), ".colanet_vnc_favoris.json")
+RDP_FAVORIS_PATH = os.path.join(os.path.expanduser("~"), ".colanet_rdp_favoris.json")
 
 
 def _charger_json_local(chemin, defaut):
@@ -13025,8 +13236,9 @@ _UABEA_DOTNET_CODED = {
 class _DotNetAssembly:
     """Lecture minimale des métadonnées ECMA-335 d'une assembly Mono."""
 
-    def __init__(self, chemin):
+    def __init__(self, chemin, complet=False):
         self.chemin = chemin
+        self.complet = complet
         with open(chemin, "rb") as f:
             self.data = f.read()
         self._cache_champs = {}
@@ -13162,6 +13374,10 @@ class _DotNetAssembly:
         # simple calcul d'offset : c'était LE poste qui faisait
         # dépasser le timeout avant même de trouver la classe.
         tables_utiles = {1, 2, 4, 10, 12}
+        if getattr(self, "complet", False):
+            # Validation compilation/injection : méthodes + identité
+            # assembly + références (lecture ponctuelle, pas le scan).
+            tables_utiles |= {6, 32, 35}
         self.tables = {}
         for table_id in sorted(self.nb_lignes):
             colonnes = _UABEA_DOTNET_TABLES.get(table_id)
@@ -13370,6 +13586,74 @@ class _DotNetAssembly:
             # l'afficher au lieu d'un champ_01 anonyme.
             resultat.append((nom, type_sig))
         return resultat
+
+    def types_definis(self):
+        """[(namespace, nom)] des TypeDef (hors <Module>/nested génériques inclus)."""
+        return [(ligne[2] or "", ligne[1])
+                for ligne in self.tables.get(2, [])
+                if ligne[1] and ligne[1] != "<Module>"]
+
+    def types_definis_top_level(self):
+        """[(namespace, nom)] des seuls types top-level.
+
+        Un type imbriqué a un namespace VIDE en métadonnées
+        (il hérite de son type englobant) : le prendre pour
+        un type global donne un alias global::Controller
+        faux (CS0400 chez cola, 1.5.8). Visibilité TypeDef :
+        0/1 = top-level, 2..7 = imbriqué.
+        """
+        return [(ligne[2] or "", ligne[1])
+                for ligne in self.tables.get(2, [])
+                if ligne[1] and ligne[1] != "<Module>"
+                and (ligne[0] & 0x7) <= 1]
+
+    def type_est_enum(self, namespace, classe):
+        """True si le TypeDef hérite de (Il2Cpp)System.Enum."""
+        for ligne in self.tables.get(2, []):
+            if ligne[1] != classe or (namespace and
+                                      (ligne[2] or "") != namespace):
+                continue
+            _ns, base_nom, _rid = self._nom_type_coded(ligne[3])
+            return base_nom == "Enum"
+        return False
+
+    def contient_type(self, namespace, classe):
+        return any(nom == classe and
+                   (not namespace or ns == namespace)
+                   for ns, nom in self.types_definis())
+
+    def methodes_type(self, namespace, classe):
+        """Noms des méthodes du type, ou None si type absent/table absente."""
+        typedefs = self.tables.get(2, [])
+        methodes = self.tables.get(6)
+        if methodes is None:
+            return None
+        for rid, ligne in enumerate(typedefs, 1):
+            if ligne[1] != classe or (namespace and
+                                      (ligne[2] or "") != namespace):
+                continue
+            debut = ligne[5]
+            fin = (typedefs[rid][5] if rid < len(typedefs)
+                   else len(methodes) + 1)
+            return [methodes[i - 1][3]
+                    for i in range(debut, fin)
+                    if 1 <= i <= len(methodes)]
+        return None
+
+    def identite_assembly(self):
+        """{nom, version, cle_publique} depuis la table Assembly, ou {}."""
+        lignes = self.tables.get(32) or []
+        if not lignes:
+            return {}
+        ligne = lignes[0]
+        return {"nom": ligne[7],
+                "version": ".".join(str(x) for x in ligne[1:5]),
+                "cle_publique": ligne[6] or b"",
+                "flags": ligne[5]}
+
+    def references_assembly(self):
+        return [ligne[6] for ligne in self.tables.get(35, [])
+                if len(ligne) > 6 and ligne[6]]
 
     def classes_monobehaviour(self):
         """Classes dérivées de MonoBehaviour définies dans l'assembly.
@@ -14006,11 +14290,25 @@ _UABEA_STRUCTS_UNITY = {
                 ("height", "int")),
     "LayerMask": (("m_BitMask", "int"),),
     "RenderingLayerMask": (("m_BitMask", "UInt32"),),
+    "RectOffset": (("m_Left", "int"), ("m_Right", "int"),
+                   ("m_Top", "int"), ("m_Bottom", "int")),
+    "BoundsInt": (("m_Position", "int"), ("m_PositionY", "int"),
+                  ("m_PositionZ", "int"), ("m_Size", "int"),
+                  ("m_SizeY", "int"), ("m_SizeZ", "int")),
+    "Matrix4x4": tuple((f"e{ligne}{colonne}", "float")
+                       for colonne in range(4) for ligne in range(4)),
 }
 
 def _uabea_decoder_type_schema(type_sig, payload, pos, endian, chemin,
-                               spans, asm, profondeur=0):
-    """Décode une valeur selon le schéma .NET -> (valeur, pos)."""
+                               spans, asm, profondeur=0, aligner=True):
+    """Décode une valeur selon le schéma .NET -> (valeur, pos).
+
+    Alignement Unity (metaFlag 0x4000) : un champ bool/byte/short
+    est suivi d'un padding jusqu'au multiple de 4 suivant. Les
+    éléments d'un tableau primitif et les composantes Color32 sont
+    au contraire compactés (aligner=False), l'alignement se fait
+    après le tableau / la structure entière.
+    """
     if profondeur > 24:
         raise _UabeaErreur("schéma script trop profond")
     kind = type_sig.get("kind")
@@ -14033,7 +14331,10 @@ def _uabea_decoder_type_schema(type_sig, payload, pos, endian, chemin,
         if type_nom == "bool":
             valeur = bool(valeur)
         spans[chemin] = {"offset": pos, "taille": taille, "type": type_nom}
-        return valeur, pos + taille
+        fin = pos + taille
+        if aligner and taille < 4:
+            fin = min((fin + 3) // 4 * 4, len(payload))
+        return valeur, fin
     if kind == "vector":
         if pos + 4 > len(payload):
             raise _UabeaErreur("vector du schéma hors payload")
@@ -14047,6 +14348,20 @@ def _uabea_decoder_type_schema(type_sig, payload, pos, endian, chemin,
                 raise _UabeaErreur("byte[] du schéma hors payload")
             valeur = {"$octets": compte, "hex": payload[pos:pos + 64].hex()}
             pos += compte
+        elif element.get("kind") == "prim" and \
+                element.get("type") != "string":
+            # Tableau primitif : éléments compactés, pas d'alignement
+            # par élément (bool[] = 1 octet par élément).
+            valeur = []
+            for i in range(compte):
+                item, pos = _uabea_decoder_type_schema(
+                    element, payload, pos, endian,
+                    chemin + ((i, None),), spans, asm, profondeur + 1,
+                    aligner=False)
+                if i < 2000:
+                    valeur.append(item)
+            if compte > 2000:
+                valeur = {"$tableau": compte, "premiers": valeur}
         else:
             valeur = []
             for i in range(compte):
@@ -14076,7 +14391,7 @@ def _uabea_decoder_type_schema(type_sig, payload, pos, endian, chemin,
                 valeur[nom_champ], pos = _uabea_decoder_type_schema(
                     {"kind": "prim", "type": type_champ}, payload, pos,
                     endian, chemin + ((nom_champ, None),), spans, asm,
-                    profondeur + 1)
+                    profondeur + 1, aligner=(nom != "Color32"))
             return valeur, pos
         if nom == "Bounds":
             valeur = {}
@@ -17387,7 +17702,7 @@ def _uabea_resoudre_pptr_modele(modele, source, fichier_id, path_id,
             cle = _uabea_cle_nom_fichier(o.get("fichier"))
             return (0 if cle.startswith("sharedassets")
                     else 1 if cle == "resources" else 2)
-        return sorted(candidats, key=rang)[0]
+        return min(candidats, key=rang)
     if charger and classe_id == 43 and not sf_candidats:
         # Dernier recours mesh : charger les conteneurs un par un
         # jusqu'à trouver le PathID (borné, jamais les levels).
@@ -22707,8 +23022,11 @@ def _uabea_payload_monoscript(info, sf, template=b""):
         if version < (5,):
             payload += struct.pack(endian + "I", 0)
         else:
-            payload += _uabea_md4(
-                f"{assembly}|{namespace}|{classe}".encode("utf-8"))
+            # m_PropertiesHash : hash des propriétés sérialisées,
+            # inconnu pour une classe nouvelle. UABEA crée le
+            # MonoScript avec un hash à zéro ; un MD4 inventé ne
+            # correspond à rien et peut faire rejeter le script.
+            payload += b"\x00" * 16
     payload += _uabea_chaine_unity(classe, endian)
     if version >= (3,):
         payload += _uabea_chaine_unity(namespace, endian)
@@ -22718,8 +23036,13 @@ def _uabea_payload_monoscript(info, sf, template=b""):
             payload.append(0)  # is editor script
     return bytes(payload)
 
-def _uabea_encoder_defaut_schema(type_sig, endian, asm, profondeur=0):
-    """Octets par défaut (zéro/vide/null) d'un champ du schéma .NET."""
+def _uabea_encoder_defaut_schema(type_sig, endian, asm, profondeur=0,
+                                 aligner=True):
+    """Octets par défaut (zéro/vide/null) d'un champ du schéma .NET.
+
+    Même alignement Unity que le décodeur : bool/byte/short alignés
+    à 4 octets, sauf éléments de tableau et Color32 (compactés).
+    """
     if profondeur > 24:
         raise _UabeaErreur("schéma script trop profond")
     kind = type_sig.get("kind")
@@ -22730,7 +23053,10 @@ def _uabea_encoder_defaut_schema(type_sig, endian, asm, profondeur=0):
         if type_nom == "object":
             raise _UabeaErreur("champ object : valeur par défaut inconnue")
         code, taille = _UABEA_PRIMITIFS[type_nom]
-        return struct.pack(endian + code, 0)
+        brut = struct.pack(endian + code, 0)
+        if aligner and taille < 4:
+            brut += b"\x00" * (4 - taille)
+        return brut
     if kind == "vector":
         return struct.pack(endian + "i", 0)
     if kind in ("class", "valuetype"):
@@ -22743,7 +23069,7 @@ def _uabea_encoder_defaut_schema(type_sig, endian, asm, profondeur=0):
             return b"".join(
                 _uabea_encoder_defaut_schema(
                     {"kind": "prim", "type": type_champ}, endian, asm,
-                    profondeur + 1)
+                    profondeur + 1, aligner=(nom != "Color32"))
                 for _nom_champ, type_champ in _UABEA_STRUCTS_UNITY[nom])
         if nom == "Bounds":
             return b"\x00" * 24
@@ -23081,7 +23407,7 @@ def _uabea_defauts_il2cpp(noms, endian):
         elif bas.startswith(("is", "has", "can", "use", "enable",
                              "show", "allow", "should")) or \
                 bas.endswith(("enabled", "active", "visible")):
-            morceaux.append(b"\x00")
+            morceaux.append(b"\x00" * 4)  # bool aligné Unity
             types.append("bool")
         elif bas.endswith(("id", "name", "text", "title", "head",
                            "label", "path", "url", "key",
@@ -23385,25 +23711,37 @@ def _uabea_cs_decouper(texte, separateur=','):
     morceaux.append(texte[debut:])
     return [m.strip() for m in morceaux if m.strip()]
 
-def _uabea_cs_type_sig(type_cs, classes, avertissements, profondeur=0):
+def _uabea_cs_type_sig(type_cs, classes, avertissements, profondeur=0,
+                       erreurs=None):
     """Type C# -> signature schéma ColaNet (ou None si non sérialisable)."""
     t = re.sub(r'\s+', '', type_cs or '')
     t = t.replace('global::', '')
-    if t.endswith('?'): t = t[:-1]
+    if t.endswith('?') or re.match(r'^(?:System\.)?Nullable<', t):
+        avertissements.append(f"type {type_cs} Nullable non sérialisé "
+                              "par Unity (ignoré dans le payload)")
+        return None
     if profondeur > 12:
         return None
     if t.endswith('[]'):
         element = _uabea_cs_type_sig(t[:-2], classes, avertissements,
-                                     profondeur + 1)
+                                     profondeur + 1, erreurs)
         return {"kind": "vector", "element": element} if element else None
     m = re.match(r'^(?:System\.Collections\.Generic\.)?'
                  r'(?:List|IList|IReadOnlyList|Collection)<(.+)>$', t)
     if m:
         element = _uabea_cs_type_sig(m.group(1), classes, avertissements,
-                                     profondeur + 1)
+                                     profondeur + 1, erreurs)
         return {"kind": "vector", "element": element} if element else None
+    if re.match(r'^(?:UnityEngine\.Events\.)?UnityEvent(?:<|$)', t):
+        # UnityEvent EST sérialisé (appels persistants) : le
+        # supprimer du payload décalerait tous les champs suivants.
+        if erreurs is not None:
+            erreurs.append(f"type {type_cs} sérialisé par Unity mais "
+                           "non encodable par ColaNet : import refusé "
+                           "plutôt que payload corrompu")
+        return None
     if re.match(r'^(?:Dictionary|HashSet|Queue|Stack|Action|Func|'
-                r'UnityEvent|EventHandler)', t):
+                r'EventHandler)', t):
         avertissements.append(f"type {type_cs} non sérialisé par Unity "
                               "(ignoré dans le payload)")
         return None
@@ -23413,25 +23751,39 @@ def _uabea_cs_type_sig(type_cs, classes, avertissements, profondeur=0):
         return {"kind": "prim", "type": _UABEA_CS_PRIMITIFS[court]}
     if court in _UABEA_CS_STRUCTS:
         if court == 'Gradient':
-            avertissements.append("Gradient non décodable exactement "
-                                  "(ignoré dans le payload)")
+            if erreurs is not None:
+                erreurs.append("Gradient sérialisé par Unity mais non "
+                               "encodable exactement par ColaNet : "
+                               "import refusé plutôt que payload corrompu")
             return None
         return {"kind": "valuetype", "namespace": "UnityEngine",
                 "nom": court, "rid": None}
     if court in classes:
         infos = classes[court]
         if infos.get('enum'):
-            return {"kind": "prim", "type": "int"}
+            dessous = (infos.get('bases') or ['int'])[0]
+            return {"kind": "prim",
+                    "type": _UABEA_CS_PRIMITIFS.get(dessous, "int")}
         if infos.get('serialisable'):
             champs = []
             for champ in infos['champs']:
                 sig = _uabea_cs_type_sig(champ['type_cs'], classes,
-                                         avertissements, profondeur + 1)
+                                         avertissements, profondeur + 1,
+                                         erreurs)
                 if sig: champs.append((champ['nom'], sig))
             return {"kind": "struct_libre", "champs": champs}
         return {"kind": "class", "namespace": infos.get('namespace', ''),
                 "nom": court, "rid": None, "args": []}
+    if court in ('object', 'Object', 'dynamic') and '.' not in t:
+        avertissements.append(f"type {type_cs} non sérialisé par Unity "
+                              "sans [SerializeReference] (ignoré)")
+        return None
     if court in _UABEA_CS_REFS or (court[:1].isupper()):
+        if court not in _UABEA_CS_REFS:
+            avertissements.append(
+                f"type {type_cs} supposé référence Unity (PPtr) : "
+                "si c'est une struct/classe [Serializable] externe, "
+                "le payload ne correspondra pas")
         namespace = 'TMPro' if court.startswith(('TextMeshPro', 'TMP_')) \
             else 'UnityEngine'
         return {"kind": "class", "namespace": namespace,
@@ -23501,6 +23853,146 @@ def _uabea_cs_valeur_initiale(texte, type_cs):
         return 0
     return None
 
+def _uabea_cs_nom_lisible(nom):
+    """Nom de champ C# -> libellé Inspector Unity.
+
+    Équivalent approché de ObjectNames.NicifyVariableName :
+    gorillaPlayer -> Gorilla Player, m_speed -> Speed,
+    _hand -> Hand, LeftHand -> Left Hand, flySpeed -> Fly Speed.
+    """
+    texte = str(nom or "").strip().lstrip("@")
+    texte = re.sub(r"^(?:m_|s_|k_|_)+", "", texte)
+    texte = texte.replace("_", " ")
+    texte = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", texte)
+    texte = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", texte)
+    texte = re.sub(r"([A-Za-z])(\d)", r"\1 \2", texte)
+    texte = re.sub(r"\s+", " ", texte).strip()
+    if not texte:
+        return str(nom or "")
+    return texte[:1].upper() + texte[1:]
+
+def _uabea_cs_decouper_attributs(attrs):
+    """[Header("a, b"), Range(0, 1)] -> [(nom, arguments)]."""
+    resultat = []
+    for bloc in attrs or []:
+        morceaux, debut, prof, guillemet = [], 0, 0, ""
+        i = 0
+        while i < len(bloc):
+            c = bloc[i]
+            if guillemet:
+                if c == "\\" and guillemet == '"':
+                    i += 2; continue
+                if c == guillemet:
+                    guillemet = ""
+            elif c in '"\'':
+                guillemet = c
+            elif c in "([{":
+                prof += 1
+            elif c in ")]}":
+                prof = max(0, prof - 1)
+            elif c == "," and prof == 0:
+                morceaux.append(bloc[debut:i]); debut = i + 1
+            i += 1
+        morceaux.append(bloc[debut:])
+        for morceau in morceaux:
+            morceau = morceau.strip()
+            morceau = re.sub(r"^(?:field|property|param|return)\s*:\s*",
+                             "", morceau)
+            m = re.match(r"^(?:[\w.]+\.)?(\w+?)(?:Attribute)?"
+                         r"\s*(?:\((.*)\))?$", morceau, re.S)
+            if m:
+                resultat.append((m.group(1), (m.group(2) or "").strip()))
+    return resultat
+
+def _uabea_cs_chaine_attribut(arguments):
+    """Premier argument chaîne d'un attribut C# -> texte."""
+    m = re.search(r'@?"((?:[^"\\]|\\.)*)"', arguments or "", re.S)
+    if not m:
+        return ""
+    texte = m.group(1)
+    try:
+        return bytes(texte, "utf-8").decode("unicode_escape")
+    except Exception:
+        return texte
+
+def _uabea_cs_nombres_attribut(arguments):
+    return [float(x.replace("_", "").rstrip("fFdDmM"))
+            for x in re.findall(
+                r"-?(?:\d[\d_]*)?(?:\.\d+)?(?:[eE][+-]?\d+)?[fFdDmM]?",
+                arguments or "")
+            if any(c.isdigit() for c in x)]
+
+def _uabea_cs_metadonnees_inspector(attrs):
+    """Attributs Unity d'un champ -> métadonnées Inspector."""
+    meta = {"headers": [], "tooltip": "", "hide": False,
+            "serialize_field": False, "non_serialized": False,
+            "range": None, "space": 0, "min": None,
+            "text_area": False, "multiline": 0, "label": ""}
+    for nom, arguments in _uabea_cs_decouper_attributs(attrs):
+        if nom == "Header":
+            texte = _uabea_cs_chaine_attribut(arguments)
+            if texte:
+                meta["headers"].append(texte)
+        elif nom == "Tooltip":
+            meta["tooltip"] = _uabea_cs_chaine_attribut(arguments)
+        elif nom == "HideInInspector":
+            meta["hide"] = True
+        elif nom == "SerializeField":
+            meta["serialize_field"] = True
+        elif nom in ("NonSerialized", "NonSerializable"):
+            meta["non_serialized"] = True
+        elif nom == "Range":
+            nombres = _uabea_cs_nombres_attribut(arguments)
+            if len(nombres) >= 2:
+                meta["range"] = (nombres[0], nombres[1])
+        elif nom == "Space":
+            nombres = _uabea_cs_nombres_attribut(arguments)
+            meta["space"] = nombres[0] if nombres else 8
+        elif nom == "Min":
+            nombres = _uabea_cs_nombres_attribut(arguments)
+            if nombres:
+                meta["min"] = nombres[0]
+        elif nom == "TextArea":
+            meta["text_area"] = True
+        elif nom == "Multiline":
+            nombres = _uabea_cs_nombres_attribut(arguments)
+            meta["multiline"] = int(nombres[0]) if nombres else 3
+        elif nom in ("LabelText", "Label", "InspectorName"):
+            meta["label"] = _uabea_cs_chaine_attribut(arguments)
+    return meta
+
+def _uabea_cs_membres_enum(corps):
+    """Membres d'un enum C# : [{nom, valeur, label}]."""
+    membres = []
+    valeur = 0
+    # Retirer les corps imbriqués éventuels, garder attributs.
+    for morceau in _uabea_cs_decouper(corps):
+        attrs = re.findall(r"\[([^\]]*)\]", morceau)
+        propre = re.sub(r"\[[^\]]*\]", " ", morceau).strip()
+        m = re.match(r"^(@?\w+)\s*(?:=\s*(.+))?$", propre, re.S)
+        if not m:
+            continue
+        nom = m.group(1).lstrip("@")
+        expression = (m.group(2) or "").strip()
+        if expression:
+            try:
+                valeur = int(eval(
+                    re.sub(r"(\d[\d_]*)(?:[uUlL]+)?\b", r"\1",
+                           expression.replace("|", "|")),
+                    {"__builtins__": {}}, {}))
+            except Exception:
+                trouve = re.search(r"-?\d+", expression)
+                if trouve:
+                    valeur = int(trouve.group(0))
+        label = ""
+        for nom_attr, arguments in _uabea_cs_decouper_attributs(attrs):
+            if nom_attr in ("InspectorName", "LabelText", "Label"):
+                label = _uabea_cs_chaine_attribut(arguments)
+        membres.append({"nom": nom, "valeur": valeur,
+                        "label": label or _uabea_cs_nom_lisible(nom)})
+        valeur += 1
+    return membres
+
 def _uabea_cs_champs_corps(corps, namespace):
     """Déclarations de champs au niveau 1 du corps d'une classe."""
     champs, attributs = [], []
@@ -23541,6 +24033,7 @@ def _uabea_cs_champs_corps(corps, namespace):
         if fin_decl is None:
             break
         decl = corps[debut:fin_decl].strip()
+        attrs_liste = list(attributs)
         attrs = ' '.join(attributs); attributs = []
         if not decl or re.match(r'^(using|namespace|event|delegate|'
                                 r'operator|implicit|explicit)\b', decl):
@@ -23581,12 +24074,28 @@ def _uabea_cs_champs_corps(corps, namespace):
                 nom = mm.group(1).lstrip('@'); init = mm.group(2)
             else:
                 continue
-            serialise = ('public' in mots or 'SerializeField' in attrs) \
-                and 'NonSerialized' not in attrs \
+            meta = _uabea_cs_metadonnees_inspector(attrs_liste)
+            if morceau != premier:
+                # [Header]/[Space] ne précèdent que le 1er champ
+                # d'une déclaration multiple, comme dans Unity.
+                meta = dict(meta, headers=[], space=0)
+            serialise = ('public' in mots or meta['serialize_field']) \
+                and not meta['non_serialized'] \
                 and not ({'static', 'const', 'readonly'} & set(mots))
             champs.append({
                 'nom': nom, 'type_cs': type_cs, 'namespace': namespace,
-                'serialise': serialise,
+                'serialise': serialise, 'attrs': attrs,
+                'label': meta['label'] or _uabea_cs_nom_lisible(nom),
+                'headers': meta['headers'],
+                'tooltip': meta['tooltip'],
+                'hide': meta['hide'],
+                'inspector_visible': serialise and not meta['hide'],
+                'serialize_field': meta['serialize_field'],
+                'non_serialized': meta['non_serialized'],
+                'range': meta['range'], 'space': meta['space'],
+                'min': meta['min'], 'text_area': meta['text_area'],
+                'multiline': meta['multiline'],
+                'public': 'public' in mots,
                 'valeur': _uabea_cs_valeur_initiale(init, type_cs),
                 'init': (init or '').strip()})
     return champs
@@ -23617,10 +24126,21 @@ def _uabea_parser_cs(source, nom_fichier=''):
         ns_classe = namespace
         for mn in re.finditer(r'\bnamespace\s+([\w.]+)\s*\{', propre[:m.start()]):
             ns_classe = mn.group(1)
+        attrs_classe = re.findall(r"\[([^\]]*)\]",
+                                  m.group('attrs') or '')
+        menu = ""
+        for nom_attr, arguments in _uabea_cs_decouper_attributs(
+                attrs_classe):
+            if nom_attr == 'AddComponentMenu':
+                menu = _uabea_cs_chaine_attribut(arguments)
         infos = {
             'classe': nom, 'namespace': ns_classe, 'bases': bases,
             'genre': m.group('genre'),
             'enum': m.group('genre') == 'enum',
+            'membres_enum': _uabea_cs_membres_enum(corps)
+                            if m.group('genre') == 'enum' else [],
+            'debut': debut, 'fin': fin, 'parent': '',
+            'add_component_menu': menu,
             'serialisable': 'Serializable' in (m.group('attrs') or '')
                             or m.group('genre') == 'struct',
             'champs_bruts': _uabea_cs_champs_corps(corps, ns_classe)
@@ -23628,6 +24148,30 @@ def _uabea_parser_cs(source, nom_fichier=''):
             'fichier': nom_fichier}
         classes_brutes[nom] = infos
         ordre.append(nom)
+    # Enum/classe imbriqué : parent = plus petit corps englobant.
+    for nom, infos in classes_brutes.items():
+        parents = [autre for autre, infos_autre
+                   in classes_brutes.items()
+                   if autre != nom
+                   and infos_autre['debut'] < infos['debut']
+                   and infos['fin'] < infos_autre['fin']]
+        if parents:
+            infos['parent'] = min(
+                parents,
+                key=lambda p: classes_brutes[p]['fin']
+                - classes_brutes[p]['debut'])
+    # Custom editor présent dans le même .cs :
+    # [CustomEditor(typeof(FlyLikeAPro))] class FlyEditor : Editor.
+    # ColaNet le détecte et le signale, sans exécuter ce code
+    # éditeur (aperçu standard fidèle aux attributs du script).
+    custom_editors = {}
+    for m in re.finditer(
+            r"\[\s*(?:UnityEditor\.)?CustomEditor\s*\(\s*typeof\s*"
+            r"\(\s*(?:[\w.]+\.)?(\w+)\s*\)[^\]]*\]\s*"
+            r"(?:(?:public|internal|private|protected)\s+)?"
+            r"(?:(?:abstract|sealed|partial)\s+)*class\s+(\w+)",
+            propre):
+        custom_editors[m.group(1)] = m.group(2)
     if not classes_brutes:
         raise _UabeaErreur(
             "aucune classe trouvée dans ce .cs — vérifie qu'il contient "
@@ -23661,9 +24205,17 @@ def _uabea_parser_cs(source, nom_fichier=''):
     for nom in ordre:
         infos = classes_brutes[nom]
         avertissements = []
+        erreurs = []
         champs = []
         for champ in champs_de(nom):
-            sig = _uabea_cs_type_sig(champ['type_cs'], vue, avertissements)
+            if 'SerializeReference' in (champ.get('attrs') or ''):
+                erreurs.append(
+                    f"champ {champ['nom']} [SerializeReference] : "
+                    "références gérées non encodables par ColaNet, "
+                    "import refusé plutôt que payload corrompu")
+                continue
+            sig = _uabea_cs_type_sig(champ['type_cs'], vue,
+                                     avertissements, erreurs=erreurs)
             if sig is None:
                 continue
             valeur = champ.get('valeur')
@@ -23674,37 +24226,89 @@ def _uabea_parser_cs(source, nom_fichier=''):
                 valeur = {c2['nom']: c2.get('valeur')
                           for c2 in infos_nested.get('champs_bruts', [])
                           if c2['serialise']}
-            champs.append(dict(champ, type_sig=sig, valeur=valeur))
+            champ_enrichi = dict(champ, type_sig=sig, valeur=valeur)
+            type_court = re.sub(r"[\[\]<>].*$", "",
+                                champ['type_cs'].strip()
+                                ).split('.')[-1]
+            infos_enum = classes_brutes.get(type_court)
+            if infos_enum and infos_enum.get('enum'):
+                membres = infos_enum.get('membres_enum') or []
+                init = (champ.get('init') or '').strip()
+                membre_init = init.rsplit('.', 1)[-1].strip()
+                choisi = next(
+                    (mb for mb in membres
+                     if mb['nom'] == membre_init), None)
+                if choisi is None and isinstance(valeur, int):
+                    choisi = next(
+                        (mb for mb in membres
+                         if mb['valeur'] == valeur), None)
+                if choisi is None and membres:
+                    choisi = next(
+                        (mb for mb in membres if mb['valeur'] == 0),
+                        membres[0])
+                champ_enrichi.update({
+                    'enum': type_court,
+                    'enum_parent': infos_enum.get('parent') or '',
+                    'enum_membres': membres,
+                    'enum_valeur': choisi['nom'] if choisi else '',
+                    'valeur': choisi['valeur'] if choisi else 0})
+            champs.append(champ_enrichi)
+        bases_connues = {'MonoBehaviour', 'ScriptableObject',
+                         'Component', 'Behaviour', 'Object'}
+        base_inconnue = bool(infos['bases']) and not est_mono(nom) and \
+            any(b not in classes_brutes and b not in bases_connues
+                for b in infos['bases'])
         resultat.append({
             'classe': nom, 'namespace': infos['namespace'],
             'bases': infos['bases'], 'genre': infos['genre'],
             'monobehaviour': est_mono(nom),
-            'champs': champs, 'avertissements': avertissements,
+            'base_inconnue': base_inconnue,
+            'champs': champs,
+            'champs_visibles': [c for c in champs
+                                if c.get('inspector_visible')],
+            'champs_caches': [c for c in champs
+                              if not c.get('inspector_visible')],
+            'enums': {n: {'membres': i.get('membres_enum') or [],
+                          'parent': i.get('parent') or ''}
+                      for n, i in classes_brutes.items()
+                      if i.get('enum')},
+            'custom_editor': custom_editors.get(nom, ''),
+            'add_component_menu': infos.get(
+                'add_component_menu') or '',
+            'avertissements': avertissements,
+            'erreurs': erreurs,
             'fichier': nom_fichier})
     return resultat
 
-def _uabea_encoder_valeur_schema(type_sig, valeur, endian, profondeur=0):
+def _uabea_encoder_valeur_schema(type_sig, valeur, endian, profondeur=0,
+                                 aligner=True):
     """Encode une valeur initiale .cs selon la signature schéma."""
     if valeur is None or profondeur > 24:
         return _uabea_encoder_defaut_schema(type_sig, endian, None,
-                                            profondeur)
+                                            profondeur, aligner=aligner)
     kind = type_sig.get('kind')
     if kind == 'prim':
         type_nom = type_sig['type']
         if type_nom == 'string':
             return _uabea_chaine_unity(str(valeur), endian)
-        code, _taille = _UABEA_PRIMITIFS[type_nom]
+        code, taille = _UABEA_PRIMITIFS[type_nom]
         if type_nom == 'bool':
             valeur = 1 if valeur else 0
         elif type_nom in ('float', 'double'):
             valeur = float(valeur)
         else:
             valeur = int(valeur)
-        return struct.pack(endian + code, valeur)
+        brut = struct.pack(endian + code, valeur)
+        if aligner and taille < 4:
+            brut += b'\x00' * (4 - taille)
+        return brut
     if kind == 'vector':
         elements = valeur if isinstance(valeur, list) else []
+        element_sig = type_sig['element']
+        compact = element_sig.get('kind') == 'prim'
         brut = b''.join(_uabea_encoder_valeur_schema(
-            type_sig['element'], element, endian, profondeur + 1)
+            element_sig, element, endian, profondeur + 1,
+            aligner=not compact)
             for element in elements)
         brut = struct.pack(endian + 'i', len(elements)) + brut
         return brut + b'\x00' * ((-len(brut)) % 4)
@@ -23717,7 +24321,8 @@ def _uabea_encoder_valeur_schema(type_sig, valeur, endian, profondeur=0):
         if nom in _UABEA_STRUCTS_UNITY and isinstance(valeur, dict):
             return b''.join(_uabea_encoder_valeur_schema(
                 {'kind': 'prim', 'type': type_champ},
-                valeur.get(nom_champ, 0), endian, profondeur + 1)
+                valeur.get(nom_champ, 0), endian, profondeur + 1,
+                aligner=(nom != 'Color32'))
                 for nom_champ, type_champ in _UABEA_STRUCTS_UNITY[nom])
         return _uabea_encoder_defaut_schema(type_sig, endian, None,
                                             profondeur)
@@ -23741,6 +24346,9 @@ def _uabea_choix_depuis_cs(classe_cs, assembly='Assembly-CSharp.dll'):
         '_monoscript_ref': None,
         '_schema': (champs, None, classe_cs.get('fichier') or 'script .cs'),
         '_cs_champs': classe_cs['champs'],
+        '_cs_erreurs': list(classe_cs.get('erreurs') or []),
+        '_cs_monobehaviour': bool(classe_cs.get('monobehaviour')),
+        '_cs_base_inconnue': bool(classe_cs.get('base_inconnue')),
         '_cs_source': classe_cs.get('fichier') or '',
         '_instance_custom': None, '_instance_source': '',
         '_il2cpp_noms': None, '_type_template': None,
@@ -23800,6 +24408,4891 @@ def _uabea_scripts_du_go(modele, index):
             for i in entree.get("composants_index", [])
             if modele["objets"][i]["class_id"] == 114]
 
+def _uabea_monoscripts_modele(modele):
+    """[(objet, info)] MonoScript déjà chargés dans le modèle."""
+    resultat = []
+    for objet in modele.get("objets", []):
+        if objet.get("class_id") != 115:
+            continue
+        if objet.get("champs") is None:
+            try:
+                _uabea_decoder_objet(objet["sf"], objet, complet=True)
+            except Exception:
+                continue
+        champs = objet.get("champs") or {}
+        info = {"classe": champs.get("m_ClassName") or objet.get("nom") or "",
+                "namespace": champs.get("m_Namespace", ""),
+                "assembly": champs.get("m_AssemblyName", "")}
+        if info["classe"]:
+            resultat.append((objet, info))
+    return resultat
+
+def _uabea_cs_preflight(modele, classe_cs, assembly="Assembly-CSharp.dll"):
+    """La classe du .cs existe-t-elle déjà dans le jeu ?
+
+    Retourne {statut: present|absent|inconnu, detail, diagnostic}.
+    present = MonoScript, schéma Managed ou noms IL2CPP trouvés.
+    absent = Managed/IL2CPP cherchés et classe introuvable : le
+    vrai UABEA et Unity afficheront une erreur tant que le .cs
+    n'est pas compilé dans l'assembly du jeu.
+    inconnu = aucun Managed/IL2CPP accessible pour vérifier.
+    À appeler hors thread UI (scan DLL borné, caches existants).
+    """
+    info = {"classe": classe_cs.get("classe") or "",
+            "namespace": classe_cs.get("namespace") or "",
+            "assembly": assembly or "Assembly-CSharp.dll"}
+    lignes = [f"Classe : {info['classe']}"
+              + (f" (namespace {info['namespace']})"
+                 if info["namespace"] else ""),
+              f"Assembly visée : {info['assembly']}",
+              f"Fichier ouvert : {modele.get('chemin') or '?'}"]
+    for objet, existant in _uabea_monoscripts_modele(modele):
+        if _uabea_script_compatible(existant, info):
+            detail = (f"MonoScript déjà présent dans "
+                      f"{objet.get('fichier') or '?'} "
+                      f"(PathID {objet['path_id']}) : il sera réutilisé")
+            lignes.append(detail)
+            return {"statut": "present", "detail": detail,
+                    "diagnostic": "\n".join(lignes)}
+    recherche = {}
+    try:
+        recherche = _uabea_recherche_scripts(modele)
+    except Exception as e:
+        lignes.append(f"Recherche Managed/IL2CPP impossible : {e}")
+    lignes.append("Managed cherché : "
+                  + (" ; ".join(recherche.get("managed") or [])
+                     or "aucun dossier trouvé"))
+    lignes.append("IL2CPP cherché : "
+                  + (" ; ".join(recherche.get("metadata") or [])
+                     or "aucun global-metadata.dat trouvé"))
+    try:
+        schema = _uabea_schema_script(modele, info)
+    except Exception as e:
+        schema = None
+        lignes.append(f"Scan Managed en erreur : {e}")
+    if schema is not None:
+        detail = (f"Classe compilée trouvée dans {schema[2]} "
+                  f"({len(schema[0])} champ(s) Managed)")
+        lignes.append(detail)
+        return {"statut": "present", "detail": detail,
+                "diagnostic": "\n".join(lignes)}
+    try:
+        il2cpp = _uabea_noms_il2cpp(modele, info)
+    except Exception as e:
+        il2cpp = None
+        lignes.append(f"Scan IL2CPP en erreur : {e}")
+    if il2cpp is not None:
+        detail = (f"Classe trouvée dans IL2CPP "
+                  f"({os.path.basename(il2cpp[1])}, "
+                  f"{len(il2cpp[0])} champ(s))")
+        lignes.append(detail)
+        return {"statut": "present", "detail": detail,
+                "diagnostic": "\n".join(lignes)}
+    if recherche.get("managed") or recherche.get("metadata"):
+        detail = ("Classe ABSENTE du jeu compilé : le vrai UABEA "
+                  "et Unity afficheront une erreur / script manquant "
+                  "tant que ce .cs n'est pas compilé dans "
+                  f"{info['assembly']} (Mono) ou reconstruit en "
+                  "IL2CPP. Bouton « 🧩 Mettre en DLL » : Mono = "
+                  "injection dans la DLL du jeu ; IL2CPP = DLL "
+                  "mod LemonLoader/BepInEx, data.unity3d "
+                  "inchangé.")
+        lignes.append(detail)
+        return {"statut": "absent", "detail": detail,
+                "diagnostic": "\n".join(lignes)}
+    detail = ("Impossible de vérifier si la classe est compilée "
+              "dans le jeu (aucun dossier Managed ni "
+              "global-metadata.dat trouvé autour du fichier). "
+              "Si elle est absente, le vrai UABEA et Unity "
+              "afficheront une erreur / script manquant tant que "
+              f"le .cs n'est pas compilé dans {info['assembly']}.")
+    lignes.append(detail)
+    return {"statut": "inconnu", "detail": detail,
+            "diagnostic": "\n".join(lignes)}
+
+# ── Importer son .cs + mettre en DLL (Mono / IL2CPP) ─────────────
+# Demande de cola : « compile et injecte mon .cs dans le jeu ».
+# Vérité technique, sans faux bouton :
+#  • Mono (Managed/Assembly-CSharp.dll) : on compile le .cs avec
+#    Roslyn contre les DLL du jeu, puis on FUSIONNE le type compilé
+#    DANS Assembly-CSharp.dll avec ILRepack (une DLL séparée posée
+#    dans Managed n'est pas chargée par le player Unity : la liste
+#    des assemblies est figée au build). Backup horodaté de la DLL,
+#    écriture atomique, relecture de validation, rollback si échec.
+#  • IL2CPP (global-metadata.dat + libil2cpp.so/GameAssembly.dll) :
+#    le C# est devenu du code natif au build du jeu. Injecter un
+#    .cs dans data.unity3d est impossible ; on s'arrête AVANT toute
+#    modification et on explique la vraie voie (modloader).
+# Outils : paquets NuGet officiels épinglés + SHA-256 vérifié,
+# téléchargés seulement au clic « Mettre en DLL », en cache
+# local ColaNet. Le code de cola est compilé localement et n'est
+# JAMAIS exécuté par ColaNet.
+_UABEA_OUTILS_CS = (
+    {"id": "roslyn",
+     "nom": "Roslyn (compilateur C# Microsoft)",
+     "version": "3.11.0",
+     "url": "https://api.nuget.org/v3-flatcontainer/"
+            "microsoft.net.compilers/3.11.0/"
+            "microsoft.net.compilers.3.11.0.nupkg",
+     "sha256": "e4a540a9cb41d15e6e1cc05fa2cadb847454df9ebe49d683cded2780506ef880",
+     "dossier": "roslyn-3.11.0",
+     "membres": ("tools/csc.exe", "tools/csc.exe.config",
+                 "tools/Microsoft.CodeAnalysis.dll",
+                 "tools/Microsoft.CodeAnalysis.CSharp.dll",
+                 "tools/System.Collections.Immutable.dll",
+                 "tools/System.Reflection.Metadata.dll",
+                 "tools/System.Runtime.CompilerServices.Unsafe.dll",
+                 "tools/System.Threading.Tasks.Extensions.dll",
+                 "tools/System.Buffers.dll",
+                 "tools/System.Memory.dll",
+                 "tools/System.Text.Encoding.CodePages.dll",
+                 "tools/System.Numerics.Vectors.dll"),
+     "exe": "csc.exe"},
+    {"id": "ilrepack",
+     "nom": "ILRepack (fusion d'assemblies .NET)",
+     "version": "2.0.18",
+     "url": "https://api.nuget.org/v3-flatcontainer/ilrepack/2.0.18/"
+            "ilrepack.2.0.18.nupkg",
+     "sha256": "082620ac829291247b418e317f155fb914632251e644383822d6dfecd0837050",
+     "dossier": "ilrepack-2.0.18",
+     "membres": ("tools/ILRepack.exe",),
+     "exe": "ILRepack.exe"},
+    # LemonLoader Quest reste MelonLoader 0.6.5 /
+    # Il2CppInterop Runtime 1.4.6-ci.545 pour compiler le mod.
+    # La génération des dummy/interop, elle, essaie d'abord
+    # les moteurs Unity 6 (Cpp2IL pre21 + CLI 1.5.1, couple
+    # MelonLoader 0.7.x), puis le couple historique Lemon
+    # (pre18 + CLI 1.4.6), puis Il2CppDumper. Le DLL du mod
+    # ne référence que les identités d'assemblies du jeu et
+    # le runtime 1.4.6 ci-dessous, pas le CLI de génération.
+    {"id": "cpp2il21",
+     "nom": "Cpp2IL Unity 6 (dummy DLLs IL2CPP)",
+     "version": "2022.1.0-pre-release.21",
+     "url": "https://github.com/SamboyCoding/Cpp2IL/releases/"
+            "download/2022.1.0-pre-release.21/"
+            "Cpp2IL-2022.1.0-pre-release.21-Windows.exe",
+     "sha256": "663fb432433b4371fd1ee0ebc321a8fff2a9aac5ac4230c843f9e03ddee4e04c",
+     "dossier": "cpp2il-2022.1.0-pre-release.21",
+     "type": "exe",
+     "exe": "Cpp2IL-2022.1.0-pre-release.21-Windows.exe",
+     "taille_max": 64},
+    {"id": "cpp2il",
+     "nom": "Cpp2IL historique LemonLoader (dummy DLLs)",
+     "version": "2022.1.0-pre-release.18",
+     "url": "https://github.com/SamboyCoding/Cpp2IL/releases/"
+            "download/2022.1.0-pre-release.18/"
+            "Cpp2IL-2022.1.0-pre-release.18-Windows.exe",
+     "sha256": "0fe60823d514a2c84e9ddb523f79502adecff556b0e551592d4e69e8620b79ff",
+     "dossier": "cpp2il-2022.1.0-pre-release.18",
+     "type": "exe",
+     "exe": "Cpp2IL-2022.1.0-pre-release.18-Windows.exe",
+     "taille_max": 64},
+    {"id": "il2cppdumper",
+     "nom": "Il2CppDumper (dummy DLLs, repli)",
+     "version": "6.7.46",
+     "url": "https://github.com/Perfare/Il2CppDumper/releases/"
+            "download/v6.7.46/Il2CppDumper-win-v6.7.46.zip",
+     "sha256": "f5fc60dfc5c034c1ff3fc651514416ebd47658a63493207734537fd25fa2dea2",
+     "dossier": "il2cppdumper-6.7.46",
+     "membres": ("Il2CppDumper.exe", "config.json"),
+     "exe": "Il2CppDumper.exe", "taille_max": 32},
+    {"id": "il2cppdumper_dll",
+     "nom": "Il2CppDumper DLL net6 (repli runtime portable)",
+     "version": "6.7.46 net6",
+     "url": "https://github.com/Perfare/Il2CppDumper/releases/"
+            "download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip",
+     "sha256": "db9bbbc538e33abfb057c7757ae5d6c1f16a05fdc0d13af8a5a67ea31faaba0c",
+     "dossier": "il2cppdumper-net6-6.7.46",
+     "membres": ("Il2CppDumper.dll", "Il2CppDumper.deps.json",
+                 "Il2CppDumper.runtimeconfig.json", "config.json",
+                 "Mono.Cecil.dll", "Mono.Cecil.Mdb.dll",
+                 "Mono.Cecil.Pdb.dll", "Mono.Cecil.Rocks.dll"),
+     "exe": "Il2CppDumper.dll", "taille_max": 32},
+    {"id": "il2cppinterop_cli151",
+     "nom": "Il2CppInterop CLI Unity 6 (générateur)",
+     "version": "1.5.1",
+     "url": "https://api.nuget.org/v3-flatcontainer/"
+            "il2cppinterop.cli/1.5.1/"
+            "il2cppinterop.cli.1.5.1.nupkg",
+     "sha256": "f3b43a4fa4d0be841f93dafabd85627a02743c24807a5450e0c520412f777368",
+     "dossier": "il2cppinterop-cli-1.5.1",
+     "membres": ("tools/net6.0/any/*",),
+     "strip": "tools/net6.0/any/",
+     "exe": "Il2CppInterop.CLI.dll", "taille_max": 96},
+    {"id": "il2cppinterop_cli",
+     "nom": "Il2CppInterop CLI (générateur d'interop)",
+     "version": "1.4.6-ci.545",
+     "url": "https://nuget.bepinex.dev/v3/package/"
+            "il2cppinterop.cli/1.4.6-ci.545/"
+            "il2cppinterop.cli.1.4.6-ci.545.nupkg",
+     "sha256": "4a82aab2be7b3cb980b3a9179a56661be6fbbcc68501a5d92c77f3d5bb5d0f7e",
+     "dossier": "il2cppinterop-cli-1.4.6-ci.545",
+     "membres": ("tools/net6.0/any/*",),
+     "strip": "tools/net6.0/any/",
+     "exe": "Il2CppInterop.CLI.dll", "taille_max": 96},
+    {"id": "dotnet_runtime",
+     "nom": "Runtime .NET 6 portable (Microsoft)",
+     "version": "6.0.36 win-x64",
+     "url": "https://builds.dotnet.microsoft.com/dotnet/"
+            "Runtime/6.0.36/dotnet-runtime-6.0.36-win-x64.zip",
+     "sha256": "c077ccc342c5571ceb7a3c06d1dfbc99b989ed5a6e0f3a0b0b450531c1259615",
+     "dossier": "dotnet-runtime-6.0.36-win-x64",
+     "membres": ("*",), "exe": "dotnet.exe",
+     "taille_max": 96},
+    {"id": "melonloader_ref",
+     "nom": "MelonLoader 0.6.5 (référence LemonLoader)",
+     "version": "0.6.5",
+     "url": "https://api.nuget.org/v3-flatcontainer/"
+            "lavagang.melonloader/0.6.5/"
+            "lavagang.melonloader.0.6.5.nupkg",
+     "sha256": "b24beb07f04c12aa9f22d09adb68ac442c5a8f4a656f4b0e978afe91d96f29e8",
+     "dossier": "melonloader-ref-0.6.5",
+     "membres": ("lib/net6.0/MelonLoader.dll",),
+     "exe": "MelonLoader.dll"},
+    {"id": "il2cppinterop_runtime",
+     "nom": "Il2CppInterop Runtime (référence)",
+     "version": "1.4.6-ci.545",
+     "url": "https://nuget.bepinex.dev/v3/package/"
+            "il2cppinterop.runtime/1.4.6-ci.545/"
+            "il2cppinterop.runtime.1.4.6-ci.545.nupkg",
+     "sha256": "b463d8c1de84935ea184e383792f39e80b7b1c0c8f8a1b684c737a7bb491e792",
+     "dossier": "il2cppinterop-runtime-1.4.6-ci.545",
+     "membres": ("lib/net6.0/Il2CppInterop.Runtime.dll",),
+     "exe": "Il2CppInterop.Runtime.dll"},
+    {"id": "net6_ref",
+     "nom": "Références .NET 6 (Microsoft)",
+     "version": "6.0.0",
+     "url": "https://api.nuget.org/v3-flatcontainer/"
+            "microsoft.netcore.app.ref/6.0.0/"
+            "microsoft.netcore.app.ref.6.0.0.nupkg",
+     "sha256": "2a8287267ab57c8b24128f0232ff3bc31da37cd5abe6fd76d6e24d4c559e6fea",
+     "dossier": "microsoft-netcore-app-ref-6.0.0",
+     "membres": ("ref/net6.0/*.dll",),
+     "strip": "ref/net6.0/", "exe": "System.Runtime.dll"},
+)
+
+def _uabea_outil_cs(identifiant):
+    for outil in _UABEA_OUTILS_CS:
+        if outil.get("id") == identifiant:
+            return outil
+    raise _UabeaErreur(f"outil inconnu : {identifiant}")
+
+_UABEA_CONTEXTE_OUTILS = threading.local()
+_UABEA_TESTS_OUTILS = {}
+
+def _uabea_definir_dossier_sortie_outils(dossier_sortie):
+    """Outils sous la sortie choisie, jamais sous AppData.
+
+    Le dossier par défaut de cola est ~/ColaNet/mods : les
+    outils vivent donc dans ~/ColaNet/mods/.outils, un dossier
+    utilisateur ordinaire où l'exécution n'est pas filtrée
+    comme elle peut l'être sous AppData\\Local.
+    """
+    if dossier_sortie:
+        dossier = os.path.join(os.path.abspath(dossier_sortie),
+                               ".outils")
+        _UABEA_CONTEXTE_OUTILS.dossier = dossier
+        return dossier
+    return _uabea_dossier_outils_cs()
+
+def _uabea_dossier_outils_cs():
+    dossier = getattr(_UABEA_CONTEXTE_OUTILS, "dossier", "")
+    if dossier:
+        return dossier
+    maison = os.path.expanduser("~")
+    documents = os.path.join(maison, "Documents")
+    if os.path.isdir(documents):
+        return os.path.join(documents, "ColaNet", "outils")
+    return os.path.join(maison, "ColaNet", "mods", ".outils")
+
+def _uabea_ancien_dossier_outils_cs():
+    base = os.environ.get("LOCALAPPDATA") or ""
+    return (os.path.join(base, "ColaNet", "outils-uabea")
+            if base else "")
+
+def _uabea_preparer_permissions_outils(dossier, progress=None):
+    """Crée le dossier outils et prouve lecture/écriture/exécution.
+
+    Windows : ACL utilisateur RX héritée (icacls), attribut
+    lecture seule retiré et marqueur Zone.Identifier des
+    téléchargements supprimé (Unblock-File). Retourne des
+    lignes de diagnostic ; ne lève que si le dossier est
+    inutilisable en écriture.
+    """
+    dossier = os.path.abspath(dossier)
+    os.makedirs(dossier, exist_ok=True)
+    lignes = [f"🔐 Dossier outils : {dossier}"]
+    if os.name == "nt":
+        utilisateur = (os.environ.get("USERNAME") or "").strip()
+        if utilisateur:
+            try:
+                r = subprocess.run(
+                    ["icacls", dossier, "/grant",
+                     f"{utilisateur}:(OI)(CI)RX", "/T", "/C"],
+                    capture_output=True, timeout=60,
+                    stdin=subprocess.DEVNULL,
+                    creationflags=getattr(
+                        subprocess, "CREATE_NO_WINDOW", 0))
+                sortie = (r.stdout or b"").decode(
+                    "utf-8", "replace").strip()
+                lignes.append(
+                    f"🔐 icacls {utilisateur}:RX code "
+                    f"{r.returncode}"
+                    + (f" — {sortie.splitlines()[-1]}"
+                       if sortie else ""))
+            except (OSError, subprocess.TimeoutExpired) as e:
+                lignes.append(f"⚠ icacls impossible : {e}")
+        try:
+            subprocess.run(
+                ["attrib", "-R", os.path.join(dossier, "*"),
+                 "/S", "/D"],
+                capture_output=True, timeout=60,
+                stdin=subprocess.DEVNULL,
+                creationflags=getattr(
+                    subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        try:
+            # Équivalent Unblock-File, borné au dossier outils.
+            script = (
+                "Get-ChildItem -LiteralPath $env:COLANET_OUTILS "
+                "-Recurse -File | Unblock-File "
+                "-ErrorAction SilentlyContinue")
+            env = dict(os.environ)
+            env["COLANET_OUTILS"] = dossier
+            subprocess.run(
+                ["powershell", "-NoProfile", "-Command", script],
+                capture_output=True, timeout=60, env=env,
+                stdin=subprocess.DEVNULL,
+                creationflags=getattr(
+                    subprocess, "CREATE_NO_WINDOW", 0))
+            lignes.append("🔐 Fichiers outils débloqués "
+                          "(Zone.Identifier retiré)")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            lignes.append(f"⚠ Déblocage fichiers impossible : {e}")
+    test = os.path.join(dossier, ".test-ecriture-colanet")
+    try:
+        with open(test, "wb") as f:
+            f.write(b"ok")
+        with open(test, "rb") as f:
+            relu = f.read()
+        os.remove(test)
+        if relu != b"ok":
+            raise OSError("relecture différente")
+        lignes.append("✅ Permissions outils : lecture + "
+                      "écriture OK")
+    except OSError as e:
+        raise _UabeaErreur(
+            "⛔ Dossier outils inutilisable en écriture : "
+            f"{dossier} ({e}). Choisis un autre dossier de "
+            "sortie DLL dans le dialogue, puis reclique "
+            "« Mettre en DLL ».")
+    lignes.append(
+        "🔐 Environnement .NET : TEMP système "
+        f"({os.environ.get('TEMP') or os.environ.get('TMP') or 'défaut'})"
+        ", aucun TEMP/DOTNET isolé")
+    if progress:
+        for ligne in lignes:
+            progress(ligne)
+    return lignes
+
+def _uabea_migrer_ancien_outil_cs(outil, dossier, progress=None):
+    """Copie un outil déjà téléchargé sous AppData vers .outils."""
+    ancien_base = _uabea_ancien_dossier_outils_cs()
+    if not ancien_base:
+        return False
+    ancien = os.path.join(ancien_base, outil["dossier"])
+    if os.path.abspath(ancien) == os.path.abspath(dossier):
+        return False
+    exe_ancien = os.path.join(ancien, outil["exe"])
+    marqueur_ancien = os.path.join(ancien, ".sha256")
+    if not os.path.isfile(exe_ancien):
+        return False
+    try:
+        with open(marqueur_ancien, encoding="ascii") as f:
+            if f.read().strip() != outil["sha256"]:
+                return False
+        if os.path.isdir(dossier):
+            shutil.rmtree(dossier)
+        shutil.copytree(ancien, dossier)
+    except OSError:
+        return False
+    if progress:
+        progress(f"📦 {outil['nom']} déplacé hors AppData "
+                 "vers le dossier outils ColaNet")
+    return True
+
+def _uabea_telecharger_outil_cs(outil, progress=None):
+    """Télécharge (si absent) un outil épinglé, hash vérifié.
+
+    Paquets NuGet/zip officiels ou exe direct (Cpp2IL).
+    Extraction bornée aux membres listés (exact, préfixe/* ou *),
+    aucun chemin absolu/traversal accepté, taille totale bornée.
+    Retourne le chemin de l'exe/DLL principal.
+    """
+    racine_outils = _uabea_dossier_outils_cs()
+    _uabea_preparer_permissions_outils(racine_outils, progress)
+    dossier = os.path.join(racine_outils, outil["dossier"])
+    exe = os.path.join(dossier, outil["exe"])
+    marqueur = os.path.join(dossier, ".sha256")
+    if not os.path.isfile(exe):
+        _uabea_migrer_ancien_outil_cs(outil, dossier, progress)
+    if os.path.isfile(exe):
+        try:
+            with open(marqueur, encoding="ascii") as f:
+                if f.read().strip() == outil["sha256"]:
+                    _uabea_preparer_permissions_outils(
+                        dossier, progress)
+                    return exe
+        except OSError:
+            pass
+    if progress:
+        progress(f"⏳ Téléchargement {outil['nom']} "
+                 f"{outil['version']} (source officielle, "
+                 "une seule fois)…")
+    requete = urllib.request.Request(
+        outil["url"], headers={"User-Agent": f"ColaNet/{VERSION}"})
+    donnees = b""
+    limite = int(outil.get("taille_max") or 64) * 1024 * 1024
+    with urllib.request.urlopen(requete, timeout=180) as reponse:
+        while True:
+            morceau = reponse.read(1024 * 256)
+            if not morceau:
+                break
+            donnees += morceau
+            if len(donnees) > limite:
+                raise _UabeaErreur(
+                    f"{outil['nom']} : paquet trop gros, abandon")
+    empreinte = hashlib.sha256(donnees).hexdigest()
+    if empreinte != outil["sha256"]:
+        raise _UabeaErreur(
+            f"{outil['nom']} : SHA-256 inattendu ({empreinte[:16]}…), "
+            "paquet refusé, rien n'a été installé")
+    os.makedirs(dossier, exist_ok=True)
+    if outil.get("type") == "exe":
+        tmp = exe + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(donnees)
+        os.replace(tmp, exe)
+    else:
+        motifs = outil.get("membres") or ()
+        strip = outil.get("strip") or ""
+        total_extrait = 0
+        extraits = 0
+        with zipfile.ZipFile(io.BytesIO(donnees)) as archive:
+            for info in archive.infolist():
+                nom = info.filename.replace("\\", "/")
+                if info.is_dir():
+                    continue
+                retenu = False
+                for motif in motifs:
+                    if motif == "*":
+                        retenu = True
+                    elif motif.endswith("/*"):
+                        retenu = nom.startswith(motif[:-1])
+                    elif motif.endswith("/*.dll"):
+                        prefixe = motif[:-5]
+                        retenu = (nom.startswith(prefixe)
+                                  and "/" not in nom[len(prefixe):]
+                                  and nom.lower().endswith(".dll"))
+                    elif nom == motif:
+                        retenu = True
+                    if retenu:
+                        break
+                if not retenu:
+                    continue
+                relatif = nom[len(strip):] if strip and \
+                    nom.startswith(strip) else nom
+                # Ancien comportement Roslyn/ILRepack : à plat.
+                if not strip and motifs != ("*",):
+                    relatif = os.path.basename(relatif)
+                parties = [x for x in relatif.split("/")
+                           if x not in ("", ".")]
+                if not parties or ".." in parties or \
+                        ":" in parties[0]:
+                    raise _UabeaErreur(
+                        f"{outil['nom']} : chemin d'archive "
+                        f"refusé ({nom})")
+                if info.file_size > 256 * 1024 * 1024:
+                    raise _UabeaErreur(
+                        f"{outil['nom']} : membre trop gros ({nom})")
+                total_extrait += info.file_size
+                extraits += 1
+                if total_extrait > 640 * 1024 * 1024 or \
+                        extraits > 5000:
+                    raise _UabeaErreur(
+                        f"{outil['nom']} : extraction trop grosse, "
+                        "abandon")
+                cible = os.path.join(dossier, *parties)
+                os.makedirs(os.path.dirname(cible), exist_ok=True)
+                tmp = cible + ".tmp"
+                with archive.open(info) as source_f, \
+                        open(tmp, "wb") as dest_f:
+                    shutil.copyfileobj(source_f, dest_f,
+                                       1024 * 256)
+                os.replace(tmp, cible)
+        if not extraits or not os.path.isfile(exe):
+            raise _UabeaErreur(
+                f"{outil['nom']} : {outil['exe']} absent du paquet")
+    with open(marqueur, "w", encoding="ascii") as f:
+        f.write(outil["sha256"])
+    _uabea_preparer_permissions_outils(dossier, progress)
+    if progress:
+        progress(f"✅ {outil['nom']} prêt (SHA-256 vérifié)")
+    return exe
+
+
+def _uabea_ancetres_chemin(chemin, maxi=10):
+    """Dossier du fichier + parents, bornés, sans racine disque seule."""
+    if not chemin:
+        return []
+    courant = os.path.abspath(chemin)
+    if os.path.isfile(courant):
+        courant = os.path.dirname(courant)
+    resultat = []
+    for _ in range(maxi):
+        if not courant or courant in resultat:
+            break
+        if os.path.dirname(courant) == courant:
+            break
+        resultat.append(courant)
+        courant = os.path.dirname(courant)
+    return resultat
+
+def _uabea_il2cpp_candidats_dossier(chemins):
+    """global-metadata.dat + libil2cpp.so par chemins exacts connus.
+
+    APK décompilé : assets/bin/Data/Managed/Metadata/… et
+    lib/arm64-v8a/libil2cpp.so à la racine. Le scan borné
+    historique ratait la lib quand plusieurs jeux voisins
+    remplissaient le budget de dossiers.
+    """
+    metadata = ""
+    binaire = ""
+    racine = ""
+    abis = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+    for depart in chemins or []:
+        for ancetre in _uabea_ancetres_chemin(depart):
+            if not metadata:
+                for relatif in (
+                        ("assets", "bin", "Data", "Managed",
+                         "Metadata", "global-metadata.dat"),
+                        ("bin", "Data", "Managed", "Metadata",
+                         "global-metadata.dat"),
+                        ("Data", "Managed", "Metadata",
+                         "global-metadata.dat"),
+                        ("Managed", "Metadata",
+                         "global-metadata.dat"),
+                        ("Metadata", "global-metadata.dat"),
+                        ("global-metadata.dat",)):
+                    candidat = os.path.join(ancetre, *relatif)
+                    if os.path.isfile(candidat):
+                        metadata = candidat
+                        break
+            if not binaire:
+                for abi in abis:
+                    candidat = os.path.join(
+                        ancetre, "lib", abi, "libil2cpp.so")
+                    if os.path.isfile(candidat):
+                        binaire = candidat
+                        racine = ancetre
+                        break
+                if not binaire:
+                    for nom in ("libil2cpp.so", "GameAssembly.dll",
+                                "GameAssembly.so"):
+                        candidat = os.path.join(ancetre, nom)
+                        if os.path.isfile(candidat):
+                            binaire = candidat
+                            racine = ancetre
+                            break
+            if metadata and binaire:
+                return {"metadata": metadata, "binaire": binaire,
+                        "racine": racine or ancetre}
+    return {"metadata": metadata, "binaire": binaire,
+            "racine": racine}
+
+def _uabea_detecter_structure_jeu(modele, assembly_visee="Assembly-CSharp.dll"):
+    """Mono ou IL2CPP autour du fichier ouvert ? Ne suppose rien.
+
+    Retourne {backend: mono|il2cpp|inconnu, plateforme, managed,
+    dll_cible, metadata, binaire_il2cpp, modloader, racines,
+    diagnostic}. Balayage borné (profondeur 5, 2000 dossiers).
+    """
+    assembly_visee = os.path.basename(
+        (assembly_visee or "Assembly-CSharp.dll").strip()) \
+        or "Assembly-CSharp.dll"
+    if not assembly_visee.lower().endswith(".dll"):
+        assembly_visee += ".dll"
+    # 1.5.1 : cache par fichier+assembly+dossier choisi.
+    # Le clic « Mettre en DLL » et le package réutilisent la
+    # détection déjà faite au lieu de rescanner les dossiers
+    # APK (plusieurs jeux voisins = lenteur sous Windows).
+    cle_cache = ((modele or {}).get("chemin") or "",
+                 assembly_visee.lower(),
+                 _uabea_dossier_managed_choisi(modele))
+    cache = (modele or {}).get("_structure_jeu")
+    if cache and cache.get("_cle") == cle_cache:
+        return cache
+    recherche = {}
+    try:
+        recherche = _uabea_recherche_scripts(modele)
+    except Exception:
+        recherche = {}
+    racines = list(recherche.get("racines") or [])
+    choisi = _uabea_dossier_managed_choisi(modele)
+    if choisi and choisi not in racines:
+        racines.insert(0, choisi)
+    # APK extrait : assets/bin/Data/data.unity3d, le binaire IL2CPP
+    # vit dans lib/<abi>/ à la racine de l'APK (3 parents au-dessus).
+    for racine in list(racines):
+        parties = [x.lower() for x in
+                   racine.replace("\\", "/").split("/")]
+        if "assets" not in parties:
+            continue
+        courant = racine
+        for _ in range(3):
+            parent = os.path.dirname(courant)
+            if not parent or parent == courant or \
+                    os.path.dirname(parent) == parent:
+                break
+            if parent not in racines:
+                racines.append(parent)
+            if os.path.isdir(os.path.join(parent, "lib")):
+                break
+            courant = parent
+    managed_dirs = list(recherche.get("managed") or [])
+    metadata = list(recherche.get("metadata") or [])
+    # Chemins exacts d'abord (APK décompilé) : metadata + lib
+    # même si le scan borné ci-dessous sature sur les voisins.
+    _cibles = _uabea_il2cpp_candidats_dossier(
+        [(modele or {}).get("chemin") or ""] + racines)
+    if _cibles.get("metadata") and \
+            _cibles["metadata"] not in metadata:
+        metadata.insert(0, _cibles["metadata"])
+    dll_cible = ""
+    binaire_il2cpp = _cibles.get("binaire") or ""
+    modloader = ""
+    plateforme = "inconnue"
+    vus = 0
+    debut_scan = time.monotonic()
+    for racine in racines[:4]:
+        for dossier, sous, fichiers in os.walk(racine):
+            vus += 1
+            # Bornes dures : 600 dossiers, 1,5 s, profondeur 4.
+            if vus > 600 or time.monotonic() - debut_scan > 1.5:
+                sous[:] = []
+                break
+            profondeur = dossier[len(racine):].count(os.sep)
+            if profondeur >= 4:
+                sous[:] = []
+            bas = {n.lower(): n for n in fichiers}
+            dossier_bas = os.path.basename(dossier).lower()
+            if dossier_bas == "managed" and dossier not in managed_dirs:
+                managed_dirs.append(dossier)
+            if assembly_visee.lower() in bas and \
+                    dossier_bas == "managed" and not dll_cible:
+                dll_cible = os.path.join(dossier, bas[assembly_visee.lower()])
+            if "global-metadata.dat" in bas:
+                chemin = os.path.join(dossier, bas["global-metadata.dat"])
+                if chemin not in metadata:
+                    metadata.append(chemin)
+            for nom in ("libil2cpp.so", "gameassembly.dll",
+                        "gameassembly.so"):
+                if nom in bas and not binaire_il2cpp:
+                    binaire_il2cpp = os.path.join(dossier, bas[nom])
+            for nom in ("bepinex", "melonloader", "lemonloader",
+                        "questpatcher"):
+                if nom in {d.lower() for d in sous} and not modloader:
+                    modloader = nom
+            chemin_bas = dossier.replace("\\", "/").lower()
+            if "/assets/bin/data" in chemin_bas or \
+                    "libil2cpp.so" in bas:
+                plateforme = "Android/Quest (APK)"
+            elif "gameassembly.dll" in bas:
+                plateforme = "Windows"
+    if not dll_cible:
+        for managed in managed_dirs:
+            candidat = _uabea_enfant_insensible(managed, assembly_visee)
+            if candidat and os.path.isfile(candidat):
+                dll_cible = candidat
+                break
+    # IL2CPP gagne si ses preuves sont là : un Managed/ de dummies
+    # (Il2CppDumper) ne doit pas faire croire à du Mono injectable.
+    if metadata and binaire_il2cpp:
+        backend = "il2cpp"
+    elif dll_cible and not metadata:
+        backend = "mono"
+    elif metadata:
+        backend = "il2cpp"
+    elif dll_cible:
+        backend = "mono"
+    else:
+        backend = "inconnu"
+    if backend == "mono" and plateforme == "inconnue":
+        plateforme = "Windows/Android Mono"
+    managed_dirs = list(dict.fromkeys(managed_dirs))
+    metadata = list(dict.fromkeys(metadata))
+    lignes = [
+        f"Fichier ouvert : {modele.get('chemin') or '?'}",
+        f"Backend détecté : {backend.upper()} · plateforme : {plateforme}",
+        "Managed : " + (" ; ".join(managed_dirs) or "aucun"),
+        f"DLL cible : {dll_cible or 'introuvable (' + assembly_visee + ')'}",
+        "global-metadata.dat : " + (" ; ".join(metadata) or "aucun"),
+        f"Binaire IL2CPP : {binaire_il2cpp or 'aucun'}",
+        f"Modloader présent : {modloader or 'aucun détecté'}",
+    ]
+    resultat = {"backend": backend, "plateforme": plateforme,
+            "managed": list(dict.fromkeys(managed_dirs)),
+            "dll_cible": dll_cible,
+            "metadata": list(dict.fromkeys(metadata)),
+            "binaire_il2cpp": binaire_il2cpp,
+            "modloader": modloader, "racines": racines,
+            "assembly_visee": assembly_visee, "_cle": cle_cache,
+            "diagnostic": "\n".join(lignes)}
+    try:
+        modele["_structure_jeu"] = resultat
+    except Exception:
+        pass
+    return resultat
+
+def _uabea_types_cs_a_resoudre(classe_cs):
+    """Noms de types cités par les champs/base du .cs (Rigidbody…)."""
+    noms = []
+    for champ in classe_cs.get("champs") or []:
+        brut = champ.get("type_cs") or ""
+        for nom in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", brut):
+            if nom not in noms:
+                noms.append(nom)
+    for base in classe_cs.get("bases") or []:
+        for nom in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", base):
+            if nom not in noms:
+                noms.append(nom)
+    ignores = {"int", "float", "double", "bool", "string", "byte",
+               "sbyte", "short", "ushort", "uint", "long", "ulong",
+               "char", "object", "void", "List", "Dictionary",
+               "Array", "Nullable", "MonoBehaviour", "SerializeField"}
+    return [n for n in noms if n not in ignores]
+
+def _uabea_resoudre_types_managed(structure, classe_cs):
+    """{type: dll ou ''} cherché dans les DLL Managed du jeu."""
+    voulus = _uabea_types_cs_a_resoudre(classe_cs)
+    trouves = {nom: "" for nom in voulus}
+    if not voulus:
+        return trouves
+    candidates = []
+    for managed in structure.get("managed") or []:
+        for nom in _uabea_listdir_borne(managed, 500):
+            if nom.lower().endswith(".dll"):
+                candidates.append(os.path.join(managed, nom))
+    def priorite(chemin):
+        nom = os.path.basename(chemin).lower()
+        if nom.startswith("assembly-csharp"):
+            return 0
+        if nom.startswith("unityengine"):
+            return 1
+        return 2
+    for chemin in sorted(candidates, key=priorite)[:120]:
+        if all(trouves.values()):
+            break
+        try:
+            if os.path.getsize(chemin) > 256 * 1024 * 1024:
+                continue
+            asm = _DotNetAssembly(chemin)
+            noms = {nom for _ns, nom in asm.types_definis()}
+        except Exception:
+            continue
+        for nom in voulus:
+            if not trouves[nom] and nom in noms:
+                trouves[nom] = os.path.basename(chemin)
+    return trouves
+
+def _uabea_references_compilation(structure):
+    """DLL Managed à référencer pour compiler le .cs du jeu."""
+    toutes = []
+    for managed in structure.get("managed") or []:
+        for nom in sorted(_uabea_listdir_borne(managed, 500),
+                          key=str.lower):
+            if nom.lower().endswith(".dll"):
+                chemin = os.path.join(managed, nom)
+                if chemin not in toutes:
+                    toutes.append(chemin)
+    # Jeu de secours si le « tout référencer » crée des doublons :
+    # cœur Unity + System + assemblies du jeu seulement.
+    coeur = []
+    for chemin in toutes:
+        nom = os.path.basename(chemin).lower()
+        if nom in ("mscorlib.dll", "netstandard.dll", "system.dll",
+                   "system.core.dll") or \
+                nom.startswith(("unityengine", "assembly-csharp",
+                                "unity.", "system.")):
+            coeur.append(chemin)
+    return toutes, coeur
+
+def _uabea_executer_outil(commande, cwd, timeout=300):
+    """Lance un outil local, retourne (code, sortie complète).
+
+    Environnement système propre : TEMP/TMP et extraction
+    single-file .NET restent ceux de Windows. Les anciens
+    TEMP/DOTNET_CLI_HOME/DOTNET_BUNDLE isolés sous AppData
+    faisaient échouer tous les apphosts .NET avec
+    0x80008085 « Failed to resolve full path of the current
+    executable » (code 2147516549). Stdin fermé, chemins
+    absolus. Jamais le code compilé du mod.
+    """
+    commande = [os.path.abspath(str(commande[0]))] + [
+        str(x) for x in commande[1:]]
+    cwd = os.path.abspath(cwd or os.path.dirname(commande[0]))
+    os.makedirs(cwd, exist_ok=True)
+    env = dict(os.environ)
+    for cle in ("DOTNET_BUNDLE_EXTRACT_BASE_DIR",
+                "DOTNET_CLI_HOME", "DOTNET_ROOT",
+                "DOTNET_MULTILEVEL_LOOKUP"):
+        env.pop(cle, None)
+    env.update({
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+        "DOTNET_NOLOGO": "1",
+        "NO_COLOR": "1",
+    })
+    creation = 0
+    if os.name == "nt":
+        creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run(
+            commande, cwd=cwd, timeout=timeout, env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            creationflags=creation)
+    except subprocess.TimeoutExpired as e:
+        sortie = (e.output or b"").decode("utf-8", "replace")
+        raise _UabeaErreur(
+            f"{os.path.basename(commande[0])} : délai dépassé "
+            f"({timeout} s), abandon sans modification. "
+            f"Sortie complète :\n{sortie or '(aucune sortie)'}")
+    except OSError as e:
+        raise _UabeaErreur(
+            f"{os.path.basename(commande[0])} impossible à lancer : {e}")
+    sortie = proc.stdout.decode("utf-8", "replace") if proc.stdout else ""
+    return proc.returncode, sortie.strip()
+
+def _uabea_tester_commande_outil(commande, nom, executeur=None,
+                                 progress=None):
+    """Test --help avant génération, résultat mis en cache.
+
+    Un apphost .NET bloqué par les permissions répond
+    2147516549 / « Failed to resolve full path… » dès --help :
+    on le sait en une seconde au lieu d'attendre la
+    génération, et le diagnostic le dit clairement.
+    """
+    executeur = executeur or _uabea_executer_outil
+    commande = [os.path.abspath(str(commande[0]))] + [
+        str(x) for x in commande[1:]]
+    cle = tuple(commande)
+    try:
+        cle += (str(os.path.getmtime(commande[0])),)
+    except OSError:
+        pass
+    if cle in _UABEA_TESTS_OUTILS:
+        return _UABEA_TESTS_OUTILS[cle]
+    arguments = (["/help"] if os.path.basename(
+        commande[-1]).lower() in ("csc.exe", "ilrepack.exe")
+        else ["--help"])
+    try:
+        code, sortie = executeur(
+            commande + arguments,
+            os.path.dirname(commande[-1]), timeout=60)
+    except Exception as e:
+        code, sortie = -1, str(e)
+    bloque = ("failed to resolve full path" in sortie.lower()
+              or code in (2147516549, -2147450747))
+    ok = (not bloque and code in (0, 1)
+          and bool(sortie.strip()))
+    resultat = {"ok": ok, "code": code, "sortie": sortie,
+                "bloque_permissions": bloque,
+                "commande": commande}
+    _UABEA_TESTS_OUTILS[cle] = resultat
+    if progress:
+        if ok:
+            progress(f"✅ Test {nom} --help OK (code {code})")
+        elif bloque:
+            progress(
+                f"⛔ Test {nom} --help : exécution bloquée "
+                f"(code {code}, Failed to resolve full path) — "
+                "permissions/antivirus du dossier outils")
+        else:
+            progress(f"⚠ Test {nom} --help : code {code} — "
+                     + (sortie.splitlines()[-1]
+                        if sortie else "aucune sortie"))
+    return resultat
+
+def _uabea_prefixe_outil(exe, nom, dotnet="", executeur=None,
+                         progress=None):
+    """Préfixe de commande testé : exe, sinon DLL via dotnet.
+
+    Si l'apphost .exe refuse de démarrer (permissions), la
+    version .dll du même outil, lancée par le runtime .NET
+    portable déjà téléchargé, contourne l'apphost bloqué.
+    Lève avec diagnostic permissions si les deux échouent.
+    """
+    exe = os.path.abspath(exe)
+    if exe.lower().endswith(".dll"):
+        if not dotnet:
+            raise _UabeaErreur(
+                f"{nom} : runtime .NET portable absent pour "
+                f"lancer {os.path.basename(exe)}")
+        commande = [os.path.abspath(dotnet), exe]
+        test = _uabea_tester_commande_outil(
+            commande, nom, executeur, progress)
+        if test["ok"]:
+            return commande
+        raise _UabeaErreur(
+            f"⛔ {nom} ne démarre pas via le runtime .NET "
+            f"portable (code {test['code']}).\n"
+            + "\n".join(_uabea_preparer_permissions_outils(
+                os.path.dirname(exe)))
+            + f"\nSortie --help :\n{test['sortie']}")
+    test = _uabea_tester_commande_outil(
+        [exe], nom, executeur, progress)
+    if test["ok"]:
+        return [exe]
+    dossier = os.path.dirname(exe)
+    tige = os.path.splitext(os.path.basename(exe))[0]
+    candidates = []
+    for nom_fichier in _uabea_listdir_borne(dossier, 500):
+        if not nom_fichier.lower().endswith(".dll"):
+            continue
+        tige_dll = os.path.splitext(nom_fichier)[0].lower()
+        if tige_dll == tige.lower() or \
+                tige.lower().startswith(tige_dll) or \
+                tige_dll.startswith("cpp2il") and \
+                tige.lower().startswith("cpp2il") or \
+                tige_dll == "il2cppdumper" and \
+                tige.lower() == "il2cppdumper":
+            candidates.append(os.path.join(dossier, nom_fichier))
+    if dotnet:
+        for dll in candidates:
+            if progress:
+                progress(f"↩ {nom} : repli DLL via runtime "
+                         f".NET portable ({os.path.basename(dll)})")
+            commande = [os.path.abspath(dotnet), dll]
+            test_dll = _uabea_tester_commande_outil(
+                commande, nom + " (DLL)", executeur, progress)
+            if test_dll["ok"]:
+                return commande
+    lignes = _uabea_preparer_permissions_outils(dossier)
+    raise _UabeaErreur(
+        f"⛔ {nom} ne démarre pas (test --help code "
+        f"{test['code']}). Outil déplacé hors AppData et "
+        "permissions RX appliquées, mais l'exécution reste "
+        "bloquée (antivirus/contrôle d'application ?).\n"
+        + "\n".join(lignes)
+        + f"\nSortie --help :\n{test['sortie']}")
+
+def _uabea_backup_horodate(chemin):
+    """Copie horodatée obligatoire à côté du fichier, retourne le chemin."""
+    tampon = time.strftime("%Y%m%d-%H%M%S")
+    destination = f"{chemin}.{tampon}.bak"
+    compteur = 1
+    while os.path.exists(destination):
+        compteur += 1
+        destination = f"{chemin}.{tampon}-{compteur}.bak"
+    shutil.copy2(chemin, destination)
+    return destination
+
+def _uabea_valider_assembly_injectee(chemin, classe_cs, champs_attendus):
+    """Relit la DLL fusionnée : classe, champs sérialisés, méthodes."""
+    asm = _DotNetAssembly(chemin, complet=True)
+    namespace = classe_cs.get("namespace") or ""
+    classe = classe_cs.get("classe") or ""
+    if not asm.contient_type(namespace, classe):
+        raise _UabeaErreur(
+            f"validation : {classe} absent de la DLL fusionnée")
+    champs = asm.champs_serialises(namespace, classe)
+    if champs is None:
+        raise _UabeaErreur(
+            f"validation : champs de {classe} illisibles après fusion")
+    noms = [nom for nom, _sig in champs]
+    manquants = [n for n in champs_attendus if n not in noms]
+    if manquants:
+        raise _UabeaErreur(
+            "validation : champ(s) manquant(s) après fusion : "
+            + ", ".join(manquants))
+    methodes = asm.methodes_type(namespace, classe) or []
+    return {"champs": noms, "methodes": methodes,
+            "identite": asm.identite_assembly(),
+            "references": asm.references_assembly()}
+
+def _uabea_compiler_injecter_cs(modele, classe_cs, chemin_cs, source,
+                                assembly_visee="Assembly-CSharp.dll",
+                                progress=None):
+    """Compile le .cs et injecte le type dans la DLL du jeu (Mono).
+
+    Retourne {backend, dll, backup, champs, methodes, diagnostic}.
+    Lève _UabeaErreur AVANT modification si IL2CPP/inconnu, et
+    rollback complet de la DLL si la validation échoue après écriture.
+    À appeler hors thread UI. Le code compilé n'est jamais exécuté.
+    """
+    def etape(message):
+        if progress:
+            progress(message)
+    journal = []
+    def noter(message):
+        journal.append(message)
+        etape(message)
+    structure = _uabea_detecter_structure_jeu(modele, assembly_visee)
+    journal.append(structure["diagnostic"])
+    if structure["backend"] == "il2cpp":
+        plateforme = structure["plateforme"]
+        if "Android" in plateforme:
+            voie = ("Sur Android/Quest, la vraie voie est un mod "
+                    "modloader (LemonLoader/QuestPatcher + BepInEx) "
+                    "compilé pour le jeu, puis l'APK resignée : "
+                    "ColaNet ne peut pas l'injecter proprement dans "
+                    "data.unity3d, et ne va pas corrompre ton fichier.")
+        elif structure["modloader"]:
+            voie = (f"Un modloader ({structure['modloader']}) est "
+                    "présent : compile ton .cs en plugin pour ce "
+                    "modloader au lieu de l'injecter dans les assets.")
+        else:
+            voie = ("Sur PC IL2CPP, la vraie voie est un plugin "
+                    "BepInEx/MelonLoader compilé contre les assemblies "
+                    "d'interop du jeu, pas une injection dans "
+                    "data.unity3d.")
+        raise _UabeaErreur(
+            "🧩 Jeu IL2CPP : pas d'injection dans data.unity3d, "
+            "utilise « Mettre en DLL » qui crée la DLL mod. "
+            "Rien n'a été modifié.\n" + voie + "\n\n"
+            + structure["diagnostic"])
+    if structure["backend"] != "mono" or not structure["dll_cible"]:
+        raise _UabeaErreur(
+            "⛔ Impossible de compiler/injecter : aucun "
+            "Assembly-CSharp.dll Mono trouvé autour du fichier ouvert "
+            "et aucun IL2CPP confirmé. Ouvre le jeu depuis son "
+            "dossier complet (…_Data/Managed) ou choisis le dossier "
+            "Managed 📂, puis réessaie. Rien n'a été modifié.\n\n"
+            + structure["diagnostic"])
+    dll_cible = structure["dll_cible"]
+    noter(f"✅ Jeu Mono détecté : {dll_cible}")
+    types = _uabea_resoudre_types_managed(structure, classe_cs)
+    for nom, dll in types.items():
+        noter(f"{'✅' if dll else '⚠'} Type {nom} : "
+              + (f"trouvé dans {dll}" if dll
+                 else "non trouvé dans Managed (le compilateur dira)"))
+    # Classe déjà présente : ne pas fusionner un doublon.
+    try:
+        avant = _DotNetAssembly(dll_cible, complet=True)
+        if avant.contient_type(classe_cs.get("namespace") or "",
+                               classe_cs.get("classe") or ""):
+            noter("✅ Classe déjà compilée dans la DLL : "
+                  "aucune injection nécessaire")
+            return {"backend": "mono", "dll": dll_cible, "backup": "",
+                    "deja_presente": True,
+                    "champs": [n for n, _s in
+                               (avant.champs_serialises(
+                                   classe_cs.get("namespace") or "",
+                                   classe_cs.get("classe") or "")
+                                or [])],
+                    "methodes": avant.methodes_type(
+                        classe_cs.get("namespace") or "",
+                        classe_cs.get("classe") or "") or [],
+                    "diagnostic": "\n".join(journal)}
+        identite_avant = avant.identite_assembly()
+    except _UabeaErreur:
+        raise
+    except Exception as e:
+        raise _UabeaErreur(f"DLL cible illisible : {e}")
+    if identite_avant.get("cle_publique"):
+        raise _UabeaErreur(
+            "⛔ Assembly-CSharp.dll est signée (strong name) : la "
+            "fusion produirait une DLL non signée que le jeu "
+            "refuserait. Rien n'a été modifié.")
+    if os.name != "nt":
+        raise _UabeaErreur(
+            "⛔ Compilation/injection .cs : outils Windows requis "
+            "(Roslyn/ILRepack .NET Framework). Sur ce système, "
+            "ColaNet s'arrête avant modification.")
+    csc = _uabea_prefixe_outil(
+        _uabea_telecharger_outil_cs(_UABEA_OUTILS_CS[0], noter),
+        "Roslyn csc", progress=noter)
+    ilrepack = _uabea_prefixe_outil(
+        _uabea_telecharger_outil_cs(_UABEA_OUTILS_CS[1], noter),
+        "ILRepack", progress=noter)
+    toutes_refs, coeur_refs = _uabea_references_compilation(structure)
+    if not toutes_refs:
+        raise _UabeaErreur("aucune DLL Managed à référencer")
+    champs_attendus = [c["nom"] for c in classe_cs.get("champs") or []]
+    with tempfile.TemporaryDirectory(prefix="colanet_cs_") as travail:
+        source_copie = os.path.join(
+            travail, os.path.basename(chemin_cs) or "script.cs")
+        with open(source_copie, "w", encoding="utf-8-sig") as f:
+            f.write(source)
+        compilee = os.path.join(travail, "ColaNetUserScripts.dll")
+        erreurs = ""
+        for etiquette, refs in (("toutes les DLL Managed", toutes_refs),
+                                ("cœur Unity/System", coeur_refs)):
+            if not refs:
+                continue
+            noter(f"⏳ Compilation du .cs contre {etiquette} "
+                  f"({len(refs)} référence(s))…")
+            commande = csc + ["/noconfig", "/nostdlib", "/target:library",
+                        "/langversion:latest", "/optimize+",
+                        "/debug-", "/deterministic",
+                        "/platform:anycpu", "/warn:0",
+                        f"/out:{compilee}"]
+            commande += [f"/reference:{r}" for r in refs]
+            commande.append(source_copie)
+            code, sortie = _uabea_executer_outil(commande, travail)
+            if code == 0 and os.path.isfile(compilee):
+                erreurs = ""
+                noter("✅ Compilation réussie")
+                if sortie:
+                    journal.append(sortie[-4000:])
+                break
+            erreurs = sortie
+            journal.append(f"Compilation ({etiquette}) code {code} :\n"
+                           + sortie[-6000:])
+            if os.path.isfile(compilee):
+                os.remove(compilee)
+        if erreurs or not os.path.isfile(compilee):
+            raise _UabeaErreur(
+                "⛔ Compilation du .cs échouée, rien n'a été modifié "
+                "dans le jeu. Erreurs du compilateur :\n"
+                + (erreurs[-5000:] or "(aucune sortie)"))
+        validation_compilee = _uabea_valider_assembly_injectee(
+            compilee, classe_cs, champs_attendus)
+        noter("✅ Classe compilée relue : champs "
+              + (", ".join(validation_compilee["champs"]) or "(aucun)")
+              + " · méthodes "
+              + (", ".join(validation_compilee["methodes"][:12])
+                 or "(aucune)"))
+        fusionnee = os.path.join(travail, os.path.basename(dll_cible))
+        noter("⏳ Injection du type dans "
+              f"{os.path.basename(dll_cible)} (ILRepack)…")
+        commande = ilrepack + [f"/out:{fusionnee}", dll_cible, compilee]
+        for managed in structure["managed"]:
+            commande.append(f"/lib:{managed}")
+        code, sortie = _uabea_executer_outil(commande, travail)
+        if sortie:
+            journal.append("ILRepack :\n" + sortie[-4000:])
+        if code != 0 or not os.path.isfile(fusionnee):
+            raise _UabeaErreur(
+                "⛔ Injection ILRepack échouée, DLL du jeu intacte.\n"
+                + (sortie[-5000:] or f"code {code}"))
+        validation = _uabea_valider_assembly_injectee(
+            fusionnee, classe_cs, champs_attendus)
+        if validation["identite"].get("nom") and \
+                identite_avant.get("nom") and \
+                validation["identite"]["nom"] != identite_avant["nom"]:
+            raise _UabeaErreur(
+                "⛔ Validation : nom d'assembly changé après fusion "
+                f"({validation['identite']['nom']} ≠ "
+                f"{identite_avant['nom']}), DLL du jeu intacte")
+        noter("✅ DLL fusionnée validée avant écriture")
+        backup = _uabea_backup_horodate(dll_cible)
+        noter(f"🛟 Backup DLL : {backup}")
+        tmp_cible = dll_cible + ".colanet-tmp"
+        try:
+            shutil.copy2(fusionnee, tmp_cible)
+            os.replace(tmp_cible, dll_cible)
+            apres = _uabea_valider_assembly_injectee(
+                dll_cible, classe_cs, champs_attendus)
+        except Exception as e:
+            # Rollback complet : l'original revient, jamais de DLL à moitié.
+            try:
+                if os.path.isfile(tmp_cible):
+                    os.remove(tmp_cible)
+                shutil.copy2(backup, dll_cible)
+            except OSError as e2:
+                raise _UabeaErreur(
+                    f"⛔ Écriture DLL échouée ({e}) ET rollback "
+                    f"impossible ({e2}) : restaure manuellement "
+                    f"{backup}")
+            raise _UabeaErreur(
+                f"⛔ Écriture/validation DLL échouée ({e}) : "
+                "rollback effectué, DLL originale restaurée")
+        noter("✅ Injection terminée et relue dans la DLL du jeu")
+        # Les caches de schéma doivent voir la nouvelle classe.
+        _UABEA_ASSEMBLIES_CACHE.clear()
+        _UABEA_SCHEMA_CACHE.clear()
+        if isinstance(modele, dict):
+            modele.pop("_recherche_scripts", None)
+        return {"backend": "mono", "dll": dll_cible, "backup": backup,
+                "deja_presente": False,
+                "champs": apres["champs"],
+                "methodes": apres["methodes"],
+                "diagnostic": "\n".join(journal)}
+
+# ── Mod IL2CPP Android/Quest (LemonLoader / MelonLoader) ─────────
+# Jeu IL2CPP : le C# du jeu est du natif, aucun inject dans
+# data.unity3d. La vraie voie est un mod chargé par LemonLoader
+# (fork Android/Quest de MelonLoader) : une DLL MelonMod dans
+# Android/data/<package>/files/Mods/, APK patchée + resignée par
+# l'installateur LemonLoader. ColaNet transforme le MonoBehaviour
+# de cola en mod (enregistrement Il2Cpp, création du composant à
+# chaque scène, références de scène résolues par nom/type), compile
+# si les assemblies d'interop du jeu sont accessibles, sinon génère
+# le projet complet + script de build. Jamais de fausse DLL, jamais
+# de modification de l'APK ni de data.unity3d.
+def _uabea_mod_nom_sur(nom, defaut="MonMod"):
+    propre = re.sub(r"[^A-Za-z0-9_]+", "", nom or "")
+    if not propre or propre[0].isdigit():
+        propre = defaut + propre
+    return propre
+
+def _uabea_mod_echapper_cs(texte):
+    return (str(texte or "").replace("\\", "\\\\")
+            .replace('"', '\\"').replace("\r", " ")
+            .replace("\n", " "))
+
+def _uabea_mod_refs_champs(classe_cs):
+    """Champs références scène à résoudre (Rigidbody, EasyHand…)."""
+    refs = []
+    for champ in classe_cs.get("champs") or []:
+        # Enum Inspector (ex. Hand LeftHand/RightHand) : valeur,
+        # pas une référence d'objet de scène à détecter.
+        if champ.get("enum") or champ.get("enum_membres"):
+            continue
+        type_cs = (champ.get("type_cs") or "").strip()
+        court = type_cs.split(".")[-1].split("<")[0].strip()
+        if not court or court.endswith("[]"):
+            continue
+        if court in _UABEA_CS_PRIMITIFS or court in _UABEA_CS_STRUCTS:
+            continue
+        if (champ.get("type_sig") or {}).get("kind") == "prim":
+            continue
+        if court[:1].islower():
+            continue
+        refs.append({"nom": champ["nom"], "type": court,
+                     "type_cs": type_cs,
+                     "nom_scene": champ["nom"]})
+    return refs
+
+
+def _uabea_mod_tokens(texte):
+    """Tokens nom/type : gorillaPlayer -> gorilla, player."""
+    texte = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(texte or ""))
+    texte = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", texte)
+    return [t.lower() for t in re.split(r"[^A-Za-z0-9]+", texte)
+            if t]
+
+def _uabea_mod_types_composant(objet):
+    """Types exacts d'un composant : builtin ou classe MonoScript."""
+    types = []
+    if objet.get("type"):
+        types.append(str(objet["type"]))
+    info = objet.get("script_info") or {}
+    if objet.get("class_id") == 114 and info.get("classe"):
+        classe = str(info["classe"])
+        types.append(classe)
+        if info.get("namespace"):
+            types.append(str(info["namespace"]) + "." + classe)
+    return types
+
+def _uabea_detecter_refs_scene(modele, classe_cs, index_cible=None):
+    """Détecte les objets scène pour chaque champ référence du .cs.
+
+    Cherche dans le fichier Unity chargé : composant de type
+    exact (Rigidbody class_id 54, MonoBehaviour EasyHand via
+    MonoScript, etc.), chemin Hierarchy complet, puis classe
+    les candidats (nom du champ, indices player/hand/controller,
+    proximité avec l'objet cible, actif). Retourne
+    {nom_champ: {candidats: [...], choisi: candidat|None}}.
+    Un candidat = {nom, chemin, fichier, path_id, score,
+    exact, actif, raison, etiquette}.
+    """
+    refs = _uabea_mod_refs_champs(classe_cs)
+    resultat = {r["nom"]: {"ref": r, "candidats": [], "choisi": None}
+                for r in refs}
+    if not refs or not isinstance(modele, dict):
+        return resultat
+    # Classes des MonoBehaviour (EasyHand…) si pas encore résolues.
+    try:
+        if any(o.get("class_id") == 114 and
+               not (o.get("script_info") or {}).get("classe")
+               for o in modele.get("objets") or []):
+            _uabea_annoter_scripts(modele, enrichir=False)
+    except Exception:
+        pass
+    hierarchie = modele.get("hierarchie") or \
+        _uabea_construire_hierarchie(modele)
+    # Chemins + ancêtres par (fichier, path_id), sans collision
+    # de PathID entre levels.
+    infos = []  # (fichier, entree, chemin, ancetres tuple)
+    cible_cle = None
+    cible_ancetres = ()
+    for fichier in hierarchie.get("fichiers") or []:
+        info = fichier.get("info") or {}
+        cache = {}
+        def chemin_de(path_id, vus=()):
+            if path_id in cache:
+                return cache[path_id]
+            entree = info.get(path_id)
+            if entree is None or path_id in vus:
+                return ("", ())
+            nom = entree["objet"].get("nom") or "(sans nom)"
+            parent = entree.get("parent")
+            if parent is not None and parent in info:
+                chemin_parent, anc_parent = chemin_de(
+                    parent, vus + (path_id,))
+                valeur = ((chemin_parent + "/" + nom)
+                          if chemin_parent else nom,
+                          anc_parent + (parent,))
+            else:
+                valeur = (nom, ())
+            cache[path_id] = valeur
+            return valeur
+        for path_id, entree in info.items():
+            chemin, ancetres = chemin_de(path_id)
+            infos.append((fichier, entree, chemin, ancetres))
+            if index_cible is not None and \
+                    entree.get("index") == index_cible:
+                cible_cle = (id(fichier), path_id)
+                cible_ancetres = ancetres + (path_id,)
+    indices = {
+        "player": {"player", "gorilla", "body", "owner", "rig",
+                   "avatar", "character", "locomotion"},
+        "gorilla": {"gorilla", "player", "body", "owner", "rig"},
+        "hand": {"hand", "left", "right", "controller", "grip"},
+        "controller": {"controller", "hand", "left", "right",
+                       "grip"},
+        "rigidbody": {"player", "body", "rig", "owner"},
+        "easyhand": {"hand", "left", "right", "controller"},
+    }
+    # Côté main préféré : enum Hand du script (défaut RightHand
+    # dans la capture Unity), sinon droite pour une référence
+    # EasyHand nommée hand. Le menu Left/Right du dialogue
+    # re-choisit ensuite le candidat du côté demandé.
+    cote_prefere = ""
+    for champ in classe_cs.get("champs") or []:
+        if champ.get("enum_membres"):
+            texte_enum = str(
+                champ.get("enum_valeur") or "").lower()
+            if "left" in texte_enum:
+                cote_prefere = "left"
+            elif "right" in texte_enum:
+                cote_prefere = "right"
+    for ref in refs:
+        type_ref = ref["type"]
+        type_cs = ref.get("type_cs") or type_ref
+        tokens_champ = set(_uabea_mod_tokens(ref["nom"]))
+        tokens_type = set(_uabea_mod_tokens(type_ref))
+        hints = set(tokens_champ) | set(tokens_type)
+        for token in list(hints):
+            hints |= indices.get(token, set())
+        candidats = []
+        for fichier, entree, chemin, ancetres in infos:
+            go = entree["objet"]
+            nom = go.get("nom") or "(sans nom)"
+            types = []
+            for comp in entree.get("composants") or []:
+                types.extend(_uabea_mod_types_composant(comp))
+            exact = False
+            if type_ref == "GameObject":
+                exact = True
+            elif type_ref == "Transform":
+                exact = any(t in ("Transform", "RectTransform")
+                            for t in types)
+            else:
+                exact = any(t == type_ref or t == type_cs or
+                            t.split(".")[-1] == type_ref
+                            for t in types)
+            tokens_nom = set(_uabea_mod_tokens(nom))
+            tokens_chemin = set(_uabea_mod_tokens(chemin))
+            score = 0
+            raisons = []
+            if exact:
+                score += 100
+                raisons.append(
+                    "objet" if type_ref == "GameObject"
+                    else f"type exact {type_ref}")
+            if nom.lower() == ref["nom"].lower():
+                score += 80; raisons.append("nom = champ")
+            elif tokens_champ and tokens_champ <= tokens_nom:
+                score += 55; raisons.append("nom du champ")
+            communs = (hints & tokens_nom) - tokens_champ
+            if communs:
+                score += min(36, 12 * len(communs))
+                raisons.append("nom " + "/".join(sorted(communs)))
+            communs_chemin = (hints & tokens_chemin) - tokens_nom
+            if communs_chemin:
+                score += min(18, 6 * len(communs_chemin))
+                raisons.append("chemin " + "/".join(
+                    sorted(communs_chemin)))
+            champs_go = go.get("champs") or {}
+            actif = bool(champs_go.get("m_IsActive", True))
+            if actif:
+                score += 15; raisons.append("actif")
+            else:
+                score -= 25; raisons.append("inactif")
+            if cote_prefere and (
+                    "hand" in tokens_champ
+                    or "controller" in tokens_champ
+                    or type_ref == "EasyHand"):
+                autre_cote = ("right" if cote_prefere == "left"
+                              else "left")
+                if cote_prefere in tokens_chemin:
+                    score += 45
+                    raisons.append(f"côté {cote_prefere} (enum)")
+                elif autre_cote in tokens_chemin:
+                    score -= 45
+                    raisons.append(f"autre côté ({autre_cote})")
+            if cible_cle is not None:
+                cle = (id(fichier), go["path_id"])
+                chaine = ancetres + (go["path_id"],)
+                if cle == cible_cle:
+                    score += 45; raisons.append("objet cible")
+                elif go["path_id"] in cible_ancetres and \
+                        cle[0] == cible_cle[0]:
+                    score += 35; raisons.append("parent de la cible")
+                elif cible_cle[1] in ancetres and \
+                        cle[0] == cible_cle[0]:
+                    score += 35; raisons.append("enfant de la cible")
+                elif ancetres and cible_ancetres and \
+                        ancetres[-1] == cible_ancetres[-2:-1][0] \
+                        if len(cible_ancetres) >= 2 else False:
+                    score += 25; raisons.append("même parent")
+                else:
+                    communs_anc = len(set(chaine) &
+                                      set(cible_ancetres))
+                    if communs_anc:
+                        score += min(20, 5 * communs_anc)
+                        raisons.append("proche de la cible")
+            # Sans type exact, ne garder que des noms vraiment
+            # parlants (repli étiqueté, jamais présenté exact).
+            if not exact and score < 70:
+                continue
+            if type_ref == "GameObject" and score < 45:
+                continue
+            candidats.append({
+                "nom": nom, "chemin": chemin,
+                "fichier": fichier.get("nom") or go.get("fichier")
+                or "", "path_id": go["path_id"],
+                "index": entree.get("index"),
+                "score": score, "exact": exact, "actif": actif,
+                "raison": ", ".join(raisons),
+                "etiquette": (
+                    f"{'✅' if exact else '⚠'} {chemin}  ·  "
+                    f"{fichier.get('nom') or ''}  ·  "
+                    f"{', '.join(raisons)}")})
+        candidats.sort(key=lambda c: (-c["score"], c["chemin"].lower()))
+        # Dédoublonner même chemin/fichier, garder les meilleurs.
+        vus = set(); uniques = []
+        for cand in candidats:
+            cle = (cand["fichier"], cand["path_id"])
+            if cle in vus:
+                continue
+            vus.add(cle); uniques.append(cand)
+        resultat[ref["nom"]]["candidats"] = uniques[:30]
+        resultat[ref["nom"]]["choisi"] = uniques[0] if uniques else None
+    return resultat
+
+def _uabea_mod_ref_valeur(valeur, defaut=""):
+    """noms_scene : str ou {nom, chemin} -> (nom, chemin)."""
+    if isinstance(valeur, dict):
+        nom = str(valeur.get("nom") or defaut or "")
+        chemin = str(valeur.get("chemin") or nom)
+        return nom, chemin
+    texte = str(valeur or defaut or "")
+    return texte.rsplit("/", 1)[-1], texte
+
+def _uabea_mod_litteral_cs(champ, valeur):
+    """Valeur choisie dans l'aperçu Inspector -> littéral C# sûr."""
+    if champ.get("enum_membres"):
+        membre = str(valeur or champ.get("enum_valeur") or "")
+        membres = {m["nom"] for m in champ["enum_membres"]}
+        if membre not in membres:
+            return None
+        prefixe = champ.get("enum_parent") or ""
+        type_enum = ((prefixe + ".") if prefixe else "") \
+            + champ["enum"]
+        return f"{type_enum}.{membre}"
+    type_cs = (champ.get("type_cs") or "").strip()
+    court = type_cs.split(".")[-1]
+    if court == "bool":
+        return "true" if valeur in (True, "true", "True", 1, "1") \
+            else "false"
+    if court in ("float", "double", "decimal"):
+        try:
+            nombre = float(str(valeur).replace(",", "."))
+        except Exception:
+            return None
+        if champ.get("range"):
+            bas, haut = champ["range"]
+            nombre = min(max(nombre, bas), haut)
+        if champ.get("min") is not None:
+            nombre = max(nombre, champ["min"])
+        return repr(nombre) + ("f" if court == "float" else "")
+    if court in ("int", "long", "short", "byte", "uint", "ulong",
+                 "ushort", "sbyte"):
+        try:
+            nombre = int(float(str(valeur).replace(",", ".")))
+        except Exception:
+            return None
+        if champ.get("range"):
+            bas, haut = champ["range"]
+            nombre = int(min(max(nombre, bas), haut))
+        if champ.get("min") is not None:
+            nombre = int(max(nombre, champ["min"]))
+        return str(nombre)
+    if court == "string":
+        return '"' + _uabea_mod_echapper_cs(valeur) + '"'
+    if court == "char" and str(valeur or ""):
+        return "'" + str(valeur)[0].replace("\\", "\\\\") \
+            .replace("'", "\\'") + "'"
+    return None
+
+def _uabea_mod_transformer_source(source, classe_cs, cible_go="",
+                                  noms_scene=None, loader="melon",
+                                  valeurs_champs=None):
+    """MonoBehaviour utilisateur -> code mod DLL complet.
+
+    loader="melon" : LemonLoader/MelonLoader (Quest IL2CPP).
+    loader="bepinex" : BepInEx IL2CPP (Windows).
+
+    Le code de cola est conservé tel quel, augmenté des
+    constructeurs Il2Cpp obligatoires ; un MelonMod séparé
+    enregistre le type, crée le composant sur l'objet cible à
+    chaque scène et résout les références par nom puis par type.
+    """
+    classe = classe_cs.get("classe") or "MonScript"
+    namespace = classe_cs.get("namespace") or ""
+    noms_scene = noms_scene or {}
+    # Attributs Unity Inspector retirés pour la DLL (1.6.0,
+    # CS0616 : l'interop HeaderAttribute n'est pas un
+    # System.Attribute). L'original .cs reste intact.
+    source_dll, _attributs_retires = \
+        _uabea_retirer_attributs_inspector(
+            source.lstrip("\ufeff"))
+    propre = _uabea_cs_sans_commentaires(source_dll)
+    m = None
+    for candidat in re.finditer(
+            r"(?:public|internal|private|protected)?\s*"
+            r"(?:(?:abstract|sealed|static|partial|unsafe)\s+)*"
+            r"class\s+" + re.escape(classe) + r"\b[^{]*\{", propre):
+        m = candidat
+        break
+    if m is None:
+        raise _UabeaErreur(
+            f"classe {classe} introuvable dans le .cs pour le mod")
+    debut_corps = m.end()  # juste après l'accolade ouvrante
+    corps = propre[debut_corps:
+                   _uabea_cs_accolade(propre, m.end() - 1)]
+    ajouts = []
+    if not re.search(re.escape(classe) + r"\s*\(\s*(?:System\.)?IntPtr",
+                     corps):
+        ajouts.append(
+            f"    public {classe}(System.IntPtr ptr) : base(ptr) {{ }}")
+        ajouts.append(
+            f"    public {classe}() : base("
+            f"Il2CppInterop.Runtime.Injection.ClassInjector."
+            f"DerivedConstructorPointer<{classe}>())\n"
+            "    {\n"
+            "        Il2CppInterop.Runtime.Injection.ClassInjector."
+            "DerivedConstructorBody(this);\n"
+            "    }")
+    texte = source_dll
+    if ajouts:
+        texte = (texte[:debut_corps] + "\n"
+                 + "\n".join(ajouts) + "\n"
+                 + texte[debut_corps:])
+        # les positions après debut_corps ont bougé : recalculer m
+        propre2 = _uabea_cs_sans_commentaires(texte)
+        m = re.search(r"class\s+" + re.escape(classe) + r"\b",
+                      propre2)
+    debut_classe = m.start()
+    # remonter aux modificateurs/attributs de la déclaration
+    avant = texte[:debut_classe]
+    m_mod = re.search(
+        r"((?:\[[^\]]*\]\s*)*"
+        r"(?:public|internal|private|protected)?\s*"
+        r"(?:(?:abstract|sealed|static|partial|unsafe)\s+)*)$", avant)
+    if m_mod:
+        debut_classe = m_mod.start(1)
+    if loader == "melon" and \
+            "RegisterTypeInIl2Cpp" not in avant[-300:]:
+        texte = (texte[:debut_classe]
+                 + "[MelonLoader.RegisterTypeInIl2Cpp]\n"
+                 + texte[debut_classe:])
+    if loader == "bepinex":
+        entete = (
+            "// DLL mod générée par ColaNet (BepInEx IL2CPP) — "
+            "code utilisateur conservé, constructeurs Il2Cpp "
+            "ajoutés.\n"
+            "using System;\n"
+            "using BepInEx;\n"
+            "using BepInEx.Unity.IL2CPP;\n"
+            "using Il2CppInterop.Runtime.Injection;\n")
+    else:
+        entete = (
+            "// DLL mod générée par ColaNet (LemonLoader) — "
+            "code utilisateur conservé, constructeurs Il2Cpp "
+            "ajoutés.\n"
+            "using System;\n"
+            "using MelonLoader;\n"
+            "using Il2CppInterop.Runtime.Injection;\n")
+    refs = _uabea_mod_refs_champs(classe_cs)
+    # PAS de « using Il2Cpp; » systématique (1.5.9) : si le
+    # jeu n'expose aucun namespace Il2Cpp, Roslyn répond
+    # CS0246. Les types du jeu sont aliasés en nom complet
+    # à la compilation, quand leur namespace réel est connu.
+    # Usings de l'utilisateur remontés en tête : sinon
+    # [assembly: MelonInfo] avant son « using UnityEngine; »
+    # casse la compilation (CS1529), et après la classe aussi
+    # (CS1730). Ordre valide : usings, attribut assembly, code.
+    usings_utilisateur = []
+    def _retirer_using(m):
+        ligne = m.group(0).strip()
+        if ligne not in usings_utilisateur and \
+                ligne not in entete:
+            usings_utilisateur.append(ligne)
+        return ""
+    texte = re.sub(r"(?m)^[ \t]*using\s+[\w.]+"
+                   r"(?:\s*=\s*[\w.<>, ]+)?;[ \t]*\r?\n?",
+                   _retirer_using, texte)
+    for ligne in usings_utilisateur:
+        entete += ligne + "\n"
+    if loader == "melon":
+        entete += (f"[assembly: MelonInfo(typeof(ColaNetMods."
+                   f"{_uabea_mod_nom_sur(classe)}Mod.Plugin), "
+                   f'"{_uabea_mod_nom_sur(classe)}Mod", '
+                   '"1.0.0", "ColaNet")]\n')
+    # Marqueurs : la résolution d'alias ne scanne que le
+    # code utilisateur, jamais le Plugin généré (e.Message,
+    # System.IntPtr… ne sont pas des types du jeu).
+    texte = (entete
+             + "// === Code utilisateur (début) ===\n"
+             + texte
+             + "\n// === Code utilisateur (fin) ===\n")
+    plein_nom = (namespace + "." + classe) if namespace else classe
+    mod_nom = _uabea_mod_nom_sur(classe) + "Mod"
+    lignes_resolution = []
+    lignes_pretes = []
+    for ref in refs:
+        nom_brut, chemin_brut = _uabea_mod_ref_valeur(
+            noms_scene.get(ref["nom"]), ref["nom_scene"])
+        nom_scene = _uabea_mod_echapper_cs(nom_brut)
+        chemin_scene = _uabea_mod_echapper_cs(chemin_brut)
+        lignes_pretes.append(f"composant.{ref['nom']} != null")
+        if ref["type"] == "GameObject":
+            lignes_resolution.append(
+                f'            if (composant.{ref["nom"]} == null)\n'
+                f'                composant.{ref["nom"]} = '
+                f'ChercherObjet("{chemin_scene}", "{nom_scene}");')
+        else:
+            lignes_resolution.append(
+                f'            if (composant.{ref["nom"]} == null)\n'
+                f'                composant.{ref["nom"]} = '
+                f'Resoudre<{ref["type"]}>("{chemin_scene}", '
+                f'"{nom_scene}");')
+    resolution = "\n".join(lignes_resolution) or \
+        "            // aucune référence de scène à résoudre"
+    # Valeurs choisies dans l'aperçu Inspector Unity (enum
+    # Left/Right Hand, Range, texte…) : appliquées au runtime.
+    # Les champs [HideInInspector] restent dans le code source
+    # et leurs valeurs par défaut sont conservées telles quelles.
+    lignes_valeurs = []
+    for champ in classe_cs.get("champs") or []:
+        if not valeurs_champs or champ["nom"] not in valeurs_champs:
+            continue
+        litteral = _uabea_mod_litteral_cs(
+            champ, valeurs_champs[champ["nom"]])
+        if litteral is not None:
+            lignes_valeurs.append(
+                f"            composant.{champ['nom']} = {litteral};")
+    if lignes_valeurs:
+        resolution += "\n" + "\n".join(lignes_valeurs)
+    references_pretes = " && ".join(lignes_pretes) or "true"
+    cible_nom_brut, cible_chemin_brut = _uabea_mod_ref_valeur(
+        cible_go, classe)
+    cible = _uabea_mod_echapper_cs(cible_nom_brut)
+    cible_chemin = _uabea_mod_echapper_cs(cible_chemin_brut)
+    if loader == "bepinex":
+        guid = "fr.colanet." + mod_nom.lower()
+        plugin = f'''
+
+namespace ColaNetMods.{mod_nom}
+{{
+    [BepInPlugin("{guid}", "{mod_nom}", "1.0.0")]
+    public class Plugin : BasePlugin
+    {{
+        public override void Load()
+        {{
+            ClassInjector.RegisterTypeInIl2Cpp<{plein_nom}>();
+            ClassInjector.RegisterTypeInIl2Cpp<Installeur>();
+            AddComponent<Installeur>();
+            Log.LogInfo("[{mod_nom}] chargé, {classe} "
+                + "enregistré dans Il2Cpp");
+        }}
+    }}
+
+    public class Installeur : MonoBehaviour
+    {{
+        public Installeur(System.IntPtr ptr) : base(ptr) {{ }}
+        public Installeur() : base(
+            ClassInjector.DerivedConstructorPointer<Installeur>())
+        {{
+            ClassInjector.DerivedConstructorBody(this);
+        }}
+
+        private {plein_nom} composant;
+        private int essais;
+
+        private void Update()
+        {{
+            if ((composant == null || !ReferencesPretes()) &&
+                essais < 1800)
+                Installer();
+        }}
+
+        private bool ReferencesPretes()
+        {{
+            return composant != null && {references_pretes};
+        }}
+
+        private void Installer()
+        {{
+            essais++;
+            try
+            {{
+                GameObject cible = ChercherObjet(
+                    "{cible_chemin}", "{cible}");
+                bool cree = cible == null;
+                if (cree)
+                {{
+                    cible = new GameObject("{cible}");
+                    UnityEngine.Object.DontDestroyOnLoad(cible);
+                }}
+                if (composant == null)
+                    composant = cible.GetComponent<{plein_nom}>()
+                        ?? cible.AddComponent<{plein_nom}>();
+{resolution}
+                if (essais == 1 || cree)
+                    UnityEngine.Debug.Log("[{mod_nom}] {classe} "
+                        + "installé sur " + cible.name);
+            }}
+            catch (Exception e)
+            {{
+                if (essais == 1)
+                    UnityEngine.Debug.LogWarning("[{mod_nom}] "
+                        + "installation différée : " + e.Message);
+                composant = null;
+            }}
+        }}
+
+        private static T Resoudre<T>(string chemin, string nomObjet)
+            where T : Component
+        {{
+            GameObject objet = ChercherObjet(chemin, nomObjet);
+            if (objet != null)
+            {{
+                T trouve = objet.GetComponent<T>()
+                    ?? objet.GetComponentInChildren<T>(true);
+                if (trouve != null)
+                    return trouve;
+            }}
+            T secoursNom = null;
+            T secoursType = null;
+            foreach (T candidat in
+                     Resources.FindObjectsOfTypeAll<T>())
+            {{
+                if (candidat == null ||
+                    !candidat.gameObject.scene.IsValid())
+                    continue;
+                if (CheminTransform(candidat.transform) == chemin)
+                    return candidat;
+                if (secoursNom == null &&
+                    candidat.gameObject.name == nomObjet &&
+                    candidat.gameObject.activeInHierarchy)
+                    secoursNom = candidat;
+                if (secoursType == null &&
+                    candidat.gameObject.activeInHierarchy)
+                    secoursType = candidat;
+            }}
+            return secoursNom ?? secoursType;
+        }}
+
+        private static string CheminTransform(Transform t)
+        {{
+            string chemin = t.name;
+            while (t.parent != null)
+            {{
+                t = t.parent;
+                chemin = t.name + "/" + chemin;
+            }}
+            return chemin;
+        }}
+
+        private static GameObject ChercherObjet(string chemin,
+                                                string nom)
+        {{
+            if (!string.IsNullOrEmpty(chemin))
+            {{
+                GameObject parChemin =
+                    GameObject.Find("/" + chemin)
+                    ?? GameObject.Find(chemin);
+                if (parChemin != null)
+                    return parChemin;
+            }}
+            if (!string.IsNullOrEmpty(nom))
+            {{
+                GameObject parNom = GameObject.Find(nom);
+                if (parNom != null)
+                    return parNom;
+            }}
+            GameObject secoursNom = null;
+            foreach (GameObject objet in
+                     Resources.FindObjectsOfTypeAll<GameObject>())
+            {{
+                if (objet == null || !objet.scene.IsValid())
+                    continue;
+                string cheminObjet = CheminTransform(objet.transform);
+                if (cheminObjet == chemin)
+                    return objet;
+                if (secoursNom == null && objet.name == nom &&
+                    objet.activeInHierarchy)
+                    secoursNom = objet;
+            }}
+            return secoursNom;
+        }}
+    }}
+}}
+'''
+        return texte + plugin
+    plugin = f'''
+
+namespace ColaNetMods.{mod_nom}
+{{
+    public class Plugin : MelonMod
+    {{
+        private {plein_nom} composant;
+        private int essais;
+
+        public override void OnInitializeMelon()
+        {{
+            ClassInjector.RegisterTypeInIl2Cpp<{plein_nom}>();
+            MelonLogger.Msg("[{mod_nom}] chargé, "
+                + "{classe} enregistré dans Il2Cpp");
+        }}
+
+        public override void OnSceneWasLoaded(int buildIndex,
+                                              string sceneName)
+        {{
+            composant = null;
+            essais = 0;
+            MelonLogger.Msg("[{mod_nom}] scène : " + sceneName);
+            Installer();
+        }}
+
+        public override void OnUpdate()
+        {{
+            // Les objets du jeu peuvent apparaître après le
+            // chargement de la scène : réessayer un moment.
+            if ((composant == null || !ReferencesPretes()) && essais < 1800)
+                Installer();
+        }}
+
+        private bool ReferencesPretes()
+        {{
+            return composant != null && {references_pretes};
+        }}
+
+        private void Installer()
+        {{
+            essais++;
+            try
+            {{
+                GameObject cible = ChercherObjet(
+                    "{cible_chemin}", "{cible}");
+                bool cree = cible == null;
+                if (cree)
+                {{
+                    cible = new GameObject("{cible}");
+                    UnityEngine.Object.DontDestroyOnLoad(cible);
+                }}
+                if (composant == null)
+                    composant = cible.GetComponent<{plein_nom}>()
+                        ?? cible.AddComponent<{plein_nom}>();
+{resolution}
+                if (essais == 1 || cree)
+                    MelonLogger.Msg("[{mod_nom}] {classe} installé "
+                        + "sur " + cible.name);
+            }}
+            catch (Exception e)
+            {{
+                if (essais == 1)
+                    MelonLogger.Warning("[{mod_nom}] installation "
+                        + "différée : " + e.Message);
+                composant = null;
+            }}
+        }}
+
+        private static T Resoudre<T>(string chemin, string nomObjet)
+            where T : Component
+        {{
+            GameObject objet = ChercherObjet(chemin, nomObjet);
+            if (objet != null)
+            {{
+                T trouve = objet.GetComponent<T>()
+                    ?? objet.GetComponentInChildren<T>(true);
+                if (trouve != null)
+                    return trouve;
+            }}
+            T secoursNom = null;
+            T secoursType = null;
+            foreach (T candidat in
+                     Resources.FindObjectsOfTypeAll<T>())
+            {{
+                if (candidat == null ||
+                    !candidat.gameObject.scene.IsValid())
+                    continue;
+                if (CheminTransform(candidat.transform) == chemin)
+                    return candidat;
+                if (secoursNom == null &&
+                    candidat.gameObject.name == nomObjet &&
+                    candidat.gameObject.activeInHierarchy)
+                    secoursNom = candidat;
+                if (secoursType == null &&
+                    candidat.gameObject.activeInHierarchy)
+                    secoursType = candidat;
+            }}
+            return secoursNom ?? secoursType;
+        }}
+
+        private static string CheminTransform(Transform t)
+        {{
+            string chemin = t.name;
+            while (t.parent != null)
+            {{
+                t = t.parent;
+                chemin = t.name + "/" + chemin;
+            }}
+            return chemin;
+        }}
+
+        private static GameObject ChercherObjet(string chemin,
+                                                string nom)
+        {{
+            if (!string.IsNullOrEmpty(chemin))
+            {{
+                GameObject parChemin =
+                    GameObject.Find("/" + chemin)
+                    ?? GameObject.Find(chemin);
+                if (parChemin != null)
+                    return parChemin;
+            }}
+            if (!string.IsNullOrEmpty(nom))
+            {{
+                GameObject parNom = GameObject.Find(nom);
+                if (parNom != null)
+                    return parNom;
+            }}
+            GameObject secoursNom = null;
+            foreach (GameObject objet in
+                     Resources.FindObjectsOfTypeAll<GameObject>())
+            {{
+                if (objet == null || !objet.scene.IsValid())
+                    continue;
+                string cheminObjet = CheminTransform(objet.transform);
+                if (cheminObjet == chemin)
+                    return objet;
+                if (secoursNom == null && objet.name == nom &&
+                    objet.activeInHierarchy)
+                    secoursNom = objet;
+            }}
+            return secoursNom;
+        }}
+    }}
+}}
+'''
+    return texte + plugin
+
+
+def _uabea_version_unity_modele(modele, structure=None):
+    """Version Unity du fichier ouvert (ex. 2022.3.41f1), ou ''."""
+    versions = []
+    for sf in (modele or {}).get("serialized") or []:
+        if isinstance(sf, dict) and sf.get("unity_version"):
+            versions.append(str(sf["unity_version"]))
+    for objet in (modele or {}).get("objets") or []:
+        sf = objet.get("sf") or {}
+        if sf.get("unity_version"):
+            versions.append(str(sf["unity_version"]))
+            break
+    if (structure or {}).get("unity_version"):
+        versions.append(str(structure["unity_version"]))
+    for version in versions:
+        if re.match(r"^\d{4}\.\d+\.\d+", version):
+            return version
+    return versions[0] if versions else ""
+
+def _uabea_extraire_membre_zip(archive, info, destination,
+                               limite):
+    if info.file_size > limite:
+        raise _UabeaErreur(
+            f"APK : {info.filename} trop gros "
+            f"({info.file_size // (1024 * 1024)} Mo), abandon")
+    os.makedirs(os.path.dirname(destination), exist_ok=True)
+    tmp = destination + ".tmp"
+    total = 0
+    with archive.open(info) as source_f, open(tmp, "wb") as dest_f:
+        while True:
+            morceau = source_f.read(1024 * 256)
+            if not morceau:
+                break
+            total += len(morceau)
+            if total > limite:
+                dest_f.close()
+                os.remove(tmp)
+                raise _UabeaErreur(
+                    f"APK : {info.filename} dépasse la limite, "
+                    "abandon")
+            dest_f.write(morceau)
+    os.replace(tmp, destination)
+    return destination
+
+def _uabea_il2cpp_dans_zip(chemin_zip):
+    """Membres IL2CPP d'un APK : {metadata, binaire, abi} infos zip."""
+    try:
+        with zipfile.ZipFile(chemin_zip) as archive:
+            infos = [i for i in archive.infolist()
+                     if not i.is_dir()]
+    except Exception:
+        return {}
+    def nom(info):
+        return info.filename.replace("\\", "/").lower()
+    metadata = None
+    for info in infos:
+        if nom(info) == ("assets/bin/data/managed/metadata/"
+                         "global-metadata.dat"):
+            metadata = info
+            break
+    if metadata is None:
+        for info in infos:
+            if nom(info).endswith("/global-metadata.dat") or \
+                    nom(info) == "global-metadata.dat":
+                metadata = info
+                break
+    binaire = None
+    abi = ""
+    for candidat_abi in ("arm64-v8a", "armeabi-v7a",
+                         "x86_64", "x86"):
+        for info in infos:
+            if nom(info) == f"lib/{candidat_abi}/libil2cpp.so":
+                binaire = info
+                abi = candidat_abi
+                break
+        if binaire:
+            break
+    if binaire is None:
+        for info in infos:
+            if nom(info).endswith("/libil2cpp.so"):
+                binaire = info
+                abi = "inconnue"
+                break
+    return {"metadata_info": metadata, "binaire_info": binaire,
+            "abi": abi,
+            "imbriques": [i for i in infos
+                          if nom(i).endswith(
+                              (".apk", ".apks", ".xapk", ".apkm"))]}
+
+def _uabea_extraire_il2cpp_apk(chemin_apk, dossier_travail,
+                               progress=None, _profondeur=0):
+    """Extrait metadata + libil2cpp.so d'un APK/split/bundle, borné.
+
+    Ne décompresse que les deux fichiers utiles. Un split APK
+    qui ne contient que la lib et un APK de base qui ne contient
+    que le metadata se combinent ensuite avec le dossier
+    décompilé par l'appelant.
+    """
+    resultat = {"metadata": "", "binaire": "", "abi": "",
+                "apk": chemin_apk}
+    if not chemin_apk or not os.path.isfile(chemin_apk):
+        return resultat
+    if os.path.getsize(chemin_apk) > 8 * 1024 * 1024 * 1024:
+        raise _UabeaErreur("APK trop gros (> 8 Go), abandon")
+    trouves = _uabea_il2cpp_dans_zip(chemin_apk)
+    if not trouves:
+        raise _UabeaErreur(
+            "APK illisible (pas un zip/APK valide) : "
+            + os.path.basename(chemin_apk))
+    os.makedirs(dossier_travail, exist_ok=True)
+    with zipfile.ZipFile(chemin_apk) as archive:
+        if trouves.get("metadata_info") is not None:
+            resultat["metadata"] = _uabea_extraire_membre_zip(
+                archive, trouves["metadata_info"],
+                os.path.join(dossier_travail, "global-metadata.dat"),
+                512 * 1024 * 1024)
+            if progress:
+                progress("✅ global-metadata.dat extrait de l'APK")
+        if trouves.get("binaire_info") is not None:
+            resultat["abi"] = trouves.get("abi") or ""
+            resultat["binaire"] = _uabea_extraire_membre_zip(
+                archive, trouves["binaire_info"],
+                os.path.join(dossier_travail, "libil2cpp.so"),
+                2 * 1024 * 1024 * 1024)
+            if progress:
+                progress("✅ libil2cpp.so extrait de l'APK "
+                         f"({resultat['abi'] or 'ABI ?'})")
+    # Bundle .apkm/.xapk : APK imbriqués, un niveau, borné.
+    if _profondeur == 0 and (not resultat["metadata"] or
+                             not resultat["binaire"]):
+        imbriques = (trouves.get("imbriques") or [])[:12]
+        total = 0
+        for index, info in enumerate(imbriques):
+            if info.file_size > 3 * 1024 * 1024 * 1024:
+                continue
+            total += info.file_size
+            if total > 6 * 1024 * 1024 * 1024:
+                break
+            if progress:
+                progress("⏳ APK imbriqué dans le bundle : "
+                         + os.path.basename(info.filename))
+            chemin_imbrique = os.path.join(
+                dossier_travail, f"imbrique-{index}.apk")
+            with zipfile.ZipFile(chemin_apk) as archive:
+                _uabea_extraire_membre_zip(
+                    archive, info, chemin_imbrique,
+                    3 * 1024 * 1024 * 1024)
+            sous = _uabea_extraire_il2cpp_apk(
+                chemin_imbrique,
+                os.path.join(dossier_travail, f"imbrique-{index}"),
+                progress=progress, _profondeur=1)
+            if sous.get("metadata") and not resultat["metadata"]:
+                resultat["metadata"] = sous["metadata"]
+            if sous.get("binaire") and not resultat["binaire"]:
+                resultat["binaire"] = sous["binaire"]
+                resultat["abi"] = sous.get("abi") or ""
+            if resultat["metadata"] and resultat["binaire"]:
+                break
+    return resultat
+
+def _uabea_il2cpp_entrees(modele, structure, chemin_apk="",
+                          dossier_travail=None, progress=None):
+    """Metadata + binaire IL2CPP : dossier, APK choisi, APK voisin.
+
+    Combine les sources (split = lib seule, base/dossier =
+    metadata seul). Retourne aussi les manquants explicites.
+    """
+    def noter(message):
+        if progress:
+            progress(message)
+    structure = structure or {}
+    cibles = _uabea_il2cpp_candidats_dossier(
+        [(modele or {}).get("chemin") or ""]
+        + list(structure.get("racines") or []))
+    metadata = cibles.get("metadata") or ""
+    if not metadata:
+        for candidat in structure.get("metadata") or []:
+            if os.path.isfile(candidat):
+                metadata = candidat
+                break
+    binaire = cibles.get("binaire") or ""
+    if not binaire and os.path.isfile(
+            structure.get("binaire_il2cpp") or ""):
+        binaire = structure["binaire_il2cpp"]
+    racine = cibles.get("racine") or ""
+    source = "dossier du jeu" if (metadata or binaire) else ""
+    apk_utilise = ""
+    dossier_travail = dossier_travail or tempfile.mkdtemp(
+        prefix="colanet_il2cpp_")
+    if chemin_apk:
+        noter("⏳ APK choisi : extraction metadata + "
+              "libil2cpp.so (bornée)…")
+        extrait = _uabea_extraire_il2cpp_apk(
+            chemin_apk, os.path.join(dossier_travail, "apk"),
+            progress=noter)
+        apk_utilise = chemin_apk
+        if extrait.get("metadata"):
+            metadata = extrait["metadata"]
+        if extrait.get("binaire"):
+            binaire = extrait["binaire"]
+        source = "APK choisi + dossier" if source else "APK choisi"
+    if not binaire:
+        # APK original voisin du dossier décompilé, borné :
+        # on ne lit que les sommaires zip, extraction ensuite.
+        candidats_apk = []
+        for ancetre in _uabea_ancetres_chemin(
+                (modele or {}).get("chemin") or "", maxi=5):
+            try:
+                noms = os.listdir(ancetre)[:300]
+            except OSError:
+                continue
+            for nom in noms:
+                if nom.lower().endswith(
+                        (".apk", ".apkm", ".xapk")):
+                    chemin = os.path.join(ancetre, nom)
+                    if os.path.isfile(chemin) and \
+                            chemin not in candidats_apk:
+                        candidats_apk.append(chemin)
+            if len(candidats_apk) >= 20:
+                break
+        avec_lib = []
+        for candidat in candidats_apk[:20]:
+            if os.path.getsize(candidat) > \
+                    8 * 1024 * 1024 * 1024:
+                continue
+            trouves = _uabea_il2cpp_dans_zip(candidat)
+            if trouves.get("binaire_info") is not None or \
+                    trouves.get("imbriques"):
+                avec_lib.append(candidat)
+        if len(avec_lib) > 1:
+            noter(f"⚠ {len(avec_lib)} APK voisins avec "
+                  "libil2cpp.so : ColaNet ne devine pas lequel "
+                  "est ton jeu, choisis le bon APK dans le "
+                  "dialogue.")
+        for candidat in avec_lib[:1] if len(avec_lib) == 1 else []:
+            noter("🔎 APK voisin trouvé avec libil2cpp.so : "
+                  + os.path.basename(candidat))
+            extrait = _uabea_extraire_il2cpp_apk(
+                candidat, os.path.join(dossier_travail, "apk-voisin"),
+                progress=noter)
+            if extrait.get("binaire"):
+                binaire = extrait["binaire"]
+                apk_utilise = candidat
+                if extrait.get("metadata") and not metadata:
+                    metadata = extrait["metadata"]
+                source = "APK voisin + dossier"
+                break
+    manquantes = []
+    if not metadata:
+        manquantes.append("global-metadata.dat")
+    if not binaire:
+        manquantes.append("libil2cpp.so")
+    return {"metadata": metadata, "binaire": binaire,
+            "racine": racine, "source": source,
+            "apk": apk_utilise, "manquantes": manquantes,
+            "unity_version": _uabea_version_unity_modele(
+                modele, structure)}
+
+def _uabea_hash_fichier(chemin):
+    empreinte = hashlib.sha256()
+    with open(chemin, "rb") as f:
+        while True:
+            morceau = f.read(1024 * 1024)
+            if not morceau:
+                break
+            empreinte.update(morceau)
+    return empreinte.hexdigest()
+
+def _uabea_dlls_dossier(dossier, recursif=True, maxi=600):
+    resultat = []
+    if not dossier or not os.path.isdir(dossier):
+        return resultat
+    if recursif:
+        for racine, _sous, fichiers in os.walk(dossier):
+            for nom in fichiers:
+                if nom.lower().endswith(".dll"):
+                    resultat.append(os.path.join(racine, nom))
+                    if len(resultat) >= maxi:
+                        return sorted(resultat)
+    else:
+        for nom in _uabea_listdir_borne(dossier, maxi):
+            if nom.lower().endswith(".dll"):
+                resultat.append(os.path.join(dossier, nom))
+    return sorted(resultat)
+
+def _uabea_metadata_info(chemin):
+    """En-tête global-metadata.dat : magie, version, état.
+
+    Format IL2CPP : uint32 sanity 0xFAB11BAF (little-endian,
+    octets AF 1B B1 FA) puis int32 version. Toute autre
+    magie = fichier chiffré/obfusqué (ou mauvais fichier) :
+    la valeur derrière n'est pas une version.
+    """
+    info = {"magie": None, "version": None, "lisible": False,
+            "chiffre": False, "libelle": "metadata illisible"}
+    try:
+        with open(chemin, "rb") as f:
+            tete = f.read(16)
+    except OSError:
+        return info
+    if len(tete) < 8:
+        return info
+    magie, version = struct.unpack("<Ii", tete[:8])
+    info["magie"] = magie
+    if magie == 0xFAB11BAF:
+        info["version"] = version
+        info["lisible"] = 16 <= version <= 45
+        info["libelle"] = f"metadata v{version}"
+        if not info["lisible"]:
+            info["libelle"] += " (version inconnue)"
+    else:
+        info["chiffre"] = True
+        info["libelle"] = (f"metadata chiffré/obfusqué "
+                           f"(magie {magie:#010x}, attendue "
+                           "0xfab11baf)")
+    return info
+
+def _uabea_metadata_version(chemin):
+    """Version IL2CPP ou libellé chiffré, pour les diagnostics."""
+    info = _uabea_metadata_info(chemin)
+    if info["version"] is not None:
+        return str(info["version"])
+    return info["libelle"]
+
+def _uabea_preparer_config_il2cppdumper(exe, progress=None):
+    """config.json non interactif à côté d'Il2CppDumper.
+
+    RequireAnyKey=false évite le « Press any key » qui
+    plantait en stdin redirigé ; GenerateDummyDll=true,
+    GenerateScript/GenerateStruct=false. Fusionné avec la
+    config existante si lisible, écrit dans le dossier de
+    l'outil (base directory lue par Dumper).
+    """
+    dossier = os.path.dirname(os.path.abspath(exe))
+    chemin = os.path.join(dossier, "config.json")
+    config = {}
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            charge = json.load(f)
+        if isinstance(charge, dict):
+            config = charge
+    except (OSError, ValueError):
+        config = {}
+    config.update({
+        "DumpMethod": True, "DumpField": True,
+        "DumpProperty": True, "DumpAttribute": True,
+        "DumpFieldOffset": True, "DumpMethodOffset": True,
+        "DumpTypeDefIndex": True,
+        "GenerateDummyDll": True, "GenerateScript": False,
+        "GenerateStruct": False, "DummyDllAddToken": True,
+        "RequireAnyKey": False,
+    })
+    try:
+        with open(chemin, "w", encoding="utf-8") as f:
+            json.dump(config, f, indent=2)
+    except OSError as e:
+        if progress:
+            progress(f"⚠ config Il2CppDumper non écrite : {e}")
+        return ""
+    if progress:
+        progress("✅ Il2CppDumper : config non interactive "
+                 "(RequireAnyKey=false, DummyDll)")
+    return chemin
+
+def _uabea_generer_interop_il2cpp(modele, structure,
+                                  chemin_apk="", progress=None,
+                                  outils_override=None,
+                                  executeur=None):
+    """Dummy DLLs -> Il2CppInterop, plusieurs moteurs en repli.
+
+    Unity 6 (6000.x, ex. 6000.0.43f1) : Cpp2IL
+    pre-release.21 + Il2CppInterop CLI 1.5.1 d'abord (couple
+    MelonLoader 0.7.x), puis CLI historique 1.4.6-ci.545
+    (runtime LemonLoader), puis Cpp2IL pre-release.18, puis
+    Il2CppDumper 6.7.46. Chaque moteur tourne sous son nom
+    d'origine, cwd = son dossier, environnement .NET isolé
+    (voir _uabea_executer_outil) ; sorties complètes au
+    journal. Retourne {dossier, refs, entrees, outils,
+    diagnostic} ou {besoin_apk: True, ...}.
+    """
+    journal = []
+    def noter(message):
+        journal.append(message)
+        if progress:
+            progress(message)
+    outils_override = outils_override or {}
+    executeur = executeur or _uabea_executer_outil
+    with tempfile.TemporaryDirectory(
+            prefix="colanet_interop_") as travail:
+        entrees = _uabea_il2cpp_entrees(
+            modele, structure, chemin_apk=chemin_apk,
+            dossier_travail=travail, progress=noter)
+        if entrees["manquantes"]:
+            noter("⚠ Il manque " + " + ".join(entrees["manquantes"])
+                  + " : choisis l'APK original (ou le split "
+                  "arm64) dans le dialogue, puis reclique "
+                  "« Mettre en DLL ».")
+            return {"besoin_apk": True,
+                    "manquantes": entrees["manquantes"],
+                    "entrees": entrees,
+                    "diagnostic": "\n".join(journal)}
+        meta_info = _uabea_metadata_info(entrees["metadata"])
+        version_meta = (str(meta_info["version"])
+                        if meta_info["version"] is not None
+                        else meta_info["libelle"])
+        noter(f"✅ Entrées IL2CPP ({entrees['source']}) : "
+              "global-metadata.dat + "
+              + os.path.basename(entrees["binaire"])
+              + (f" · Unity {entrees['unity_version']}"
+                 if entrees["unity_version"] else "")
+              + f" · {meta_info['libelle']}"
+              + f" · metadata {os.path.getsize(entrees['metadata'])} o"
+              + f" · binaire {os.path.getsize(entrees['binaire'])} o")
+        if os.name != "nt" and not outils_override:
+            raise _UabeaErreur(
+                "⛔ Génération interop + compilation DLL : "
+                "outils Windows requis (Cpp2IL/.NET/Roslyn). "
+                "Sur ce système, ColaNet s'arrête avant "
+                "modification.")
+        noter("⏳ Empreinte du jeu pour le cache d'interop…")
+        cle = hashlib.sha256((
+            _uabea_hash_fichier(entrees["metadata"])
+            + _uabea_hash_fichier(entrees["binaire"])
+            + entrees["unity_version"]
+            + "multi-moteurs-1.5.7-args-exacts").encode()).hexdigest()
+        dossier_cache = os.path.join(
+            _uabea_dossier_outils_cs(), "interop", cle[:24])
+        marqueur = os.path.join(dossier_cache, ".colanet.json")
+        refs_cache = _uabea_dlls_dossier(dossier_cache)
+        noms_cache = {os.path.basename(r).lower()
+                      for r in refs_cache}
+        if os.path.isfile(marqueur) and len(refs_cache) >= 5 and \
+                any(n.startswith("unityengine") for n in noms_cache):
+            outils_cache = {}
+            try:
+                with open(marqueur, encoding="utf-8") as f:
+                    outils_cache = json.load(f).get("outils") or {}
+            except (OSError, ValueError):
+                pass
+            noter(f"✅ Assemblies d'interop en cache "
+                  f"({len(refs_cache)} DLL, aucun rescan)")
+            return {"dossier": dossier_cache, "refs": refs_cache,
+                    "entrees": entrees, "cache": True,
+                    "outils": outils_cache,
+                    "diagnostic": "\n".join(journal)}
+        def outil(identifiant):
+            if identifiant in outils_override:
+                return outils_override[identifiant]
+            return _uabea_telecharger_outil_cs(
+                _uabea_outil_cs(identifiant), noter)
+        _uabea_preparer_permissions_outils(
+            _uabea_dossier_outils_cs(), noter)
+        dotnet = outil("dotnet_runtime")
+        _uabea_prefixe_outil(dotnet, "Runtime .NET portable",
+                             executeur=executeur, progress=noter)
+        unity6 = (entrees["unity_version"] or "").startswith("6000")
+        # (moteur dummy, CLI interop) dans l'ordre d'essai.
+        if unity6:
+            essais = [("cpp2il21", "il2cppinterop_cli151"),
+                      ("cpp2il21", "il2cppinterop_cli"),
+                      ("cpp2il", "il2cppinterop_cli"),
+                      ("il2cppdumper", "il2cppinterop_cli151"),
+                      ("il2cppdumper_dll", "il2cppinterop_cli151"),
+                      ("il2cppdumper_dll", "il2cppinterop_cli")]
+        else:
+            essais = [("cpp2il", "il2cppinterop_cli"),
+                      ("cpp2il21", "il2cppinterop_cli151"),
+                      ("il2cppdumper", "il2cppinterop_cli"),
+                      ("il2cppdumper_dll", "il2cppinterop_cli")]
+        noms_outils = {
+            "cpp2il21": "Cpp2IL 2022.1.0-pre-release.21",
+            "cpp2il": "Cpp2IL 2022.1.0-pre-release.18",
+            "il2cppdumper": "Il2CppDumper 6.7.46",
+            "il2cppdumper_dll": "Il2CppDumper DLL net6 6.7.46",
+            "il2cppinterop_cli151": "Il2CppInterop CLI 1.5.1",
+            "il2cppinterop_cli": "Il2CppInterop CLI 1.4.6-ci.545",
+        }
+        dummy_par_moteur = {}
+        echecs = []
+        for moteur_id, cli_id in essais:
+            if moteur_id not in dummy_par_moteur:
+                dummy = os.path.join(travail, "dummy-" + moteur_id)
+                os.makedirs(dummy, exist_ok=True)
+                try:
+                    exe = outil(moteur_id)
+                except Exception as e:
+                    echecs.append(f"{noms_outils[moteur_id]} : "
+                                  f"téléchargement impossible : {e}")
+                    noter("⚠ " + echecs[-1] + " — moteur suivant…")
+                    dummy_par_moteur[moteur_id] = None
+                    continue
+                noter(f"⏳ {noms_outils[moteur_id]} : génération "
+                      "des dummy DLLs depuis metadata + "
+                      "libil2cpp.so (peut prendre des minutes)…")
+                if moteur_id in ("il2cppdumper", "il2cppdumper_dll"):
+                    commandes = [[entrees["binaire"],
+                                  entrees["metadata"], dummy]]
+                elif entrees["unity_version"]:
+                    commandes = [[
+                        "--force-binary-path=" + entrees["binaire"],
+                        "--force-metadata-path=" + entrees["metadata"],
+                        "--force-unity-version="
+                        + entrees["unity_version"],
+                        "--output-as", "dummydll",
+                        "--output-to", dummy]]
+                    if entrees.get("apk"):
+                        commandes.append(
+                            ["--game-path=" + entrees["apk"],
+                             "--output-as", "dummydll",
+                             "--output-to", dummy])
+                    elif entrees.get("racine"):
+                        commandes.append(
+                            ["--game-path=" + entrees["racine"],
+                             "--output-as", "dummydll",
+                             "--output-to", dummy])
+                elif entrees.get("apk") or entrees.get("racine"):
+                    commandes = [[
+                        "--game-path="
+                        + (entrees.get("apk") or entrees["racine"]),
+                        "--output-as", "dummydll",
+                        "--output-to", dummy]]
+                else:
+                    commandes = []
+                    echecs.append(
+                        f"{noms_outils[moteur_id]} : version Unity "
+                        "inconnue et aucun APK/racine")
+                if moteur_id in ("il2cppdumper",
+                                 "il2cppdumper_dll"):
+                    _uabea_preparer_config_il2cppdumper(
+                        exe, progress=noter)
+                try:
+                    prefixe = _uabea_prefixe_outil(
+                        exe, noms_outils[moteur_id],
+                        dotnet=dotnet, executeur=executeur,
+                        progress=noter)
+                except Exception as e:
+                    echecs.append(str(e))
+                    noter("⚠ " + str(e).splitlines()[0]
+                          + " — moteur suivant…")
+                    dummy_par_moteur[moteur_id] = None
+                    continue
+                dossier_dummy = None
+                for arguments in commandes:
+                    commande = prefixe + list(arguments)
+                    # cwd = dossier de l'outil : l'apphost .NET
+                    # single-file résout son chemin et ses
+                    # plugins depuis là, pas depuis un temp.
+                    code, sortie = executeur(
+                        commande, os.path.dirname(exe),
+                        timeout=1200)
+                    journal.append(
+                        f"--- {noms_outils[moteur_id]} "
+                        f"(code {code}) ---\n"
+                        + (sortie or "(aucune sortie)"))
+                    dlls = _uabea_dlls_dossier(dummy)
+                    if code == 0 and len(dlls) >= 3:
+                        dossiers = {}
+                        for dll in dlls:
+                            dossiers.setdefault(
+                                os.path.dirname(dll), []).append(dll)
+                        dossier_dummy = max(
+                            dossiers, key=lambda d: len(dossiers[d]))
+                        noter(f"✅ {noms_outils[moteur_id]} : "
+                              f"{len(dlls)} dummy DLLs")
+                        break
+                    echecs.append(
+                        f"{noms_outils[moteur_id]} : code {code}, "
+                        f"{len(dlls)} dummy DLL — "
+                        + (sortie.splitlines()[-1]
+                           if sortie else "aucune sortie"))
+                    noter("⚠ " + echecs[-1])
+                dummy_par_moteur[moteur_id] = dossier_dummy
+            dossier_dummy = dummy_par_moteur[moteur_id]
+            if not dossier_dummy:
+                continue
+            interop_tmp = os.path.join(
+                travail, f"interop-{moteur_id}-{cli_id}")
+            os.makedirs(interop_tmp, exist_ok=True)
+            try:
+                cli = outil(cli_id)
+            except Exception as e:
+                echecs.append(f"{noms_outils[cli_id]} : "
+                              f"téléchargement impossible : {e}")
+                noter("⚠ " + echecs[-1] + " — essai suivant…")
+                continue
+            noter(f"⏳ {noms_outils[cli_id]} : génération des "
+                  "assemblies d'interop (proxy)…")
+            try:
+                prefixe_cli = _uabea_prefixe_outil(
+                    cli, noms_outils[cli_id], dotnet=dotnet,
+                    executeur=executeur, progress=noter)
+            except Exception as e:
+                echecs.append(str(e))
+                noter("⚠ " + str(e).splitlines()[0]
+                      + " — essai suivant…")
+                continue
+            commande = prefixe_cli + ["generate",
+                        "--input", dossier_dummy,
+                        "--output", interop_tmp,
+                        "--game-assembly", entrees["binaire"]]
+            code, sortie = executeur(commande, travail,
+                                     timeout=1200)
+            journal.append(
+                f"--- {noms_outils[cli_id]} (code {code}) ---\n"
+                + (sortie or "(aucune sortie)"))
+            refs = _uabea_dlls_dossier(interop_tmp)
+            noms = {os.path.basename(r).lower() for r in refs}
+            if code != 0 or len(refs) < 5 or not any(
+                    n.startswith("unityengine") for n in noms):
+                echecs.append(
+                    f"{noms_outils[cli_id]} sur "
+                    f"{noms_outils[moteur_id]} : code {code}, "
+                    f"{len(refs)} assembly")
+                noter("⚠ " + echecs[-1] + " — essai suivant…")
+                continue
+            noter(f"✅ Interop générée : {len(refs)} assemblies "
+                  f"({noms_outils[moteur_id]} + "
+                  f"{noms_outils[cli_id]})")
+            outils_utilises = {
+                "moteur_dummy": noms_outils[moteur_id],
+                "il2cppinterop_cli": noms_outils[cli_id],
+                "il2cppinterop_runtime": "1.4.6-ci.545",
+                "melonloader_ref": "0.6.5",
+                "roslyn": "3.11.0",
+            }
+            os.makedirs(os.path.dirname(dossier_cache),
+                        exist_ok=True)
+            cache_tmp = dossier_cache + ".tmp-" + str(os.getpid())
+            if os.path.isdir(cache_tmp):
+                shutil.rmtree(cache_tmp, ignore_errors=True)
+            shutil.copytree(interop_tmp, cache_tmp)
+            with open(os.path.join(cache_tmp, ".colanet.json"),
+                      "w", encoding="utf-8") as f:
+                json.dump({"unity": entrees["unity_version"],
+                           "metadata": version_meta,
+                           "outils": outils_utilises,
+                           "dlls": len(refs)}, f)
+            if os.path.isdir(dossier_cache):
+                shutil.rmtree(dossier_cache, ignore_errors=True)
+            os.replace(cache_tmp, dossier_cache)
+            refs = _uabea_dlls_dossier(dossier_cache)
+            return {"dossier": dossier_cache, "refs": refs,
+                    "entrees": entrees, "cache": False,
+                    "outils": outils_utilises,
+                    "diagnostic": "\n".join(journal)}
+        cause = ""
+        if meta_info["chiffre"]:
+            cause = ("\n🔐 Le global-metadata.dat de ce jeu "
+                     "est chiffré/obfusqué (magie "
+                     f"{meta_info['magie']:#010x} au lieu de "
+                     "0xfab11baf) : Cpp2IL/Il2CppDumper ne "
+                     "peuvent pas le lire tel quel. Essaie "
+                     "l'APK original non modifié du jeu, ou "
+                     "un autre fan game au metadata lisible.")
+        raise _UabeaErreur(
+            "⛔ Aucun moteur n'a généré l'interop pour Unity "
+            + (entrees["unity_version"] or "?")
+            + f" ({meta_info['libelle']})." + cause
+            + " Essais :\n- "
+            + "\n- ".join(echecs)
+            + "\nSorties complètes des outils :\n"
+            + "\n".join(journal))
+
+
+def _uabea_identite_ref(chemin):
+    """Identité d'assembly (nom metadata) ou nom de fichier."""
+    try:
+        nom = (_DotNetAssembly(chemin).identite_assembly()
+               or {}).get("nom") or ""
+    except Exception:
+        nom = ""
+    return (nom or os.path.splitext(
+        os.path.basename(chemin))[0]).strip().lower()
+
+def _uabea_ref_systeme_interop(identite):
+    """Assembly système d'interop à écarter (doublon .NET 6).
+
+    Modèle MelonLoader/LemonLoader réel (1.5.9) : les
+    assemblies d'interop Il2Cppmscorlib / Il2CppSystem.*
+    DOIVENT être référencées — UnityEngine.CoreModule et
+    les types du jeu héritent de Il2CppSystem.Object, et
+    sans elles Roslyn répond CS0012 « type Object défini
+    dans Il2Cppmscorlib non référencée » (erreur 1.5.8 de
+    cola). Leurs types sont Il2CppSystem.*, pas System.* :
+    aucun doublon avec le ref-pack .NET 6. Seules les
+    assemblies système NON préfixées (mscorlib, System.*,
+    netstandard… dummy du jeu) doublonnent System.Object/
+    Void/String du ref-pack et sont écartées.
+    """
+    n = identite.lower()
+    if n.startswith("il2cpp"):
+        return False
+    return (n in ("mscorlib", "netstandard", "system",
+                  "windowsbase", "presentationcore",
+                  "presentationframework")
+            or n.startswith(("system.", "microsoft.",
+                             "mono.", "windows.")))
+
+def _uabea_dedupe_refs(refs):
+    """Déduplique par identité d'assembly, 1re occurrence gagne.
+
+    L'ordre d'entrée est la priorité : loader, ref-pack
+    .NET 6, puis interop du jeu. Deux DLL de même identité
+    (ex. UnityEngine.CoreModule en double, System.Runtime
+    interop + ref-pack) = CS0433/CS1703 chez Roslyn.
+    """
+    vues = set()
+    resultat = []
+    for chemin in refs or []:
+        if not chemin or not os.path.isfile(chemin):
+            continue
+        cle = _uabea_identite_ref(chemin)
+        if cle in vues:
+            continue
+        vues.add(cle)
+        resultat.append(chemin)
+    return resultat
+
+def _uabea_refs_compilation_mod(refs_interop, refs_loader,
+                               refs_net6):
+    """Jeux de références à essayer, du plus propre au plus large.
+
+    Règles 1.5.8/1.5.9 : références .NET 6 toujours
+    présentes, et interop Il2Cppmscorlib/Il2CppSystem.*
+    incluse (modèle MelonLoader réel) ; seuls les doublons
+    système non préfixés sont écartés.
+    """
+    propres = []
+    for chemin in refs_interop or []:
+        if _uabea_ref_systeme_interop(
+                _uabea_identite_ref(chemin)):
+            continue
+        if chemin not in propres:
+            propres.append(chemin)
+    coeur = [r for r in propres
+             if os.path.basename(r).lower().startswith(
+                 ("unityengine", "il2cpp", "assembly-csharp"))]
+    jeux = []
+    if refs_net6:
+        jeux.append(("interop + MelonLoader + .NET 6",
+                     _uabea_dedupe_refs(
+                         list(refs_loader) + list(refs_net6)
+                         + propres)))
+        if coeur and coeur != propres:
+            jeux.append(("cœur interop + MelonLoader + .NET 6",
+                         _uabea_dedupe_refs(
+                             list(refs_loader) + list(refs_net6)
+                             + coeur)))
+    return jeux
+
+# Types fournis par UnityEngine / System / le loader : pas
+# des types du jeu à résoudre dans l'interop.
+_UABEA_TYPES_CONNUS_DLL = {
+    "GameObject", "Transform", "Rigidbody", "Collider",
+    "Component", "MonoBehaviour", "Behaviour", "Object",
+    "Vector2", "Vector3", "Vector4", "Quaternion", "Color",
+    "Color32", "Rect", "Bounds", "Ray", "RaycastHit",
+    "Material", "Mesh", "Texture", "Texture2D", "Sprite",
+    "Renderer", "MeshRenderer", "SkinnedMeshRenderer",
+    "Animator", "Animation", "AudioSource", "AudioClip",
+    "Camera", "Light", "Canvas", "RectTransform",
+    "ScriptableObject", "Coroutine", "WaitForSeconds",
+    "String", "Boolean", "Single", "Double", "Int32",
+    "Int64", "Byte", "Void", "Enum", "Array", "List",
+    "Dictionary", "Action", "Func", "DateTime", "TimeSpan",
+    "Exception", "Type", "MelonMod", "MelonLogger",
+    "BasePlugin", "Installeur", "Plugin", "IntPtr", "UIntPtr",
+    "Debug", "Resources", "Mathf", "Input", "Time",
+    "Application", "SceneManager", "Physics", "Physics2D",
+    "PlayerPrefs", "Screen", "Cursor", "Random", "GL",
+    "Graphics", "QualitySettings", "SystemInfo", "Touch",
+    "KeyCode", "WaitForEndOfFrame", "WaitForFixedUpdate",
+    "YieldInstruction", "AsyncOperation", "AssetBundle",
+    "LayerMask", "Gizmos", "Handles", "EditorUtility",
+}
+
+# Attributs Unity Inspector : dans l'interop Il2Cpp, leur
+# classe (HeaderAttribute…) hérite de Il2CppSystem.Attribute,
+# pas de System.Attribute -> CS0616 à la compilation DLL.
+# Ils ne servent qu'à l'Inspector Unity : retirés du code
+# compilé en DLL (l'original .cs de cola n'est pas touché,
+# et l'aperçu Inspector ColaNet les a déjà lus avant).
+_UABEA_ATTRIBUTS_INSPECTOR = {
+    "Header", "Tooltip", "Range", "Space", "HideInInspector",
+    "SerializeField", "SerializeReference", "TextArea",
+    "Multiline", "Min", "InspectorName", "LabelText",
+    "AddComponentMenu", "RequireComponent",
+    "DisallowMultipleComponent", "ExecuteInEditMode",
+    "ExecuteAlways", "CreateAssetMenu", "ContextMenu",
+    "ContextMenuItem", "Delayed", "ColorUsage",
+    "GradientUsage", "FormerlySerializedAs", "CustomEditor",
+    "CanEditMultipleObjects", "CustomPropertyDrawer",
+    "ShowInInspector", "HideInEditorMode", "ShowInEditorMode",
+    "ReadOnly", "InfoBox", "Title", "BoxGroup", "FoldoutGroup",
+    "Button", "PropertySpace", "PropertyOrder", "GUIColor",
+    "AssetsOnly", "SceneObjectsOnly", "Required", "ValidateInput",
+    "OnValueChanged", "ShowIf", "HideIf", "EnableIf", "DisableIf",
+}
+
+def _uabea_cs_masquer_litteraux(source):
+    """Masque commentaires et chaînes/caractères C#.
+
+    Préserve longueur et sauts de ligne : les positions
+    restent valables dans le code original. Un mot dans un
+    commentaire ou une chaîne (Message, Runtime…) ne doit
+    jamais devenir un candidat alias de type.
+    """
+    sortie = list(source or "")
+    n = len(sortie)
+    def masquer(debut, fin):
+        for k in range(debut, min(fin, n)):
+            if sortie[k] != "\n":
+                sortie[k] = " "
+    i = 0
+    while i < n:
+        if source.startswith("//", i):
+            j = source.find("\n", i)
+            j = n if j < 0 else j
+            masquer(i, j); i = j; continue
+        if source.startswith("/*", i):
+            j = source.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            masquer(i, j); i = j; continue
+        # Chaînes : brute """…""", verbatim @"…",
+        # interpolée $"…", combinaisons $@ / @$ / $$""".
+        j = i
+        while j < n and source[j] in "$@":
+            j += 1
+        if j < n and source[j] == '"':
+            prefixe = source[i:j]
+            guillemets = 0
+            while j + guillemets < n and \
+                    source[j + guillemets] == '"':
+                guillemets += 1
+            if guillemets >= 3:
+                fin_marque = '"' * guillemets
+                k = source.find(fin_marque, j + guillemets)
+                k = n if k < 0 else k + guillemets
+                masquer(i, k); i = k; continue
+            verbatim = "@" in prefixe
+            k = j + 1
+            while k < n:
+                if not verbatim and source[k] == "\\":
+                    k += 2; continue
+                if source[k] == '"':
+                    if verbatim and k + 1 < n and \
+                            source[k + 1] == '"':
+                        k += 2; continue
+                    k += 1; break
+                if source[k] == "\n" and not verbatim:
+                    break
+                k += 1
+            masquer(i, k); i = k; continue
+        if source[i] == "'":
+            k = i + 1
+            while k < n and source[k] != "\n":
+                if source[k] == "\\":
+                    k += 2; continue
+                if source[k] == "'":
+                    k += 1; break
+                k += 1
+            # Apostrophe isolée (texte) : ne masquer que si
+            # le littéral caractère est plausible (court).
+            if k - i <= 6:
+                masquer(i, k); i = k; continue
+        i += 1
+    return "".join(sortie)
+
+def _uabea_retirer_attributs_inspector(code):
+    """Retire les attributs Unity Inspector du code DLL.
+
+    [Header("x"), SerializeField] -> rien ;
+    [Header("x"), Serializable] -> [Serializable].
+    Un [SerializeField] sur un champ non public le rend
+    public : le Plugin généré doit pouvoir résoudre la
+    référence de scène (composant.champ = …).
+    Retourne (code, [noms retirés, avec répétitions]).
+    """
+    code = code or ""
+    masque = _uabea_cs_masquer_litteraux(code)
+    retires = []
+    morceaux = []
+    i, n = 0, len(code)
+    while i < n:
+        if masque[i] != "[":
+            morceaux.append(code[i]); i += 1; continue
+        # Contexte attribut : début, {, ;, }, ], (, virgule
+        # (paramètre). Après un identifiant ou ), c'est un
+        # indexeur tableau, pas un attribut.
+        avant = masque[:i].rstrip()
+        if avant and avant[-1] not in "{;}](),":
+            morceaux.append(code[i]); i += 1; continue
+        prof = 0; j = i
+        while j < n:
+            if masque[j] == "[":
+                prof += 1
+            elif masque[j] == "]":
+                prof -= 1
+                if prof == 0:
+                    break
+            j += 1
+        if j >= n:
+            morceaux.append(code[i]); i += 1; continue
+        contenu_masque = masque[i + 1:j]
+        # Découper les attributs du bloc aux virgules de
+        # niveau 0 (arguments entre parenthèses protégés).
+        bornes = []
+        debut = 0; prof_p = prof_c = prof_a = 0
+        for k, c in enumerate(contenu_masque):
+            if c == "(":
+                prof_p += 1
+            elif c == ")":
+                prof_p = max(0, prof_p - 1)
+            elif c == "[":
+                prof_c += 1
+            elif c == "]":
+                prof_c = max(0, prof_c - 1)
+            elif c == "{":
+                prof_a += 1
+            elif c == "}":
+                prof_a = max(0, prof_a - 1)
+            elif c == "," and not (prof_p or prof_c or prof_a):
+                bornes.append((debut, k)); debut = k + 1
+        bornes.append((debut, len(contenu_masque)))
+        gardes = []
+        cible_bloc = ""
+        serialize_field = False
+        for debut, fin in bornes:
+            item_masque = contenu_masque[debut:fin]
+            item = code[i + 1 + debut:i + 1 + fin].strip()
+            if not item:
+                continue
+            m = re.match(
+                r"\s*(?:(\w+)\s*:\s*)?"
+                r"(?:global::)?(?:[\w.]+\.)?(\w+)",
+                item_masque)
+            if not m:
+                gardes.append(item); continue
+            if m.group(1) and not cible_bloc:
+                cible_bloc = m.group(1)
+            nom = m.group(2)
+            court = nom[:-9] if nom.endswith("Attribute") \
+                and len(nom) > 9 else nom
+            if court in _UABEA_ATTRIBUTS_INSPECTOR:
+                retires.append(court)
+                if court == "SerializeField":
+                    serialize_field = True
+                continue
+            gardes.append(item)
+        if len(gardes) == len([b for b in bornes
+                               if contenu_masque[b[0]:b[1]].strip()]):
+            # Rien retiré : bloc original tel quel.
+            morceaux.append(code[i:j + 1]); i = j + 1; continue
+        if gardes:
+            if cible_bloc and not re.match(
+                    r"\s*\w+\s*:", gardes[0]):
+                gardes[0] = f"{cible_bloc}: {gardes[0]}"
+            morceaux.append("[" + ", ".join(gardes) + "]")
+        else:
+            # Bloc vide : avaler l'indentation de la ligne
+            # et le saut de ligne suivant si la ligne ne
+            # contenait que l'attribut.
+            texte = "".join(morceaux)
+            ligne = texte.rsplit("\n", 1)[-1]
+            if not ligne.strip():
+                morceaux = [texte[:len(texte) - len(ligne)]]
+                k = j + 1
+                while k < n and code[k] in " \t":
+                    k += 1
+                if k < n and code[k] == "\r":
+                    k += 1
+                if k < n and code[k] == "\n":
+                    j = k
+        i = j + 1
+        if serialize_field:
+            # Champ [SerializeField] non public -> public,
+            # sinon le Plugin ne peut pas le résoudre.
+            reste = code[i:]
+            m = re.match(
+                r"(\s*(?:\[[^\]]*\]\s*)*)"
+                r"(private|protected|internal)(\s+)", reste)
+            if m:
+                morceaux.append(m.group(1) + "public"
+                                + m.group(3))
+                i += m.end()
+            else:
+                m = re.match(
+                    r"(\s*(?:\[[^\]]*\]\s*)*)"
+                    r"(?=[A-Za-z_][\w.<>\[\], ]*?\s+\w+\s*"
+                    r"(?:=|;|\{))", reste)
+                if m and not re.match(
+                        r"\s*(?:public|class|struct|enum|"
+                        r"interface|namespace)\b",
+                        reste[m.end():]):
+                    morceaux.append(m.group(1) + "public ")
+                    i += m.end()
+    return "".join(morceaux), retires
+
+def _uabea_types_utilisateur_reels(code, classe_cs,
+                                   types_champs):
+    """Types à aliaser : champs + usages de type réels.
+
+    Seulement le code utilisateur (marqueurs ColaNet, sinon
+    avant le namespace Plugin généré), commentaires et
+    chaînes masqués, positions de type uniquement
+    (déclaration, new, générique, cast, typeof, is/as,
+    héritage, accès statique/enum). Jamais un membre
+    (e.Message), un nom qualifié (System.IntPtr,
+    Il2CppInterop.Runtime) ni un mot du code généré.
+    """
+    segment = code or ""
+    m = re.search(
+        r"// === Code utilisateur \(début\) ===\n(.*?)"
+        r"// === Code utilisateur \(fin\) ===",
+        segment, re.S)
+    if m:
+        segment = m.group(1)
+    else:
+        coupe = segment.find("namespace ColaNetMods.")
+        if coupe >= 0:
+            segment = segment[:coupe]
+    propre = _uabea_cs_masquer_litteraux(segment)
+    # Les attributs restants ne sont pas des usages de type.
+    propre, _ = _uabea_retirer_attributs_inspector(propre)
+    declares = set(re.findall(
+        r"\b(?:class|struct|enum|interface)\s+(\w+)", propre))
+    noms_declares = set()
+    for champ in classe_cs.get("champs") or []:
+        if champ.get("nom"):
+            noms_declares.add(champ["nom"])
+    types = []
+
+    def ajouter(nom):
+        nom = (nom or "").strip()
+        if not nom or nom in types or nom in declares:
+            return
+        if nom in _UABEA_TYPES_CONNUS_DLL:
+            return
+        if nom.startswith(("Unity", "Melon", "Il2Cpp",
+                           "BepInEx", "ColaNet", "System",
+                           "RegisterType", "ClassInjector",
+                           "DerivedConstructor")):
+            return
+        types.append(nom)
+
+    for nom in types_champs or []:
+        ajouter(nom)
+    for base in classe_cs.get("bases") or []:
+        ajouter(str(base).split(".")[-1].split("<")[0].strip())
+    # Types imbriqués dans les types de champs
+    # (List<EasyHand>, EasyHand[]…).
+    for champ in classe_cs.get("champs") or []:
+        for nom in re.findall(r"[A-Z][A-Za-z0-9_]*",
+                              champ.get("type_cs") or ""):
+            ajouter(nom)
+    motifs = [
+        # new Type( / new Type< / new Type[ / new Type {
+        r"\bnew\s+([A-Z][A-Za-z0-9_]*)\s*(?:<|\(|\[|\{)",
+        # typeof(Type)
+        r"\btypeof\s*\(\s*([A-Z][A-Za-z0-9_]*)\s*\)",
+        # is / as / case Type
+        r"\b(?:is|as|case)\s+([A-Z][A-Za-z0-9_]*)\b",
+        # catch (Type nom) / foreach (Type nom in …)
+        r"\b(?:catch|foreach)\s*\(\s*([A-Z][A-Za-z0-9_]*)\s+\w+",
+    ]
+    for motif in motifs:
+        for nom in re.findall(motif, propre):
+            ajouter(nom)
+    # Arguments génériques : GetComponent<EasyHand>(),
+    # Dictionary<string, EasyHand>…
+    for contenu in re.findall(
+            r"(?:\w+|>|\])\s*<([^;{}()]*?)>", propre):
+        for morceau in contenu.split(","):
+            morceau = morceau.strip()
+            if re.fullmatch(r"[A-Z][A-Za-z0-9_]*", morceau):
+                ajouter(morceau)
+    # Déclarations : Type nom (=|;|,|)|{) — champ, local,
+    # paramètre, propriété, retour de méthode Type Nom(.
+    for nom, declare in re.findall(
+            r"(?<![\w.])([A-Z][A-Za-z0-9_]*)"
+            r"(?:\s*<[^;{}()]*>)?(?:\s*\[\s*\])?"
+            r"\s+([A-Za-z_][A-Za-z0-9_]*)\s*"
+            r"(?=[=;,\)\{]|\()", propre):
+        if declare not in ("in", "out", "ref", "is", "as"):
+            noms_declares.add(declare)
+            ajouter(nom)
+    # Casts : (Type)valeur — sauf si Type est une variable
+    # déclarée (simple parenthèse de regroupement).
+    for nom in re.findall(
+            r"\(\s*([A-Z][A-Za-z0-9_]*)\s*\)\s*[\w(]",
+            propre):
+        if nom not in noms_declares:
+            ajouter(nom)
+    # Héritage : class X : Type, AutreType {
+    for bases in re.findall(
+            r"\b(?:class|struct|interface)\s+\w+"
+            r"(?:\s*<[^>{}]+>)?\s*:\s*([^{]+)\{", propre):
+        for morceau in bases.split(","):
+            morceau = morceau.strip()
+            if re.fullmatch(r"[A-Z][A-Za-z0-9_]*", morceau):
+                ajouter(morceau)
+    # Accès statique / enum : Type.Membre — sauf si Type
+    # est un champ/variable déclaré (Controller.Name).
+    for nom in re.findall(
+            r"(?<![\w.])([A-Z][A-Za-z0-9_]*)\s*\.\s*"
+            r"[A-Z][A-Za-z0-9_]*", propre):
+        if nom not in noms_declares:
+            ajouter(nom)
+    return types
+
+def _uabea_remplacer_identifiant_code(code, ancien, nouveau):
+    """Remplace un identifiant hors chaînes/commentaires,
+    hors membre qualifié (x.EasyHand non touché)."""
+    masque = _uabea_cs_masquer_litteraux(code)
+    morceaux = []
+    dernier = 0
+    for m in re.finditer(r"(?<![\w.])" + re.escape(ancien)
+                         + r"\b", masque):
+        morceaux.append(code[dernier:m.start()])
+        morceaux.append(nouveau)
+        dernier = m.end()
+    morceaux.append(code[dernier:])
+    return "".join(morceaux)
+
+
+# ── Shim EasyInputs / EasyHand (1.6.1) ─────────────────────
+# EasyInputs est une bibliothèque Unity VR (namespace
+# easyInputs) souvent présente dans le projet Unity de
+# l'utilisateur mais ABSENTE du jeu compilé : le using est
+# retiré (namespace inconnu) puis EasyInputs.X répond
+# CS0103 et EasyHand était remplacé par Component (faux :
+# c'est un enum LeftHand/RightHand). Quand ces types sont
+# absents de l'interop, ColaNet génère un shim natif dans
+# le Mod.cs compilé, à partir des usages réels du .cs
+# (méthodes, arguments, contexte de retour), implémenté
+# via UnityEngine.XR InputDevices/CommonUsages si le jeu
+# expose XR, sinon repli honnête journalisé (retours par
+# défaut, aucune entrée inventée). Type réel présent dans
+# l'interop = aucun shim, alias habituel.
+
+def _uabea_cs_segment_utilisateur(code):
+    segment = code or ""
+    m = re.search(
+        r"// === Code utilisateur \(début\) ===\n(.*?)"
+        r"// === Code utilisateur \(fin\) ===",
+        segment, re.S)
+    if m:
+        return m.group(1)
+    coupe = segment.find("namespace ColaNetMods.")
+    return segment[:coupe] if coupe >= 0 else segment
+
+def _uabea_cs_split_args(texte):
+    """Arguments d'appel découpés aux virgules de niveau 0."""
+    if not (texte or "").strip():
+        return []
+    args, debut = [], 0
+    prof_p = prof_c = prof_a = prof_g = 0
+    for i, c in enumerate(texte):
+        if c == "(":
+            prof_p += 1
+        elif c == ")":
+            prof_p = max(0, prof_p - 1)
+        elif c == "[":
+            prof_c += 1
+        elif c == "]":
+            prof_c = max(0, prof_c - 1)
+        elif c == "{":
+            prof_a += 1
+        elif c == "}":
+            prof_a = max(0, prof_a - 1)
+        elif c == "<":
+            prof_g += 1
+        elif c == ">":
+            prof_g = max(0, prof_g - 1)
+        elif c == "," and not (prof_p or prof_c or prof_a
+                               or prof_g):
+            args.append(texte[debut:i])
+            debut = i + 1
+    args.append(texte[debut:])
+    return [a.strip() for a in args]
+
+def _uabea_cs_parenthese_fermante(masque, debut):
+    """Index du ) fermant le ( à debut, ou -1."""
+    prof = 0
+    for i in range(debut, len(masque)):
+        if masque[i] == "(":
+            prof += 1
+        elif masque[i] == ")":
+            prof -= 1
+            if prof == 0:
+                return i
+    return -1
+
+def _uabea_easyinputs_usages(code, classe_cs):
+    """Usages réels EasyInputs.X / EasyHand.Y du code utilisateur.
+
+    Retourne {methodes: {nom: [{params, retour, contexte}]},
+    proprietes: {nom: retour}, membres_main: set,
+    utilise: bool, declares: set}.
+    """
+    segment = _uabea_cs_segment_utilisateur(code)
+    masque = _uabea_cs_masquer_litteraux(segment)
+    masque, _ = _uabea_retirer_attributs_inspector(masque)
+    declares = set(re.findall(
+        r"\b(?:class|struct|enum|interface)\s+(\w+)", masque))
+    # Types des variables/champs connus (contexte d'appel).
+    types_vars = {}
+    for champ in classe_cs.get("champs") or []:
+        if champ.get("nom") and champ.get("type_cs"):
+            types_vars[champ["nom"]] = champ["type_cs"].strip()
+    for type_nom, var in re.findall(
+            r"(?<![\w.])([A-Za-z_][\w.]*(?:<[^;{}()]*>)?"
+            r"(?:\s*\[\s*\])?)\s+([A-Za-z_]\w*)\s*"
+            r"(?=[=;,\)\{])", masque):
+        if type_nom not in ("return", "new", "case", "if",
+                            "while", "for", "foreach", "using"):
+            types_vars.setdefault(var, type_nom.strip())
+    for type_nom, var in re.findall(
+            r"\(\s*([A-Za-z_][\w.]*)\s+([A-Za-z_]\w*)\s*[,\)]",
+            masque):
+        types_vars.setdefault(var, type_nom.strip())
+
+    def type_court(type_cs):
+        t = (type_cs or "").strip().rstrip("?[] ")
+        t = t.split("<")[0].rsplit(".", 1)[-1]
+        return {"Single": "float", "Boolean": "bool",
+                "Int32": "int", "String": "string",
+                "Double": "double"}.get(t, t)
+
+    def type_argument(arg, arg_masque):
+        a = (arg_masque or "").strip()
+        brut = (arg or "").strip()
+        m = re.match(r"(out|ref|in)\s+(?:var|([\w.]+))\s+\w+$", a)
+        if m:
+            return (m.group(1) + " "
+                    + (type_court(m.group(2)) if m.group(2)
+                       else "object"))
+        m = re.match(r"(out|ref|in)\s+(\w+)$", a)
+        if m:
+            return (m.group(1) + " "
+                    + type_court(types_vars.get(m.group(2),
+                                                "object")))
+        if re.match(r"(?:easyInputs\s*\.\s*)?EasyHand\s*\.", a):
+            return "EasyHand"
+        if re.fullmatch(r"(?:this\s*\.\s*)?(\w+)", a):
+            var = re.fullmatch(r"(?:this\s*\.\s*)?(\w+)",
+                               a).group(1)
+            if var in types_vars:
+                return type_court(types_vars[var])
+            if var.lower() in ("hand", "main", "easyhand"):
+                return "EasyHand"
+            return "object"
+        if brut.startswith(('"', '@"', '$"')):
+            return "string"
+        if a in ("true", "false"):
+            return "bool"
+        if a == "null":
+            return "object"
+        if re.fullmatch(r"-?\d[\d_]*[uUlL]*", a):
+            return "int"
+        if re.fullmatch(r"-?(\d+\.\d*|\.\d+|\d+)[fF]", a):
+            return "float"
+        if re.fullmatch(r"-?(\d+\.\d*|\.\d+)([eE][+-]?\d+)?", a):
+            return "float"
+        m = re.match(r"new\s+([\w.]+)", a)
+        if m:
+            return type_court(m.group(1))
+        m = re.match(r"\(\s*([\w.]+)\s*\)", a)
+        if m and type_court(m.group(1)) in (
+                "float", "int", "bool", "double", "string",
+                "Vector2", "Vector3", "EasyHand"):
+            return type_court(m.group(1))
+        if a.endswith(".position"):
+            return "Vector3"
+        if a.endswith(".rotation"):
+            return "Quaternion"
+        if a.endswith((".name", ".tag")):
+            return "string"
+        if re.search(r"(==|!=|<=|>=|&&|\|\|)", a):
+            return "bool"
+        if re.search(r"[+\-*/%]", a):
+            return "float"
+        return "object"
+
+    def retour_nom(nom):
+        bas = nom.lower()
+        if "vibrat" in bas or "haptic" in bas or "rumble" in bas:
+            return "IEnumerator"
+        if "thumbstick" in bas or "2daxis" in bas or \
+                bas.endswith("stick") or "joystick" in bas:
+            if bas.endswith(("x", "y")):
+                return "float"
+            return "Vector2"
+        if "position" in bas or "velocity" in bas:
+            return "Vector3"
+        if "rotation" in bas:
+            return "Quaternion"
+        if any(k in bas for k in ("button", "touch", "pressed",
+                                  "click", "down", "up")) \
+                and "value" not in bas:
+            return "bool"
+        if bas.startswith(("is", "has", "can")):
+            return "bool"
+        if any(k in bas for k in ("value", "axis", "trigger",
+                                  "grip", "battery", "level")):
+            return "float"
+        return ""
+
+    def retour_contexte(nom, debut, fin, generique):
+        if generique:
+            return type_court(generique)
+        avant = masque[max(0, debut - 200):debut]
+        apres = masque[fin + 1:fin + 60].lstrip()
+        if re.search(r"StartCoroutine\s*\(\s*$", avant):
+            return "IEnumerator"
+        if re.search(r"\bawait\s*$", avant):
+            return "System.Threading.Tasks.Task"
+        m = re.search(r"([A-Za-z_][\w.]*)\s+(\w+)\s*=\s*!?\s*$",
+                      avant)
+        if m and m.group(1) not in ("return", "if", "while"):
+            return type_court(m.group(1))
+        m = re.search(r"(?:this\s*\.\s*)?(\w+)\s*=\s*!?\s*$",
+                      avant)
+        if m and m.group(1) in types_vars:
+            return type_court(types_vars[m.group(1)])
+        if re.search(r"\b(?:if|while)\s*\(\s*!?\s*$", avant) or \
+                re.search(r"(&&|\|\|)\s*!?\s*$", avant) or \
+                apres.startswith(("&&", "||", "==", "!=",
+                                  "?", ") &&", ") ||")):
+            return "bool"
+        if re.search(r"\breturn\s*!?\s*$", avant):
+            signatures = re.findall(
+                r"(?<![\w.])(void|bool|float|double|int|string|"
+                r"IEnumerator|Vector2|Vector3|Quaternion)\s+"
+                r"\w+\s*\([^;{}]*\)\s*\{", masque[:debut])
+            if signatures:
+                return signatures[-1]
+        if apres[:1] in "+-*/%" and not apres.startswith(
+                ("++", "--")):
+            return "float"
+        return retour_nom(nom) or "bool"
+
+    methodes = {}
+    proprietes = {}
+    appels = []
+    for m in re.finditer(
+            r"(?<![\w.])(?:easyInputs\s*\.\s*)?EasyInputs\s*\."
+            r"\s*(\w+)\s*(?:<([^;{}()]*?)>)?\s*\(", masque):
+        nom = m.group(1)
+        ouvrante = masque.find("(", m.start())
+        fermante = _uabea_cs_parenthese_fermante(masque,
+                                                 ouvrante)
+        if fermante < 0:
+            continue
+        appels.append((m.start(), fermante))
+        args_masque = _uabea_cs_split_args(
+            masque[ouvrante + 1:fermante])
+        args_brut = _uabea_cs_split_args(
+            segment[ouvrante + 1:fermante])
+        params = []
+        for i, arg_m in enumerate(args_masque):
+            arg_b = args_brut[i] if i < len(args_brut) else arg_m
+            params.append(type_argument(arg_b, arg_m))
+        # Méthodes d'entrée : 1er argument inconnu = la main.
+        bas = nom.lower()
+        if params and params[0] == "object" and (
+                bas.startswith("get") or "vibrat" in bas
+                or "button" in bas or "trigger" in bas
+                or "grip" in bas):
+            params[0] = "EasyHand"
+        if "vibrat" in bas or "haptic" in bas or "rumble" in bas:
+            params = ["EasyHand" if p == "object" else
+                      "float" if p in ("int", "double") else p
+                      for p in params]
+        retour = retour_contexte(nom, m.start(), fermante,
+                                 m.group(2) or "")
+        # Vibration en instruction seule : IEnumerator quand
+        # même (usage StartCoroutine habituel), sauf void
+        # explicite par le contexte d'affectation.
+        if ("vibrat" in bas or "haptic" in bas) and \
+                retour == "bool":
+            retour = "IEnumerator"
+        entree = {"params": params, "retour": retour}
+        liste = methodes.setdefault(nom, [])
+        if entree not in liste:
+            liste.append(entree)
+    for m in re.finditer(
+            r"(?<![\w.])(?:easyInputs\s*\.\s*)?EasyInputs\s*\."
+            r"\s*(\w+)", masque):
+        if any(d <= m.start() <= f for d, f in appels):
+            continue
+        reste = masque[m.end():m.end() + 30].lstrip()
+        if reste.startswith("("):
+            continue
+        nom = m.group(1)
+        if nom not in proprietes:
+            proprietes[nom] = retour_contexte(
+                nom, m.start(), m.end() - 1, "")
+    membres = set(re.findall(
+        r"(?<![\w.])(?:easyInputs\s*\.\s*)?EasyHand\s*\.\s*(\w+)",
+        masque))
+    utilise = bool(methodes or proprietes or membres
+                   or re.search(r"\bEasyHand\b", masque)
+                   or re.search(r"\busing\s+easyInputs\s*;",
+                                masque))
+    return {"methodes": methodes, "proprietes": proprietes,
+            "membres_main": membres, "utilise": utilise,
+            "declares": declares}
+
+def _uabea_easyinputs_shim(usages, main_absente,
+                           easyinputs_absent, xr_present,
+                           il2cpp_ienumerator, type_main_reel=""):
+    """Code C# du shim easyInputs, ou '' si rien à générer.
+
+    main_absente : générer l'enum EasyHand.
+    easyinputs_absent : générer la classe EasyInputs.
+    xr_present : UnityEngine.XR InputDevices/CommonUsages
+    présents dans l'interop (sinon retours par défaut).
+    il2cpp_ienumerator : Il2CppSystem.Collections.IEnumerator
+    présent (retour Vibration compatible StartCoroutine
+    interop, adaptateur MoveNext temporisé).
+    Retourne (code, lignes de journal, methodes_sans_impl).
+    """
+    if not usages.get("utilise"):
+        return "", [], []
+    if not main_absente and not easyinputs_absent:
+        return "", [], []
+    type_main = ("easyInputs.EasyHand" if main_absente
+                 else "global::" + type_main_reel)
+    lignes = []
+    sans_impl = []
+    membres = {"LeftHand", "RightHand"}
+    membres |= {m for m in usages.get("membres_main") or set()
+                if re.fullmatch(r"[A-Za-z_]\w*", m or "")}
+    ordre = ["None", "LeftHand", "RightHand", "Left", "Right",
+             "Both"]
+    membres_tries = [m for m in ordre if m in membres] + \
+        sorted(membres - set(ordre))
+    # Valeurs : LeftHand=0/RightHand=1 quand ils sont seuls
+    # (défaut Inspector historique), sinon ordre ci-dessus.
+    if membres == {"LeftHand", "RightHand"}:
+        enum_code = "LeftHand = 0, RightHand = 1"
+    else:
+        enum_code = ", ".join(membres_tries)
+
+    def est_gauche(expr):
+        if main_absente:
+            return (f"({expr} == easyInputs.EasyHand.LeftHand"
+                    + (" || " + expr
+                       + " == easyInputs.EasyHand.Left)"
+                       if "Left" in membres else ")"))
+        return (f"({expr}.ToString().IndexOf(\"Left\", "
+                "System.StringComparison.OrdinalIgnoreCase)"
+                " >= 0)")
+
+    # Correspondance nom de méthode -> feature XR.
+    def feature_bool(nom):
+        bas = nom.lower()
+        for cle, feature in (
+                ("trigger", "triggerButton"),
+                ("grip", "gripButton"),
+                ("grab", "gripButton"),
+                ("primary2daxis", "primary2DAxisClick"),
+                ("thumbstick", "primary2DAxisClick"),
+                ("joystick", "primary2DAxisClick"),
+                ("primarytouch", "primaryTouch"),
+                ("secondarytouch", "secondaryTouch"),
+                ("primary", "primaryButton"),
+                ("secondary", "secondaryButton"),
+                ("menu", "menuButton")):
+            if cle in bas:
+                if "touch" in bas and feature.endswith("Button"):
+                    touche = feature[:-6] + "Touch"
+                    if touche in ("primaryTouch",
+                                  "secondaryTouch"):
+                        return touche
+                return feature
+        return ""
+
+    def feature_float(nom):
+        bas = nom.lower()
+        for cle, feature in (
+                ("trigger", "trigger"), ("grip", "grip"),
+                ("grab", "grip"), ("indextouch", "indexTouch"),
+                ("thumbtouch", "thumbTouch"),
+                ("battery", "batteryLevel")):
+            if cle in bas:
+                return feature
+        return ""
+
+    def feature_vector2(nom):
+        bas = nom.lower()
+        if "secondary" in bas:
+            return "secondary2DAxis"
+        if any(k in bas for k in ("thumbstick", "primary",
+                                  "joystick", "2daxis", "stick")):
+            return "primary2DAxis"
+        return ""
+
+    def type_cs(retour):
+        return {
+            "bool": "bool", "float": "float", "int": "int",
+            "double": "double", "string": "string",
+            "Vector2": "UnityEngine.Vector2",
+            "Vector3": "UnityEngine.Vector3",
+            "Quaternion": "UnityEngine.Quaternion",
+            "EasyHand": type_main,
+            "IEnumerator": (
+                "Il2CppSystem.Collections.IEnumerator"
+                if il2cpp_ienumerator
+                else "System.Collections.IEnumerator"),
+            "object": "object", "void": "void",
+        }.get(retour, retour if retour.startswith(
+            ("System.", "UnityEngine.")) else "object")
+
+    def defaut(retour):
+        return {
+            "bool": "false", "float": "0f", "int": "0",
+            "double": "0.0", "string": "string.Empty",
+            "Vector2": "UnityEngine.Vector2.zero",
+            "Vector3": "UnityEngine.Vector3.zero",
+            "Quaternion": "UnityEngine.Quaternion.identity",
+        }.get(retour, "null")
+
+    def corps_lecture(nom, retour, expr_main, params):
+        """Expression de lecture XR, ou '' si non mappée."""
+        if not xr_present:
+            return ""
+        bas = nom.lower()
+        if retour == "bool":
+            feature = feature_bool(nom)
+            if not feature:
+                return ""
+            lecture = (f"LireBool({expr_main}, "
+                       f"UnityEngine.XR.CommonUsages.{feature})")
+            if bas.endswith("down"):
+                return (f"Bord(\"{nom}\", {expr_main}, "
+                        f"{lecture}, true)")
+            if bas.endswith("up"):
+                return (f"Bord(\"{nom}\", {expr_main}, "
+                        f"{lecture}, false)")
+            return lecture
+        if retour in ("float", "double", "int"):
+            if bas.endswith(("stickx", "thumbstickx",
+                             "axisx")) or "thumbstickx" in bas:
+                return (f"LireVector2({expr_main}, "
+                        "UnityEngine.XR.CommonUsages."
+                        "primary2DAxis).x")
+            if bas.endswith(("sticky", "thumbsticky",
+                             "axisy")) or "thumbsticky" in bas:
+                return (f"LireVector2({expr_main}, "
+                        "UnityEngine.XR.CommonUsages."
+                        "primary2DAxis).y")
+            feature = feature_float(nom)
+            if not feature:
+                return ""
+            lecture = (f"LireFloat({expr_main}, "
+                       f"UnityEngine.XR.CommonUsages.{feature})")
+            return ("(int)" + lecture if retour == "int"
+                    else lecture)
+        if retour == "Vector2":
+            feature = feature_vector2(nom)
+            if not feature:
+                return ""
+            return (f"LireVector2({expr_main}, "
+                    f"UnityEngine.XR.CommonUsages.{feature})")
+        return ""
+
+    methodes_code = []
+    vues_signatures = set()
+    for nom in sorted(usages.get("methodes") or {}):
+        for entree in usages["methodes"][nom]:
+            params = entree["params"]
+            retour = entree["retour"]
+            signature = (nom, tuple(params))
+            if signature in vues_signatures:
+                continue
+            vues_signatures.add(signature)
+            noms_params = []
+            decls = []
+            for i, param in enumerate(params):
+                prefixe = ""
+                type_param = param
+                for mot in ("out ", "ref ", "in "):
+                    if param.startswith(mot):
+                        prefixe = mot
+                        type_param = param[len(mot):]
+                        break
+                noms_params.append(f"a{i}")
+                decls.append(
+                    prefixe
+                    + (type_main if type_param == "EasyHand"
+                       else type_cs(type_param))
+                    + f" a{i}")
+            expr_main = None
+            for i, param in enumerate(params):
+                if param == "EasyHand":
+                    expr_main = f"a{i}"
+                    break
+            if expr_main is None:
+                expr_main = (f"({type_main})1" if not main_absente
+                             else "easyInputs.EasyHand.RightHand")
+                if retour != "void" and (
+                        feature_bool(nom) or feature_float(nom)
+                        or feature_vector2(nom)
+                        or "vibrat" in nom.lower()):
+                    lignes.append(
+                        f"⚠ EasyInputs.{nom} sans argument main "
+                        "détecté : main droite supposée")
+            sorties = []
+            for i, param in enumerate(params):
+                if param.startswith("out "):
+                    sorties.append(
+                        f"a{i} = {defaut(param[4:])};")
+            bas = nom.lower()
+            corps = []
+            if "vibrat" in bas or "haptic" in bas or \
+                    "rumble" in bas:
+                nombres = [f"a{i}" for i, p in enumerate(params)
+                           if p in ("float", "int", "double")]
+                amplitude = nombres[0] if nombres else "1f"
+                duree = nombres[1] if len(nombres) > 1 else "0.15f"
+                if retour == "IEnumerator":
+                    if il2cpp_ienumerator:
+                        corps.append(
+                            "return new VibrationCoroutine("
+                            f"{expr_main}, (float)({amplitude}), "
+                            f"(float)({duree}));")
+                    else:
+                        corps.append(
+                            f"Vibrer({expr_main}, "
+                            f"(float)({amplitude}), "
+                            f"(float)({duree}));")
+                        corps.append(
+                            "yield return new "
+                            "UnityEngine.WaitForSeconds("
+                            f"(float)({duree}));")
+                elif retour == "bool":
+                    corps.append(
+                        f"return Vibrer({expr_main}, "
+                        f"(float)({amplitude}), "
+                        f"(float)({duree}));")
+                elif retour == "void":
+                    corps.append(
+                        f"Vibrer({expr_main}, "
+                        f"(float)({amplitude}), "
+                        f"(float)({duree}));")
+                else:
+                    corps.append(
+                        f"Vibrer({expr_main}, "
+                        f"(float)({amplitude}), "
+                        f"(float)({duree}));")
+                    corps.append(f"return {defaut(retour)};")
+                if not xr_present:
+                    sans_impl.append(nom + " (XR absent)")
+            elif retour == "System.Threading.Tasks.Task":
+                lecture = corps_lecture(nom, "bool", expr_main,
+                                        params)
+                corps.append(
+                    "return System.Threading.Tasks.Task."
+                    "CompletedTask;")
+                sans_impl.append(nom + " (async non mappé)")
+            else:
+                lecture = corps_lecture(nom, retour, expr_main,
+                                        params)
+                if lecture:
+                    corps.append(f"return {lecture};")
+                elif retour == "void":
+                    sans_impl.append(nom)
+                else:
+                    corps.append(f"return {defaut(retour)};")
+                    sans_impl.append(nom)
+            corps = sorties + corps
+            methodes_code.append(
+                f"        public static {type_cs(retour)} {nom}"
+                f"({', '.join(decls)})\n"
+                "        {\n"
+                + "\n".join("            " + c for c in corps)
+                + "\n        }")
+    proprietes_code = []
+    for nom in sorted(usages.get("proprietes") or {}):
+        retour = usages["proprietes"][nom]
+        expr_main = ("easyInputs.EasyHand.RightHand"
+                     if main_absente else f"({type_main})1")
+        lecture = corps_lecture(nom, retour, expr_main, [])
+        if not lecture:
+            sans_impl.append(nom + " (propriété)")
+        proprietes_code.append(
+            f"        public static {type_cs(retour)} {nom}\n"
+            "        {\n"
+            f"            get {{ return "
+            f"{lecture or defaut(retour)}; }}\n"
+            "        }")
+
+    helpers = ""
+    if easyinputs_absent:
+        if xr_present:
+            helpers = f"""
+        private static UnityEngine.XR.InputDevice Appareil(
+            {type_main} main)
+        {{
+            return UnityEngine.XR.InputDevices.GetDeviceAtXRNode(
+                {est_gauche("main")}
+                    ? UnityEngine.XR.XRNode.LeftHand
+                    : UnityEngine.XR.XRNode.RightHand);
+        }}
+
+        private static bool LireBool(
+            {type_main} main,
+            UnityEngine.XR.InputFeatureUsage<bool> feature)
+        {{
+            UnityEngine.XR.InputDevice appareil = Appareil(main);
+            bool valeur = false;
+            return appareil.isValid
+                && appareil.TryGetFeatureValue(feature, out valeur)
+                && valeur;
+        }}
+
+        private static float LireFloat(
+            {type_main} main,
+            UnityEngine.XR.InputFeatureUsage<float> feature)
+        {{
+            UnityEngine.XR.InputDevice appareil = Appareil(main);
+            float valeur = 0f;
+            return appareil.isValid
+                && appareil.TryGetFeatureValue(feature, out valeur)
+                ? valeur : 0f;
+        }}
+
+        private static UnityEngine.Vector2 LireVector2(
+            {type_main} main,
+            UnityEngine.XR.InputFeatureUsage<
+                UnityEngine.Vector2> feature)
+        {{
+            UnityEngine.XR.InputDevice appareil = Appareil(main);
+            UnityEngine.Vector2 valeur = UnityEngine.Vector2.zero;
+            return appareil.isValid
+                && appareil.TryGetFeatureValue(feature, out valeur)
+                ? valeur : UnityEngine.Vector2.zero;
+        }}
+
+        private static bool Vibrer({type_main} main,
+                                   float amplitude, float duree)
+        {{
+            UnityEngine.XR.InputDevice appareil = Appareil(main);
+            if (!appareil.isValid)
+                return false;
+            float amp = amplitude < 0f ? 0f
+                : amplitude > 1f ? 1f : amplitude;
+            return appareil.SendHapticImpulse(
+                0u, amp, duree < 0f ? 0f : duree);
+        }}
+"""
+        else:
+            helpers = f"""
+        private static bool Vibrer({type_main} main,
+                                   float amplitude, float duree)
+        {{
+            return false;
+        }}
+"""
+        helpers += f"""
+        private static readonly System.Collections.Generic
+            .Dictionary<string, bool> Precedents =
+            new System.Collections.Generic
+                .Dictionary<string, bool>();
+        private static readonly System.Collections.Generic
+            .Dictionary<string, bool> ResultatsFrame =
+            new System.Collections.Generic
+                .Dictionary<string, bool>();
+        private static readonly System.Collections.Generic
+            .Dictionary<string, int> Frames =
+            new System.Collections.Generic
+                .Dictionary<string, int>();
+
+        private static bool Bord(string nom, {type_main} main,
+                                 bool actuel, bool frontMontant)
+        {{
+            string cle = nom + "|" + main.ToString();
+            int frame = UnityEngine.Time.frameCount;
+            int frameVue;
+            bool resultatVu;
+            if (Frames.TryGetValue(cle, out frameVue)
+                && frameVue == frame
+                && ResultatsFrame.TryGetValue(cle, out resultatVu))
+                return resultatVu;
+            bool precedent;
+            bool connu = Precedents.TryGetValue(cle,
+                                                out precedent);
+            bool resultat = connu && (frontMontant
+                ? actuel && !precedent
+                : !actuel && precedent);
+            Precedents[cle] = actuel;
+            Frames[cle] = frame;
+            ResultatsFrame[cle] = resultat;
+            return resultat;
+        }}
+"""
+        if il2cpp_ienumerator and any(
+                e["retour"] == "IEnumerator"
+                for entrees in (usages.get("methodes") or {}).values()
+                for e in entrees):
+            helpers += f"""
+        private sealed class VibrationCoroutine
+            : Il2CppSystem.Collections.IEnumerator
+        {{
+            private readonly {type_main} main;
+            private readonly float amplitude;
+            private readonly float duree;
+            private bool demarre;
+            private float fin;
+
+            public VibrationCoroutine({type_main} main,
+                                      float amplitude,
+                                      float duree)
+            {{
+                this.main = main;
+                this.amplitude = amplitude;
+                this.duree = duree;
+            }}
+
+            public Il2CppSystem.Object Current
+            {{
+                get {{ return null; }}
+            }}
+
+            public bool MoveNext()
+            {{
+                if (!demarre)
+                {{
+                    demarre = true;
+                    Vibrer(main, amplitude, duree);
+                    fin = UnityEngine.Time.time
+                        + (duree < 0f ? 0f : duree);
+                    return true;
+                }}
+                return UnityEngine.Time.time < fin;
+            }}
+
+            public void Reset()
+            {{
+                throw new System.NotSupportedException();
+            }}
+        }}
+"""
+    morceaux = []
+    if main_absente:
+        morceaux.append(
+            "    public enum EasyHand\n"
+            "    {\n"
+            f"        {enum_code}\n"
+            "    }")
+    if easyinputs_absent:
+        morceaux.append(
+            "    public static class EasyInputs\n"
+            "    {"
+            + helpers
+            + ("\n" + "\n\n".join(
+                proprietes_code + methodes_code)
+               if proprietes_code or methodes_code else "")
+            + "\n    }")
+    code_shim = (
+        "\n// === Shim EasyInputs/EasyHand ColaNet 1.6.1 "
+        "(types absents de l'interop du jeu) ===\n"
+        "namespace easyInputs\n{\n"
+        + "\n\n".join(morceaux)
+        + "\n}\n")
+    return code_shim, lignes, sans_impl
+
+def _uabea_resoudre_types_jeu(code, classe_cs, refs_interop,
+                              progress=None,
+                              refs_supplementaires=None):
+    """Prépare Mod.cs contre les assemblies d'interop réelles.
+
+    1.6.0, après l'erreur 1.5.9 de cola (CS0616) :
+    - attributs Unity Inspector retirés (Header/Tooltip/
+      Range/Space/HideInInspector/SerializeField… :
+      l'interop HeaderAttribute n'est pas un
+      System.Attribute) ;
+    - alias seulement pour les types de champs et les
+      usages de type réels du code utilisateur (plus
+      d'alias parasites Message/Runtime/IntPtr venus de
+      e.Message, des noms qualifiés, des commentaires,
+      des chaînes ou du code généré) ;
+    - alias seulement pour un type TOP-LEVEL au namespace
+      réel lu dans les métadonnées (un type imbriqué a un
+      namespace vide : global::Controller/Message = CS0400) ;
+    - pas d'alias deviné quand plusieurs candidats existent
+      et que le type n'est pas un champ de scène ;
+    - usings dont le namespace n'existe dans aucune
+      assembly référencée retirés (using Il2Cpp; /
+      using easyInputs; absents = CS0246) ;
+    - type de champ absent de l'interop : remplacé par
+      UnityEngine.Component, résolu au runtime par chemin/
+      nom de scène, au lieu de bloquer en CS0246 ;
+    - EasyInputs/EasyHand absents (1.6.1) : shim natif
+      généré depuis les usages réels du .cs, implémenté
+      via UnityEngine.XR si présent, sinon repli journalisé ;
+      champ EasyHand réglé depuis le côté détecté (enum),
+      pas résolu comme un composant de scène.
+    Retourne (code, lignes de journal).
+    """
+    lignes = []
+    code, attributs_retires = \
+        _uabea_retirer_attributs_inspector(code)
+    if attributs_retires:
+        compte = {}
+        for nom in attributs_retires:
+            compte[nom] = compte.get(nom, 0) + 1
+        lignes.append(
+            "🧹 Attributs Inspector retirés pour la DLL "
+            "(CS0616 sinon) : "
+            + ", ".join(f"{nom}×{n}" if n > 1 else nom
+                        for nom, n in compte.items()))
+    refs = _uabea_mod_refs_champs(classe_cs)
+    types_champs = []
+    for ref in refs:
+        type_ref = (ref.get("type") or "").strip()
+        court = type_ref.rsplit(".", 1)[-1].strip("[]?<> ")
+        if court and court not in _UABEA_TYPES_CONNUS_DLL \
+                and court not in types_champs \
+                and "." not in type_ref:
+            types_champs.append(court)
+    types = _uabea_types_utilisateur_reels(
+        code, classe_cs, types_champs)
+    # Index top-level + namespaces présents (interop + loader).
+    index = {}
+    namespaces = set()
+    types_pertinents = {}  # nom -> [namespaces] (XR, shim…)
+    main_reel_enum = False
+    for chemin in list(refs_interop or []) + \
+            list(refs_supplementaires or []):
+        if not os.path.isfile(chemin):
+            continue
+        base = os.path.basename(chemin).lower()
+        if _uabea_ref_systeme_interop(
+                _uabea_identite_ref(chemin)):
+            continue
+        try:
+            asm_index = _DotNetAssembly(chemin)
+            definis = asm_index.types_definis_top_level()
+        except Exception:
+            continue
+        for namespace, nom in definis:
+            if namespace:
+                namespaces.add(namespace)
+                parties = namespace.split(".")
+                for i in range(1, len(parties)):
+                    namespaces.add(".".join(parties[:i]))
+            if nom == "EasyHand":
+                try:
+                    if asm_index.type_est_enum(namespace, nom):
+                        main_reel_enum = True
+                except Exception:
+                    pass
+            if nom in ("EasyInputs", "EasyHand", "InputDevices",
+                       "CommonUsages", "InputDevice", "XRNode",
+                       "IEnumerator") and "`" not in nom:
+                types_pertinents.setdefault(nom, []).append(
+                    namespace or "")
+            if nom in types and "`" not in nom:
+                score = 0
+                if "assembly-csharp" in base:
+                    score -= 100
+                if (namespace or "").startswith("Il2Cpp"):
+                    score -= 50
+                if namespace == "Il2Cpp":
+                    score -= 10
+                score += len(namespace or "")
+                index.setdefault(nom, []).append(
+                    (score, namespace or "",
+                     os.path.basename(chemin)))
+    # Shim EasyInputs/EasyHand (1.6.1) : seulement si les
+    # types sont absents de l'interop ET utilisés par le
+    # code utilisateur ET non déclarés par lui.
+    usages_easy = _uabea_easyinputs_usages(code, classe_cs)
+    declares_easy = usages_easy.get("declares") or set()
+    easyinputs_absent = (
+        usages_easy.get("utilise")
+        and "EasyInputs" not in declares_easy
+        and not index.get("EasyInputs")
+        and not types_pertinents.get("EasyInputs"))
+    main_absente = (
+        usages_easy.get("utilise")
+        and "EasyHand" not in declares_easy
+        and not index.get("EasyHand")
+        and not types_pertinents.get("EasyHand"))
+    # Type EasyHand réel (pour le shim EasyInputs seul).
+    type_main_reel = ""
+    if not main_absente and index.get("EasyHand"):
+        candidats_main = sorted(set(index["EasyHand"]))
+        ns_main = candidats_main[0][1]
+        type_main_reel = ((ns_main + ".") if ns_main else "") \
+            + "EasyHand"
+    xr_present = (
+        "UnityEngine.XR" in (types_pertinents.get(
+            "InputDevices") or [])
+        and "UnityEngine.XR" in (types_pertinents.get(
+            "CommonUsages") or []))
+    il2cpp_ienumerator = (
+        "Il2CppSystem.Collections" in (
+            types_pertinents.get("IEnumerator") or []))
+    shim_easy = ""
+    if easyinputs_absent or main_absente:
+        shim_easy, lignes_shim, sans_impl = \
+            _uabea_easyinputs_shim(
+                usages_easy, main_absente, easyinputs_absent,
+                xr_present, il2cpp_ienumerator,
+                type_main_reel=type_main_reel)
+        lignes.extend(lignes_shim)
+        if shim_easy:
+            noms_methodes = ", ".join(sorted(
+                usages_easy.get("methodes") or {})) or "aucune"
+            lignes.append(
+                "🧩 Shim EasyInputs/EasyHand natif généré "
+                "(absent de l'interop du jeu) : "
+                + ("enum EasyHand " if main_absente else "")
+                + ("+ classe EasyInputs " if easyinputs_absent
+                   else "")
+                + f"· méthodes utilisées : {noms_methodes} · "
+                + ("implémentation UnityEngine.XR "
+                   "InputDevices/CommonUsages (Quest)"
+                   if xr_present and easyinputs_absent else
+                   "XR absent de l'interop : retours par "
+                   "défaut, aucune entrée lue"
+                   if easyinputs_absent else
+                   "EasyInputs réel du jeu conservé"))
+            if sans_impl:
+                lignes.append(
+                    "⚠ Shim EasyInputs sans implémentation "
+                    "XR mappée (retour par défaut) : "
+                    + ", ".join(sorted(set(sans_impl))))
+            if il2cpp_ienumerator and any(
+                    e["retour"] == "IEnumerator"
+                    for entrees in (
+                        usages_easy.get("methodes") or {}
+                    ).values() for e in entrees):
+                lignes.append(
+                    "🧩 Vibration : retour "
+                    "Il2CppSystem.Collections.IEnumerator "
+                    "(compatible StartCoroutine interop, "
+                    "adaptateur temporisé non testé sur casque)")
+    # Usings inconnus retirés (alias conservés). System.*,
+    # UnityEngine*, loader : fournis par ref-pack/loader,
+    # toujours gardés même si non scannés ici.
+    prefixes_connus = ("System", "UnityEngine", "MelonLoader",
+                       "Il2CppInterop", "BepInEx")
+    def _garder_using(m):
+        ligne = m.group(0)
+        if "=" in ligne:
+            return ligne
+        ns = m.group(1)
+        if ns == "easyInputs" and shim_easy:
+            return ligne
+        if ns in namespaces or ns.startswith(prefixes_connus):
+            return ligne
+        lignes.append(
+            f"🧹 Using retiré (namespace absent des "
+            f"assemblies) : using {ns};")
+        return ""
+    code = re.sub(r"(?m)^[ \t]*using\s+([\w.]+)\s*;[ \t]*\r?\n?",
+                  _garder_using, code)
+    alias = []
+    for type_ref in types:
+        if type_ref == "EasyInputs" and easyinputs_absent:
+            continue
+        if type_ref == "EasyHand" and main_absente:
+            continue
+        candidats = sorted(set(index.get(type_ref) or []))
+        # Même nom complet via plusieurs assemblies : un seul.
+        pleins = []
+        for _score, namespace, assembly in candidats:
+            plein = (f"{namespace}.{type_ref}" if namespace
+                     else type_ref)
+            if plein not in [x[0] for x in pleins]:
+                pleins.append((plein, assembly))
+        if not pleins:
+            if type_ref in types_champs:
+                # Repli Component + résolution runtime : le
+                # champ garde sa référence de scène (chemin/
+                # nom), le type absent ne bloque plus.
+                code = _uabea_remplacer_identifiant_code(
+                    code, type_ref, "UnityEngine.Component")
+                lignes.append(
+                    f"⚠ Type du jeu {type_ref} absent de "
+                    "l'interop : champ remplacé par "
+                    "UnityEngine.Component, résolu au runtime "
+                    "par chemin/nom de scène")
+            continue
+        if len(pleins) > 1 and type_ref not in types_champs:
+            lignes.append(
+                f"🔎 {type_ref} : {len(pleins)} candidats "
+                "interop ambigus, aucun alias deviné ("
+                + ", ".join(x[0] for x in pleins[:4]) + ")")
+            continue
+        plein, assembly = pleins[0]
+        if plein == type_ref:
+            # Type global top-level réel : aucun alias requis,
+            # il est visible tel quel si l'assembly est
+            # référencée (elle l'est, interop incluse).
+            lignes.append(
+                f"✅ Type du jeu {type_ref} global top-level "
+                f"({assembly}), aucun alias")
+            continue
+        if re.search(r"(?m)^using\s+" + re.escape(type_ref)
+                     + r"\s*=", code):
+            continue
+        alias.append(f"using {type_ref} = global::{plein};")
+        lignes.append(
+            f"✅ Type du jeu {type_ref} résolu : {plein} "
+            f"({assembly})")
+        if len(pleins) > 1:
+            lignes.append(
+                f"🔎 {type_ref} : {len(pleins)} candidats "
+                "interop, choix " + plein + " ; autres : "
+                + ", ".join(x[0] for x in pleins[1:4]))
+    if alias:
+        lignes_code = code.splitlines(True)
+        position = 0
+        for i, ligne in enumerate(lignes_code):
+            if re.match(r"\s*(//|using\s|#)", ligne) or \
+                    not ligne.strip():
+                position = i + 1
+            else:
+                break
+        code = ("".join(lignes_code[:position])
+                + "\n".join(alias) + "\n"
+                + "".join(lignes_code[position:]))
+    if main_absente or main_reel_enum:
+        # Champ EasyHand = enum (shim ou réel) : le Plugin
+        # généré le résolvait comme un composant de
+        # scène (Resoudre<EasyHand>(chemin…), != null).
+        # On règle le côté depuis le chemin détecté.
+        for ref in refs:
+            if ref.get("type") != "EasyHand":
+                continue
+            nom_champ = ref["nom"]
+            motif = re.compile(
+                r"if \(composant\." + re.escape(nom_champ)
+                + r" == null\)\s*\n\s*composant\."
+                + re.escape(nom_champ)
+                + r" = Resoudre<EasyHand>\(\"([^\"]*)\", "
+                r"\"([^\"]*)\"\);")
+            def _remplacer_main(m, nom_champ=nom_champ):
+                chemin_scene = (m.group(1) + " "
+                                + m.group(2)).lower()
+                if re.search(r"left|hand\.l|\.l\b|_l\b",
+                             chemin_scene):
+                    cote = "LeftHand"
+                elif re.search(
+                        r"right|hand\.r|\.r\b|_r\b",
+                        chemin_scene):
+                    cote = "RightHand"
+                else:
+                    cote = "RightHand"
+                    lignes.append(
+                        f"⚠ Champ {nom_champ} (EasyHand) : "
+                        "côté indéterminé depuis la scène, "
+                        "RightHand supposé")
+                lignes.append(
+                    f"🧩 Champ {nom_champ} (EasyHand enum) "
+                    f"réglé sur {cote} depuis le côté "
+                    "détecté dans la scène")
+                type_main_expr = (
+                    "easyInputs.EasyHand" if main_absente
+                    else "global::" + type_main_reel)
+                return (f"composant.{nom_champ} = "
+                        f"{type_main_expr}.{cote};")
+            code, nb_main = motif.subn(_remplacer_main, code)
+            code = code.replace(
+                f"composant.{nom_champ} != null", "true")
+            if not nb_main:
+                lignes.append(
+                    f"⚠ Champ {nom_champ} (EasyHand) : "
+                    "résolution composant du Plugin non "
+                    "reconnue, valeur par défaut de l'enum "
+                    "conservée")
+    if shim_easy:
+        if not re.search(r"(?m)^using\s+easyInputs\s*;", code):
+            lignes_code = code.splitlines(True)
+            position = 0
+            for i, ligne in enumerate(lignes_code):
+                if re.match(r"\s*(//|using\s|#)", ligne) or \
+                        not ligne.strip():
+                    position = i + 1
+                else:
+                    break
+            code = ("".join(lignes_code[:position])
+                    + "using easyInputs;\n"
+                    + "".join(lignes_code[position:]))
+        code = code.rstrip() + "\n" + shim_easy
+    if progress:
+        for ligne in lignes:
+            progress(ligne)
+    return code, lignes
+
+def _uabea_compiler_mod_il2cpp(code, classe_cs, mod_nom, loader,
+                               refs_interop, destination,
+                               progress=None, outils_override=None,
+                               executeur=None):
+    """Compile Mod.cs en vraie DLL et la valide (types/méthodes)."""
+    journal = []
+    def noter(message):
+        journal.append(message)
+        if progress:
+            progress(message)
+    outils_override = outils_override or {}
+    executeur = executeur or _uabea_executer_outil
+    def outil(identifiant):
+        if identifiant in outils_override:
+            return outils_override[identifiant]
+        return _uabea_telecharger_outil_cs(
+            _uabea_outil_cs(identifiant), noter)
+    csc_exe = outil("roslyn")
+    try:
+        dotnet_compile = outil("dotnet_runtime")
+    except Exception:
+        dotnet_compile = ""
+    csc = _uabea_prefixe_outil(
+        csc_exe, "Roslyn csc", dotnet=dotnet_compile,
+        executeur=executeur, progress=noter)
+    refs_loader = []
+    refs_net6 = []
+    if loader == "melon":
+        refs_loader = [outil("melonloader_ref"),
+                       outil("il2cppinterop_runtime")]
+        dossier_net6 = os.path.dirname(outil("net6_ref"))
+        refs_net6 = _uabea_dlls_dossier(dossier_net6,
+                                        recursif=False)
+    else:
+        # BepInEx : références déjà présentes dans l'interop
+        # trouvée autour du jeu (pas de paquet épinglé ici).
+        for chemin in refs_interop or []:
+            if os.path.basename(chemin).lower() in (
+                    "bepinex.dll", "bepinex.unity.il2cpp.dll",
+                    "il2cppinterop.runtime.dll"):
+                refs_loader.append(chemin)
+        if len(refs_loader) < 3:
+            raise _UabeaErreur(
+                "⛔ Références BepInEx introuvables pour compiler "
+                "la DLL Windows (BepInEx.dll + "
+                "BepInEx.Unity.IL2CPP.dll + "
+                "Il2CppInterop.Runtime.dll).")
+    classe = classe_cs.get("classe") or "MonScript"
+    if loader == "melon":
+        noms_net6 = {os.path.basename(r).lower()
+                     for r in refs_net6}
+        if "system.runtime.dll" not in noms_net6:
+            raise _UabeaErreur(
+                "⛔ Références .NET 6 incomplètes "
+                "(System.Runtime.dll absent du ref-pack "
+                "téléchargé) : compilation impossible, "
+                "aucun essai sans System.Runtime ne sera "
+                "tenté (CS0518 garanti).")
+        noter(f"✅ Références .NET 6 : {len(refs_net6)} DLL "
+              "(System.Runtime présent)")
+    noms_interop = {os.path.basename(r).lower()
+                    for r in refs_interop or []}
+    if any(n.startswith("il2cppmscorlib")
+           for n in noms_interop):
+        noter("✅ Interop Il2Cppmscorlib incluse "
+              "(UnityEngine en dépend)")
+    code, _lignes_types = _uabea_resoudre_types_jeu(
+        code, classe_cs, refs_interop, progress=noter,
+        refs_supplementaires=refs_loader)
+    with tempfile.TemporaryDirectory(
+            prefix="colanet_mod_compile_") as travail:
+        source_mod = os.path.join(travail, "Mod.cs")
+        with open(source_mod, "w", encoding="utf-8-sig") as f:
+            f.write(code)
+        sortie_dll = os.path.join(travail, mod_nom + ".dll")
+        erreurs_essais = []
+        compile_ok = False
+        for etiquette, refs in _uabea_refs_compilation_mod(
+                refs_interop, refs_loader, refs_net6):
+            refs = [r for r in dict.fromkeys(refs)
+                    if os.path.isfile(r)]
+            if not refs:
+                continue
+            noter(f"⏳ Compilation {mod_nom}.dll contre "
+                  f"{etiquette} ({len(refs)} référence(s), "
+                  "fichier de réponse .rsp)…")
+            # Fichier de réponse : 274 références en ligne de
+            # commande dépassent la limite Windows (32767
+            # caractères) et Roslyn perdait des références.
+            rsp = os.path.join(travail, "compile.rsp")
+            # /noconfig hors .rsp : dans un fichier de
+            # réponse Roslyn l'ignore (CS2023).
+            lignes_rsp = ["/nostdlib",
+                          "/target:library",
+                          "/langversion:latest",
+                          "/optimize+", "/debug-",
+                          "/deterministic",
+                          "/platform:anycpu", "/warn:0",
+                          '/out:"' + sortie_dll + '"']
+            lignes_rsp += ['/reference:"' + r + '"'
+                           for r in refs]
+            lignes_rsp.append('"' + source_mod + '"')
+            with open(rsp, "w", encoding="utf-8-sig") as f:
+                f.write("\r\n".join(lignes_rsp) + "\r\n")
+            commande = csc + ["/noconfig", "@" + rsp]
+            code_retour, sortie = executeur(
+                commande, travail, timeout=600)
+            if code_retour == 0 and os.path.isfile(sortie_dll):
+                compile_ok = True
+                noter("✅ Compilation DLL réussie")
+                if sortie:
+                    journal.append(sortie)
+                break
+            # Erreurs COMPLÈTES de chaque essai, jamais
+            # tronquées ni écrasées par l'essai suivant.
+            erreurs_essais.append(
+                f"--- Essai {etiquette} "
+                f"({len(refs)} références) code "
+                f"{code_retour} ---\n"
+                + (sortie or "(aucune sortie)"))
+            journal.append(erreurs_essais[-1])
+            if os.path.isfile(sortie_dll):
+                os.remove(sortie_dll)
+        if not compile_ok or not os.path.isfile(sortie_dll):
+            raise _UabeaErreur(
+                "⛔ Compilation de la DLL échouée. Erreurs "
+                "complètes du compilateur, tous les essais :\n"
+                + ("\n\n".join(erreurs_essais)
+                   or "(aucun essai, références vides)"))
+        asm = _DotNetAssembly(sortie_dll, complet=True)
+        if not asm.contient_type(f"ColaNetMods.{mod_nom}",
+                                 "Plugin"):
+            raise _UabeaErreur(
+                "validation DLL : Plugin absent")
+        if not asm.contient_type(classe_cs.get("namespace") or "",
+                                 classe):
+            raise _UabeaErreur(
+                f"validation DLL : {classe} absent")
+        methodes_plugin = asm.methodes_type(
+            f"ColaNetMods.{mod_nom}", "Plugin") or []
+        attendues = (("OnInitializeMelon", "OnUpdate")
+                     if loader == "melon" else ("Load",))
+        manquantes = [m for m in attendues
+                      if m not in methodes_plugin]
+        if manquantes:
+            raise _UabeaErreur(
+                "validation DLL : méthode(s) Plugin manquante(s) "
+                + ", ".join(manquantes))
+        methodes_classe = asm.methodes_type(
+            classe_cs.get("namespace") or "", classe) or []
+        champs = [n for n, _s in (asm.champs_serialises(
+            classe_cs.get("namespace") or "", classe) or [])]
+        references = asm.references_assembly()
+        noter(f"✅ DLL validée : Plugin "
+              f"({', '.join(methodes_plugin[:8])}) · {classe} "
+              f"({len(methodes_classe)} méthode(s), champs "
+              f"{', '.join(champs) or 'aucun'}) · références "
+              + ", ".join(references[:8]))
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        tmp = destination + ".tmp"
+        shutil.copy2(sortie_dll, tmp)
+        os.replace(tmp, destination)
+        return {"dll": destination, "methodes_plugin":
+                methodes_plugin, "methodes_classe":
+                methodes_classe, "champs": champs,
+                "references": references,
+                "sha256": _uabea_hash_fichier(destination),
+                "code_compile": code,
+                "diagnostic": "\n".join(journal)}
+
+def _uabea_mod_chercher_references(structure, dossier_refs="",
+                                   loader="melon"):
+    """Assemblies d'interop + MelonLoader autour du jeu / choisies."""
+    racines = []
+    if dossier_refs and os.path.isdir(dossier_refs):
+        racines.append(dossier_refs)
+    for racine in (structure or {}).get("racines") or []:
+        if racine and racine not in racines:
+            racines.append(racine)
+    voulues = {"melonloader.dll": "MelonLoader",
+               "bepinex.dll": "BepInEx",
+               "bepinex.unity.il2cpp.dll": "BepInEx.Unity.IL2CPP",
+               "il2cppinterop.runtime.dll": "Il2CppInterop.Runtime",
+               "unityengine.coremodule.dll": "UnityEngine.CoreModule",
+               "unityengine.dll": "UnityEngine",
+               "il2cppassembly-csharp.dll": "Il2CppAssembly-CSharp",
+               "assembly-csharp.dll": "Assembly-CSharp (interop ?)"}
+    trouvees = {}
+    dossiers_refs = []
+    vus = 0
+    debut_scan = time.monotonic()
+    for racine in racines[:3]:
+        for dossier, sous, fichiers in os.walk(racine):
+            vus += 1
+            # 1.5.1 : borné (500 dossiers, 1,5 s, prof. 4) —
+            # l'interop vit près de la racine du jeu, pas au
+            # fond des APK voisins.
+            if vus > 500 or time.monotonic() - debut_scan > 1.5:
+                sous[:] = []
+                break
+            if dossier[len(racine):].count(os.sep) >= 4:
+                sous[:] = []
+            bas = {n.lower(): n for n in fichiers}
+            for cle, etiquette in voulues.items():
+                if cle in bas and etiquette not in trouvees:
+                    chemin = os.path.join(dossier, bas[cle])
+                    # un Assembly-CSharp Mono dans Managed n'est
+                    # pas une assembly d'interop Il2Cpp
+                    if cle == "assembly-csharp.dll" and \
+                            os.path.basename(dossier).lower() == "managed" \
+                            and "il2cpp" not in dossier.lower():
+                        continue
+                    trouvees[etiquette] = chemin
+                    if dossier not in dossiers_refs:
+                        dossiers_refs.append(dossier)
+    toutes = []
+    for dossier in dossiers_refs:
+        for nom in sorted(_uabea_listdir_borne(dossier, 500),
+                          key=str.lower):
+            if nom.lower().endswith(".dll"):
+                chemin = os.path.join(dossier, nom)
+                if chemin not in toutes:
+                    toutes.append(chemin)
+    requises = (("BepInEx", "BepInEx.Unity.IL2CPP",
+                 "Il2CppInterop.Runtime") if loader == "bepinex"
+                else ("MelonLoader", "Il2CppInterop.Runtime"))
+    manquantes = [e for e in requises if e not in trouvees]
+    if not any(e.startswith("UnityEngine") for e in trouvees):
+        manquantes.append("UnityEngine.CoreModule (interop)")
+    return {"trouvees": trouvees, "toutes": toutes[:250],
+            "manquantes": manquantes, "dossiers": dossiers_refs}
+
+def _uabea_mod_readme(classe, mod_nom, dll_compilee, cible_go, refs,
+                      loader="melon"):
+    lignes_refs = "\n".join(
+        f"- `{r['nom']}` ({r['type']}) : détecté dans le fichier "
+        f"Unity, cherché par chemin « "
+        f"{r.get('chemin_scene') or r['nom_scene']} », puis nom "
+        f"« {r['nom_scene']} », puis premier {r['type']} actif"
+        + (f" ({r['detection']})" if r.get("detection") else "")
+        for r in refs) or "- aucune référence de scène"
+    dossier_dll = ("BepInEx/plugins" if loader == "bepinex"
+                   else "Mods")
+    etat = ("La DLL du mod est compilée : `" + dossier_dll + "/"
+            + mod_nom + ".dll`."
+            if dll_compilee else
+            "⚠ DLL pas encore compilée : il manque "
+            "`global-metadata.dat` et/ou `libil2cpp.so`. "
+            "Retourne dans ColaNet (UABEA → Importer mon "
+            "script .cs), choisis l'APK original ou le split "
+            "arm64 dans le dialogue, puis reclique "
+            "« Mettre en DLL » : ColaNet génère l'interop et "
+            "compile la vraie DLL automatiquement. Ne mets "
+            "pas ce zip tel quel dans le jeu.")
+    if loader == "bepinex":
+        return f"""# {mod_nom} — DLL BepInEx IL2CPP générée par ColaNet
+
+{etat}
+
+Ton script `{classe}` devient une DLL mod BepInEx IL2CPP.
+Rien n'a été injecté dans `data.unity3d` : en IL2CPP c'est
+impossible, le code du jeu est du natif. Le fichier du jeu
+n'a pas été modifié.
+
+## Installer (Windows / PCVR)
+
+1. **Sauvegarde le dossier du jeu** avant tout mod.
+2. Installe BepInEx 6 IL2CPP dans le dossier du fan game
+   (version officielle), lance le jeu une fois : BepInEx
+   génère les assemblies d'interop dans `BepInEx/interop/`.
+3. Copie `BepInEx/plugins/{mod_nom}.dll` dans le dossier
+   `BepInEx/plugins/` du jeu.
+4. Relance le jeu. Dans `BepInEx/LogOutput.log` tu dois voir
+   `[{mod_nom}] chargé` puis `[{mod_nom}] {classe} installé`.
+   Vérifie les règles du jeu, joue hors ligne si besoin.
+
+Le composant est créé sur l'objet « {cible_go} » (créé s'il
+n'existe pas) et réessayé pendant le chargement. Références
+résolues automatiquement :
+
+{lignes_refs}
+
+Si un nom d'objet est faux chez toi, régénère la DLL depuis
+ColaNet (UABEA → Importer mon script .cs → Mettre en DLL) en
+corrigeant les noms, ou édite `Projet/Mod.cs`.
+
+## Recompiler
+
+`Projet/` est fourni en secours (source du mod). Le chemin
+normal est ColaNet : UABEA → Importer mon script .cs →
+« Mettre en DLL » génère les assemblies d'interop depuis
+`global-metadata.dat` + le binaire IL2CPP et compile la DLL
+automatiquement, sans SDK à installer.
+
+## Limites honnêtes
+
+- Types du jeu : namespace réel lu dans les assemblies
+  d'interop et aliasé ; type absent de l'interop remplacé
+  par `UnityEngine.Component` résolu par nom de scène.
+- Références non trouvées = nulles, ton code doit le supporter.
+- Non testé sur ton jeu par ColaNet : seul le log BepInEx
+  chez toi confirme que la DLL tourne.
+"""
+    return f"""# {mod_nom} — DLL LemonLoader générée par ColaNet
+
+{etat}
+
+Ton script `{classe}` devient un mod chargé par LemonLoader
+(fork Android/Quest de MelonLoader). Rien n'a été injecté dans
+`data.unity3d` : en IL2CPP c'est impossible, le code du jeu est
+du natif. L'APK et `data.unity3d` n'ont pas été modifiés.
+
+## Installer (Android / Quest)
+
+1. **Sauvegarde ton APK d'origine** avant tout patch.
+2. Installe LemonLoader sur le jeu avec son installateur
+   officiel (il patche et **resigne** l'APK : l'APK modifiée ne
+   se mettra plus à jour comme l'originale, et certains jeux en
+   ligne refusent les APK modifiées / peuvent sanctionner les
+   mods — vérifie les règles du jeu, joue hors ligne si besoin).
+3. Lance le jeu une fois : LemonLoader crée ses dossiers.
+4. Copie `Mods/{mod_nom}.dll` dans le dossier Mods de
+   LemonLoader : `/sdcard/MelonLoader/<package-du-jeu>/Mods/`
+   (versions récentes) ou
+   `Android/data/<package-du-jeu>/files/Mods/` (anciennes),
+   via SideQuest, ADB ou l'explorateur du casque.
+5. Relance le jeu. Dans les logs LemonLoader tu dois voir
+   `[{mod_nom}] chargé` puis `[{mod_nom}] {classe} installé`.
+
+Le composant est créé sur l'objet « {cible_go} » à chaque scène
+(créé s'il n'existe pas). Références résolues automatiquement :
+
+{lignes_refs}
+
+Si un nom d'objet est faux chez toi, régénère le mod depuis
+ColaNet en corrigeant les noms, ou édite `Projet/Mod.cs`.
+
+## Recompiler
+
+`Projet/` est fourni en secours (source du mod). Le chemin
+normal est ColaNet : UABEA → Importer mon script .cs →
+« Mettre en DLL » génère les assemblies d'interop depuis
+`global-metadata.dat` + `libil2cpp.so` (Cpp2IL pre21/
+pre18 ou Il2CppDumper + Il2CppInterop, runtime
+LemonLoader 0.6.5) et
+compile la vraie DLL automatiquement, sans SDK à installer.
+
+## Limites honnêtes
+
+- Types du jeu : namespace réel lu dans les assemblies
+  d'interop et aliasé ; type absent de l'interop remplacé
+  par `UnityEngine.Component` résolu par nom de scène.
+- Champs valeurs par défaut : ceux de ton .cs. Les références
+  non trouvées restent nulles et ton code doit le supporter.
+- Non testé sur ton casque/téléphone par ColaNet : seul le log
+  LemonLoader chez toi confirme que le mod tourne.
+"""
+
+def _uabea_creer_mod_il2cpp(modele, classe_cs, chemin_cs, source,
+                            dossier_sortie, cible_go="",
+                            noms_scene=None, dossier_refs="",
+                            progress=None, loader="auto",
+                            valeurs_champs=None, structure=None,
+                            chemin_apk="", outils_override=None,
+                            executeur=None):
+    """Met le .cs en vraie DLL mod IL2CPP, compilée par ColaNet.
+
+    Quest/Android : metadata + libil2cpp.so (dossier décompilé
+    ou APK choisi) -> Cpp2IL -> Il2CppInterop -> Roslyn ->
+    DLL validée + zip Mods/. Lib absente : retour besoin_apk
+    (le dialogue demande l'APK en ligne), jamais « compile le
+    projet toi-même » comme résultat final.
+
+    loader auto : Android/Quest -> LemonLoader (melon),
+    Windows -> BepInEx IL2CPP.
+
+    Retourne {dossier, zip, dll, compile, code, diagnostic}.
+    Ne modifie ni l'APK ni data.unity3d (hash vérifié).
+    """
+    def noter(message):
+        journal.append(message)
+        if progress:
+            progress(message)
+    journal = []
+    dossier_outils = _uabea_definir_dossier_sortie_outils(
+        dossier_sortie)
+    classe = classe_cs.get("classe") or "MonScript"
+    mod_nom = _uabea_mod_nom_sur(classe) + "Mod"
+    cible_go = cible_go or classe
+    refs_champs = _uabea_mod_refs_champs(classe_cs)
+    for ref in refs_champs:
+        if noms_scene and noms_scene.get(ref["nom"]):
+            valeur = noms_scene[ref["nom"]]
+            nom, chemin = _uabea_mod_ref_valeur(
+                valeur, ref["nom_scene"])
+            ref["nom_scene"] = nom
+            ref["chemin_scene"] = chemin
+            if isinstance(valeur, dict):
+                for cle in ("fichier", "path_id", "score", "exact",
+                            "actif", "raison"):
+                    if cle in valeur:
+                        ref[cle] = valeur[cle]
+                ref["detection"] = (
+                    f"{'type exact' if valeur.get('exact') else 'repli nom'}"
+                    f", score {valeur.get('score', '?')}"
+                    + (f", {valeur['raison']}"
+                       if valeur.get("raison") else ""))
+        else:
+            ref.setdefault("chemin_scene", ref["nom_scene"])
+    noter("⏳ Package DLL : préparation des références de "
+          "scène…")
+    noter(f"🧩 Outils .NET hors AppData : {dossier_outils}")
+    chemin_jeu = (modele or {}).get("chemin") or ""
+    hash_avant = ""
+    if chemin_jeu and os.path.isfile(chemin_jeu):
+        # Hash seulement si petit fichier : relire un
+        # data.unity3d de plusieurs Go bloquait l'étape.
+        if os.path.getsize(chemin_jeu) <= 64 * 1024 * 1024:
+            with open(chemin_jeu, "rb") as f:
+                hash_avant = hashlib.sha256(f.read()).hexdigest()
+    if structure is None:
+        # Cache 1.5.1 : aucun rescan si déjà détectée.
+        structure = _uabea_detecter_structure_jeu(modele)
+    noter("✅ Structure du jeu réutilisée (cache, aucun "
+          "rescan des dossiers APK)")
+    journal.append(structure["diagnostic"])
+    if loader not in ("melon", "bepinex"):
+        loader = ("bepinex"
+                  if "windows" in (structure.get("plateforme") or "")
+                  .lower() else "melon")
+    loader_nom = ("BepInEx IL2CPP" if loader == "bepinex"
+                  else "LemonLoader/MelonLoader")
+    dossier_dll = ("BepInEx/plugins" if loader == "bepinex"
+                   else "Mods")
+    noter(f"🧩 DLL {mod_nom} ({loader_nom}) : transformation "
+          f"de {classe}…")
+    _code_sans_attrs, _attrs_retires = \
+        _uabea_retirer_attributs_inspector(source or "")
+    if _attrs_retires:
+        _compte_attrs = {}
+        for _nom_attr in _attrs_retires:
+            _compte_attrs[_nom_attr] = \
+                _compte_attrs.get(_nom_attr, 0) + 1
+        noter("🧹 Attributs Inspector retirés pour la DLL "
+              "(CS0616 sinon) : "
+              + ", ".join(
+                  f"{nom}×{n}" if n > 1 else nom
+                  for nom, n in _compte_attrs.items()))
+    code = _uabea_mod_transformer_source(
+        source, classe_cs, cible_go,
+        {r["nom"]: {"nom": r["nom_scene"],
+                    "chemin": r.get("chemin_scene")
+                    or r["nom_scene"]}
+         for r in refs_champs},
+        loader=loader, valeurs_champs=valeurs_champs)
+    noter(f"✅ Code DLL généré ({loader_nom} + enregistrement "
+          f"Il2Cpp + composant sur « {cible_go} »)")
+    for ref in refs_champs:
+        noter(f"🔎 Référence {ref['nom']} ({ref['type']}) : "
+              f"{ref.get('chemin_scene') or ref['nom_scene']}"
+              + (f" — {ref['detection']}"
+                 if ref.get("detection") else ""))
+    noter("🔎 Recherche des assemblies d'interop déjà "
+          "présentes (bornée, 1,5 s max)…")
+    references = _uabea_mod_chercher_references(
+        structure, dossier_refs, loader=loader)
+    for etiquette, chemin in sorted(references["trouvees"].items()):
+        noter(f"✅ Référence {etiquette} : {chemin}")
+    base = os.path.join(dossier_sortie, mod_nom)
+    os.makedirs(os.path.join(base, "Projet", "refs"), exist_ok=True)
+    os.makedirs(os.path.join(base, *dossier_dll.split("/")),
+                exist_ok=True)
+    dll_compilee = ""
+    dll_seule = ""
+    erreurs_compile = ""
+    besoin_apk = False
+    manquantes_il2cpp = []
+    infos_generation = {}
+    infos_compilation = {}
+    refs_interop = list(references.get("toutes") or [])
+    # Références loader déjà présentes comptent comme interop
+    # utilisable ; sinon ColaNet génère l'interop du jeu.
+    refs_pretes = not references["manquantes"]
+    if not refs_pretes:
+        noter("🧩 Interop absente/incomplète : génération "
+              "automatique depuis le jeu (Cpp2IL + "
+              "Il2CppInterop)…")
+        generation = _uabea_generer_interop_il2cpp(
+            modele, structure, chemin_apk=chemin_apk,
+            progress=noter, outils_override=outils_override,
+            executeur=executeur)
+        infos_generation = generation
+        if generation.get("besoin_apk"):
+            besoin_apk = True
+            manquantes_il2cpp = list(
+                generation.get("manquantes") or [])
+        else:
+            refs_interop = list(generation.get("refs") or [])
+            # Garder aussi d'éventuelles refs loader du jeu
+            # (BepInEx Windows) trouvées autour du fichier.
+            for chemin in references.get("toutes") or []:
+                if chemin not in refs_interop:
+                    refs_interop.append(chemin)
+    if not besoin_apk:
+        if os.name != "nt" and not outils_override:
+            raise _UabeaErreur(
+                "⛔ Compilation DLL ColaNet = Windows "
+                "(Cpp2IL/.NET/Roslyn). Aucun fichier du jeu "
+                "modifié.")
+        destination = os.path.join(
+            base, *dossier_dll.split("/"), mod_nom + ".dll")
+        infos_compilation = _uabea_compiler_mod_il2cpp(
+            code, classe_cs, mod_nom, loader, refs_interop,
+            destination, progress=noter,
+            outils_override=outils_override,
+            executeur=executeur)
+        dll_compilee = destination
+        dll_seule = os.path.join(dossier_sortie,
+                                 mod_nom + ".dll")
+        shutil.copy2(dll_compilee, dll_seule)
+        noter(f"✅ DLL seule prête : {dll_seule}")
+        noter(f"✅ DLL dans le package : {dll_compilee}")
+    # ── Projet complet, toujours fourni ──
+    projet = os.path.join(base, "Projet")
+    with open(os.path.join(projet, "Mod.cs"), "w",
+              encoding="utf-8") as f:
+        # Code réellement compilé (alias types du jeu inclus).
+        f.write(infos_compilation.get("code_compile") or code)
+    with open(os.path.join(projet, "original.cs"), "w",
+              encoding="utf-8") as f:
+        f.write(source)
+    with open(os.path.join(projet, mod_nom + ".csproj"), "w",
+              encoding="utf-8") as f:
+        f.write(f"""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>{mod_nom}</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Mod.cs" />
+    <!-- Secours seulement : ColaNet compile la DLL
+         automatiquement (interop générée depuis le jeu).
+         Pour recompiler à la main, copie les assemblies
+         d'interop + loader dans refs/. -->
+    <Reference Include="refs/*.dll" />
+  </ItemGroup>
+</Project>
+""")
+    with open(os.path.join(projet, "build.bat"), "w",
+              encoding="utf-8") as f:
+        f.write("@echo off\r\n"
+                "REM SECOURS seulement : ColaNet compile la DLL\r\n"
+                "REM automatiquement. Recompilation manuelle :\r\n"
+                "REM SDK .NET 6+ et refs\\ rempli (interop + loader).\r\n"
+                f"dotnet build \"%~dp0{mod_nom}.csproj\" "
+                "-c Release\r\n"
+                "echo.\r\n"
+                "echo DLL : Projet\\bin\\Release\\net6.0\\"
+                f"{mod_nom}.dll\r\n"
+                "pause\r\n")
+    with open(os.path.join(projet, "refs", "README-refs.txt"), "w",
+              encoding="utf-8") as f:
+        f.write("Secours seulement : ColaNet génère "
+                "l'interop depuis global-metadata.dat + "
+                "libil2cpp.so et compile la DLL automatiquement.\n"
+                "Recompilation manuelle : copie ici les "
+                "assemblies d'interop de ton jeu + DLL du "
+                "modloader + Il2CppInterop.Runtime.dll.\n")
+    if not dll_compilee:
+        chemin_readme_dll = os.path.join(
+            base, *dossier_dll.split("/"), "README-DLL.txt")
+        with open(chemin_readme_dll, "w", encoding="utf-8") as f:
+            f.write("DLL pas encore compilée : il manque "
+                    + (" + ".join(manquantes_il2cpp)
+                       or "global-metadata.dat / libil2cpp.so")
+                    + ".\nRetourne dans ColaNet (UABEA -> "
+                    "Importer mon script .cs), choisis l'APK "
+                    "original ou le split arm64 dans le dialogue, "
+                    "puis reclique « Mettre en DLL » : ColaNet "
+                    "génère l'interop et compile la vraie DLL "
+                    "automatiquement.\n")
+    with open(os.path.join(base, "README.md"), "w",
+              encoding="utf-8") as f:
+        f.write(_uabea_mod_readme(classe, mod_nom,
+                                  bool(dll_compilee), cible_go,
+                                  refs_champs, loader=loader))
+    manifeste = {
+        "mod": mod_nom, "classe": classe,
+        "namespace": classe_cs.get("namespace") or "",
+        "cible_gameobject": cible_go,
+        "references_scene": refs_champs,
+        "valeurs_inspector": valeurs_champs or {},
+        "champs_caches_conserves": [
+            c["nom"] for c in classe_cs.get("champs") or []
+            if not c.get("inspector_visible")],
+        "custom_editor_detecte": classe_cs.get(
+            "custom_editor") or "",
+        "dll_compilee": bool(dll_compilee),
+        "loader": loader_nom,
+        "installation": ("BepInEx/plugins/ du jeu"
+                         if loader == "bepinex" else
+                         "/sdcard/MelonLoader/<package-du-jeu>/Mods/ "
+                         "(ou Android/data/<package-du-jeu>/files/Mods/)"),
+        "besoin_apk": besoin_apk,
+        "manquantes_il2cpp": manquantes_il2cpp,
+        "unity_version": (infos_generation.get("entrees") or {})
+        .get("unity_version") or _uabea_version_unity_modele(
+            modele, structure),
+        "source_il2cpp": (infos_generation.get("entrees") or {})
+        .get("source") or "",
+        "apk_source": os.path.basename(chemin_apk or ""),
+        "outils": infos_generation.get("outils") or {
+            "moteur_dummy": "Cpp2IL 2022.1.0-pre-release.21",
+            "il2cppinterop_cli": "Il2CppInterop CLI 1.5.1",
+            "il2cppinterop_runtime": "1.4.6-ci.545",
+            "melonloader_ref": "0.6.5", "roslyn": "3.11.0"},
+        "dll_sha256": infos_compilation.get("sha256") or "",
+        "dll_references": infos_compilation.get("references")
+        or [],
+        "dll_champs": infos_compilation.get("champs") or [],
+        "genere_par": f"ColaNet {VERSION}",
+    }
+    with open(os.path.join(base, "colanet-mod.json"), "w",
+              encoding="utf-8") as f:
+        json.dump(manifeste, f, ensure_ascii=False, indent=2)
+    chemin_zip = os.path.join(
+        dossier_sortie,
+        mod_nom + ("_BepInEx.zip" if loader == "bepinex"
+                   else "_LemonLoader.zip"))
+    with zipfile.ZipFile(chemin_zip, "w",
+                         zipfile.ZIP_DEFLATED) as archive:
+        for dossier, _sous, fichiers in os.walk(base):
+            for nom in fichiers:
+                chemin = os.path.join(dossier, nom)
+                archive.write(
+                    chemin,
+                    os.path.join(mod_nom,
+                                 os.path.relpath(chemin, base)))
+    noter(f"📦 Package : {chemin_zip}")
+    if hash_avant:
+        with open(chemin_jeu, "rb") as f:
+            hash_apres = hashlib.sha256(f.read()).hexdigest()
+        if hash_apres != hash_avant:
+            raise _UabeaErreur(
+                "le fichier du jeu a changé pendant la création "
+                "du mod (ne devrait jamais arriver)")
+        noter("✅ Fichier du jeu inchangé (hash vérifié) : "
+              "aucun inject IL2CPP")
+    return {"dossier": base, "zip": chemin_zip, "loader": loader,
+            "dll": dll_compilee, "dll_seule": dll_seule,
+            "compile": bool(dll_compilee),
+            "besoin_apk": besoin_apk,
+            "manquantes_il2cpp": manquantes_il2cpp,
+            "code": code, "refs": refs_champs,
+            "manquantes": manquantes_il2cpp,
+            "erreurs_compile": erreurs_compile,
+            "diagnostic": "\n".join(journal)}
+
+
+def _uabea_lire_payload_monoscript(payload, endian, sf=None):
+    """Parse strict un payload MonoScript -> dict, ou lève."""
+    nom, pos = _uabea_lire_chaine(payload, 0, endian)
+    if not nom or pos == 0:
+        raise _UabeaErreur("MonoScript créé illisible (m_Name)")
+    version = _uabea_version_unity_tuple(sf or {})
+    if version >= (3, 4):
+        if pos + 4 > len(payload):
+            raise _UabeaErreur("MonoScript créé tronqué (execution order)")
+        pos += 4
+        taille_hash = 4 if version < (5,) else 16
+        if pos + taille_hash > len(payload):
+            raise _UabeaErreur("MonoScript créé tronqué (properties hash)")
+        pos += taille_hash
+    chaines = []
+    for _ in range(3):
+        if pos + 4 <= len(payload) and struct.unpack(
+                endian + "i", payload[pos:pos + 4])[0] == 0:
+            chaines.append(""); pos += 4; continue
+        texte, pos2 = _uabea_lire_chaine(payload, pos, endian)
+        if pos2 == pos:
+            raise _UabeaErreur("MonoScript créé illisible "
+                               "(classe/namespace/assembly)")
+        chaines.append(texte); pos = pos2
+    if len(payload) - pos > 4:
+        raise _UabeaErreur("MonoScript créé : octets en trop "
+                           f"({len(payload) - pos})")
+    return {"m_Name": nom, "m_ClassName": chaines[0],
+            "m_Namespace": chaines[1], "m_AssemblyName": chaines[2]}
+
 def _uabea_ajouter_script(modele, index, choix):
     """Ajoute un MonoBehaviour au GameObject sélectionné.
 
@@ -23813,6 +29306,18 @@ def _uabea_ajouter_script(modele, index, choix):
             "assembly": choix.get("assembly") or "Assembly-CSharp.dll"}
     if not info["classe"]:
         raise _UabeaErreur("classe de script vide")
+    if choix.get("_cs_erreurs"):
+        raise _UabeaErreur(
+            "import .cs refusé avant modification : "
+            + " ; ".join(choix["_cs_erreurs"]))
+    if choix.get("_cs_champs") is not None and \
+            not choix.get("_cs_monobehaviour") and \
+            not choix.get("_cs_base_confirmee"):
+        raise _UabeaErreur(
+            "import .cs refusé avant modification : "
+            f"{info['classe']} n'hérite pas de MonoBehaviour "
+            "dans ce .cs (ou base externe non confirmée) — "
+            "Unity/UABEA refuseraient ce composant")
     layout = sf.get("_meta_layout") or {}
     if not layout.get("complet"):
         raise _UabeaErreur(
@@ -23913,7 +29418,45 @@ def _uabea_ajouter_script(modele, index, choix):
             "ce script est déjà utilisé.")
     # ── Référence MonoScript ───────────────────────────────────────
     ref = choix.get("_monoscript_ref")
+    if ref is None and choix.get("_cs_champs") is not None:
+        # .cs dont la classe est déjà dans le jeu : réutiliser le
+        # vrai MonoScript (globalgamemanagers…) au lieu d'en créer
+        # un doublon local avec un hash inventé.
+        candidats = [(o, i) for o, i in _uabea_monoscripts_modele(modele)
+                     if _uabea_script_compatible(i, info)]
+        def rang_monoscript(paire):
+            objet_ms = paire[0]
+            nom_f = (objet_ms.get("fichier") or "").lower()
+            return (0 if objet_ms.get("sf") is sf else
+                    1 if nom_f.startswith(("globalgamemanagers",
+                                           "resources",
+                                           "sharedassets")) else 2)
+        candidats.sort(key=rang_monoscript)
+        for objet_ms, _info_ms in candidats:
+            meme_sf = objet_ms.get("sf") is sf
+            if not meme_sf and modele.get("bundle") is not None:
+                # Autre nœud du bundle : l'external CAB ne se déduit
+                # pas du nom interne, ne pas inventer de référence.
+                continue
+            ref = {"fichier": objet_ms.get("fichier") or go["fichier"],
+                   "path_id": objet_ms["path_id"],
+                   "externe_chemin": ("" if meme_sf else
+                                      objet_ms.get("fichier") or "")}
+            break
     creer_monoscript = ref is None
+    if creer_monoscript and choix.get("_cs_champs") is not None:
+        # Convention du jeu : MonoScript stocke souvent
+        # « Assembly-CSharp » sans .dll. Respecter celle des
+        # MonoScript existants pour que UABEA/Unity retrouvent
+        # l'assembly comme les autres scripts.
+        assemblies = [i.get("assembly") or ""
+                      for _o, i in _uabea_monoscripts_modele(modele)]
+        assemblies = [a for a in assemblies if a]
+        if assemblies and info["assembly"].lower().endswith(".dll"):
+            sans_dll = [a for a in assemblies
+                        if not a.lower().endswith(".dll")]
+            if len(sans_dll) * 2 > len(assemblies):
+                info = dict(info, assembly=info["assembly"][:-4])
     payload_monoscript = b""
     if creer_monoscript:
         payload_monoscript = _uabea_payload_monoscript(
@@ -23972,7 +29515,14 @@ def _uabea_ajouter_script(modele, index, choix):
                     "class_id": 115, "stripped": False,
                     "script_index": -1, "nom_arbre": "MonoScript",
                     "arbre": None, "dependances": [],
-                    "old_type_hash": _uabea_md4(b"MonoScript").hex(),
+                    "old_type_hash": next(
+                        (t.get("old_type_hash") for autre_sf
+                         in modele.get("serialized", [])
+                         if not autre_sf.get("lazy")
+                         for t in autre_sf.get("types", [])
+                         if t.get("class_id") == 115
+                         and t.get("old_type_hash")),
+                        "00" * 16),
                     "_raw": b""})
             path_monoscript = nouveau_path_id()
             objet_ms = {
@@ -24048,17 +29598,17 @@ def _uabea_ajouter_script(modele, index, choix):
                     "old_type_hash": template.get("old_type_hash") or "",
                     "_raw": template["raw"]}
             else:
-                identite = (f"{info['assembly']}|{info['namespace']}|"
-                            f"{info['classe']}").encode("utf-8")
+                # Hashes de type inconnus pour une classe nouvelle :
+                # zéro comme une création UABEA, pas un MD4 inventé
+                # qui ne correspond ni au script ni à l'arbre.
                 nouveau_type = {
                     "class_id": 114, "stripped": False,
                     "script_index": script_index,
                     "nom_arbre": "MonoBehaviour", "arbre": None,
                     "dependances": [],
-                    "script_id": template.get("script_id")
-                    or _uabea_md4(identite).hex(),
+                    "script_id": template.get("script_id") or "00" * 16,
                     "old_type_hash": template.get("old_type_hash")
-                    or _uabea_md4(b"MonoBehaviour|" + identite).hex(),
+                    or "00" * 16,
                     "_raw": b""}
             sf["types"].append(nouveau_type)
         path_id = nouveau_path_id()
@@ -24094,6 +29644,10 @@ def _uabea_ajouter_script(modele, index, choix):
                          choix.get("_cs_source") or "script .cs")
             resultat_cs, _err_cs = _uabea_decoder_script_schema_diag(
                 objet, schema_cs)
+            if resultat_cs is None:
+                raise _UabeaErreur(
+                    "validation du script .cs échouée, ajout annulé "
+                    f"sans modifier le fichier : {_err_cs}")
             if resultat_cs is not None:
                 nouveaux_cs, spans_cs = resultat_cs
                 objet.setdefault("champs", {}).update(nouveaux_cs)
@@ -24115,6 +29669,36 @@ def _uabea_ajouter_script(modele, index, choix):
             objet["script_info"] = dict(
                 info, fichier=go["fichier"],
                 path_id=script_path_id, resolu=True)
+        # Validation transactionnelle : tout doit se relire avant
+        # de garder la mutation (sinon rollback complet ci-dessous).
+        _pas, _compte, chemins_go = _uabea_go_layout_composants(
+            modele, go)
+        if path_id not in chemins_go:
+            raise _UabeaErreur("validation : composant absent du "
+                               "GameObject, ajout annulé")
+        script_lu = (objet.get("champs") or {}).get("m_Script") or {}
+        if script_lu.get("$pptr") != script_path_id or \
+                script_lu.get("file", 0) != script_file_id:
+            raise _UabeaErreur("validation : m_Script incorrect, "
+                               "ajout annulé")
+        if not (0 <= script_index < len(sf["script_types"])) or \
+                sf["script_types"][script_index].get("path_id") != \
+                script_path_id or \
+                sf["script_types"][script_index].get("fichier") != \
+                script_file_id:
+            raise _UabeaErreur("validation : ScriptTypes incorrect, "
+                               "ajout annulé")
+        if sf["types"][type_id].get("script_index") != script_index:
+            raise _UabeaErreur("validation : type MonoBehaviour "
+                               "incorrect, ajout annulé")
+        if creer_monoscript:
+            lu_ms = _uabea_lire_payload_monoscript(
+                payload_monoscript, endian, sf)
+            if lu_ms["m_ClassName"] != info["classe"] or \
+                    lu_ms["m_Namespace"] != info["namespace"] or \
+                    lu_ms["m_AssemblyName"] != info["assembly"]:
+                raise _UabeaErreur("validation : MonoScript créé "
+                                   "incohérent, ajout annulé")
         _uabea_construire_hierarchie(modele)
         index_nouveau = modele["objets"].index(objet)
     except Exception:
@@ -25945,7 +31529,7 @@ def _uabea_scene_dossiers_voisins(modele):
 def _uabea_scene_fichiers_voisins(modele, limite=250):
     """Bundles/.assets voisins candidats (borné, sans le fichier ouvert)."""
     ouvert = os.path.normcase(os.path.abspath(modele.get("chemin") or ""))
-    trouves, dossiers_vus = [], set()
+    uniques, dossiers_vus = {}, set()
     for racine, profondeur_max in _uabea_scene_dossiers_voisins(modele):
         pile = [(racine, 0)]
         while pile and len(dossiers_vus) < 600:
@@ -25977,11 +31561,11 @@ def _uabea_scene_fichiers_voisins(modele, limite=250):
                     except OSError:
                         continue
                     if 0 < taille <= 512 * 1024 * 1024:
-                        trouves.append((complet, taille))
-    # Petits bundles d'abord (Addressables), doublons retirés
-    uniques = {}
-    for complet, taille in trouves:
-        uniques[os.path.normcase(os.path.abspath(complet))] = (complet, taille)
+                        chemin_normalise = os.path.normcase(os.path.abspath(complet))
+                        uniques[chemin_normalise] = (complet, taille)
+    # Conserver l'ordre des fichiers de même taille.
+    if isinstance(limite, int) and 0 <= limite < len(uniques) // 4:
+        return _nsmallest(limite, uniques.values(), key=lambda p: p[1])
     return sorted(uniques.values(), key=lambda p: p[1])[:limite]
 
 def _uabea_scene_index_voisins(modele, progress=None):
@@ -26667,6 +32251,9 @@ FENETRES_PAGES = {
     "historique": ("Historique", "ColaNet · Historique · fenêtre"),
     "terminal": ("Terminal", "ColaNet · Terminal · fenêtre"),
     "vnc": ("Bureau VNC", "ColaNet · Bureau VNC · fenêtre"),
+    "rdp": ("Bureau distant", "ColaNet · Bureau distant · fenêtre"),
+    "localiser": ("Localiser", "ColaNet · Localiser · fenêtre"),
+    "nettoyage": ("Nettoyage", "ColaNet · Nettoyage · fenêtre"),
     "capture": ("Capture", "ColaNet · Capture · fenêtre"),
     "bluetooth": ("Bluetooth", "ColaNet · Bluetooth · fenêtre"),
     "limiteur": ("Limiteur", "ColaNet · Limiteur · fenêtre"),
@@ -26998,6 +32585,7 @@ class App(ctk.CTk):
         self.historique = charger_historique()
         self.presence = _charger_json_local(PRESENCE_PATH, {})
         self.vnc_favoris = _charger_json_local(VNC_FAVORIS_PATH, [])
+        self.rdp_favoris = _charger_json_local(RDP_FAVORIS_PATH, [])
         self.surveillance_stop = threading.Event()
         self._neon_niveau = 0.0
         self._plan_phase = 0.0
@@ -27292,6 +32880,9 @@ class App(ctk.CTk):
             ("📡  Wi-Fi à proximité", lambda: self._nav("wifi")),
             ("⌘  Carte réseau", lambda: self._nav("plan")),
             ("▭  Bureau VNC", lambda: self._nav("vnc")),
+            ("🖥  Bureau distant (RDP)", lambda: self._nav("rdp")),
+            ("📍  Localiser un appareil", lambda: self._nav("localiser")),
+            ("🧹  Nettoyage du PC", lambda: self._nav("nettoyage")),
             ("◈  Capture", lambda: self._nav("capture")),
             ("ᛒ  Bluetooth", lambda: self._nav("bluetooth")),
             ("▱  Terminal", lambda: self._nav("terminal")),
@@ -27706,7 +33297,7 @@ class App(ctk.CTk):
         icones_nav = {
             "analyse": "▦", "appareils": "▣", "vulns": "△", "fiche": "▤",
             "facade": "◎", "plan": "⌘", "monde": "◉", "wifi": "◔",
-            "terminal": "▱", "vnc": "▭", "reseau": "⌂", "json": "{}", "csv": "▥",
+            "terminal": "▱", "vnc": "▭", "rdp": "🖥", "localiser": "📍", "nettoyage": "🧹", "reseau": "⌂", "json": "{}", "csv": "▥",
             "capture": "◈", "bluetooth": "ᛒ", "limiteur": "🚦", "securite": "🛡", "reglages": "⚙", "historique": "◷", "site": "🌐", "uabea": "🧊",
         }
         groupes = (
@@ -27717,6 +33308,8 @@ class App(ctk.CTk):
              ("monde", "Carte du monde"), ("wifi", "Wi-Fi à proximité"),
              ("historique", "Historique"))),
             ("TOOLS", (("terminal", "Terminal"), ("vnc", "Bureau VNC"),
+             ("rdp", "Bureau distant"), ("localiser", "Localiser"),
+             ("nettoyage", "Nettoyage"),
              ("capture", "Capture"), ("bluetooth", "Bluetooth"),
              ("limiteur", "Limiteur (NetLimiter)"),
              ("site", "Scanner site web"), ("uabea", "UABEA Unity"))),
@@ -27730,7 +33323,7 @@ class App(ctk.CTk):
             for cle, libelle in items:
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur", "site", "uabea",
+                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "capture", "bluetooth", "limiteur", "site", "uabea",
                            "reglages",
                            "historique"):
                     commande = lambda k=cle: self._nav(k)
@@ -27758,7 +33351,7 @@ class App(ctk.CTk):
                 b.bind("<ButtonRelease-1>", lambda e, btn=b: self._bouton_presse(btn, 42, False), add="+")
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "capture", "bluetooth", "limiteur", "site", "uabea",
+                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "capture", "bluetooth", "limiteur", "site", "uabea",
                            "reglages",
                            "historique"):
                     self.nav_btns[cle] = b
@@ -27812,6 +33405,9 @@ class App(ctk.CTk):
         self.page_wifi = _page_scrollable()
         self.page_terminal = _page_scrollable()
         self.page_vnc = _page_scrollable()
+        self.page_rdp = _page_scrollable()
+        self.page_localiser = _page_scrollable()
+        self.page_nettoyage = _page_scrollable()
         self.page_capture = _page_scrollable()
         self.page_bluetooth = _page_scrollable()
         self.page_limiteur = _page_scrollable()
@@ -27858,7 +33454,10 @@ class App(ctk.CTk):
             "site": self._build_site, "uabea": self._build_uabea,
             "plan": self._build_plan, "monde": self._build_monde,
             "wifi": self._build_wifi, "terminal": self._build_terminal,
-            "vnc": self._build_vnc, "capture": self._build_capture,
+            "vnc": self._build_vnc, "rdp": self._build_rdp,
+            "localiser": self._build_localiser,
+            "nettoyage": self._build_nettoyage,
+            "capture": self._build_capture,
             "bluetooth": self._build_bluetooth,
             "limiteur": self._build_limiteur,
             "securite": self._build_securite,
@@ -28316,6 +33915,8 @@ class App(ctk.CTk):
                        side="left", padx=(8, 0))
         ttk.Button(barre_confiance2, text="🖥  Écran VNC", style="Petit.TButton",
                    command=self._vnc_depuis_appareil).pack(side="left")
+        ttk.Button(barre_confiance2, text="🖥  Bureau distant", style="Petit.TButton",
+                   command=self._rdp_depuis_appareil).pack(side="left", padx=(8, 0))
         ttk.Button(barre_confiance2, text="⏰  Réveiller", style="Petit.TButton",
                    command=self._wol_appareil).pack(side="left", padx=(8, 0))
         ttk.Button(barre_confiance2, text="🏷  Renommer", style="Petit.TButton",
@@ -28476,7 +34077,7 @@ class App(ctk.CTk):
         self._uabea_filtre_fichier = ""
         self._uabea_onglets = []
         self._uabea_onglet_actif = -1
-        self._uabea_file_ouverture = []
+        self._uabea_file_ouverture = _deque()
         self._uabea_chargement = set()
         self._uabea_page_assets = 500
         self._uabea_page_racines = 200
@@ -28696,7 +34297,7 @@ class App(ctk.CTk):
             ("-", None),
             ("📜 Ajouter un script au GameObject…",
              self._uabea_ajouter_script_dialogue),
-            ("📜 Ajouter mon script .cs…",
+            ("📜 Importer mon script .cs…",
              self._uabea_ajouter_cs_dialogue),
             ("📜 Retirer un script de l'objet",
              self._uabea_retirer_script_selection),
@@ -29051,7 +34652,7 @@ class App(ctk.CTk):
                 ("✎", "Edit Data", lambda: self._uabea_action("edit")),
                 ("📜", "Ajouter script",
                  self._uabea_ajouter_script_dialogue),
-                ("📜", "Mon script .cs…",
+                ("📜", "Importer mon script .cs…",
                  self._uabea_ajouter_cs_dialogue),
                 ("🗑", "Retirer script",
                  self._uabea_retirer_script_selection),
@@ -29267,7 +34868,7 @@ class App(ctk.CTk):
         self.uabea_btn_ajouter_script.pack(
             side="left", fill="x", expand=True, ipady=7)
         self.uabea_btn_ajouter_cs = bouton(
-            barre_script, "📜 Mon .cs…",
+            barre_script, "📜 Importer mon script .cs…",
             self._uabea_ajouter_cs_dialogue, accent=True)
         self.uabea_btn_ajouter_cs.configure(font=(FONT, 11, "bold"))
         self.uabea_btn_ajouter_cs.pack(
@@ -29301,7 +34902,7 @@ class App(ctk.CTk):
             font=(FONT, 11, "bold"))
         self.uabea_btn_retirer_script.pack(fill="x", expand=True)
         texte(insp, "1. Clique un GameObject dans la Hierarchy   "
-                    "2. 📜 Ajouter un script / Mon script .cs…   "
+                    "2. 📜 Ajouter un script / Importer mon script .cs…   "
                     "3. 🗑 Retirer un script   4. 🧊 Créer un objet = enfant "
                     "de l'objet sélectionné   5. 🗑 Supprimer l'objet "
                     "(ou touche Suppr, Ctrl+Z pour annuler)", 8, MUTED,
@@ -29590,7 +35191,7 @@ class App(ctk.CTk):
         ])
         umenu("Component", [
             ("Ajouter un script…", self._uabea_ajouter_script_dialogue),
-            ("Ajouter mon script .cs…", self._uabea_ajouter_cs_dialogue),
+            ("Importer mon script .cs…", self._uabea_ajouter_cs_dialogue),
             ("Retirer un script", self._uabea_retirer_script_selection),
             ("-", None),
             ("Scripts / Methods", lambda: self._uabea_action("methods")),
@@ -29867,7 +35468,7 @@ class App(ctk.CTk):
         for rang, (lib1, cmd1, lib2, cmd2) in enumerate((
                 ("📜 Ajouter script",
                  self._uabea_ajouter_script_dialogue,
-                 "📜 Mon .cs…", self._uabea_ajouter_cs_dialogue),
+                 "📜 Importer mon script .cs…", self._uabea_ajouter_cs_dialogue),
                 ("🗑 Retirer script",
                  self._uabea_retirer_script_selection,
                  "✎ Edit Data", lambda: self._uabea_action("edit")),
@@ -30369,7 +35970,7 @@ class App(ctk.CTk):
 
     def _uabea_ouvrir_suivant(self):
         while self._uabea_file_ouverture:
-            chemin = self._uabea_file_ouverture.pop(0)
+            chemin = self._uabea_file_ouverture.popleft()
             if any(o["chemin"] == chemin and not o["filtre"]
                    for o in self._uabea_onglets):
                 continue
@@ -35986,12 +41587,20 @@ class App(ctk.CTk):
             return (section_index in self._uabea_inspector_deplies
                     or noeud in ouverts)
         def champs_ordonnes(objet):
-            champs = dict(objet.get("champs") or {})
+            champs = objet.get("champs") or {}
+            if type(champs) is not dict:
+                champs = dict(champs)
             ordre = _UABEA_ORDRE_JSON.get(objet["class_id"], ())
-            sortie = [(cle, champs.pop(cle)) for cle in ordre
+            # Les deux vues affichent au plus 500 champs.
+            if not ordre:
+                return list(_islice(champs.items(), 500))
+            prioritaires = dict.fromkeys(ordre)
+            sortie = [(cle, champs[cle]) for cle in prioritaires
                       if cle in champs]
-            sortie.extend(champs.items())
-            return sortie
+            reste = (item for item in champs.items()
+                     if item[0] not in prioritaires)
+            sortie.extend(_islice(reste, max(0, 500 - len(sortie))))
+            return sortie[:500] if len(sortie) > 500 else sortie
         def edition_pour(objet, objet_index, chemin, cle, valeur):
             span = (objet.get("_spans") or {}).get(chemin)
             if not span or span.get("type") not in _UABEA_PRIMITIFS \
@@ -36098,7 +41707,7 @@ class App(ctk.CTk):
                     section_index, noeud=noeud_base)
             if not ouvert_base:
                 return
-            for sous_cle, sous_valeur in champs_ordonnes(cible)[:500]:
+            for sous_cle, sous_valeur in champs_ordonnes(cible):
                 rendre_champ(cible, cible_index, sous_cle, sous_valeur,
                              retrait + 12, ((sous_cle, None),),
                              node_path + ("[view asset]", cible_index,
@@ -36205,7 +41814,7 @@ class App(ctk.CTk):
                     if not ouvert:
                         return
                     retrait += 4
-                for sous_cle, sous in list(valeur.items())[:500]:
+                for sous_cle, sous in tuple(_islice(valeur.items(), 500)):
                     rendre_champ(objet, objet_index, sous_cle, sous,
                                  retrait, chemin + ((sous_cle, None),),
                                  node_path + (sous_cle,),
@@ -36261,7 +41870,7 @@ class App(ctk.CTk):
             if not champs:
                 ajouter([("    (champs non décodés : pas d'arbre "
                           "de types)", "muet")], s_index)
-            for cle, valeur in champs[:500]:
+            for cle, valeur in champs:
                 rendre_champ(objet, s_index, cle, valeur, 4,
                              ((cle, None),), (cle,), s_index, 0,
                              {s_index})
@@ -38435,7 +44044,7 @@ class App(ctk.CTk):
         if bouton:
             bouton(barre, "📜 Ajouter le script", confirmer,
                    accent=True).pack(side="right")
-            bouton(barre, "📜 Mon script .cs…",
+            bouton(barre, "📜 Importer mon script .cs…",
                    lambda: (fenetre.destroy(),
                             self._uabea_ajouter_cs_dialogue())).pack(
                                 side="right", padx=6)
@@ -39187,7 +44796,7 @@ class App(ctk.CTk):
         self._uabea_modele = None
         self._uabea_selection = None
         self._uabea_filtre_fichier = ""
-        self._uabea_file_ouverture = []
+        self._uabea_file_ouverture = _deque()
         self._uabea_rendre_onglets()
         self._uabea_remplir_liste()
         self._uabea_remplir_edition(None)
@@ -39290,7 +44899,7 @@ class App(ctk.CTk):
         menu.add_separator()
         menu.add_command(label="📜 Ajouter un script…",
                          command=self._uabea_ajouter_script_dialogue)
-        menu.add_command(label="📜 Ajouter mon script .cs…",
+        menu.add_command(label="📜 Importer mon script .cs…",
                          command=self._uabea_ajouter_cs_dialogue)
         menu.add_command(label="🗑 Retirer un script",
                          command=self._uabea_retirer_script_selection)
@@ -39358,7 +44967,7 @@ class App(ctk.CTk):
         champs = objet.get("champs") or {}
         if champs:
             lignes += ["", f"Champs décodés ({len(champs)}) : "
-                       + ", ".join(list(champs)[:24])]
+                       + ", ".join(_islice(champs, 24))]
         messagebox.showinfo("Asset Info", "\n".join(lignes), parent=self)
         self.uabea_statut.set(
             f"● Asset Info : {_uabea_libelle_objet(objet)} "
@@ -39613,6 +45222,20 @@ class App(ctk.CTk):
             messagebox.showerror("Mon script .cs", str(e))
             self.uabea_statut.set(f"■ Script .cs : {e}")
             return
+        # Les enums imbriqués (Hand…) ne sont pas des scripts
+        # à ajouter : ils servent aux menus Inspector.
+        editeurs = {c.get("custom_editor") for c in classes
+                    if c.get("custom_editor")}
+        classes = [c for c in classes
+                   if c.get("genre") != "enum"
+                   and c["classe"] not in editeurs
+                   and "Editor" not in (c.get("bases") or [])]
+        if not classes:
+            messagebox.showerror(
+                "Mon script .cs",
+                "Aucune classe de script trouvée (seulement des "
+                "enums).")
+            return
         # MonoBehaviour d'abord, puis les autres classes
         classes.sort(key=lambda c: (not c["monobehaviour"],
                                     c["classe"].lower()))
@@ -39620,8 +45243,187 @@ class App(ctk.CTk):
             self, "_uabea_couleurs",
             ("#050505", "#0b0b0d", "#141416", "#2b2b30"))
         fenetre, contenu, barre, largeur = self._uabea_dialogue(
-            "📜 Ajouter mon script .cs", 760, 640)
+            "📜 Importer mon script .cs", 860, 860)
         self._uabea_cs_dialogue = fenetre
+        # Statut DLL toujours visible au-dessus des boutons :
+        # un clic « Mettre en DLL » ne doit jamais sembler ne
+        # rien faire (confirmation/choix dossier derrière sur
+        # Windows, bouton désactivé en silence, exception...).
+        cadre_statut_dll = tk.Frame(fenetre, bg=PAN2,
+                                    highlightthickness=1,
+                                    highlightbackground=BORD)
+        # before=contenu : sinon le contenu expand=True écrase
+        # le statut + sortie + APK hors fenêtre (bouton APK
+        # non mappé vu en test Xvfb 1.5.2).
+        cadre_statut_dll.pack(side="bottom", fill="x",
+                              padx=14, pady=(6, 0),
+                              before=contenu)
+        statut_dll_var = tk.StringVar(
+            value="🧩 Prêt : clique « Mettre en DLL » — "
+                  "ça démarre tout de suite, sans fenêtre "
+                  "de confirmation.")
+        tk.Label(cadre_statut_dll, bg=PAN2, fg=FG,
+                 font=(FONT, 9, "bold"), textvariable=statut_dll_var,
+                 wraplength=max(400, largeur - 70), justify="left",
+                 anchor="w", padx=10, pady=6).pack(fill="x")
+        progression_dll = ttk.Progressbar(
+            cadre_statut_dll, mode="indeterminate", length=220)
+        self._uabea_cs_statut_dll = statut_dll_var
+        self._uabea_cs_progression_dll = progression_dll
+        def fenetre_devant():
+            """Ramène le dialogue devant (modales Windows)."""
+            try:
+                if not fenetre.winfo_exists():
+                    return
+                fenetre.deiconify()
+                fenetre.lift()
+                fenetre.attributes("-topmost", True)
+                fenetre.focus_force()
+                fenetre.after(
+                    900, lambda: fenetre.winfo_exists() and
+                    fenetre.attributes("-topmost", False))
+            except Exception:
+                pass
+        def maj_statut_dll(texte, en_cours=False):
+            try:
+                statut_dll_var.set(texte)
+                if en_cours:
+                    if not progression_dll.winfo_ismapped():
+                        progression_dll.pack(fill="x", padx=10,
+                                             pady=(0, 8))
+                    progression_dll.start(12)
+                else:
+                    progression_dll.stop()
+                    progression_dll.pack_forget()
+                # Pas de update_idletasks ici (1.5.1) : il
+                # retraitait les clics en file en pleine
+                # préparation et pouvait relancer le handler.
+            except Exception:
+                pass
+        self._uabea_cs_maj_statut_dll = maj_statut_dll
+        def notifier_fin_dll(titre, message, succes=True):
+            """Fin DLL : toast Windows + son + statut ColaNet.
+
+            Appelé une fois par résultat terminal (succès,
+            APK requis, erreur). Chaque canal est protégé :
+            un toast Windows refusé ne doit jamais casser
+            le dialogue ni masquer le statut déjà affiché.
+            """
+            try:
+                notifier_windows(titre, message)
+            except Exception:
+                pass
+            try:
+                son_notification_windows(succes)
+            except Exception:
+                pass
+            try:
+                self.uabea_statut.set(message[:300])
+            except Exception:
+                pass
+            try:
+                self._toast(message[:180],
+                            "✅" if succes else "⛔")
+            except Exception:
+                pass
+        self._uabea_cs_notifier_fin_dll = notifier_fin_dll
+        # Dossier de sortie EN LIGNE, défaut ~/ColaNet/mods :
+        # aucun file chooser obligatoire au clic (1.4.9).
+        # Dans le cadre statut (toujours visible), pas un
+        # cadre bottom de plus écrasé par le contenu.
+        cadre_sortie = tk.Frame(cadre_statut_dll, bg=PAN2)
+        cadre_sortie.pack(fill="x", padx=4, pady=(0, 4))
+        tk.Label(cadre_sortie, bg=PAN2, fg=FG,
+                 font=(FONT, 9, "bold"),
+                 text="📂 Dossier de sortie DLL :").pack(
+                     side="left", padx=(10, 4), pady=6)
+        sortie_var = tk.StringVar(value=os.path.join(
+            os.path.expanduser("~"), "ColaNet", "mods"))
+        tk.Entry(cadre_sortie, textvariable=sortie_var, bg=NOIR,
+                 fg=FG, insertbackground=FG, relief="flat",
+                 font=(FONT, 9)).pack(
+                     side="left", fill="x", expand=True,
+                     ipady=4, pady=6)
+        def choisir_sortie():
+            choix = filedialog.askdirectory(
+                title="Dossier de sortie de la DLL mod",
+                parent=fenetre,
+                initialdir=sortie_var.get() or
+                os.path.expanduser("~"))
+            fenetre_devant()
+            if choix:
+                sortie_var.set(choix)
+                maj_statut_dll(
+                    f"📂 Dossier de sortie : {choix}")
+        def ouvrir_sortie():
+            dossier = sortie_var.get().strip()
+            try:
+                os.makedirs(dossier, exist_ok=True)
+                if sys.platform.startswith("win"):
+                    os.startfile(dossier)
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", dossier])
+                else:
+                    subprocess.Popen(["xdg-open", dossier])
+                maj_statut_dll(f"📂 Dossier ouvert : {dossier}")
+            except Exception as e:
+                maj_statut_dll(
+                    f"⚠ Impossible d'ouvrir le dossier : {e}")
+        tk.Button(cadre_sortie, text="Choisir…", bg=PAN,
+                  fg=FG, relief="flat", font=(FONT, 9, "bold"),
+                  command=choisir_sortie).pack(
+                      side="left", padx=6, pady=6)
+        bouton_ouvrir_sortie = tk.Button(
+            cadre_sortie, text="Ouvrir le dossier", bg=PAN,
+            fg=FG, relief="flat", font=(FONT, 9, "bold"),
+            command=ouvrir_sortie)
+        bouton_ouvrir_sortie.pack(side="left", padx=(0, 10),
+                                  pady=6)
+        self._uabea_cs_sortie_var = sortie_var
+        # APK original/split EN LIGNE (1.5.2) : si libil2cpp.so
+        # est absente du dossier décompilé, cola choisit l'APK
+        # ici même, sans quitter le dialogue ni compiler un
+        # projet à la main.
+        cadre_apk = tk.Frame(cadre_statut_dll, bg=PAN2)
+        cadre_apk.pack(fill="x", padx=4, pady=(0, 6))
+        tk.Label(cadre_apk, bg=PAN2, fg=FG,
+                 font=(FONT, 9, "bold"),
+                 text="📱 APK du jeu (si lib absente) :").pack(
+                     side="left", padx=(10, 4), pady=6)
+        apk_var = tk.StringVar(value="")
+        entree_apk = tk.Entry(
+            cadre_apk, textvariable=apk_var, bg=NOIR, fg=FG,
+            insertbackground=FG, relief="flat", font=(FONT, 9))
+        entree_apk.pack(side="left", fill="x", expand=True,
+                        ipady=4, pady=6)
+        def choisir_apk():
+            choix = filedialog.askopenfilename(
+                title="APK original ou split arm64 du jeu",
+                parent=fenetre,
+                filetypes=[("APK Android",
+                            "*.apk *.apkm *.xapk *.apks"),
+                           ("Tous", "*.*")])
+            fenetre_devant()
+            if choix:
+                apk_var.set(choix)
+                maj_statut_dll(
+                    "📱 APK choisi : "
+                    + os.path.basename(choix)
+                    + " — reclique 🧩 Mettre en DLL, ColaNet "
+                    "extrait metadata + libil2cpp.so et compile "
+                    "la vraie DLL.")
+        bouton_apk = tk.Button(
+            cadre_apk, text="Choisir l'APK…", bg=ACCENT,
+            fg=texte_sur_couleur(ACCENT), relief="flat",
+            font=(FONT, 9, "bold"), command=choisir_apk)
+        bouton_apk.pack(side="left", padx=(6, 10), pady=6)
+        self._uabea_cs_apk_var = apk_var
+        self._uabea_cs_bouton_apk = bouton_apk
+        self._uabea_cs_entree_apk = entree_apk
+        # Pas de grab_set : une modale native (confirmation /
+        # dossier) derrière un dialogue "grabbé" + topmost
+        # donnait un clic sans suite sous Windows (1.4.8).
+        fenetre_devant()
         tk.Label(contenu, bg=NOIR, fg=FG, font=(FONT, 13, "bold"),
                  text=f"📜 {os.path.basename(chemin)} → "
                       f"« {go['nom'] or '(sans nom)'} »").pack(
@@ -39630,22 +45432,30 @@ class App(ctk.CTk):
             contenu, bg="#3a2a08", fg="#ffd27f", font=(FONT, 9, "bold"),
             wraplength=max(400, largeur - 48), justify="left",
             padx=10, pady=8,
-            text="⚠ IMPORTANT — ColaNet crée le MonoScript et le "
-                 "composant avec tes champs, mais le CODE du .cs n'est "
-                 "pas dans le fichier Unity : le jeu doit contenir la "
-                 "classe COMPILÉE dans son assembly (Assembly-CSharp.dll "
-                 "en Mono, ou jeu IL2CPP reconstruit avec le script). "
-                 "Sans ça, Unity affichera « script manquant » et ton "
-                 "code ne tournera pas.").pack(
+            text="🧩 « Mettre en DLL » compile ton script : "
+                 "jeu Mono = injection dans Assembly-CSharp.dll "
+                 "(backup avant) ; jeu IL2CPP fan game VR = DLL "
+                 "mod LemonLoader (Quest) ou BepInEx (Windows), "
+                 "générée + compilée automatiquement depuis "
+                 "metadata + libil2cpp.so (APK ci-dessous si la "
+                 "lib manque), sans toucher data.unity3d. "
+                 "« Ajouter » met "
+                 "seulement le composant dans le fichier Unity.").pack(
                      fill="x", padx=14, pady=(0, 8))
         cadre = tk.Frame(contenu, bg=NOIR)
         cadre.pack(fill="x", padx=14)
+        # exportselection=False (1.5.3) : sinon, sous Windows,
+        # cliquer/sélectionner du texte dans un champ Inspector,
+        # dossier ou APK efface la sélection de la liste, et
+        # « Mettre en DLL » disait « Aucune classe sélectionnée »
+        # alors que FlyLikeAPro était la seule classe.
         liste = tk.Listbox(cadre, bg=PAN, fg=FG, font=(FONT, 10),
-                           selectbackground=ACCENT_DIM,
-                           selectforeground=FG, relief="flat",
+                           selectbackground=ACCENT,
+                           selectforeground=texte_sur_couleur(ACCENT),
+                           relief="flat", exportselection=False,
                            highlightthickness=1,
                            highlightbackground=BORD, activestyle="none",
-                           height=5)
+                           height=3)
         liste.pack(fill="x")
         for classe_cs in classes:
             liste.insert(
@@ -39655,8 +45465,14 @@ class App(ctk.CTk):
                    if classe_cs["namespace"] else "")
                 + ("  ·  MonoBehaviour" if classe_cs["monobehaviour"]
                    else "  ·  ⚠ pas MonoBehaviour détecté")
-                + f"  ·  {len(classe_cs['champs'])} champ(s)")
+                + f"  ·  {len(classe_cs.get('champs_visibles') or [])}"
+                  " champ(s) Inspector")
+        # Auto-sélection à l'ouverture : première classe
+        # (MonoBehaviour d'abord), visiblement surlignée.
+        liste.selection_clear(0, "end")
         liste.selection_set(0)
+        liste.activate(0)
+        liste.see(0)
         ligne_asm = tk.Frame(contenu, bg=NOIR)
         ligne_asm.pack(fill="x", padx=14, pady=8)
         tk.Label(ligne_asm, bg=NOIR, fg=FG, font=(FONT, 10),
@@ -39666,38 +45482,634 @@ class App(ctk.CTk):
                  insertbackground=FG, relief="flat",
                  font=(FONT, 11), width=30).pack(
                      side="left", padx=8, ipady=4)
+        tk.Label(ligne_asm, bg=NOIR, fg=FG, font=(FONT, 10),
+                 text="Objet cible (chemin) :").pack(
+                     side="left", padx=(14, 0))
+        cible_var = tk.StringVar(
+            value=_uabea_chemin_hierarchie(modele, index_go)
+            .replace(" / ", "/") or go["nom"] or "")
+        tk.Entry(ligne_asm, textvariable=cible_var, bg=PAN2, fg=FG,
+                 insertbackground=FG, relief="flat",
+                 font=(FONT, 11), width=28).pack(
+                     side="left", padx=8, ipady=4)
+        cadre_refs = tk.Frame(contenu, bg=NOIR)
+        cadre_refs.pack(fill="x", padx=14, pady=(0, 6))
+        refs_vars = {}
+        refs_choix = {}  # champ -> {etiquette: candidat}
+        refs_candidats = {}  # champ -> [candidats classés]
+        inspector_vars = {}  # champ visible -> String/BooleanVar
+        inspector_types = {}  # champ -> champ parsé
+        etat_cs = {"preflight": None, "cle": None, "generation": 0,
+                   "bouton_ajouter": None, "diagnostic": "",
+                   "structure": None, "injecte": False,
+                   "injection": None, "compile_en_cours": False,
+                   "bouton_compiler": None, "dll_package": None,
+                   "dll_en_attente": False,
+                   "classe_index": 0}
+        def journal_dll(texte, en_cours=True):
+            """Statut visible + diagnostic, à chaque étape."""
+            etat_cs["dll_derniere_etape"] = time.monotonic()
+            etat_cs["dll_etapes"] = etat_cs.get("dll_etapes", 0) + 1
+            etat_cs["diagnostic"] = (
+                (etat_cs.get("diagnostic") or "")
+                + "\n[DLL] " + texte)
+            maj_statut_dll(texte[:300], en_cours=en_cours)
+        self._uabea_cs_journal_dll = journal_dll
+        preflight_var = tk.StringVar(
+            value="⏳ Vérification : la classe est-elle déjà "
+                  "compilée dans le jeu ?")
+        tk.Label(contenu, bg=PAN, fg=FG, font=(FONT, 9, "bold"),
+                 textvariable=preflight_var,
+                 wraplength=max(400, largeur - 48), justify="left",
+                 padx=10, pady=7).pack(fill="x", padx=14, pady=(0, 6))
+        structure_var = tk.StringVar(
+            value="⏳ Détection du jeu : Mono ou IL2CPP ?")
+        tk.Label(contenu, bg=PAN2, fg=FG, font=(FONT, 9, "bold"),
+                 textvariable=structure_var,
+                 wraplength=max(400, largeur - 48), justify="left",
+                 padx=10, pady=7).pack(fill="x", padx=14, pady=(0, 6))
+        ack_var = tk.BooleanVar(value=False)
+        ack = tk.Checkbutton(
+            contenu, variable=ack_var, bg=NOIR, fg="#ffd27f",
+            activebackground=NOIR, activeforeground="#ffd27f",
+            selectcolor=PAN2, font=(FONT, 9, "bold"),
+            wraplength=max(400, largeur - 70), justify="left",
+            text="Je sais : tant que la classe n'est pas compilée "
+                 "dans le jeu, le vrai UABEA et Unity afficheront "
+                 "une erreur. Ajouter quand même le MonoScript.")
+        base_var = tk.BooleanVar(value=False)
+        base_ack = tk.Checkbutton(
+            contenu, variable=base_var, bg=NOIR, fg="#ffd27f",
+            activebackground=NOIR, activeforeground="#ffd27f",
+            selectcolor=PAN2, font=(FONT, 9, "bold"),
+            wraplength=max(400, largeur - 70), justify="left",
+            text="La classe de base externe hérite bien de "
+                 "MonoBehaviour (champs hérités inconnus).")
         cadre_details = tk.Frame(contenu, bg=NOIR)
         cadre_details.pack(fill="both", expand=True, padx=14)
         details = tk.Text(cadre_details, bg=PAN, fg=FG,
                           font=(MONO, 10), relief="flat",
-                          highlightthickness=1, height=6,
+                          highlightthickness=1, height=3,
                           highlightbackground=BORD, wrap="word")
         details.pack(side="left", fill="both", expand=True)
         defilement_details = ttk.Scrollbar(
             cadre_details, orient="vertical", command=details.yview)
         defilement_details.pack(side="right", fill="y")
         details.configure(yscrollcommand=defilement_details.set)
-        def montrer(*_args):
+        def appliquer_selection_classe(index):
+            """Sélection visuelle + index mémoire, toujours sync."""
+            if not classes:
+                return None
+            index = max(0, min(int(index), len(classes) - 1))
+            etat_cs["classe_index"] = index
+            try:
+                liste.selection_clear(0, "end")
+                liste.selection_set(index)
+                liste.activate(index)
+                liste.see(index)
+            except Exception:
+                pass
+            return classes[index]
+        def classe_selectionnee(auto=False):
             selection = liste.curselection()
-            if not selection:
+            if selection:
+                etat_cs["classe_index"] = selection[0]
+                return classes[selection[0]]
+            # Sélection Tk perdue (clic dans un champ…) :
+            # classe unique = auto-sélection, jamais de blocage ;
+            # sinon on réapplique le dernier index connu.
+            if len(classes) == 1:
+                return appliquer_selection_classe(0)
+            if auto and etat_cs.get("classe_index") is not None:
+                return appliquer_selection_classe(
+                    etat_cs["classe_index"])
+            return None
+        def maj_bouton():
+            bouton_ajouter = etat_cs.get("bouton_ajouter")
+            if bouton_ajouter is None:
                 return
-            classe_cs = classes[selection[0]]
+            classe_cs = classe_selectionnee()
+            pre = etat_cs.get("preflight")
+            ok = bool(classe_cs) and pre is not None and \
+                not etat_cs.get("compile_en_cours") and \
+                not classe_cs.get("erreurs") and \
+                (classe_cs.get("monobehaviour") or base_var.get()) and \
+                (pre.get("statut") == "present" or
+                 etat_cs.get("injecte") or ack_var.get())
+            try:
+                bouton_ajouter.configure(
+                    state="normal" if ok else "disabled",
+                    bg=ACCENT if ok else PAN2,
+                    fg=(texte_sur_couleur(ACCENT) if ok else MUTED),
+                    disabledforeground=MUTED)
+            except Exception:
+                pass
+            bouton_compiler = etat_cs.get("bouton_compiler")
+            if bouton_compiler is not None:
+                # Jamais désactivé en silence : si quelque chose
+                # bloque (vérification en cours, erreurs du .cs,
+                # classe déjà présente), le clic l'explique dans
+                # le statut DLL au lieu de ne rien faire.
+                en_cours = bool(etat_cs.get("compile_en_cours"))
+                try:
+                    bouton_compiler.configure(
+                        state="disabled" if en_cours else "normal",
+                        bg=PAN2 if en_cours else ACCENT,
+                        fg=(MUTED if en_cours else
+                            texte_sur_couleur(ACCENT)),
+                        disabledforeground=MUTED,
+                        text=("⏳ Compilation DLL…" if en_cours
+                              else "🧩 Mettre en DLL"))
+                except Exception:
+                    pass
+            self._uabea_cs_preflight = pre
+            self._uabea_cs_ack = ack_var
+        ack.configure(command=maj_bouton)
+        base_ack.configure(command=maj_bouton)
+        def lancer_preflight():
+            classe_cs = classe_selectionnee()
+            if classe_cs is None:
+                return
+            cle = (classe_cs["classe"], classe_cs.get("namespace") or "",
+                   assembly_var.get().strip())
+            if etat_cs.get("cle") == cle and \
+                    etat_cs.get("preflight") is not None:
+                maj_bouton(); return
+            etat_cs["cle"] = cle
+            etat_cs["preflight"] = None
+            etat_cs["generation"] += 1
+            generation = etat_cs["generation"]
+            ack_var.set(False)
+            try:
+                ack.pack_forget()
+            except Exception:
+                pass
+            preflight_var.set(
+                "⏳ Vérification : la classe est-elle déjà "
+                "compilée dans le jeu ?")
+            maj_bouton()
+            file_resultat = queue.Queue()
+            def travail():
+                try:
+                    pre = _uabea_cs_preflight(modele, classe_cs, cle[2])
+                    try:
+                        pre["structure"] = _uabea_detecter_structure_jeu(
+                            modele, cle[2])
+                    except Exception as e:
+                        pre["structure"] = {
+                            "backend": "inconnu", "plateforme": "?",
+                            "diagnostic": f"Détection impossible : {e}"}
+                    file_resultat.put(pre)
+                except Exception as e:
+                    file_resultat.put({
+                        "statut": "inconnu",
+                        "detail": f"Vérification impossible : {e}",
+                        "diagnostic": f"Vérification impossible : {e}"})
+            threading.Thread(target=travail, daemon=True).start()
+            def relever():
+                try:
+                    if not fenetre.winfo_exists():
+                        return
+                except Exception:
+                    return
+                if generation != etat_cs["generation"]:
+                    return
+                try:
+                    pre = file_resultat.get_nowait()
+                except queue.Empty:
+                    fenetre.after(120, relever); return
+                etat_cs["preflight"] = pre
+                etat_cs["structure"] = pre.get("structure")
+                etat_cs["diagnostic"] = (
+                    (pre.get("diagnostic") or "") + "\n\n"
+                    + ((pre.get("structure") or {}).get("diagnostic")
+                       or ""))
+                structure = pre.get("structure") or {}
+                backend = structure.get("backend") or "inconnu"
+                if backend == "mono":
+                    structure_var.set(
+                        "✅ Jeu Mono détecté : compilation + injection "
+                        f"dans {structure.get('dll_cible') or ''} "
+                        "(backup DLL horodaté avant)")
+                elif backend == "il2cpp":
+                    loader_txt = (
+                        "BepInEx IL2CPP" if "windows" in
+                        (structure.get("plateforme") or "").lower()
+                        else "LemonLoader/MelonLoader")
+                    structure_var.set(
+                        "🧩 Jeu IL2CPP détecté "
+                        f"({structure.get('plateforme') or '?'}) : "
+                        "clique « Mettre en DLL » pour créer la DLL "
+                        f"mod {loader_txt} (data.unity3d inchangé)")
+                else:
+                    structure_var.set(
+                        "⚠ Mono/IL2CPP non confirmé autour du fichier : "
+                        "ouvre le dossier complet du jeu ou choisis "
+                        "Managed 📂")
+                icone = {"present": "✅", "absent": "⛔"}.get(
+                    pre.get("statut"), "⚠")
+                preflight_var.set(f"{icone} {pre.get('detail') or ''}")
+                if pre.get("statut") != "present":
+                    ack.pack(fill="x", padx=14, pady=(0, 6),
+                             before=cadre_details)
+                maj_bouton()
+                if etat_cs.get("dll_en_attente"):
+                    etat_cs["dll_en_attente"] = False
+                    journal_dll(
+                        "✅ Vérification terminée : lancement "
+                        "« Mettre en DLL » en attente…")
+                    fenetre.after(50, compiler_injecter)
+            fenetre.after(120, relever)
+        _preflight_apres = [None]
+        def _preflight_debounce(*_a):
+            # Chaque frappe relançait un scan complet et
+            # remettait la vérification à zéro (1.5.1).
+            try:
+                if _preflight_apres[0] is not None:
+                    fenetre.after_cancel(_preflight_apres[0])
+            except Exception:
+                pass
+            _preflight_apres[0] = fenetre.after(
+                600, lancer_preflight)
+        assembly_var.trace_add("write", _preflight_debounce)
+        def valeurs_inspector():
+            """Valeurs choisies dans l'aperçu Unity -> DLL/payload."""
+            valeurs = {}
+            for nom, var in inspector_vars.items():
+                champ = inspector_types.get(nom) or {}
+                try:
+                    brut = var.get()
+                except Exception:
+                    continue
+                if champ.get("enum_membres"):
+                    membre = next(
+                        (m for m in champ["enum_membres"]
+                         if m["label"] == brut or m["nom"] == brut),
+                        None)
+                    if membre:
+                        valeurs[nom] = membre["nom"]
+                        champ["enum_valeur"] = membre["nom"]
+                        champ["valeur"] = membre["valeur"]
+                elif champ.get("type_cs", "").split(".")[-1] == "bool":
+                    valeurs[nom] = bool(brut)
+                    champ["valeur"] = bool(brut)
+                else:
+                    valeurs[nom] = brut
+                    litteral = _uabea_mod_litteral_cs(champ, brut)
+                    if litteral is not None:
+                        try:
+                            champ["valeur"] = float(
+                                str(brut).replace(",", "."))
+                            if champ["type_cs"].split(".")[-1] in (
+                                    "int", "long", "short", "byte"):
+                                champ["valeur"] = int(
+                                    champ["valeur"])
+                        except Exception:
+                            champ["valeur"] = brut
+            return valeurs
+        self._uabea_cs_valeurs_inspector = valeurs_inspector
+        def montrer(*_args):
+            classe_cs = classe_selectionnee(auto=True)
+            if classe_cs is None:
+                return
+            for enfant in cadre_refs.winfo_children():
+                enfant.destroy()
+            refs_vars.clear()
+            refs_choix.clear()
+            refs_candidats.clear()
+            inspector_vars.clear()
+            inspector_types.clear()
+            refs_champs = _uabea_mod_refs_champs(classe_cs)
+            refs_par_nom = {r["nom"]: r for r in refs_champs}
+            detections = {}
+            if refs_champs:
+                try:
+                    detections = _uabea_detecter_refs_scene(
+                        modele, classe_cs, index_cible=index_go)
+                except Exception as e:
+                    detections = {}
+                    etat_cs["diagnostic"] = (
+                        (etat_cs.get("diagnostic") or "")
+                        + f"\nDétection références impossible : {e}")
+            # ── Aperçu Inspector comme Unity ──
+            # Header/Tooltip/HideInInspector/SerializeField/
+            # Range/Space respectés, libellés lisibles, enums en
+            # menu déroulant. Les champs cachés ne sont pas
+            # affichés mais restent sérialisés et dans la DLL.
+            U_BG, U_PAN, U_CHAMP, U_BORD = (
+                "#2b2b2b", "#383838", "#1f1f1f", "#1a1a1a")
+            panneau = tk.Frame(
+                cadre_refs, bg=U_BG, highlightthickness=1,
+                highlightbackground=U_BORD)
+            panneau.pack(fill="x")
+            self._uabea_cs_inspector = panneau
+            nom_composant = _uabea_cs_nom_lisible(
+                classe_cs["classe"])
+            tk.Label(
+                panneau, bg=U_PAN, fg="#e8e8e8",
+                font=(FONT, 10, "bold"), anchor="w",
+                text=f"▼  ☑  {nom_composant} (Script)").pack(
+                    fill="x", padx=8, pady=(6, 4))
+            ligne_script = tk.Frame(panneau, bg=U_BG)
+            ligne_script.pack(fill="x", padx=10, pady=2)
+            tk.Label(ligne_script, bg=U_BG, fg="#c8c8c8",
+                     font=(FONT, 9), width=24, anchor="w",
+                     text="Script").pack(side="left")
+            tk.Label(
+                ligne_script, bg=U_CHAMP, fg="#e8e8e8",
+                font=(FONT, 9), anchor="w", padx=8, pady=3,
+                text=f"▣  {os.path.splitext(os.path.basename(chemin))[0]}"
+                ).pack(side="left", fill="x", expand=True)
+            try:
+                style_combo = ttk.Style(fenetre)
+                style_combo.configure(
+                    "ColaNetRefs.TCombobox",
+                    fieldbackground=U_CHAMP, background=U_CHAMP,
+                    foreground="#e8e8e8", arrowcolor="#e8e8e8",
+                    bordercolor=U_BORD, lightcolor=U_BORD,
+                    darkcolor=U_BORD)
+            except Exception:
+                pass
+            def ligne_champ(champ):
+                if champ.get("space"):
+                    tk.Frame(panneau, bg=U_BG, height=int(
+                        min(40, max(2, champ["space"])))).pack(
+                            fill="x")
+                for entete in champ.get("headers") or []:
+                    tk.Label(
+                        panneau, bg=U_BG, fg="#f0f0f0",
+                        font=(FONT, 9, "bold"), anchor="w",
+                        text=entete).pack(
+                            fill="x", padx=10, pady=(8, 2))
+                ligne = tk.Frame(panneau, bg=U_BG)
+                ligne.pack(fill="x", padx=10, pady=2)
+                libelle = champ.get("label") or _uabea_cs_nom_lisible(
+                    champ["nom"])
+                # Référence EasyHand nommée hand : Unity/custom
+                # editor l'affiche « Hand » en Left/Right Hand.
+                est_main_ref = (
+                    champ["nom"] in refs_par_nom
+                    and refs_par_nom[champ["nom"]]["type"]
+                    == "EasyHand"
+                    and "hand" in champ["nom"].lower())
+                if est_main_ref:
+                    libelle = "Hand"
+                tk.Label(
+                    ligne, bg=U_BG, fg="#c8c8c8", font=(FONT, 9),
+                    width=24, anchor="w", text=libelle).pack(
+                        side="left")
+                if champ.get("tooltip"):
+                    tk.Label(
+                        ligne, bg=U_BG, fg="#8ab4f8",
+                        font=(FONT, 9, "bold"), text="ⓘ").pack(
+                            side="left", padx=(0, 4))
+                    tk.Label(
+                        panneau, bg=U_BG, fg="#9a9a9a",
+                        font=(FONT, 8), anchor="w",
+                        wraplength=max(300, largeur - 90),
+                        justify="left",
+                        text="      " + champ["tooltip"]).pack(
+                            fill="x", padx=10)
+                return ligne, est_main_ref
+            def choisir_cote_main(nom_ref, cote):
+                candidats = refs_candidats.get(nom_ref) or []
+                mot = cote.lower()
+                choisi = next(
+                    (c for c in candidats
+                     if mot in (c.get("chemin") or "").lower()),
+                    candidats[0] if candidats else None)
+                if choisi and nom_ref in refs_vars:
+                    refs_vars[nom_ref].set(choisi["etiquette"])
+                return choisi
+            visibles = [c for c in classe_cs.get("champs") or []
+                        if c.get("inspector_visible")]
+            for champ in visibles:
+                ligne, est_main_ref = ligne_champ(champ)
+                nom = champ["nom"]
+                inspector_types[nom] = champ
+                if champ.get("enum_membres"):
+                    membres = champ["enum_membres"]
+                    labels = [m["label"] for m in membres]
+                    actuel = next(
+                        (m["label"] for m in membres
+                         if m["nom"] == champ.get("enum_valeur")),
+                        labels[0] if labels else "")
+                    var = tk.StringVar(value=actuel)
+                    inspector_vars[nom] = var
+                    combo = ttk.Combobox(
+                        ligne, textvariable=var, values=labels,
+                        state="readonly", font=(FONT, 9),
+                        style="ColaNetRefs.TCombobox")
+                    combo.pack(side="left", fill="x", expand=True)
+                    def _enum_change(_e=None, champ=champ, var=var):
+                        valeurs_inspector()
+                        # Enum main -> référence EasyHand cachée
+                        # ou visible du même côté.
+                        cote = ("left" if "left" in var.get().lower()
+                                else "right"
+                                if "right" in var.get().lower()
+                                else "")
+                        if cote:
+                            for nom_ref, ref in refs_par_nom.items():
+                                if ref["type"] == "EasyHand" or \
+                                        "hand" in nom_ref.lower():
+                                    choisir_cote_main(nom_ref, cote)
+                    combo.bind("<<ComboboxSelected>>", _enum_change)
+                elif nom in refs_par_nom:
+                    ref = refs_par_nom[nom]
+                    detection = detections.get(nom) or {}
+                    candidats = detection.get("candidats") or []
+                    choisi = detection.get("choisi")
+                    refs_candidats[nom] = candidats
+                    # Étiquettes courtes façon Unity, clés de
+                    # lookup conservées pour la DLL.
+                    etiquettes = []
+                    refs_choix[nom] = {}
+                    for cand in candidats:
+                        courte = f"{cand['nom']} ({ref['type']})"
+                        if courte in refs_choix[nom]:
+                            courte = f"{cand['chemin']} ({ref['type']})"
+                        etiquettes.append(courte)
+                        refs_choix[nom][courte] = cand
+                        refs_choix[nom][cand["etiquette"]] = cand
+                    if est_main_ref:
+                        cote_defaut = "Right Hand"
+                        if choisi and "left" in (
+                                choisi.get("chemin") or "").lower():
+                            cote_defaut = "Left Hand"
+                        var_main = tk.StringVar(value=cote_defaut)
+                        inspector_vars[nom + "__cote"] = var_main
+                        combo_main = ttk.Combobox(
+                            ligne, textvariable=var_main,
+                            values=["Left Hand", "Right Hand"],
+                            state="readonly", font=(FONT, 9),
+                            style="ColaNetRefs.TCombobox")
+                        combo_main.pack(side="left", fill="x",
+                                        expand=True)
+                        var_ref = tk.StringVar(
+                            value=choisi["etiquette"] if choisi
+                            else ref["nom_scene"])
+                        refs_vars[nom] = var_ref
+                        combo_main.bind(
+                            "<<ComboboxSelected>>",
+                            lambda _e, n=nom, v=var_main:
+                            choisir_cote_main(
+                                n, "left" if "Left" in v.get()
+                                else "right"))
+                    else:
+                        var = tk.StringVar(
+                            value=(f"{choisi['nom']} ({ref['type']})"
+                                   if choisi else
+                                   f"None ({ref['type']})"))
+                        refs_vars[nom] = var
+                        combo = ttk.Combobox(
+                            ligne, textvariable=var,
+                            values=etiquettes, font=(FONT, 9),
+                            style="ColaNetRefs.TCombobox")
+                        combo.pack(side="left", fill="x",
+                                   expand=True)
+                elif champ.get("type_cs", "").split(".")[-1] == "bool":
+                    var = tk.BooleanVar(
+                        value=bool(champ.get("valeur")))
+                    inspector_vars[nom] = var
+                    tk.Checkbutton(
+                        ligne, variable=var, bg=U_BG,
+                        activebackground=U_BG, selectcolor=U_CHAMP,
+                        fg="#e8e8e8").pack(side="left")
+                elif champ.get("range") and champ.get(
+                        "type_cs", "").split(".")[-1] in (
+                        "float", "double", "int", "long"):
+                    bas, haut = champ["range"]
+                    valeur = champ.get("valeur")
+                    var = tk.StringVar(
+                        value=str(valeur if valeur is not None
+                                  else bas))
+                    inspector_vars[nom] = var
+                    curseur = ttk.Scale(
+                        ligne, from_=bas, to=haut,
+                        orient="horizontal",
+                        command=lambda v, var=var: var.set(
+                            f"{float(v):g}"))
+                    try:
+                        curseur.set(float(var.get()))
+                    except Exception:
+                        pass
+                    curseur.pack(side="left", fill="x", expand=True)
+                    tk.Entry(
+                        ligne, textvariable=var, bg=U_CHAMP,
+                        fg="#e8e8e8", insertbackground="#e8e8e8",
+                        relief="flat", font=(FONT, 9),
+                        width=10).pack(side="left", padx=(6, 0),
+                                       ipady=3)
+                else:
+                    valeur = champ.get("valeur")
+                    var = tk.StringVar(
+                        value="" if valeur is None else str(valeur))
+                    inspector_vars[nom] = var
+                    if champ.get("text_area") or champ.get(
+                            "multiline"):
+                        zone = tk.Text(
+                            ligne, bg=U_CHAMP, fg="#e8e8e8",
+                            insertbackground="#e8e8e8",
+                            relief="flat", font=(FONT, 9),
+                            height=max(2, champ.get("multiline")
+                                       or 3), width=40)
+                        zone.insert("1.0", var.get())
+                        zone.pack(side="left", fill="x", expand=True)
+                        zone.bind(
+                            "<KeyRelease>",
+                            lambda _e, z=zone, v=var: v.set(
+                                z.get("1.0", "end-1c")))
+                    else:
+                        tk.Entry(
+                            ligne, textvariable=var, bg=U_CHAMP,
+                            fg="#e8e8e8",
+                            insertbackground="#e8e8e8",
+                            relief="flat", font=(FONT, 9)).pack(
+                                side="left", fill="x", expand=True,
+                                ipady=3)
+            # Références cachées ([HideInInspector]) : pas
+            # affichées, mais détectées et conservées pour la DLL.
+            for ref in refs_champs:
+                if ref["nom"] in refs_vars:
+                    continue
+                detection = detections.get(ref["nom"]) or {}
+                candidats = detection.get("candidats") or []
+                choisi = detection.get("choisi")
+                refs_candidats[ref["nom"]] = candidats
+                refs_choix[ref["nom"]] = {
+                    c["etiquette"]: c for c in candidats}
+                refs_vars[ref["nom"]] = tk.StringVar(
+                    value=choisi["etiquette"] if choisi
+                    else ref["nom_scene"])
+            if not visibles:
+                tk.Label(
+                    panneau, bg=U_BG, fg="#9a9a9a",
+                    font=(FONT, 9), anchor="w",
+                    text="Aucun champ visible dans l'Inspector.").pack(
+                        fill="x", padx=10, pady=6)
+            caches = [c for c in classe_cs.get("champs") or []
+                      if not c.get("inspector_visible")]
+            if caches:
+                tk.Label(
+                    panneau, bg=U_BG, fg="#8a8a8a",
+                    font=(FONT, 8), anchor="w",
+                    text=f"{len(caches)} champ(s) caché(s) "
+                         "([HideInInspector]) conservé(s) dans "
+                         "la DLL.").pack(
+                             fill="x", padx=10, pady=(4, 6))
+            if classe_cs.get("custom_editor"):
+                tk.Label(
+                    panneau, bg="#3a2a08", fg="#ffd27f",
+                    font=(FONT, 8, "bold"), anchor="w",
+                    wraplength=max(300, largeur - 70),
+                    justify="left",
+                    text="✎ Custom editor détecté : "
+                         f"{classe_cs['custom_editor']} — aperçu "
+                         "standard ci-dessus (ColaNet n'exécute "
+                         "pas le code éditeur Unity).").pack(
+                             fill="x", padx=8, pady=(0, 6))
+            self._uabea_cs_refs_vars = refs_vars
+            self._uabea_cs_inspector_vars = inspector_vars
+            self._uabea_cs_cible_var = cible_var
             lignes = [
                 f"Classe : {classe_cs['classe']}"
                 + (f"  (namespace {classe_cs['namespace']})"
                    if classe_cs["namespace"] else ""),
                 "Base : " + (", ".join(classe_cs["bases"]) or "?"),
-                "",
-                f"Champs sérialisés ({len(classe_cs['champs'])}) :"]
-            for champ in classe_cs["champs"]:
-                valeur = champ.get("valeur")
-                lignes.append(
-                    f"  {champ['type_cs']} {champ['nom']}"
-                    + (f" = {valeur!r}" if valeur is not None else ""))
-            if not classe_cs["champs"]:
-                lignes.append("  (aucun champ public/[SerializeField])")
+                f"Inspector Unity : {len(visibles)} champ(s) "
+                f"visible(s), {len(caches)} caché(s) conservé(s)"]
+            if detections:
+                lignes += ["", "🔎 Références détectées :"]
+                for nom_ref, detection in detections.items():
+                    choisi = detection.get("choisi")
+                    if choisi:
+                        lignes.append(
+                            f"  {nom_ref} → {choisi['chemin']} "
+                            f"({choisi['fichier']}, "
+                            f"{'type exact' if choisi['exact'] else 'repli'}, "
+                            f"score {choisi['score']}, "
+                            f"{choisi['raison']})")
+                    else:
+                        lignes.append(
+                            f"  {nom_ref} → non trouvé dans le "
+                            "fichier chargé")
             for avertissement in classe_cs["avertissements"]:
                 lignes += ["", "⚠ " + avertissement]
+            for erreur in classe_cs.get("erreurs") or []:
+                lignes += ["", "⛔ " + erreur]
+            if classe_cs.get("base_inconnue"):
+                lignes += ["", "⚠ Base externe inconnue : coche la "
+                               "confirmation seulement si elle hérite "
+                               "de MonoBehaviour."]
+                base_ack.pack(fill="x", padx=14, pady=(0, 6),
+                              before=cadre_details)
+            else:
+                base_var.set(False)
+                try:
+                    base_ack.pack_forget()
+                except Exception:
+                    pass
             if not classe_cs["monobehaviour"]:
                 lignes += ["", "⚠ Cette classe n'hérite pas de "
                                "MonoBehaviour (détecté dans ce .cs) : "
@@ -39707,20 +46119,454 @@ class App(ctk.CTk):
             details.delete("1.0", "end")
             details.insert("1.0", "\n".join(lignes))
             details.configure(state="disabled")
-        def confirmer(*_args):
-            selection = liste.curselection()
-            if not selection:
+            lancer_preflight()
+            maj_bouton()
+        def compiler_injecter(*_args):
+            """🧩 Mettre en DLL : Mono=injection, IL2CPP=DLL mod."""
+            # 1.5.1 : journal à CHAQUE branche, aucun retour
+            # silencieux, aucune attente de vérification, pas
+            # de focus_force/topmost au clic (suspect Windows).
+            journal_dll("⏳ Clic « Mettre en DLL » reçu : "
+                        "préparation…")
+            etat_cs["dll_clic_debut"] = time.monotonic()
+            etapes_au_clic = etat_cs.get("dll_etapes", 0)
+            def watchdog_clic():
+                try:
+                    if not fenetre.winfo_exists():
+                        return
+                except Exception:
+                    return
+                if etat_cs.get("dll_etapes", 0) > etapes_au_clic + 1:
+                    return  # ça avance, rien à signaler
+                if not etat_cs.get("compile_en_cours") and \
+                        etat_cs.get("dll_etapes", 0) > etapes_au_clic:
+                    return
+                etat_cs["compile_en_cours"] = False
+                etat_cs["dll_en_attente"] = False
+                journal_dll(
+                    "⛔ Watchdog 5 s : aucune étape après le "
+                    "clic, bouton réarmé — reclique « Mettre "
+                    "en DLL » ; si ça recommence, ⧉ Copier "
+                    "diagnostic.", en_cours=False)
+                maj_bouton()
+                notifier_fin_dll(
+                    "ColaNet — DLL bloquée",
+                    "⛔ Watchdog 5 s : aucune étape après le "
+                    "clic, bouton réarmé — reclique « Mettre "
+                    "en DLL ».", succes=False)
+            try:
+                fenetre.after(5000, watchdog_clic)
+            except Exception:
+                pass
+            # Classe unique : sélectionnée automatiquement,
+            # jamais de blocage « aucune classe ».
+            classe_cs = classe_selectionnee(auto=True)
+            if classe_cs is None:
+                journal_dll(
+                    "⚠ Aucune classe sélectionnée dans la "
+                    "liste : clique la classe, puis reclique "
+                    "« Mettre en DLL ».", en_cours=False)
                 return
-            classe_cs = classes[selection[0]]
+            journal_dll(f"📜 Classe {classe_cs['classe']} "
+                        "sélectionnée, lecture des réglages…")
+            if etat_cs.get("compile_en_cours"):
+                ecoule = time.monotonic() - etat_cs.get(
+                    "dll_clic_debut_compile",
+                    etat_cs["dll_clic_debut"])
+                journal_dll(
+                    "⏳ Déjà en cours depuis "
+                    f"{ecoule:.0f} s : double-clic ignoré, "
+                    "le statut ci-dessus suit l'étape en "
+                    "cours.")
+                return
+            if etat_cs.get("preflight") is None:
+                # Aucune attente (1.5.1) : on part tout de
+                # suite avec la structure en cache, sinon
+                # backend inconnu = package projet sûr.
+                journal_dll(
+                    "⏳ Vérification pas encore finie : "
+                    "démarrage immédiat sans l'attendre "
+                    "(structure en cache si dispo)…")
+            if classe_cs.get("erreurs"):
+                journal_dll(
+                    "⛔ Script refusé : "
+                    + " ; ".join(classe_cs["erreurs"]),
+                    en_cours=False)
+                return
+            if not classe_cs.get("monobehaviour") and not base_var.get():
+                journal_dll(
+                    "⚠ Coche d'abord la confirmation dans le "
+                    "dialogue : la classe de base hérite de "
+                    "MonoBehaviour, puis reclique.",
+                    en_cours=False)
+                return
+            structure = etat_cs.get("structure") or {}
+            if not structure:
+                structure = (modele.get("_structure_jeu")
+                             or {})
+            backend = structure.get("backend") or "inconnu"
+            journal_dll(
+                f"🔎 Backend {backend} "
+                f"({structure.get('plateforme') or '?'}) — "
+                "cache réutilisé, aucun rescan.")
+            noms_scene = {}
+            for nom, var in refs_vars.items():
+                texte = var.get().strip()
+                candidat = (refs_choix.get(nom) or {}).get(texte)
+                if candidat:
+                    noms_scene[nom] = {
+                        "nom": candidat["nom"],
+                        "chemin": candidat["chemin"],
+                        "fichier": candidat.get("fichier", ""),
+                        "path_id": candidat.get("path_id"),
+                        "score": candidat.get("score"),
+                        "exact": candidat.get("exact"),
+                        "actif": candidat.get("actif"),
+                        "raison": candidat.get("raison", "")}
+                elif texte:
+                    noms_scene[nom] = texte
+            cible_go = cible_var.get().strip() or go["nom"] or ""
+            valeurs_champs = valeurs_inspector()
+            # 1.4.9 : AUCUNE modale native ici. Le bouton
+            # explicite vaut confirmation ; sortie par défaut
+            # ~/ColaNet/mods (modifiable en ligne ci-dessus),
+            # interop cherchée automatiquement. Le thread
+            # package démarre immédiatement après.
+            dossier_sortie = (sortie_var.get().strip() or
+                              os.path.join(
+                                  os.path.expanduser("~"),
+                                  "ColaNet", "mods"))
+            dossier_refs = ""
+            chemin_apk = apk_var.get().strip()
+            loader_txt = (
+                "BepInEx IL2CPP" if backend == "il2cpp" and
+                "windows" in (structure.get("plateforme")
+                              or "").lower()
+                else "LemonLoader/MelonLoader (Quest)"
+                if backend == "il2cpp"
+                else "DLL automatique (backend à confirmer "
+                "par metadata/lib)"
+                if backend != "mono" else "injection Mono")
+            journal_dll(
+                f"🧩 {classe_cs['classe']} · backend "
+                f"{backend} ({loader_txt}) · objet cible "
+                f"« {cible_go} » · sortie {dossier_sortie}")
+            try:
+                os.makedirs(dossier_sortie, exist_ok=True)
+                journal_dll(
+                    "📂 Dossier de sortie prêt : "
+                    f"{dossier_sortie}")
+            except Exception as e:
+                journal_dll(
+                    "⛔ Dossier de sortie impossible à créer : "
+                    f"{e} — change le dossier ci-dessus.",
+                    en_cours=False)
+                return
+            journal_dll("⏳ Compilation / package DLL en "
+                        "cours…")
+            etat_cs["compile_en_cours"] = True
+            etat_cs["dll_clic_debut_compile"] = time.monotonic()
+            etat_cs["injecte"] = False
+            maj_bouton()
+            file_etapes = queue.Queue()
+            assembly_cible = assembly_var.get().strip()
+            def travail_compile():
+                try:
+                    if backend != "mono":
+                        # IL2CPP ou inconnu : package mod,
+                        # jamais d'injection Mono à l'aveugle.
+                        resultat = _uabea_creer_mod_il2cpp(
+                            modele, classe_cs, chemin, source,
+                            dossier_sortie, cible_go=cible_go,
+                            noms_scene=noms_scene,
+                            dossier_refs=dossier_refs,
+                            valeurs_champs=valeurs_champs,
+                            structure=structure or None,
+                            chemin_apk=chemin_apk,
+                            progress=lambda m: file_etapes.put(
+                                ("etape", m)))
+                        file_etapes.put(("ok_dll", resultat))
+                    else:
+                        resultat = _uabea_compiler_injecter_cs(
+                            modele, classe_cs, chemin, source,
+                            assembly_cible,
+                            progress=lambda m: file_etapes.put(
+                                ("etape", m)))
+                        file_etapes.put(("ok", resultat))
+                except Exception as e:
+                    import traceback as _tb
+                    file_etapes.put((
+                        "erreur", str(e) + "\n\n"
+                        + _tb.format_exc()))
+            fil_compile = threading.Thread(
+                target=travail_compile, daemon=True)
+            fil_compile.start()
+            journal_dll("🧵 Thread DLL démarré…")
+            debut_compile = time.time()
+            derniere_etape = [time.time()]
+            watchdog_signale = [False]
+            def relever_compile():
+                # Suivi par la fenêtre principale : fermer le
+                # dialogue pendant Cpp2IL ne perd ni le
+                # résultat ni la notification de fin. Les
+                # widgets du dialogue sont déjà protégés
+                # (maj_statut_dll/fenetre_devant/maj_bouton
+                # avalent les erreurs de fenêtre détruite) ;
+                # preflight/structure vars restent lisibles.
+                try:
+                    if not self.winfo_exists():
+                        return
+                except Exception:
+                    return
+                fini = False
+                while True:
+                    try:
+                        genre, valeur = file_etapes.get_nowait()
+                    except queue.Empty:
+                        break
+                    if genre == "etape":
+                        derniere_etape[0] = time.time()
+                        journal_dll(valeur)
+                        preflight_var.set(valeur[:300])
+                        self.uabea_statut.set(valeur[:300])
+                    elif genre == "ok_dll":
+                        fini = True
+                        etat_cs["compile_en_cours"] = False
+                        etat_cs["dll_package"] = valeur
+                        etat_cs["diagnostic"] = (
+                            (etat_cs.get("diagnostic") or "")
+                            + "\n" + (valeur.get("diagnostic")
+                                       or ""))
+                        self._uabea_cs_dll_package = valeur
+                        if valeur.get("compile"):
+                            maj_statut_dll(
+                                "✅ Vraie DLL compilée : "
+                                f"{valeur.get('dll_seule') or valeur.get('dll')} · "
+                                f"zip Mods {valeur.get('zip')}")
+                            fenetre_devant()
+                            preflight_var.set(
+                                "✅ DLL mod compilée : "
+                                f"{valeur.get('dll')}")
+                            structure_var.set(
+                                f"📦 Package : {valeur.get('zip')}"
+                                " — lis README.md dans le zip "
+                                "pour installer")
+                            journal_dll(
+                                "✅ Terminé : DLL seule + zip "
+                                "Mods/ dans le dossier de sortie "
+                                "— bouton « Ouvrir le dossier » "
+                                "ci-dessus, README.md du package "
+                                "pour installer dans LemonLoader.",
+                                en_cours=False)
+                            notifier_fin_dll(
+                                "ColaNet — DLL prête ✅",
+                                "✅ DLL compilée : "
+                                + os.path.basename(
+                                    valeur.get("dll_seule")
+                                    or valeur.get("dll") or "DLL")
+                                + " — dossier de sortie, zip "
+                                  "Mods/ prêt.",
+                                succes=True)
+                        else:
+                            manquantes = " + ".join(
+                                valeur.get("manquantes_il2cpp")
+                                or valeur.get("manquantes")
+                                or ["libil2cpp.so"])
+                            maj_statut_dll(
+                                f"⚠ Il manque {manquantes} : "
+                                "choisis l'APK original ou le "
+                                "split arm64 ci-dessous "
+                                "(📱 Choisir l'APK…), puis "
+                                "reclique 🧩 Mettre en DLL — "
+                                "ColaNet compile la vraie DLL "
+                                "automatiquement.")
+                            fenetre_devant()
+                            preflight_var.set(
+                                f"⚠ APK requis : {manquantes} "
+                                "absent du dossier décompilé")
+                            structure_var.set(
+                                "📱 Choisis l'APK du jeu "
+                                "ci-dessous, puis reclique "
+                                "« Mettre en DLL »")
+                            journal_dll(
+                                f"⚠ Il manque {manquantes} : "
+                                "choisis l'APK original ou le "
+                                "split arm64 ci-dessous "
+                                "(📱 Choisir l'APK…), puis "
+                                "reclique 🧩 Mettre en DLL — "
+                                "ColaNet compile la vraie DLL "
+                                "automatiquement.",
+                                en_cours=False)
+                            try:
+                                entree_apk.focus_set()
+                            except Exception:
+                                pass
+                            notifier_fin_dll(
+                                "ColaNet — APK requis ⚠",
+                                f"⚠ DLL pas encore compilée : "
+                                f"il manque {manquantes}. "
+                                "Choisis l'APK du jeu, puis "
+                                "reclique « Mettre en DLL ».",
+                                succes=False)
+                        maj_bouton()
+                    elif genre == "ok":
+                        fini = True
+                        etat_cs["compile_en_cours"] = False
+                        etat_cs["injecte"] = True
+                        etat_cs["injection"] = valeur
+                        etat_cs["diagnostic"] = (
+                            (etat_cs.get("diagnostic") or "")
+                            + "\n" + (valeur.get("diagnostic")
+                                       or ""))
+                        if valeur.get("dll"):
+                            assembly_var.set(
+                                os.path.basename(valeur["dll"]))
+                        preflight_var.set(
+                            "✅ Code compilé et injecté dans "
+                            f"{valeur.get('dll') or assembly_cible} — "
+                            "clique ✅ Ajouter, puis Ctrl+S")
+                        structure_var.set(
+                            "✅ Injection validée : champs "
+                            + (", ".join(valeur.get("champs") or [])
+                               or "(aucun)")
+                            + (f" · backup DLL {valeur['backup']}"
+                               if valeur.get("backup") else ""))
+                        ack_var.set(False)
+                        try:
+                            ack.pack_forget()
+                        except Exception:
+                            pass
+                        maj_statut_dll(
+                            "✅ DLL compilée et injectée : "
+                            f"{valeur.get('dll') or assembly_cible} "
+                            "— clique ✅ Ajouter, puis Ctrl+S")
+                        maj_bouton()
+                        fenetre_devant()
+                        journal_dll(
+                            "✅ Terminé : clique ✅ Ajouter, "
+                            "puis Ctrl+S.", en_cours=False)
+                        notifier_fin_dll(
+                            "ColaNet — DLL prête ✅",
+                            "✅ DLL compilée et injectée : "
+                            + os.path.basename(
+                                valeur.get("dll")
+                                or assembly_cible)
+                            + " — clique ✅ Ajouter, puis Ctrl+S.",
+                            succes=True)
+                    else:
+                        fini = True
+                        etat_cs["compile_en_cours"] = False
+                        etat_cs["diagnostic"] = (
+                            (etat_cs.get("diagnostic") or "")
+                            + "\n\n" + valeur)
+                        preflight_var.set(
+                            "⛔ " + valeur.split("\n")[0][:300])
+                        maj_statut_dll(
+                            "⛔ Erreur Mettre en DLL : "
+                            + valeur.split("\n")[0][:260]
+                            + " — ⧉ Copier diagnostic pour le détail.")
+                        maj_bouton()
+                        fenetre_devant()
+                        journal_dll(
+                            "⛔ Échec DLL — ⧉ Copier "
+                            "diagnostic pour le détail complet.",
+                            en_cours=False)
+                        notifier_fin_dll(
+                            "ColaNet — échec DLL ⛔",
+                            "⛔ Erreur Mettre en DLL : "
+                            + valeur.split("\n")[0][:180]
+                            + " — ⧉ Copier diagnostic.",
+                            succes=False)
+                if not fini:
+                    if not fil_compile.is_alive():
+                        # Thread mort sans message : jamais
+                        # de statut figé en silence.
+                        etat_cs["compile_en_cours"] = False
+                        journal_dll(
+                            "⛔ Le thread DLL s'est arrêté sans "
+                            "résultat — ⧉ Copier diagnostic "
+                            "pour le journal complet.",
+                            en_cours=False)
+                        maj_bouton()
+                        notifier_fin_dll(
+                            "ColaNet — échec DLL ⛔",
+                            "⛔ Le thread DLL s'est arrêté "
+                            "sans résultat — ⧉ Copier "
+                            "diagnostic.", succes=False)
+                        return
+                    if (time.time() - derniere_etape[0] > 180
+                            and not watchdog_signale[0]):
+                        watchdog_signale[0] = True
+                        journal_dll(
+                            "⚠ Toujours en cours après 3 min "
+                            "sans nouvelle étape : Cpp2IL/"
+                            "Il2CppInterop sur un gros jeu "
+                            "peuvent être longs, laisse tourner. "
+                            "Si rien ne bouge après 10 min, "
+                            "⧉ Copier diagnostic.")
+                    self.after(150, relever_compile)
+            self.after(150, relever_compile)
+        _compiler_injecter_brut = compiler_injecter
+        def compiler_injecter_sur(*_args):
+            """Jamais d'exception silencieuse au clic DLL."""
+            try:
+                return _compiler_injecter_brut(*_args)
+            except Exception as e:
+                import traceback as _tb
+                detail = _tb.format_exc()
+                etat_cs["compile_en_cours"] = False
+                etat_cs["diagnostic"] = (
+                    (etat_cs.get("diagnostic") or "")
+                    + "\n\nErreur clic Mettre en DLL :\n" + detail)
+                maj_statut_dll(
+                    f"⛔ Erreur Mettre en DLL : {e} — "
+                    "⧉ Copier diagnostic pour le détail.")
+                try:
+                    maj_bouton()
+                except Exception:
+                    pass
+                fenetre_devant()
+                notifier_fin_dll(
+                    "ColaNet — échec DLL ⛔",
+                    f"⛔ Erreur Mettre en DLL : {e} — "
+                    "⧉ Copier diagnostic.", succes=False)
+        compiler_injecter = compiler_injecter_sur
+        self._uabea_cs_compiler_injecter = compiler_injecter
+        self._uabea_cs_mettre_en_dll = compiler_injecter
+        def confirmer(*_args):
+            classe_cs = classe_selectionnee(auto=True)
+            if classe_cs is None:
+                return
+            pre = etat_cs.get("preflight")
+            if pre is None:
+                messagebox.showwarning(
+                    "Mon script .cs",
+                    "Attends la fin de la vérification de la classe "
+                    "dans le jeu.", parent=fenetre)
+                return
+            if pre.get("statut") != "present" and \
+                    not etat_cs.get("injecte") and not ack_var.get():
+                messagebox.showwarning(
+                    "Mon script .cs",
+                    pre.get("detail") or "Classe absente du jeu.",
+                    parent=fenetre)
+                return
+            valeurs_inspector()
             choix = _uabea_choix_depuis_cs(classe_cs,
                                            assembly_var.get())
+            choix["_cs_base_confirmee"] = bool(base_var.get())
             self._uabea_assurer_backup()
             try:
                 nouvel_index, infos = _uabea_ajouter_script(
                     modele, index_go, choix)
             except Exception as e:
-                messagebox.showerror("Mon script .cs", str(e),
-                                     parent=fenetre)
+                etat_cs["diagnostic"] = (
+                    (etat_cs.get("diagnostic") or "") + "\n\n"
+                    f"Erreur d'ajout : {e}")
+                messagebox.showerror(
+                    "Mon script .cs",
+                    f"{e}\n\nBouton « ⧉ Copier diagnostic » pour "
+                    "copier le détail.", parent=fenetre)
                 self.uabea_statut.set(f"■ {e}")
                 return
             fenetre.destroy()
@@ -39737,28 +46583,65 @@ class App(ctk.CTk):
                        if getattr(self, "_uabea_selection", None)
                        == f"objet-{nouvel_index}" else None)
             self._toast(f"Script {infos['classe']} ajouté (.cs)", "📜")
-            messagebox.showwarning(
-                "Script .cs ajouté — compilation nécessaire",
-                f"« {infos['classe']} » est sur "
-                f"« {infos['gameobject']} » avec ses champs.\n\n"
-                "Pense à compiler ton .cs dans l'assembly du jeu "
-                f"({infos['assembly']}) : le MonoScript seul ne "
-                "contient pas ton code. Sans la classe compilée, "
-                "Unity affichera « script manquant ».\n\n"
-                "Ctrl+S remplacera le fichier original (backup .bak avant).")
+            if pre.get("statut") == "present" or etat_cs.get("injecte"):
+                injection = etat_cs.get("injection") or {}
+                messagebox.showinfo(
+                    "Script .cs ajouté",
+                    f"« {infos['classe']} » est sur "
+                    f"« {infos['gameobject']} » avec ses champs.\n\n"
+                    + ("Code compilé et injecté dans "
+                       f"{injection.get('dll') or infos['assembly']}"
+                       + (f"\nBackup DLL : {injection['backup']}"
+                          if injection.get("backup") else "")
+                       + "\n\n" if etat_cs.get("injecte") else
+                       "La classe compilée a été trouvée dans le jeu.\n\n") +
+                    "Ctrl+S remplacera le fichier original "
+                    "(backup .bak avant).")
+            else:
+                messagebox.showwarning(
+                    "Script .cs ajouté — compilation nécessaire",
+                    f"« {infos['classe']} » est sur "
+                    f"« {infos['gameobject']} » avec ses champs.\n\n"
+                    "Compile ton .cs dans l'assembly du jeu "
+                    f"({infos['assembly']}) : le MonoScript seul ne "
+                    "contient pas ton code. Sans la classe compilée, "
+                    "le vrai UABEA et Unity afficheront une erreur / "
+                    "« script manquant ».\n\n"
+                    "Ctrl+S remplacera le fichier original "
+                    "(backup .bak avant).")
         self._uabea_cs_confirmer = confirmer
         self._uabea_cs_liste = liste
         liste.bind("<<ListboxSelect>>", montrer)
         liste.bind("<Double-Button-1>", confirmer)
         fenetre.bind("<Return>", confirmer)
+        def copier_diagnostic():
+            texte = etat_cs.get("diagnostic") or details.get(
+                "1.0", "end-1c")
+            self.clipboard_clear()
+            self.clipboard_append(texte)
+            self._toast("Diagnostic .cs copié", "⧉")
+        self._uabea_cs_copier_diagnostic = copier_diagnostic
         bouton = getattr(self, "_uabea_bouton", None)
         if bouton:
-            bouton(barre, "✅ Ajouter", confirmer,
-                   accent=True).pack(side="right")
+            bouton_ajouter = bouton(barre, "✅ Ajouter", confirmer,
+                                    accent=True)
+            bouton_ajouter.pack(side="right")
+            etat_cs["bouton_ajouter"] = bouton_ajouter
+            self._uabea_cs_bouton_ajouter = bouton_ajouter
             bouton(barre, "Annuler", fenetre.destroy).pack(
                 side="right", padx=6)
+            bouton(barre, "⧉ Copier diagnostic",
+                   copier_diagnostic).pack(side="left")
+            bouton_compiler = bouton(
+                barre, "🧩 Mettre en DLL", compiler_injecter,
+                accent=True)
+            bouton_compiler.pack(side="left", padx=6)
+            etat_cs["bouton_compiler"] = bouton_compiler
+            self._uabea_cs_bouton_compiler = bouton_compiler
         self._uabea_cs_barre = barre
         montrer()
+        appliquer_selection_classe(etat_cs.get("classe_index", 0))
+        maj_bouton()
         self.uabea_statut.set(
             f"📜 {os.path.basename(chemin)} : {len(classes)} classe(s) "
             f"— choisis celle à ajouter à « {go['nom'] or '(sans nom)'} »")
@@ -43946,6 +50829,1290 @@ class App(ctk.CTk):
     # Les threads de session ne touchent jamais Tk directement : ils postent
     # (id_onglet, genre, données) dans self.term_q, et _term_poll route
     # chaque morceau vers le bon onglet — y compris en arrière-plan.
+    # ── Localiser un appareil ───────────────────────────────────────────────
+    # Retrouver un appareil par IP, MAC ou nom dans la dernière analyse et
+    # l'historique de présence, vérifier s'il répond (ping), le réveiller
+    # (Wake-on-LAN) ou ouvrir directement Bureau distant / VNC dessus.
+
+    def _build_localiser(self):
+        pw = tk.PanedWindow(self.page_localiser, orient="horizontal",
+                            bg=VERRE_FOND, bd=0, sashwidth=10, sashrelief="flat")
+        pw.pack(fill="both", expand=True)
+        gauche = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24, height=1020,
+                              border_width=1, border_color=BORDER)
+        tk.Label(gauche, text="RECHERCHER UN APPAREIL", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(anchor="w", padx=16, pady=(12, 2))
+        tk.Label(gauche, text="IP, adresse MAC ou nom — dans la dernière "
+                              "analyse et l'historique de présence.",
+                 bg=PANEL, fg=MUTED, font=(FONT, 9), wraplength=430,
+                 justify="left").pack(anchor="w", padx=16)
+        barre = tk.Frame(gauche, bg=PANEL)
+        barre.pack(fill="x", padx=16, pady=(10, 6))
+        self.loc_recherche = tk.StringVar()
+        entree = ttk.Entry(barre, textvariable=self.loc_recherche,
+                           font=(MONO, 12))
+        entree.pack(side="left", fill="x", expand=True, ipady=3)
+        entree.bind("<Return>", lambda e: self._localiser_rafraichir())
+        ttk.Button(barre, text="📍 Localiser", style="PetitAccent.TButton",
+                   command=self._localiser_rafraichir).pack(side="left",
+                                                            padx=(8, 0))
+        ttk.Button(barre, text="Tout", style="Petit.TButton",
+                   command=self._localiser_tout).pack(side="left", padx=(8, 0))
+        self.loc_tree = ttk.Treeview(
+            gauche, columns=("appareil", "adresse", "mac", "etat"),
+            show="headings", selectmode="browse", height=14,
+            style="Compact.Treeview")
+        for col, titre, larg in (("appareil", "APPAREIL", 150),
+                                 ("adresse", "ADRESSE IP", 118),
+                                 ("mac", "MAC", 132),
+                                 ("etat", "ÉTAT", 92)):
+            self.loc_tree.heading(col, text=titre)
+            self.loc_tree.column(col, width=larg, anchor="w",
+                                 stretch=(col == "appareil"))
+        self.loc_tree.pack(fill="both", expand=True, padx=12, pady=(4, 8))
+        self.loc_tree.bind("<<TreeviewSelect>>", self._localiser_selection)
+        self.loc_tree.bind("<Double-1>", lambda e: self._localiser_ping())
+        self.loc_statut = tk.StringVar(
+            value="Lance une analyse, puis cherche un appareil ici.")
+        tk.Label(gauche, textvariable=self.loc_statut, bg=PANEL, fg=MUTED,
+                 font=(FONT, 10), wraplength=460, justify="left",
+                 anchor="w").pack(fill="x", padx=16, pady=(0, 14))
+        pw.add(gauche, minsize=430, width=520)
+
+        droite = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24, height=620,
+                              border_width=1, border_color=BORDER)
+        tk.Label(droite, text="APPAREIL LOCALISÉ", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(anchor="w", padx=16, pady=(12, 2))
+        self.loc_titre = tk.StringVar(value="Aucun appareil choisi")
+        tk.Label(droite, textvariable=self.loc_titre, bg=PANEL, fg=FG,
+                 font=(FONT, 16, "bold"), wraplength=520,
+                 justify="left").pack(anchor="w", padx=16)
+        self.loc_detail = tk.StringVar(
+            value="Choisis un appareil dans la liste : son adresse, sa MAC, "
+                  "son constructeur, ses ports ouverts et sa dernière "
+                  "présence s'afficheront ici.")
+        tk.Label(droite, textvariable=self.loc_detail, bg=PANEL, fg=MUTED,
+                 font=(FONT, 11), wraplength=520, justify="left",
+                 anchor="w").pack(fill="x", padx=16, pady=(8, 12))
+        actions = tk.Frame(droite, bg=PANEL)
+        actions.pack(fill="x", padx=16)
+        self.loc_btn_ping = ttk.Button(
+            actions, text="📡 Ping (répond-il ?)", style="PetitAccent.TButton",
+            command=self._localiser_ping, state="disabled")
+        self.loc_btn_ping.grid(row=0, column=0, sticky="ew", padx=(0, 8), pady=4)
+        self.loc_btn_wol = ttk.Button(
+            actions, text="⏰ Réveiller (Wake-on-LAN)", style="Petit.TButton",
+            command=self._localiser_reveiller, state="disabled")
+        self.loc_btn_wol.grid(row=0, column=1, sticky="ew", pady=4)
+        self.loc_btn_rdp = ttk.Button(
+            actions, text="🖥 Bureau distant", style="Petit.TButton",
+            command=lambda: self._localiser_ouvrir("rdp"), state="disabled")
+        self.loc_btn_rdp.grid(row=1, column=0, sticky="ew", padx=(0, 8), pady=4)
+        self.loc_btn_vnc = ttk.Button(
+            actions, text="🖥 Écran VNC", style="Petit.TButton",
+            command=lambda: self._localiser_ouvrir("vnc"), state="disabled")
+        self.loc_btn_vnc.grid(row=1, column=1, sticky="ew", pady=4)
+        self.loc_btn_copier = ttk.Button(
+            actions, text="📋 Copier l'IP", style="Petit.TButton",
+            command=self._localiser_copier, state="disabled")
+        self.loc_btn_copier.grid(row=2, column=0, sticky="ew", padx=(0, 8), pady=4)
+        ttk.Button(actions, text="⌘ Carte réseau", style="Petit.TButton",
+                   command=lambda: self._nav("plan")).grid(
+                       row=2, column=1, sticky="ew", pady=4)
+        actions.columnconfigure(0, weight=1)
+        actions.columnconfigure(1, weight=1)
+        tk.Label(droite, bg=PANEL, fg=MUTED, font=(FONT, 10),
+                 wraplength=520, justify="left", anchor="w",
+                 text="« Présent » = vu à la dernière analyse. « Historique » "
+                      "= déjà vu avant, pas forcément allumé maintenant : "
+                      "le Ping le vérifie, le Réveil l'allume si le "
+                      "Wake-on-LAN est activé dessus.").pack(
+                          fill="x", padx=16, pady=(14, 14))
+        pw.add(droite, minsize=400, stretch="always")
+        self._loc_selection_ip = ""
+
+    def _localiser_tout(self):
+        self.loc_recherche.set("")
+        self._localiser_rafraichir()
+
+    def _localiser_appareils(self):
+        """Fusionne analyse en cours + historique de présence, par IP."""
+        appareils = {}
+        for mac, entree in (getattr(self, "presence", {}) or {}).items():
+            if not isinstance(entree, dict) or not entree.get("ip"):
+                continue
+            appareils[entree["ip"]] = {
+                "ip": entree["ip"], "mac": mac,
+                "nom": entree.get("nom") or "",
+                "etat": "Présent" if entree.get("present") else "Historique",
+                "derniere": entree.get("derniere") or "",
+            }
+        for ip, info in (getattr(self, "hosts_info", {}) or {}).items():
+            actuel = appareils.setdefault(ip, {"ip": ip, "mac": "", "nom": "",
+                                               "etat": "Historique",
+                                               "derniere": ""})
+            if info.mac:
+                actuel["mac"] = info.mac
+            nom = info.device_label()
+            if nom and nom != "—":
+                actuel["nom"] = nom
+            actuel["constructeur"] = info.vendor or mac_to_vendor(actuel["mac"])
+            actuel["type"] = info.kind or ""
+        for ip in getattr(self, "vivants", set()) or set():
+            actuel = appareils.setdefault(ip, {"ip": ip, "mac": "", "nom": "",
+                                               "etat": "Présent",
+                                               "derniere": ""})
+            actuel["etat"] = "Présent"
+        for ip, mac in arp_table().items():
+            actuel = appareils.setdefault(ip, {"ip": ip, "mac": mac, "nom": "",
+                                               "etat": "Présent",
+                                               "derniere": ""})
+            if not actuel["mac"]:
+                actuel["mac"] = mac
+        for actuel in appareils.values():
+            actuel.setdefault("constructeur", mac_to_vendor(actuel["mac"]))
+            actuel.setdefault("type", "")
+            ports = sorted({r.port for r in getattr(self, "results", [])
+                            if r.ip == actuel["ip"]})
+            actuel["ports"] = ports
+        return appareils
+
+    def _localiser_rafraichir(self):
+        if not hasattr(self, "loc_tree"):
+            return
+        requete = self.loc_recherche.get().strip().lower()
+        requete_mac = re.sub(r"[^0-9a-f]", "", requete)
+        appareils = self._localiser_appareils()
+        trouves = []
+        for ip, a in appareils.items():
+            if requete:
+                mac_brute = re.sub(r"[^0-9a-f]", "", a["mac"].lower())
+                if not (requete in ip.lower()
+                        or requete in a["nom"].lower()
+                        or requete in (a.get("constructeur") or "").lower()
+                        or (len(requete_mac) >= 4 and requete_mac in mac_brute)):
+                    continue
+            trouves.append(a)
+        trouves.sort(key=lambda a: (a["etat"] != "Présent",
+                                    _cle_tri_ip(a["ip"])))
+        self.loc_tree.delete(*self.loc_tree.get_children())
+        for a in trouves:
+            self.loc_tree.insert("", "end", iid=a["ip"],
+                                 values=(a["nom"] or a.get("constructeur") or "—",
+                                         a["ip"], a["mac"] or "—", a["etat"]))
+        self._loc_appareils = {a["ip"]: a for a in trouves}
+        if trouves:
+            self.loc_statut.set(
+                f"📍 {len(trouves)} appareil(s) trouvé(s) — clique pour le "
+                "détail, double-clic pour le ping.")
+            self.loc_tree.selection_set(trouves[0]["ip"])
+            self._localiser_selection()
+        else:
+            self.loc_statut.set(
+                "Aucun appareil trouvé. Lance une analyse depuis le "
+                "Dashboard, ou vérifie l'IP / la MAC / le nom cherché.")
+            self.loc_titre.set("Aucun appareil choisi")
+            self.loc_detail.set(
+                "Choisis un appareil dans la liste : son adresse, sa MAC, "
+                "son constructeur, ses ports ouverts et sa dernière "
+                "présence s'afficheront ici.")
+            self._loc_selection_ip = ""
+            self._localiser_boutons(False)
+
+    def _localiser_boutons(self, actif):
+        etat = "normal" if actif else "disabled"
+        for nom in ("loc_btn_ping", "loc_btn_wol", "loc_btn_rdp",
+                    "loc_btn_vnc", "loc_btn_copier"):
+            bouton = getattr(self, nom, None)
+            if bouton is not None:
+                bouton.configure(state=etat)
+
+    def _localiser_selection(self, _event=None):
+        sel = self.loc_tree.selection()
+        if not sel:
+            return
+        a = getattr(self, "_loc_appareils", {}).get(sel[0])
+        if not a:
+            return
+        self._loc_selection_ip = a["ip"]
+        self.loc_titre.set(a["nom"] or a.get("constructeur") or a["ip"])
+        lignes = [f"Adresse IP : {a['ip']}",
+                  f"Adresse MAC : {a['mac'] or 'inconnue'}",
+                  f"État : {a['etat'].lower()}"]
+        if a.get("constructeur"):
+            lignes.append(f"Constructeur : {a['constructeur']}")
+        if a.get("type"):
+            lignes.append(f"Type probable : {a['type']}")
+        if a.get("derniere"):
+            lignes.append(f"Dernière présence : {a['derniere']}")
+        lignes.append("Ports ouverts vus : "
+                      + (", ".join(str(p) for p in a["ports"])
+                         if a["ports"] else "aucun à la dernière analyse"))
+        self.loc_detail.set("\n".join(lignes))
+        self._localiser_boutons(True)
+
+    def _localiser_ping(self):
+        ip = getattr(self, "_loc_selection_ip", "")
+        if not ip:
+            return
+        self.loc_statut.set(f"📡 Ping de {ip}…")
+        self.loc_btn_ping.configure(state="disabled")
+
+        def travail():
+            debut = time.monotonic()
+            repond = _ping_hote(ip, timeout=2.0)
+            ms = round((time.monotonic() - debut) * 1000)
+
+            def maj():
+                try:
+                    if not self.loc_btn_ping.winfo_exists():
+                        return
+                except tk.TclError:
+                    return
+                self.loc_btn_ping.configure(state="normal")
+                self.loc_statut.set(
+                    f"✅ {ip} répond au ping ({ms} ms) : il est allumé et "
+                    "sur le réseau." if repond else
+                    f"■ {ip} ne répond pas au ping : éteint, en veille, "
+                    "autre réseau, ou ping filtré. Essaie « Réveiller ».")
+            self.q.put(("callback", maj))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _localiser_reveiller(self):
+        ip = getattr(self, "_loc_selection_ip", "")
+        a = getattr(self, "_loc_appareils", {}).get(ip, {})
+        mac = a.get("mac") or ""
+        if not mac:
+            self.loc_statut.set("Adresse MAC inconnue : lance une analyse "
+                                "quand l'appareil est allumé pour la "
+                                "découvrir, puis réessaie.")
+            return
+        broadcasts = {"255.255.255.255"}
+        for reseau in local_networks():
+            broadcasts.add(str(reseau.broadcast_address))
+        if wol_envoyer(mac, sorted(broadcasts)):
+            self.loc_statut.set(
+                f"⏰ Paquet Wake-on-LAN envoyé à {ip} ({mac}). L'appareil "
+                "doit avoir le Wake-on-LAN activé (BIOS / carte réseau) ; "
+                "ping-le dans quelques secondes.")
+            self._toast(f"Réveil envoyé à {ip}", "⏰")
+        else:
+            self.loc_statut.set("Envoi du paquet Wake-on-LAN impossible.")
+
+    def _localiser_ouvrir(self, page):
+        ip = getattr(self, "_loc_selection_ip", "")
+        if not ip:
+            return
+        self._nav(page)
+        if page == "rdp" and hasattr(self, "rdp_hote"):
+            self.rdp_hote.set(ip)
+            self.rdp_port.set("3389")
+            self.rdp_statut.set(f"Appareil {ip} localisé — « Tester » pour "
+                                "vérifier le Bureau à distance.")
+            self._rdp_dessiner()
+        if page == "vnc" and hasattr(self, "vnc_hote"):
+            self.vnc_hote.set(ip)
+            self.vnc_port.set("5900")
+            self.vnc_statut.set(f"Appareil {ip} localisé — vérifie le port, "
+                                "puis « Se connecter ».")
+
+    def _localiser_copier(self):
+        ip = getattr(self, "_loc_selection_ip", "")
+        if not ip:
+            return
+        self.clipboard_clear()
+        self.clipboard_append(ip)
+        self.update_idletasks()
+        self.loc_statut.set(f"📋 Adresse {ip} copiée.")
+        self._toast(f"IP {ip} copiée", "📋")
+
+    # ── Nettoyage du PC ─────────────────────────────────────────────────────
+    # Scan puis suppression CONFIRMÉE des fichiers temporaires et caches
+    # connus uniquement : jamais de documents personnels, jamais de dossier
+    # entier supprimé, liens symboliques ignorés, fichiers verrouillés
+    # simplement comptés en erreur. Rien n'est supprimé sans le scan puis
+    # la confirmation avec le total exact.
+
+    @staticmethod
+    def _nettoyage_categories():
+        maison = os.path.expanduser("~")
+        local = os.environ.get("LOCALAPPDATA") or os.path.join(
+            maison, "AppData", "Local")
+        systeme = os.environ.get("SystemRoot", r"C:\Windows")
+        categories = [
+            {"cle": "temp_utilisateur", "nom": "Fichiers temporaires (utilisateur)",
+             "desc": "Le dossier Temp de ta session : installateurs, "
+                     "extractions, fichiers de travail oubliés.",
+             "dossiers": [tempfile.gettempdir(),
+                          os.path.join(local, "Temp")],
+             "motifs": None, "coche": True},
+            {"cle": "temp_windows", "nom": "Fichiers temporaires Windows",
+             "desc": "Le Temp de Windows (certains fichiers demandent les "
+                     "droits administrateur, ils seront simplement ignorés).",
+             "dossiers": [os.path.join(systeme, "Temp")],
+             "motifs": None, "coche": True},
+            {"cle": "miniatures", "nom": "Cache des miniatures",
+             "desc": "Les aperçus d'images de l'Explorateur ; Windows les "
+                     "reconstruit tout seul.",
+             "dossiers": [os.path.join(local, "Microsoft", "Windows",
+                                       "Explorer")],
+             "motifs": ("thumbcache_*.db", "iconcache_*.db"), "coche": True},
+            {"cle": "cache_navigateurs", "nom": "Cache Chrome / Edge",
+             "desc": "Images et pages en cache des navigateurs. Ferme "
+                     "Chrome/Edge avant de nettoyer, sinon les fichiers "
+                     "ouverts seront ignorés.",
+             "dossiers": [os.path.join(local, "Google", "Chrome", "User Data",
+                                       "Default", "Cache"),
+                          os.path.join(local, "Microsoft", "Edge", "User Data",
+                                       "Default", "Cache")],
+             "motifs": None, "coche": False},
+            {"cle": "journaux_colanet", "nom": "Journaux ColaNet",
+             "desc": "Les fichiers .log de ColaNet dans ton dossier "
+                     "utilisateur (démarrage, crash…).",
+             "dossiers": [maison], "motifs": (".colanet_*.log",),
+             "coche": False},
+        ]
+        if sys.platform == "win32":
+            categories.append(
+                {"cle": "corbeille", "nom": "Corbeille Windows",
+                 "desc": "Vide la corbeille de tous les lecteurs, comme un "
+                         "clic droit → Vider la corbeille.",
+                 "dossiers": [], "motifs": None, "coche": False,
+                 "special": "corbeille"})
+        return categories
+
+    @staticmethod
+    def _nettoyage_fichiers(categorie, age_min_secondes):
+        """Fichiers supprimables d'une catégorie : (chemin, taille)."""
+        import fnmatch
+        limite = time.time() - age_min_secondes
+        trouves = []
+        vus = set()
+        for dossier in categorie["dossiers"]:
+            if not dossier or not os.path.isdir(dossier):
+                continue
+            for racine, sous_dossiers, fichiers in os.walk(dossier):
+                sous_dossiers[:] = [d for d in sous_dossiers
+                                    if not os.path.islink(os.path.join(racine, d))]
+                for nom in fichiers:
+                    if categorie["motifs"] and not any(
+                            fnmatch.fnmatch(nom.lower(), m)
+                            for m in categorie["motifs"]):
+                        continue
+                    chemin = os.path.join(racine, nom)
+                    if chemin in vus or os.path.islink(chemin):
+                        continue
+                    vus.add(chemin)
+                    try:
+                        infos = os.stat(chemin)
+                    except OSError:
+                        continue
+                    if infos.st_mtime <= limite:
+                        trouves.append((chemin, infos.st_size))
+        return trouves
+
+    @staticmethod
+    def _taille_lisible(octets):
+        for unite in ("o", "Ko", "Mo", "Go", "To"):
+            if octets < 1024 or unite == "To":
+                return f"{octets:.0f} {unite}" if unite in ("o", "Ko") \
+                    else f"{octets:.1f} {unite}".replace(".", ",")
+            octets /= 1024
+        return f"{octets:.1f} To"
+
+    def _build_nettoyage(self):
+        pw = tk.PanedWindow(self.page_nettoyage, orient="horizontal",
+                            bg=VERRE_FOND, bd=0, sashwidth=10, sashrelief="flat")
+        pw.pack(fill="both", expand=True)
+        gauche = ctk.CTkScrollableFrame(
+            pw, fg_color=PANEL, corner_radius=24, height=1020,
+            border_width=1, border_color=BORDER,
+            scrollbar_fg_color=PANEL, scrollbar_button_color="#4a548c",
+            scrollbar_button_hover_color=ACCENT, label_text=None)
+        tk.Label(gauche, text="À NETTOYER", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(anchor="w", padx=16, pady=(12, 2))
+        tk.Label(gauche, text="1. Analyse  2. Coche  3. Nettoie — rien n'est "
+                              "supprimé sans ta confirmation.",
+                 bg=PANEL, fg=MUTED, font=(FONT, 9)).pack(anchor="w", padx=16)
+        barre = tk.Frame(gauche, bg=PANEL)
+        barre.pack(fill="x", padx=16, pady=(10, 6))
+        tk.Label(barre, text="Fichiers de plus de :", bg=PANEL, fg=MUTED,
+                 font=(FONT, 10)).pack(side="left")
+        self.net_age = tk.StringVar(value="7 jours")
+        ttk.Combobox(barre, textvariable=self.net_age, state="readonly",
+                     width=12, values=("Tous", "1 jour", "7 jours", "30 jours"),
+                     font=(FONT, 11)).pack(side="left", padx=(8, 0))
+        self.net_btn_scan = ttk.Button(
+            barre, text="🔍 Analyser", style="PetitAccent.TButton",
+            command=self._nettoyage_analyser)
+        self.net_btn_scan.pack(side="right")
+
+        self.net_categories = self._nettoyage_categories()
+        self.net_vars = {}
+        self.net_tailles = {}
+        self.net_resultats = {}
+        for categorie in self.net_categories:
+            ligne = tk.Frame(gauche, bg=PANEL)
+            ligne.pack(fill="x", padx=16, pady=(6, 0))
+            var = tk.BooleanVar(value=categorie["coche"])
+            self.net_vars[categorie["cle"]] = var
+            ttk.Checkbutton(ligne, text=categorie["nom"], variable=var,
+                            command=self._nettoyage_total).pack(side="left")
+            taille = tk.StringVar(value="non analysé")
+            self.net_tailles[categorie["cle"]] = taille
+            tk.Label(ligne, textvariable=taille, bg=PANEL, fg=ACCENT,
+                     font=(FONT, 11, "bold")).pack(side="right")
+            tk.Label(gauche, text=categorie["desc"], bg=PANEL, fg=MUTED,
+                     font=(FONT, 9), wraplength=500, justify="left",
+                     anchor="w").pack(fill="x", padx=(38, 16))
+
+        self.net_total = tk.StringVar(value="Total sélectionné : —")
+        tk.Label(gauche, textvariable=self.net_total, bg=PANEL, fg=FG,
+                 font=(FONT, 14, "bold")).pack(anchor="w", padx=16,
+                                               pady=(16, 4))
+        boutons = tk.Frame(gauche, bg=PANEL)
+        boutons.pack(fill="x", padx=16, pady=(4, 6))
+        self.net_btn_clean = ttk.Button(
+            boutons, text="🧹 Nettoyer la sélection",
+            style="PetitAccent.TButton", command=self._nettoyage_nettoyer,
+            state="disabled")
+        self.net_btn_clean.pack(side="left")
+        ttk.Button(boutons, text="Tout cocher", style="Petit.TButton",
+                   command=lambda: self._nettoyage_cocher(True)).pack(
+                       side="left", padx=(8, 0))
+        ttk.Button(boutons, text="Tout décocher", style="Petit.TButton",
+                   command=lambda: self._nettoyage_cocher(False)).pack(
+                       side="left", padx=(8, 0))
+        self.net_statut = tk.StringVar(
+            value="Clique « Analyser » pour mesurer ce qui peut partir.")
+        tk.Label(gauche, textvariable=self.net_statut, bg=PANEL, fg=MUTED,
+                 font=(FONT, 10), wraplength=560, justify="left",
+                 anchor="w").pack(fill="x", padx=16, pady=(4, 14))
+        pw.add(getattr(gauche, "_parent_frame", gauche), minsize=480, width=620)
+
+        droite = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24, height=620,
+                              border_width=1, border_color=BORDER)
+        tk.Label(droite, text="ESPACE DISQUE", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(anchor="w", padx=16, pady=(12, 2))
+        self.net_disque = tk.StringVar(value="—")
+        tk.Label(droite, textvariable=self.net_disque, bg=PANEL, fg=FG,
+                 font=(FONT, 15, "bold"), wraplength=460,
+                 justify="left").pack(anchor="w", padx=16)
+        self.net_canvas = tk.Canvas(droite, bg=PANEL, highlightthickness=0,
+                                    bd=0, height=34)
+        self.net_canvas.pack(fill="x", padx=16, pady=(10, 12))
+        self.net_canvas.bind("<Configure>", lambda e: self._nettoyage_disque())
+        infos = (
+            ("Ce qui n'est jamais touché",
+             "Tes documents, photos, téléchargements et le Bureau ne sont "
+             "jamais scannés ni supprimés. Seuls les dossiers temporaires "
+             "et caches listés à gauche sont concernés, fichier par fichier."),
+            ("Fichiers verrouillés",
+             "Un fichier en cours d'utilisation (programme ouvert) ne peut "
+             "pas être supprimé : il est compté en « ignoré », sans erreur "
+             "bloquante. Ferme les programmes concernés puis relance."),
+            ("Après le nettoyage",
+             "Windows et les navigateurs reconstruisent leurs caches tout "
+             "seuls. Le premier affichage des miniatures peut prendre "
+             "quelques secondes, c'est normal."),
+        )
+        for titre, texte in infos:
+            tk.Label(droite, text=titre, bg=PANEL, fg=ACCENT,
+                     font=(FONT, 11, "bold")).pack(anchor="w", padx=16,
+                                                   pady=(8, 2))
+            tk.Label(droite, text=texte, bg=PANEL, fg=MUTED, font=(FONT, 10),
+                     wraplength=460, justify="left", anchor="w").pack(
+                         fill="x", padx=16)
+        pw.add(droite, minsize=360, stretch="always")
+        self._nettoyage_disque()
+
+    def _nettoyage_disque(self):
+        if not hasattr(self, "net_disque"):
+            return
+        try:
+            usage = shutil.disk_usage(os.path.expanduser("~"))
+        except OSError:
+            self.net_disque.set("Espace disque inconnu")
+            return
+        libre = usage.free
+        total = usage.total or 1
+        self.net_disque.set(
+            f"{self._taille_lisible(libre)} libres sur "
+            f"{self._taille_lisible(total)}")
+        canvas = getattr(self, "net_canvas", None)
+        if canvas is None:
+            return
+        try:
+            w = max(120, canvas.winfo_width())
+        except tk.TclError:
+            return
+        canvas.delete("all")
+        occupe = max(0.0, min(1.0, usage.used / total))
+        canvas.create_rectangle(0, 8, w, 26, outline=BORDER, fill=PANEL2)
+        canvas.create_rectangle(0, 8, w * occupe, 26, outline="",
+                                fill=RISK_COLORS["ÉLEVÉ"] if occupe > 0.9
+                                else ACCENT)
+        canvas.create_text(w / 2, 17, anchor="center",
+                           text=f"{round(occupe * 100)} % utilisé",
+                           fill=FG, font=(FONT, 10, "bold"))
+
+    def _nettoyage_age_secondes(self):
+        return {"Tous": 0, "1 jour": 86400, "7 jours": 7 * 86400,
+                "30 jours": 30 * 86400}.get(self.net_age.get(), 7 * 86400)
+
+    def _nettoyage_cocher(self, valeur):
+        for var in self.net_vars.values():
+            var.set(valeur)
+        self._nettoyage_total()
+
+    def _nettoyage_total(self):
+        total = 0
+        fichiers = 0
+        corbeille = False
+        for categorie in self.net_categories:
+            if not self.net_vars[categorie["cle"]].get():
+                continue
+            if categorie.get("special") == "corbeille":
+                corbeille = True
+                continue
+            trouves = self.net_resultats.get(categorie["cle"], [])
+            fichiers += len(trouves)
+            total += sum(t for _c, t in trouves)
+        suffixe = " + corbeille" if corbeille else ""
+        self.net_total.set(
+            f"Total sélectionné : {self._taille_lisible(total)}"
+            f" · {fichiers} fichier(s){suffixe}")
+        if hasattr(self, "net_btn_clean"):
+            self.net_btn_clean.configure(
+                state="normal" if (fichiers or corbeille) else "disabled")
+        return total, fichiers, corbeille
+
+    def _nettoyage_analyser(self):
+        self.net_btn_scan.configure(state="disabled")
+        self.net_btn_clean.configure(state="disabled")
+        self.net_statut.set("🔍 Analyse en cours…")
+        age = self._nettoyage_age_secondes()
+        categories = list(self.net_categories)
+
+        def travail():
+            resultats = {}
+            for categorie in categories:
+                if categorie.get("special"):
+                    resultats[categorie["cle"]] = []
+                else:
+                    resultats[categorie["cle"]] = self._nettoyage_fichiers(
+                        categorie, age)
+
+            def maj():
+                try:
+                    if not self.net_btn_scan.winfo_exists():
+                        return
+                except tk.TclError:
+                    return
+                self.net_resultats = resultats
+                for categorie in categories:
+                    trouves = resultats.get(categorie["cle"], [])
+                    if categorie.get("special") == "corbeille":
+                        self.net_tailles[categorie["cle"]].set("à vider")
+                    else:
+                        self.net_tailles[categorie["cle"]].set(
+                            f"{self._taille_lisible(sum(t for _c, t in trouves))}"
+                            f" · {len(trouves)} fichier(s)")
+                self.net_btn_scan.configure(state="normal")
+                total, fichiers, _c = self._nettoyage_total()
+                self.net_statut.set(
+                    f"✅ Analyse terminée : {self._taille_lisible(total)} "
+                    f"sélectionnés ({fichiers} fichier(s)). Coche/décoche, "
+                    "puis « Nettoyer la sélection ».")
+                self._nettoyage_disque()
+            self.q.put(("callback", maj))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _nettoyage_nettoyer(self):
+        total, fichiers, corbeille = self._nettoyage_total()
+        if not fichiers and not corbeille:
+            self.net_statut.set("Rien à nettoyer : analyse d'abord, puis "
+                                "coche au moins une catégorie remplie.")
+            return
+        noms = [c["nom"] for c in self.net_categories
+                if self.net_vars[c["cle"]].get()]
+        if not messagebox.askyesno(
+                "Nettoyage du PC",
+                f"Supprimer définitivement {fichiers} fichier(s) "
+                f"({self._taille_lisible(total)})"
+                + (" et vider la corbeille" if corbeille else "")
+                + " ?\n\nCatégories :\n• " + "\n• ".join(noms)
+                + "\n\nTes documents personnels ne sont pas concernés."):
+            return
+        self.net_btn_clean.configure(state="disabled")
+        self.net_btn_scan.configure(state="disabled")
+        self.net_statut.set("🧹 Nettoyage en cours…")
+        selection = [(c, list(self.net_resultats.get(c["cle"], [])))
+                     for c in self.net_categories
+                     if self.net_vars[c["cle"]].get()]
+
+        def travail():
+            supprimes = ignores = 0
+            libere = 0
+            for categorie, trouves in selection:
+                if categorie.get("special") == "corbeille":
+                    try:
+                        import ctypes
+                        # SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND
+                        ctypes.windll.shell32.SHEmptyRecycleBinW(
+                            None, None, 0x00000007)
+                    except Exception:
+                        ignores += 1
+                    continue
+                racines = [os.path.abspath(d) for d in categorie["dossiers"]
+                           if d and os.path.isdir(d)]
+                for chemin, taille in trouves:
+                    absolu = os.path.abspath(chemin)
+                    if not any(absolu == r or absolu.startswith(r + os.sep)
+                               for r in racines):
+                        ignores += 1
+                        continue
+                    try:
+                        os.remove(absolu)
+                        supprimes += 1
+                        libere += taille
+                    except OSError:
+                        ignores += 1
+
+            def maj():
+                try:
+                    if not self.net_btn_scan.winfo_exists():
+                        return
+                except tk.TclError:
+                    return
+                self.net_btn_scan.configure(state="normal")
+                self.net_statut.set(
+                    f"✅ Nettoyage terminé : {supprimes} fichier(s) "
+                    f"supprimé(s), {self._taille_lisible(libere)} libérés"
+                    + (f", {ignores} ignoré(s) (verrouillés ou protégés)"
+                       if ignores else "") + ".")
+                self._toast(f"{self._taille_lisible(libere)} libérés", "🧹")
+                self._nettoyage_disque()
+                self._nettoyage_analyser()
+            self.q.put(("callback", maj))
+        threading.Thread(target=travail, daemon=True).start()
+
+    # ── Bureau distant (RDP) ────────────────────────────────────────────────
+    # Onglet RDP : machines détectées au port 3389, test de connexion réel
+    # (négociation X.224 : NLA / TLS / RDP classique), favoris SANS mot de
+    # passe, options d'écran/redirections, export .rdp et lancement du
+    # client Bureau à distance de Windows (mstsc). ColaNet ne demande,
+    # n'enregistre et ne journalise jamais le mot de passe : il est tapé
+    # dans la fenêtre Windows, comme avec l'application officielle.
+
+    def _build_rdp(self):
+        pw = tk.PanedWindow(self.page_rdp, orient="horizontal",
+                            bg=VERRE_FOND, bd=0, sashwidth=10, sashrelief="flat")
+        pw.pack(fill="both", expand=True)
+
+        gauche = ctk.CTkScrollableFrame(
+            pw, fg_color=PANEL, corner_radius=24, height=1020,
+            border_width=1, border_color=BORDER,
+            scrollbar_fg_color=PANEL, scrollbar_button_color="#4a548c",
+            scrollbar_button_hover_color=ACCENT, label_text=None)
+        entete = tk.Frame(gauche, bg=PANEL)
+        entete.pack(fill="x", padx=16, pady=(10, 2))
+        tk.Label(entete, text="MACHINES RDP DÉTECTÉES", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(side="left")
+        ttk.Button(entete, text="Actualiser", style="Petit.TButton",
+                   command=self._rdp_rafraichir).pack(side="right")
+        tk.Label(gauche, text="Depuis la dernière analyse (port 3389)",
+                 bg=PANEL, fg=MUTED, font=(FONT, 9)).pack(anchor="w", padx=16)
+        self.rdp_tree = ttk.Treeview(
+            gauche, columns=("appareil", "adresse", "port"), show="headings",
+            selectmode="browse", height=3, style="Compact.Treeview")
+        for col, titre, larg in (("appareil", "APPAREIL", 130),
+                                 ("adresse", "ADRESSE", 118),
+                                 ("port", "PORT", 58)):
+            self.rdp_tree.heading(col, text=titre)
+            self.rdp_tree.column(col, width=larg, anchor="w",
+                                 stretch=(col == "appareil"))
+        self.rdp_tree.pack(fill="x", padx=12, pady=(8, 6))
+        self.rdp_tree.bind("<<TreeviewSelect>>", self._rdp_selection)
+        self.rdp_tree.bind("<Double-1>", lambda e: self._rdp_connecter())
+
+        form = tk.Frame(gauche, bg=PANEL)
+        form.pack(fill="x", padx=16, pady=(8, 0))
+        self.rdp_hote = tk.StringVar()
+        self.rdp_port = tk.StringVar(value="3389")
+        self.rdp_utilisateur = tk.StringVar()
+        self.rdp_domaine = tk.StringVar()
+        champs = (
+            ("ADRESSE DE LA MACHINE", self.rdp_hote, 0, 0, 2),
+            ("PORT", self.rdp_port, 2, 0, 1),
+            ("UTILISATEUR", self.rdp_utilisateur, 2, 1, 1),
+            ("DOMAINE (optionnel)", self.rdp_domaine, 4, 0, 2),
+        )
+        for libelle, var, ligne, colonne, etendue in champs:
+            tk.Label(form, text=libelle, bg=PANEL, fg=MUTED,
+                     font=(FONT, 9, "bold")).grid(
+                         row=ligne, column=colonne, columnspan=etendue,
+                         sticky="w", pady=(4, 2),
+                         padx=(8, 0) if colonne else 0)
+            ttk.Entry(form, textvariable=var, font=(MONO, 11)).grid(
+                row=ligne + 1, column=colonne, columnspan=etendue,
+                sticky="ew", ipady=1, padx=(8, 0) if colonne else 0)
+        form.columnconfigure(0, weight=1)
+        form.columnconfigure(1, weight=2)
+        tk.Label(form, text="Le mot de passe se tape dans la fenêtre Windows, "
+                            "jamais dans ColaNet.",
+                 bg=PANEL, fg=MUTED, font=(FONT, 9), wraplength=300,
+                 justify="left").grid(row=6, column=0, columnspan=2,
+                                      sticky="w", pady=(6, 0))
+
+        tk.Label(gauche, text="ÉCRAN", bg=PANEL, fg=ACCENT,
+                 font=(FONT, 9, "bold")).pack(anchor="w", padx=16, pady=(12, 2))
+        self.rdp_resolution = tk.StringVar(value="Plein écran")
+        ttk.Combobox(gauche, textvariable=self.rdp_resolution, state="readonly",
+                     values=("Plein écran", "Fenêtre adaptée", "1920 × 1080",
+                             "1600 × 900", "1366 × 768", "1280 × 720"),
+                     font=(FONT, 11)).pack(fill="x", padx=16)
+        options = tk.Frame(gauche, bg=PANEL)
+        options.pack(fill="x", padx=16, pady=(8, 0))
+        self.rdp_multimon = tk.BooleanVar(value=False)
+        self.rdp_presse_papiers = tk.BooleanVar(value=True)
+        self.rdp_imprimantes = tk.BooleanVar(value=False)
+        self.rdp_disques = tk.BooleanVar(value=False)
+        self.rdp_son = tk.BooleanVar(value=True)
+        self.rdp_admin = tk.BooleanVar(value=False)
+        cases = (
+            ("Tous mes écrans", self.rdp_multimon),
+            ("Presse-papiers", self.rdp_presse_papiers),
+            ("Imprimantes", self.rdp_imprimantes),
+            ("Disques", self.rdp_disques),
+            ("Son sur ce PC", self.rdp_son),
+            ("Session admin", self.rdp_admin),
+        )
+        for i, (libelle, var) in enumerate(cases):
+            ttk.Checkbutton(options, text=libelle, variable=var).grid(
+                row=i // 2, column=i % 2, sticky="w", pady=2,
+                padx=(10, 0) if i % 2 else 0)
+        options.columnconfigure(0, weight=1)
+        options.columnconfigure(1, weight=1)
+
+        boutons = tk.Frame(gauche, bg=PANEL)
+        boutons.pack(fill="x", padx=16, pady=(12, 4))
+        self.rdp_btn_connect = ttk.Button(
+            boutons, text="🖥  Se connecter  →", style="PetitAccent.TButton",
+            command=self._rdp_connecter)
+        self.rdp_btn_connect.pack(side="left")
+        self.rdp_btn_test = ttk.Button(
+            boutons, text="Tester", style="Petit.TButton",
+            command=self._rdp_tester)
+        self.rdp_btn_test.pack(side="left", padx=(8, 0))
+        boutons2 = tk.Frame(gauche, bg=PANEL)
+        boutons2.pack(fill="x", padx=16, pady=(0, 4))
+        ttk.Button(boutons2, text="Exporter .rdp", style="Petit.TButton",
+                   command=self._rdp_exporter).pack(side="left")
+        ttk.Button(boutons2, text="Copier la commande", style="Petit.TButton",
+                   command=self._rdp_copier_commande).pack(side="left", padx=(8, 0))
+
+        self.rdp_statut = tk.StringVar(
+            value="Choisis une machine détectée, ou saisis une adresse.")
+        tk.Label(gauche, textvariable=self.rdp_statut, bg=PANEL, fg=MUTED,
+                 font=(FONT, 10), wraplength=320, justify="left",
+                 anchor="w").pack(fill="x", padx=16, pady=(4, 6))
+        tk.Label(gauche, bg=PANEL, fg=RISK_COLORS["MOYEN"], font=(FONT, 9),
+                 wraplength=320, justify="left", anchor="w",
+                 text="⚠ Tes propres machines seulement, ou avec "
+                      "autorisation. Hors réseau local, passe par un VPN : "
+                      "n'expose jamais le port 3389 directement sur Internet."
+                 ).pack(fill="x", padx=16, pady=(0, 10))
+
+        tk.Label(gauche, text="★ FAVORIS (sans mot de passe)", bg=PANEL,
+                 fg=ACCENT, font=(FONT, 9, "bold")).pack(anchor="w", padx=16)
+        self.rdp_fav_tree = ttk.Treeview(
+            gauche, columns=("nom", "adresse", "port"), show="headings",
+            selectmode="browse", height=3, style="Compact.Treeview")
+        for col, titre, larg in (("nom", "NOM", 130), ("adresse", "ADRESSE", 118),
+                                 ("port", "PORT", 58)):
+            self.rdp_fav_tree.heading(col, text=titre)
+            self.rdp_fav_tree.column(col, width=larg, anchor="w",
+                                     stretch=(col == "nom"))
+        self.rdp_fav_tree.pack(fill="x", padx=12, pady=(6, 6))
+        self.rdp_fav_tree.bind("<<TreeviewSelect>>", self._rdp_favori_selection)
+        self.rdp_fav_tree.bind("<Double-1>", lambda e: self._rdp_connecter())
+        fav_btns = tk.Frame(gauche, bg=PANEL)
+        fav_btns.pack(fill="x", padx=16, pady=(0, 14))
+        ttk.Button(fav_btns, text="★ Ajouter", style="Petit.TButton",
+                   command=self._rdp_favori_ajouter).pack(side="left")
+        ttk.Button(fav_btns, text="Supprimer", style="Petit.TButton",
+                   command=self._rdp_favori_supprimer).pack(side="left", padx=(8, 0))
+        self._rdp_dernier_test = None  # (hote, port, ok, detail)
+        self._rdp_favoris_rafraichir()
+        pw.add(getattr(gauche, "_parent_frame", gauche), minsize=330, width=370)
+
+        droite = ctk.CTkFrame(pw, fg_color=PANEL, corner_radius=24, height=620,
+                              border_width=1, border_color=BORDER)
+        barre = tk.Frame(droite, bg=PANEL)
+        barre.pack(fill="x", padx=16, pady=(10, 8))
+        self.rdp_titre = tk.StringVar(value="Bureau distant Windows (RDP)")
+        tk.Label(barre, textvariable=self.rdp_titre, bg=PANEL, fg=FG,
+                 font=(FONT, 12, "bold")).pack(side="left")
+        self.rdp_canvas = tk.Canvas(droite, bg="#05070f", highlightthickness=0,
+                                    bd=0, width=520, height=300)
+        self.rdp_canvas.pack(fill="x", padx=12, pady=(0, 10))
+        self.rdp_canvas.bind("<Configure>", lambda e: self._rdp_dessiner())
+        infos = (
+            ("Comment ça marche",
+             "1. Choisis une machine détectée (port 3389) ou saisis son adresse.\n"
+             "2. « Tester » vérifie que le Bureau à distance répond et s'il "
+             "demande NLA (identifiants avant l'ouverture de session).\n"
+             "3. « Se connecter » ouvre la fenêtre Bureau à distance de "
+             "Windows : tu y tapes ton mot de passe, ColaNet ne le voit pas."),
+            ("RDP ou VNC ?",
+             "RDP = le bureau Windows distant intégré (session Windows, "
+             "presse-papiers, imprimantes, disques). VNC = l'écran partagé "
+             "tel quel (Raspberry Pi, Linux…). Les deux onglets sont là."),
+            ("Si ça ne se connecte pas",
+             "Sur la machine distante : Paramètres → Système → Bureau à "
+             "distance → activer, compte avec mot de passe, pare-feu "
+             "autorisant le Bureau à distance. Windows Famille ne peut pas "
+             "être contrôlé en RDP (Pro/Éducation/Entreprise seulement)."),
+        )
+        for titre, texte in infos:
+            tk.Label(droite, text=titre, bg=PANEL, fg=ACCENT,
+                     font=(FONT, 11, "bold")).pack(anchor="w", padx=16,
+                                                   pady=(8, 2))
+            tk.Label(droite, text=texte, bg=PANEL, fg=MUTED, font=(FONT, 10),
+                     wraplength=560, justify="left", anchor="w").pack(
+                         fill="x", padx=16)
+        pw.add(droite, minsize=420, stretch="always")
+        self._rdp_dessiner()
+
+    def _rdp_dessiner(self):
+        """Aperçu moniteur : machine choisie + dernier test, couleurs du thème."""
+        canvas = getattr(self, "rdp_canvas", None)
+        if canvas is None:
+            return
+        try:
+            w = max(320, canvas.winfo_width())
+            h = max(200, canvas.winfo_height())
+        except tk.TclError:
+            return
+        canvas.delete("all")
+        mx, my = w * 0.14, h * 0.10
+        mw, mh = w * 0.72, h * 0.68
+        canvas.create_rectangle(mx, my, mx + mw, my + mh, outline=ACCENT,
+                                width=3, fill=PANEL2)
+        canvas.create_rectangle(mx + 10, my + 10, mx + mw - 10, my + 38,
+                                outline="", fill=ACCENT)
+        hote = self.rdp_hote.get().strip() if hasattr(self, "rdp_hote") else ""
+        port = self.rdp_port.get().strip() if hasattr(self, "rdp_port") else "3389"
+        canvas.create_text(mx + 20, my + 24, anchor="w",
+                           text=f"🖥  {hote or 'Aucune machine choisie'}"
+                                + (f":{port}" if hote else ""),
+                           fill=texte_sur_couleur(ACCENT),
+                           font=(FONT, 12, "bold"))
+        test = getattr(self, "_rdp_dernier_test", None)
+        if test and test[0] == hote and str(test[1]) == port:
+            couleur = "#3ddc84" if test[2] else RISK_COLORS["ÉLEVÉ"]
+            texte = ("● " if test[2] else "■ ") + test[3]
+        else:
+            couleur, texte = MUTED, "○ Pas encore testé — clique « Tester »"
+        canvas.create_text(mx + mw / 2, my + mh / 2 + 14, anchor="center",
+                           text=texte, fill=couleur, font=(FONT, 12, "bold"),
+                           width=mw - 40)
+        canvas.create_rectangle(w / 2 - 8, my + mh, w / 2 + 8, my + mh + 26,
+                                outline="", fill=ACCENT)
+        canvas.create_rectangle(w / 2 - 70, my + mh + 26, w / 2 + 70,
+                                my + mh + 34, outline="", fill=ACCENT)
+
+    def _rdp_rafraichir(self):
+        """Liste les ports RDP (3389) ouverts vus par la dernière analyse."""
+        if not hasattr(self, "rdp_tree"):
+            return
+        trouves = {}
+        for r in self.results:
+            if r.port == 3389 or (r.service or "").upper() == "RDP":
+                trouves[(r.ip, r.port)] = r
+        for ip, arr in self.states.items():
+            if 3389 < len(arr) and arr[3389] == ST_OPEN:
+                trouves.setdefault((ip, 3389), None)
+        self.rdp_tree.delete(*self.rdp_tree.get_children())
+        for ip, port in sorted(trouves, key=lambda x: (_cle_tri_ip(x[0]), x[1])):
+            info = self.hosts_info.get(ip)
+            nom = info.device_label() if info else "—"
+            self.rdp_tree.insert("", "end", iid=f"{ip}:{port}",
+                                 values=(nom, ip, port))
+        if not trouves:
+            self.rdp_statut.set(
+                "Aucune machine RDP détectée pour l'instant. Lance une "
+                "analyse (le port 3389 est dans les profils habituels), ou "
+                "saisis une adresse à la main ci-dessous.")
+        self._rdp_dessiner()
+
+    def _rdp_selection(self, _event=None):
+        sel = self.rdp_tree.selection()
+        if not sel:
+            return
+        valeurs = self.rdp_tree.item(sel[0], "values")
+        if len(valeurs) >= 3:
+            self.rdp_hote.set(valeurs[1])
+            self.rdp_port.set(str(valeurs[2]))
+            self.rdp_statut.set(
+                f"{valeurs[0]} · {valeurs[1]}:{valeurs[2]} — "
+                "« Tester » pour vérifier, double-clic pour se connecter.")
+            self._rdp_dessiner()
+
+    def _rdp_depuis_appareil(self):
+        """Depuis la page Appareils : ouvre Bureau distant sur l'appareil choisi."""
+        sel = self.host_tree.selection() if hasattr(self, "host_tree") else ()
+        ip = sel[0] if sel else ""
+        self._nav("rdp")
+        if ip:
+            self.rdp_hote.set(ip)
+            self.rdp_port.set("3389")
+            self.rdp_statut.set(f"Appareil {ip} — « Tester » pour vérifier "
+                                "que le Bureau à distance répond.")
+            self._rdp_dessiner()
+
+    def _rdp_valeurs(self):
+        """Lit et valide le formulaire ; None + statut clair si invalide."""
+        def propre(var):
+            return var.get().replace("\r", " ").replace("\n", " ").strip()
+        hote = propre(self.rdp_hote)
+        if not hote or any(c in hote for c in " /\\"):
+            self.rdp_statut.set("Saisis d'abord l'adresse de la machine "
+                                "(IP ou nom), ou choisis une machine détectée.")
+            return None
+        try:
+            port = int(propre(self.rdp_port))
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            self.rdp_statut.set("Port invalide : un nombre entre 1 et 65535 "
+                                "(3389 par défaut).")
+            return None
+        return {
+            "hote": hote, "port": port,
+            "utilisateur": propre(self.rdp_utilisateur),
+            "domaine": propre(self.rdp_domaine),
+            "resolution": self.rdp_resolution.get(),
+            "multimon": bool(self.rdp_multimon.get()),
+            "presse_papiers": bool(self.rdp_presse_papiers.get()),
+            "imprimantes": bool(self.rdp_imprimantes.get()),
+            "disques": bool(self.rdp_disques.get()),
+            "son": bool(self.rdp_son.get()),
+            "admin": bool(self.rdp_admin.get()),
+        }
+
+    @staticmethod
+    def _rdp_contenu_rdp(v):
+        """Contenu d'un fichier .rdp (format officiel Microsoft, sans mot
+        de passe : prompt for credentials demande les identifiants)."""
+        def b(cle, valeur):
+            return f"{cle}:i:{1 if valeur else 0}"
+        lignes = [
+            f"full address:s:{v['hote']}:{v['port']}",
+        ]
+        if v["utilisateur"]:
+            lignes.append(f"username:s:{v['utilisateur']}")
+        if v["domaine"]:
+            lignes.append(f"domain:s:{v['domaine']}")
+        resolution = v["resolution"]
+        if resolution == "Plein écran":
+            lignes.append("screen mode id:i:2")
+        elif resolution == "Fenêtre adaptée":
+            lignes += ["screen mode id:i:1", "smart sizing:i:1"]
+        else:
+            try:
+                larg, haut = (int(x) for x in resolution.replace("×", "x").split("x"))
+            except ValueError:
+                larg, haut = 1920, 1080
+            lignes += ["screen mode id:i:1",
+                       f"desktopwidth:i:{larg}", f"desktopheight:i:{haut}"]
+        lignes += [
+            b("use multimon", v["multimon"]),
+            "session bpp:i:32",
+            "compression:i:1",
+            "keyboardhook:i:2",
+            "audiocapturemode:i:0",
+            "videoplaybackmode:i:1",
+            "connection type:i:7",
+            "networkautodetect:i:1",
+            "bandwidthautodetect:i:1",
+            "displayconnectionbar:i:1",
+            "enableworkspacereconnect:i:0",
+            "allow font smoothing:i:1",
+            "allow desktop composition:i:1",
+            "disable full window drag:i:1",
+            "disable menu anims:i:1",
+            "bitmapcachepersistenable:i:1",
+            f"audiomode:i:{0 if v['son'] else 2}",
+            b("redirectprinters", v["imprimantes"]),
+            "redirectcomports:i:0",
+            "redirectsmartcards:i:0",
+            b("redirectclipboard", v["presse_papiers"]),
+            "redirectposdevices:i:0",
+            b("redirectdrives", v["disques"]),
+            "autoreconnection enabled:i:1",
+            "authentication level:i:2",
+            "prompt for credentials:i:1",
+            "negotiate security layer:i:1",
+            "enablecredsspsupport:i:1",
+            "remoteapplicationmode:i:0",
+            "alternate shell:s:",
+            "shell working directory:s:",
+            "gatewayhostname:s:",
+            "gatewayusagemethod:i:4",
+            "gatewaycredentialssource:i:4",
+            "gatewayprofileusagemethod:i:0",
+            "promptcredentialonce:i:0",
+            "use redirection server name:i:0",
+            "rdgiskdcproxy:i:0",
+            "kdcproxyname:s:",
+        ]
+        if v["admin"]:
+            lignes.append("administrative session:i:1")
+        return "\r\n".join(lignes) + "\r\n"
+
+    @staticmethod
+    def _rdp_sonder(hote, port, timeout=4.0):
+        """Test RDP réel : TCP + négociation X.224 (RDP_NEG_REQ).
+
+        Retourne (ok, détail en français). Le protocole choisi par le
+        serveur dit s'il exige NLA/CredSSP (identifiants avant session),
+        TLS, ou le RDP classique. Aucune authentification n'est tentée.
+        """
+        # TPKT + X.224 Connection Request + RDP_NEG_REQ (TLS | CredSSP)
+        requete = bytes.fromhex("030000130ee000000000000100080003000000")
+        debut = time.monotonic()
+        try:
+            with socket.create_connection((hote, port), timeout=timeout) as sock:
+                sock.settimeout(timeout)
+                sock.sendall(requete)
+                reponse = b""
+                while len(reponse) < 19:
+                    morceau = sock.recv(64)
+                    if not morceau:
+                        break
+                    reponse += morceau
+        except OSError as exc:
+            return False, f"Pas de réponse RDP ({exc.__class__.__name__})"
+        ms = round((time.monotonic() - debut) * 1000)
+        if len(reponse) < 11 or reponse[0] != 0x03 or reponse[5] != 0xD0:
+            return False, ("Le port répond mais ce n'est pas du RDP "
+                           "(pas de réponse X.224)")
+        if len(reponse) >= 19 and reponse[11] == 0x02:
+            protocole = struct.unpack_from("<I", reponse, 15)[0]
+            noms = {0: "RDP classique", 1: "TLS", 2: "NLA (CredSSP)",
+                    3: "TLS + NLA", 8: "RDSTLS"}
+            nom = noms.get(protocole, f"protocole {protocole}")
+            return True, f"Bureau à distance OK · {nom} · {ms} ms"
+        if len(reponse) >= 19 and reponse[11] == 0x03:
+            code = struct.unpack_from("<I", reponse, 15)[0]
+            return False, (f"Le serveur refuse la négociation RDP "
+                           f"(code {code}) — vérifie NLA côté serveur")
+        return True, f"Bureau à distance OK · {ms} ms"
+
+    def _rdp_tester(self):
+        v = self._rdp_valeurs()
+        if v is None:
+            return
+        self.rdp_btn_test.configure(state="disabled")
+        self.rdp_statut.set(f"Test de {v['hote']}:{v['port']}…")
+
+        def travail():
+            ok, detail = self._rdp_sonder(v["hote"], v["port"])
+            def maj():
+                try:
+                    if not self.rdp_btn_test.winfo_exists():
+                        return
+                except tk.TclError:
+                    return
+                self.rdp_btn_test.configure(state="normal")
+                self._rdp_dernier_test = (v["hote"], v["port"], ok, detail)
+                self.rdp_statut.set(("✅ " if ok else "⛔ ") + detail +
+                                    (". Double-clic ou « Se connecter »."
+                                     if ok else
+                                     ". Vérifie que le Bureau à distance "
+                                     "est activé sur la machine."))
+                self._rdp_dessiner()
+            self.q.put(("callback", maj))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _rdp_client(self):
+        """Client RDP de la machine : mstsc sous Windows, sinon FreeRDP."""
+        if sys.platform == "win32":
+            systeme = os.environ.get("SystemRoot", r"C:\Windows")
+            candidat = os.path.join(systeme, "System32", "mstsc.exe")
+            if os.path.isfile(candidat):
+                return candidat
+            return shutil.which("mstsc")
+        for nom in ("xfreerdp", "xfreerdp3", "wlfreerdp", "rdesktop", "remmina"):
+            chemin = shutil.which(nom)
+            if chemin:
+                return chemin
+        return None
+
+    def _rdp_commande(self, v, chemin_rdp=None):
+        client = self._rdp_client() or "mstsc"
+        if chemin_rdp:
+            commande = [client, chemin_rdp]
+        else:
+            commande = [client, f"/v:{v['hote']}:{v['port']}"]
+        if v["admin"] and "mstsc" in os.path.basename(client).lower():
+            commande.append("/admin")
+        return commande
+
+    def _rdp_connecter(self):
+        v = self._rdp_valeurs()
+        if v is None:
+            return
+        client = self._rdp_client()
+        if client is None:
+            self.rdp_statut.set(
+                "Aucun client Bureau à distance trouvé sur ce PC. Sous "
+                "Windows, mstsc est intégré ; sinon installe FreeRDP, ou "
+                "« Exporter .rdp » pour ouvrir le fichier ailleurs.")
+            return
+        try:
+            dossier = os.path.join(tempfile.gettempdir(), "colanet-rdp")
+            os.makedirs(dossier, exist_ok=True)
+            nom = re.sub(r"[^A-Za-z0-9_.-]+", "_", v["hote"]) or "machine"
+            chemin = os.path.join(dossier, f"ColaNet-{nom}.rdp")
+            with open(chemin, "w", encoding="utf-16", newline="") as f:
+                f.write(self._rdp_contenu_rdp(v))
+            if sys.platform != "win32" and "mstsc" not in client:
+                # FreeRDP/rdesktop ne lisent pas tous les .rdp : arguments directs.
+                commande = [client, f"/v:{v['hote']}:{v['port']}"]
+                if v["utilisateur"]:
+                    commande.append(f"/u:{v['utilisateur']}")
+                if v["domaine"]:
+                    commande.append(f"/d:{v['domaine']}")
+                if v["resolution"] == "Plein écran":
+                    commande.append("/f")
+                if v["presse_papiers"]:
+                    commande.append("+clipboard")
+                commande.append("/cert:ignore")
+            else:
+                commande = self._rdp_commande(v, chemin)
+            subprocess.Popen(commande, close_fds=True)
+        except OSError as exc:
+            self.rdp_statut.set(f"Lancement impossible : {exc}")
+            return
+        self.rdp_titre.set(f"Bureau distant · {v['hote']}:{v['port']}")
+        self.rdp_statut.set(
+            f"Fenêtre Bureau à distance ouverte pour {v['hote']}:{v['port']} "
+            "— tape ton mot de passe dedans.")
+        self._toast(f"Bureau distant {v['hote']} ouvert", "🖥")
+        self._rdp_dessiner()
+
+    def _rdp_exporter(self):
+        v = self._rdp_valeurs()
+        if v is None:
+            return
+        nom = re.sub(r"[^A-Za-z0-9_.-]+", "_", v["hote"]) or "machine"
+        chemin = filedialog.asksaveasfilename(
+            title="Exporter la connexion Bureau distant",
+            defaultextension=".rdp", initialfile=f"ColaNet-{nom}.rdp",
+            filetypes=[("Connexion Bureau à distance", "*.rdp"),
+                       ("Tous les fichiers", "*.*")])
+        if not chemin:
+            return
+        try:
+            with open(chemin, "w", encoding="utf-16", newline="") as f:
+                f.write(self._rdp_contenu_rdp(v))
+        except OSError as exc:
+            self.rdp_statut.set(f"Export impossible : {exc}")
+            return
+        self.rdp_statut.set(f"Fichier .rdp exporté : {chemin} "
+                            "(sans mot de passe, double-clic pour ouvrir).")
+        self._toast("Connexion .rdp exportée", "🖥")
+
+    def _rdp_copier_commande(self):
+        v = self._rdp_valeurs()
+        if v is None:
+            return
+        commande = " ".join(f'"{c}"' if " " in c else c
+                            for c in self._rdp_commande(v))
+        self.clipboard_clear()
+        self.clipboard_append(commande)
+        self.update_idletasks()
+        self.rdp_statut.set(f"Commande copiée : {commande}")
+        self._toast("Commande RDP copiée", "📋")
+
+    # ── favoris RDP (jamais de mot de passe) ────────────────────────────────
+    def _rdp_favoris_rafraichir(self):
+        if not hasattr(self, "rdp_fav_tree"):
+            return
+        self.rdp_fav_tree.delete(*self.rdp_fav_tree.get_children())
+        for i, fav in enumerate(getattr(self, "rdp_favoris", [])):
+            if not isinstance(fav, dict):
+                continue
+            self.rdp_fav_tree.insert(
+                "", "end", iid=str(i),
+                values=(fav.get("nom") or fav.get("hote") or "—",
+                        fav.get("hote") or "", fav.get("port") or 3389))
+
+    def _rdp_favori_ajouter(self):
+        v = self._rdp_valeurs()
+        if v is None:
+            return
+        nom = simpledialog.askstring(
+            "Favori Bureau distant", "Nom du favori :",
+            initialvalue=v["hote"], parent=self)
+        if nom is None:
+            return
+        fav = dict(v)
+        fav["nom"] = nom.strip() or v["hote"]
+        self.rdp_favoris = [f for f in getattr(self, "rdp_favoris", [])
+                            if not (isinstance(f, dict)
+                                    and f.get("hote") == fav["hote"]
+                                    and f.get("port") == fav["port"])]
+        self.rdp_favoris.append(fav)
+        _sauver_json_local(RDP_FAVORIS_PATH, self.rdp_favoris)
+        self._rdp_favoris_rafraichir()
+        self.rdp_statut.set(f"★ Favori « {fav['nom']} » enregistré "
+                            "(sans mot de passe).")
+
+    def _rdp_favori_supprimer(self):
+        sel = self.rdp_fav_tree.selection()
+        if not sel:
+            self.rdp_statut.set("Choisis d'abord un favori à supprimer.")
+            return
+        try:
+            index = int(sel[0])
+            fav = self.rdp_favoris.pop(index)
+        except (ValueError, IndexError):
+            return
+        _sauver_json_local(RDP_FAVORIS_PATH, self.rdp_favoris)
+        self._rdp_favoris_rafraichir()
+        self.rdp_statut.set(f"Favori « {fav.get('nom') or fav.get('hote')} » "
+                            "supprimé.")
+
+    def _rdp_favori_selection(self, _event=None):
+        sel = self.rdp_fav_tree.selection()
+        if not sel:
+            return
+        try:
+            fav = self.rdp_favoris[int(sel[0])]
+        except (ValueError, IndexError, TypeError):
+            return
+        if not isinstance(fav, dict):
+            return
+        self.rdp_hote.set(fav.get("hote") or "")
+        self.rdp_port.set(str(fav.get("port") or 3389))
+        self.rdp_utilisateur.set(fav.get("utilisateur") or "")
+        self.rdp_domaine.set(fav.get("domaine") or "")
+        if fav.get("resolution"):
+            self.rdp_resolution.set(fav["resolution"])
+        self.rdp_multimon.set(bool(fav.get("multimon")))
+        self.rdp_presse_papiers.set(bool(fav.get("presse_papiers", True)))
+        self.rdp_imprimantes.set(bool(fav.get("imprimantes")))
+        self.rdp_disques.set(bool(fav.get("disques")))
+        self.rdp_son.set(bool(fav.get("son", True)))
+        self.rdp_admin.set(bool(fav.get("admin")))
+        self.rdp_statut.set(f"★ {fav.get('nom') or fav.get('hote')} — "
+                            "double-clic ou « Se connecter ».")
+        self._rdp_dessiner()
+
     # ── Bureau VNC (client RFB intégré) ──────────────────────────────────────
     # Client VNC écrit en pur Python (protocole RFB) : aucun programme
     # extérieur à installer. Authentification VNC classique (défi DES) ou
@@ -48951,7 +57118,7 @@ class App(ctk.CTk):
         pages = []
         for nom in ("analyse", "appareils", "vulns", "fiche", "facade",
                     "site", "uabea", "plan", "monde", "wifi",
-                    "terminal", "vnc", "capture", "bluetooth",
+                    "terminal", "vnc", "rdp", "localiser", "nettoyage", "capture", "bluetooth",
                     "limiteur", "securite", "reglages", "historique"):
             page = getattr(self, "page_" + nom, None)
             if page is not None:
@@ -49237,6 +57404,9 @@ class App(ctk.CTk):
             "wifi": ("Wi-Fi à proximité", "Réseaux sans fil détectés"),
             "terminal": ("Terminal", "Outils et commandes réseau"),
             "vnc": ("Bureau VNC", "Se connecter aux écrans VNC détectés"),
+            "rdp": ("Bureau distant", "Bureau Windows distant (RDP, port 3389)"),
+            "localiser": ("Localiser", "Retrouver un appareil par IP, MAC ou nom"),
+            "nettoyage": ("Nettoyage", "Temporaires et caches, en toute sécurité"),
             "capture": ("Capture", "Observation du trafic réseau"),
             "bluetooth": ("Bluetooth", "Appareils Bluetooth à proximité"),
             "limiteur": ("Limiteur", "Débit en direct, limites et blocage par application"),
@@ -49249,7 +57419,8 @@ class App(ctk.CTk):
             "vulns": self.page_vulns, "fiche": self.page_fiche, "site": self.page_site,
             "facade": self.page_facade, "uabea": self.page_uabea, "plan": self.page_plan,
             "monde": self.page_monde, "wifi": self.page_wifi,
-            "terminal": self.page_terminal, "vnc": self.page_vnc,
+            "terminal": self.page_terminal, "vnc": self.page_vnc, "rdp": self.page_rdp,
+            "localiser": self.page_localiser, "nettoyage": self.page_nettoyage,
             "capture": self.page_capture, "bluetooth": self.page_bluetooth,
             "limiteur": self.page_limiteur,
             "securite": self.page_securite,
@@ -49327,6 +57498,12 @@ class App(ctk.CTk):
             self.term_entry.focus_set()
         if cle == "vnc":
             self._vnc_rafraichir()
+        if cle == "rdp":
+            self._rdp_rafraichir()
+        if cle == "localiser":
+            self._localiser_rafraichir()
+        if cle == "nettoyage":
+            self._nettoyage_disque()
         if cle == "historique":
             self._historique_rafraichir_profils()
             self._historique_rafraichir()
@@ -49684,6 +57861,8 @@ class App(ctk.CTk):
                     self.status.set(data)
                 elif genre == "fin":
                     self._termine()
+                elif genre == "callback":
+                    data()
         except queue.Empty:
             pass
         if self._dirty and time.time() - self._last_refresh > 0.4:
