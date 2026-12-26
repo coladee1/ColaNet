@@ -8,6 +8,28 @@ import kotlin.math.abs
 
 class UabeaErreur(message: String) : Exception(message)
 
+// Chargement borné : progression + annulation/timeout vérifiés dans les boucles lourdes.
+object UChargement {
+    @Volatile var annule = false
+    @Volatile var limiteMs = 0L
+    @Volatile var progression: ((String) -> Unit)? = null
+    private var dernierEnvoi = 0L
+    fun demarrer(secondes: Long = 120, prog: ((String) -> Unit)? = null) {
+        annule = false; limiteMs = System.currentTimeMillis() + secondes * 1000; progression = prog; dernierEnvoi = 0
+    }
+    fun terminer() { limiteMs = 0; progression = null }
+    fun verifier() {
+        if (annule) throw UabeaErreur("chargement annulé")
+        if (limiteMs > 0 && System.currentTimeMillis() > limiteMs)
+            throw UabeaErreur("délai dépassé pendant la lecture (fichier trop gros ou format non reconnu)")
+    }
+    fun dire(msg: String, force: Boolean = false) {
+        verifier()
+        val now = System.currentTimeMillis()
+        if (force || now - dernierEnvoi >= 250) { dernierEnvoi = now; progression?.invoke(msg) }
+    }
+}
+
 class ULecteur(val data: ByteArray, var le: Boolean = true) {
     var pos = 0
     fun reste() = data.size - pos
@@ -55,31 +77,28 @@ fun uLireF32(data: ByteArray, pos: Int, le: Boolean): Float =
     ByteBuffer.wrap(data, pos, 4).order(if (le) ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN).float
 
 fun uLz4(data: ByteArray, attendu: Int): ByteArray {
-    val out = ByteArrayOutputStream(attendu); var pos = 0
+    if (attendu < 0) throw UabeaErreur("LZ4 taille invalide")
+    val out = ByteArray(attendu); var pos = 0; var ecrit = 0
     while (pos < data.size) {
+        if ((pos and 0x3fff) == 0) UChargement.verifier()
         val token = data[pos++].toInt() and 0xff
         var lit = token shr 4
         if (lit == 15) { var b: Int; do { if (pos >= data.size) throw UabeaErreur("LZ4 tronqué"); b = data[pos++].toInt() and 0xff; lit += b } while (b == 255) }
-        if (pos + lit > data.size) throw UabeaErreur("LZ4 tronqué")
-        out.write(data, pos, lit); pos += lit
+        if (pos + lit > data.size || ecrit + lit > attendu) throw UabeaErreur("LZ4 tronqué")
+        System.arraycopy(data, pos, out, ecrit, lit); pos += lit; ecrit += lit
         if (pos >= data.size) break
         if (pos + 2 > data.size) throw UabeaErreur("LZ4 tronqué")
         val offset = (data[pos].toInt() and 0xff) or ((data[pos + 1].toInt() and 0xff) shl 8); pos += 2
-        if (offset <= 0 || offset > out.size()) throw UabeaErreur("LZ4 décalage invalide")
+        if (offset <= 0 || offset > ecrit) throw UabeaErreur("LZ4 décalage invalide")
         var match = token and 15
         if (match == 15) { var b: Int; do { if (pos >= data.size) throw UabeaErreur("LZ4 tronqué"); b = data[pos++].toInt() and 0xff; match += b } while (b == 255) }
         match += 4
-        val courant = out.toByteArray()
-        // copie octet par octet (chevauchement possible)
-        val tmp = ByteArrayOutputStream(); tmp.write(courant)
-        var debut = tmp.size() - offset
-        repeat(match) { val arr = tmp.toByteArray(); tmp.write(arr[debut].toInt()); debut++ }
-        out.reset(); out.write(tmp.toByteArray())
-        if (out.size() > attendu) throw UabeaErreur("LZ4 plus grand que prévu")
+        if (ecrit + match > attendu) throw UabeaErreur("LZ4 plus grand que prévu")
+        var debut = ecrit - offset
+        repeat(match) { out[ecrit++] = out[debut++] }
     }
-    val r = out.toByteArray()
-    if (r.size != attendu) throw UabeaErreur("LZ4 : ${r.size} octets au lieu de $attendu")
-    return r
+    if (ecrit != attendu) throw UabeaErreur("LZ4 : $ecrit octets au lieu de $attendu")
+    return out
 }
 
 fun uDecompresser(data: ByteArray, compression: Int, attendu: Int): ByteArray = when (compression) {
@@ -108,8 +127,21 @@ data class UScriptType(var fichier: Int, var pathId: Long, val raw: ByteArray?)
 data class UExternal(val raw: ByteArray?, val chemin: String)
 
 class UObjet(var pathId: Long, var typeId: Int, var classId: Int, var typeNom: String,
-             var payload: ByteArray, val entryRaw: ByteArray?, var posStart: Int, var posSize: Int,
+             payloadInitial: ByteArray?, val entryRaw: ByteArray?, var posStart: Int, var posSize: Int,
              var scriptIndex: Int = -1) {
+    // Lazy : à l'ouverture, aucun payload copié. Lu depuis le fichier source à la demande.
+    private var payloadStocke: ByteArray? = payloadInitial
+    var sourceData: ByteArray? = null
+    var sourceDebut = 0
+    var sourceTaille = 0
+    var payload: ByteArray
+        get() = payloadStocke ?: run {
+            val src = sourceData ?: return ByteArray(0)
+            val p = src.copyOfRange(sourceDebut, sourceDebut + sourceTaille)
+            payloadStocke = p; p
+        }
+        set(v) { payloadStocke = v }
+    val taillePayload: Int get() = payloadStocke?.size ?: sourceTaille
     var modifie = false
     var champs: LinkedHashMap<String, Any?>? = null
     var spans: Map<String, USpan> = emptyMap()
@@ -141,6 +173,7 @@ class UBundle(val version: Int, val player: String, val engine: String,
         blocs.forEachIndexed { bi, b ->
             val bd = b.decompOff; val bf = bd + b.tailleDecomp
             if (bf > debut && bd < fin) {
+                UChargement.dire("⏳ Décompression de ${n.nom}… bloc ${bi + 1}/${blocs.size}")
                 if (!cacheBlocs.containsKey(bi)) {
                     if (cacheBlocs.size >= 32) cacheBlocs.clear()
                     cacheBlocs[bi] = uDecompresser(data.copyOfRange(b.compOff, b.compOff + b.tailleComp), b.flags and 0x3f, b.tailleDecomp)
@@ -150,7 +183,7 @@ class UBundle(val version: Int, val player: String, val engine: String,
                 out.write(bdta, s, e - s)
             }
         }
-        n.data = out.toByteArray(); return n.data!!
+        n.data = out.toByteArray(); cacheBlocs.clear(); return n.data!!
     }
 }
 data class UNoeud(val nom: String, val flags: Int, val offset: Long, val taille: Long, var data: ByteArray? = null)
@@ -169,9 +202,11 @@ class UModele(val nomSource: String, val bundle: UBundle?, val sfUnique: USf?) {
         val b = bundle ?: return null
         val idx = b.noeuds.indexOfFirst { it.nom == nom }; if (idx < 0) return null
         return try {
+            UChargement.dire("⏳ Lecture de $nom (${b.noeuds[idx].taille / 1048576} Mo)…", true)
             val sf = uLireSerialized(b.noeudData(idx), nom)
             fichiers[nom] = sf; sf
-        } catch (e: Exception) { erreurs[nom] = e.message ?: "illisible"; null }
+        } catch (e: OutOfMemoryError) { erreurs[nom] = "mémoire insuffisante sur le téléphone pour $nom"; null }
+        catch (e: Exception) { erreurs[nom] = e.message ?: "illisible"; null }
     }
     fun chargerScripts() {
         for (nom in nomsFichiers()) {
@@ -186,8 +221,10 @@ class UModele(val nomSource: String, val bundle: UBundle?, val sfUnique: USf?) {
         // MonoScripts par fichier (PathID unique seulement dans son fichier)
         val scriptsParFichier = mutableMapOf<String, Map<Long, UObjet>>()
         for ((nom, sf) in fichiers) scriptsParFichier[nom] = sf.objets.filter { it.classId == 115 }.associateBy { it.pathId }
+        var vus = 0
         for ((nom, sf) in fichiers) {
-            for (o in sf.objets) if (o.classId == 114) {
+            for (o in sf.objets) if (o.classId == 114 && vus++ < 5000) {
+                if ((vus and 255) == 0) UChargement.verifier()
                 uDecoderObjet(sf, o, complet = false)
                 val pptr = o.champs?.get("m_Script") as? Map<*, *> ?: continue
                 val fileId = (pptr["file"] as? Number)?.toInt() ?: 0
@@ -371,7 +408,9 @@ fun uLireSerialized(data: ByteArray, nomFichier: String): USf {
     val objectCountPos = r.pos
     val nbObjets = r.i32(); if (nbObjets !in 0..2000000) throw UabeaErreur("table des objets invalide")
     val objets = mutableListOf<UObjet>()
-    repeat(nbObjets) {
+    UChargement.dire("⏳ $nomFichier : $nbObjets objets…", true)
+    repeat(nbObjets) { idxObjet ->
+        if ((idxObjet and 1023) == 0) UChargement.dire("⏳ $nomFichier : objet ${idxObjet + 1}/$nbObjets")
         val entreeBrut = r.pos
         if (version >= 14) r.aligner(4)
         val entreePos = r.pos
@@ -389,10 +428,11 @@ fun uLireSerialized(data: ByteArray, nomFichier: String): USf {
         if (classId == null) classId = types.getOrNull(typeId)?.classId ?: -1
         val debut = dataOffset + byteStart
         if (byteStart < 0 || debut < 0 || debut + byteSize > data.size || byteSize < 0) return@repeat
-        val payload = data.copyOfRange(debut.toInt(), (debut + byteSize).toInt())
         val nomType = types.getOrNull(typeId)?.nomArbre?.ifEmpty { null } ?: U_CLASSES[classId] ?: "ClassID $classId"
-        objets.add(UObjet(pathId, typeId, classId, nomType, payload,
-            data.copyOfRange(entreePos, r.pos), posStart, posSize, scriptIndex))
+        val objet = UObjet(pathId, typeId, classId, nomType, null,
+            data.copyOfRange(entreePos, r.pos), posStart, posSize, scriptIndex)
+        objet.sourceData = data; objet.sourceDebut = debut.toInt(); objet.sourceTaille = byteSize
+        objets.add(objet)
     }
     if (nbObjets > 0 && objets.isEmpty()) throw UabeaErreur("aucun objet lisible")
     val scriptTypes = mutableListOf<UScriptType>(); val externals = mutableListOf<UExternal>()
@@ -425,7 +465,7 @@ fun uLireSerialized(data: ByteArray, nomFichier: String): USf {
     val sf = USf(nomFichier, version, le, unityVersion, enableTree, types, objets, scriptTypes,
         externals, refTypes, data, dataOffset, headerLen, typeCountPos, bigIdPos, objectCountPos,
         userPos, complet, bigId)
-    for (o in objets) uDecoderObjet(sf, o, complet = false)
+    // Lazy : aucun décodage de champs ici (gros levels = blocage). Décodé à l'affichage/sélection.
     return sf
 }
 
@@ -433,14 +473,15 @@ fun uOuvrir(nom: String, data: ByteArray): UModele {
     if (data.size >= 8 && String(data, 0, 7, Charsets.UTF_8) == "UnityFS") {
         val bundle = uLireBundle(data)
         val modele = UModele(nom, bundle, null)
+        UChargement.dire("⏳ Bundle indexé : ${bundle.noeuds.size} fichier(s) interne(s), Unity ${bundle.engine}", true)
         val premier = bundle.noeuds.map { it.nom }.firstOrNull { it.lowercase().startsWith("level") }
             ?: bundle.noeuds.map { it.nom }.firstOrNull { !modele.estRessource(it) }
+        // Un seul level au départ ; sharedassets/resources/scripts seulement sur demande (Load all / script).
         if (premier != null) modele.charger(premier)
-        modele.chargerScripts()
         return modele
     }
     val sf = uLireSerialized(data, nom)
-    val modele = UModele(nom, null, sf); modele.annoterScripts(); return modele
+    return UModele(nom, null, sf)
 }
 
 // ── Décodage des champs ──

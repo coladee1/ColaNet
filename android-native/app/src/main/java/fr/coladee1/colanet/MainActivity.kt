@@ -654,6 +654,7 @@ class MainActivity : Activity() {
     private var uabeaRecherche = ""
     private var uabeaStatut = "Ouvre un data.unity3d, un level ou un .assets de ton jeu."
     private var uabeaEnCours = false
+    private var uabeaDiagnostic = ""
     private var uabeaLimite = 200
     private var uabeaOuverts = mutableSetOf<Long>()
     // UABEA parité PC (Scene 3D / Outils)
@@ -2312,7 +2313,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.5.6 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.5.7 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3283,7 +3284,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.6 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.7 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3758,7 +3759,7 @@ class MainActivity : Activity() {
                         // copie vers le dossier choisi : data.unity3d exact.
                         val tmpZip = File(cacheDir, "decompile_export.zip")
                         val notes = ApkEasy.exporterZip(dossier, tmpZip)
-                        contentResolver.openOutputStream(uri, "wt")?.use { sortie ->
+                        contentResolver.openOutputStream(uri)?.use { sortie ->
                             tmpZip.inputStream().buffered().use { it.copyTo(sortie, 128 * 1024) }
                         } ?: throw ApkErreur("écriture impossible")
                         tmpZip.delete()
@@ -3770,7 +3771,7 @@ class MainActivity : Activity() {
                 val final = apkFinal ?: apkDossier("2-Compiled APKs").listFiles()?.filter { it.isFile && it.name.endsWith(".apk") }?.maxByOrNull { it.lastModified() }?.readBytes() ?: return
                 thread {
                     try {
-                        contentResolver.openOutputStream(uri, "wt")?.use { it.write(final) }
+                        contentResolver.openOutputStream(uri)?.use { it.write(final) }
                             ?: throw ApkErreur("écriture impossible")
                         runOnUiThread {
                             apkStatut = "✅ APK signée enregistrée : $apkFinalNom"
@@ -3810,6 +3811,18 @@ class MainActivity : Activity() {
             throw ApkErreur("dossier de sortie impossible à créer : ${candidat.name}")
         return candidat
     }
+    private fun apkDataUnity3dDecompile(): File? {
+        val dossiers = listOfNotNull(apkDossierDecompile?.takeIf { it.isDirectory }) +
+            (apkDossier("1-Decompiled APKs").listFiles()?.filter { it.isDirectory }
+                ?.sortedByDescending { it.lastModified() } ?: emptyList())
+        for (d in dossiers) {
+            val direct = File(d, "assets/bin/Data/data.unity3d")
+            if (direct.isFile) return direct
+            d.walkTopDown().firstOrNull { it.isFile && it.name.equals("data.unity3d", true) }?.let { return it }
+        }
+        return null
+    }
+
     private fun pageApkEasy() {
         contenu.addView(accesFonctions())
         val c = carteTerminal("")
@@ -3888,10 +3901,8 @@ class MainActivity : Activity() {
             apkTache("Décompilation") {
                 val dossier = apkDossierUnique("1-Decompiled APKs")
                 apkDossierDecompile = dossier
-                val progres = mutableListOf<String>()
-                val notes = ApkEasy.decompiler(apkOctets!!, dossier) { progres += it }
-                "Décompilé dans 1-Decompiled APKs/${dossier.name}\n" +
-                    progres.joinToString("\n") + "\n$notes"
+                val notes = ApkEasy.decompiler(apkOctets!!, dossier) { }
+                "Décompilé dans 1-Decompiled APKs/${dossier.name}\n$notes"
             }
         }, "Compile APK" to {
             apkTache("Compilation") {
@@ -3966,6 +3977,12 @@ class MainActivity : Activity() {
             else apkChoisir(4503, apkNomBase() + "_decompile.zip")
         }.apply { isEnabled = decompileDispo && !apkEnCours; alpha = if (isEnabled) 1f else 0.45f
             layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(10) } })
+        val dataDecompile = apkDataUnity3dDecompile()
+        c.addView(bouton("🧊 Ouvrir data.unity3d décompilé dans UABEA") {
+            if (dataDecompile == null) { apkStatut = "Décompile d'abord un APK Unity (data.unity3d introuvable)."; afficher() }
+            else uabeaOuvrirFichierInterne(dataDecompile)
+        }.apply { isEnabled = dataDecompile != null && !apkEnCours; alpha = if (isEnabled) 1f else 0.45f
+            layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) } })
         val compileDispo = apkFinal != null ||
             (apkDossier("2-Compiled APKs").listFiles()?.any { it.isFile && it.name.endsWith(".apk") } == true)
         c.addView(bouton("💾 Enregistrer l'APK compilée/signée") {
@@ -4421,36 +4438,105 @@ class MainActivity : Activity() {
         }
         startActivityForResult(intent, 4301)
     }
+    private fun uabeaDiagnosticOuverture(nom: String, octets: ByteArray, source: String): String {
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(octets)
+            .joinToString("") { "%02x".format(it) }
+        val entete = octets.take(64).toByteArray()
+        val signature = entete.takeWhile { it != 0.toByte() }.toByteArray().toString(Charsets.US_ASCII)
+        return "UABEA ouverture\nSource : $source\nFichier : $nom\nTaille : ${octets.size} octets\nSHA-256 : $hash\nEn-tête : $signature\nPremiers octets : " +
+            entete.take(32).joinToString(" ") { "%02x".format(it) }
+    }
+
+    private fun uabeaOuvrirFichierInterne(fichier: File) {
+        uabeaEnCours = true; uabeaDiagnostic = ""; page = "uabea"
+        uabeaStatut = "⏳ Lecture directe de data.unity3d décompilé (sans zip)…"; afficher()
+        thread {
+            val debut = System.currentTimeMillis()
+            try {
+                UChargement.demarrer(120) { msg -> runOnUiThread { uabeaStatut = msg; statut.text = msg } }
+                val octets = fichier.readBytes()
+                val diag = uabeaDiagnosticOuverture(fichier.name, octets, "décompilé interne ColaNet")
+                val modele = uOuvrir(fichier.name, octets)
+                runOnUiThread {
+                    uabeaModele = modele
+                    uabeaFichier = modele.fichiers.keys.firstOrNull { it.lowercase().startsWith("level") }
+                        ?: modele.fichiers.keys.firstOrNull() ?: ""
+                    uabeaSelection = null; uabeaOuverts.clear(); uabeaLimite = 200
+                    uabeaDiagnostic = diag + "\nFichiers internes : " + modele.nomsFichiers().joinToString(", ") +
+                        if (modele.erreurs.isEmpty()) "" else "\nErreurs : " +
+                            modele.erreurs.entries.joinToString("\n") { "${it.key} : ${it.value}" }
+                    val sf = uabeaSf()
+                    uabeaStatut = if (sf != null)
+                        "✅ data.unity3d décompilé ouvert directement · ${sf.objets.size} assets dans $uabeaFichier"
+                    else "✅ data.unity3d indexé · touche un level"
+                    uabeaEnCours = false; statut.text = uabeaStatut; afficher()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    uabeaEnCours = false
+                    uabeaDiagnostic = "UABEA data.unity3d décompilé interne\n${e.javaClass.simpleName} : ${e.message}\nAprès ${(System.currentTimeMillis() - debut) / 1000} s"
+                    uabeaStatut = "⛔ Impossible d'ouvrir le data.unity3d décompilé : ${e.message}"
+                    statut.text = uabeaStatut; afficher()
+                }
+            } finally { UChargement.terminer() }
+        }
+    }
+
     private fun uabeaResultatFichier(code: Int, resultat: Int, data: Intent?) {
         if (resultat != RESULT_OK) return
         val uri = data?.data ?: return
         when (code) {
             4301 -> {
-                uabeaEnCours = true; uabeaStatut = "⏳ Lecture du fichier Unity…"; page = "uabea"; afficher()
+                uabeaEnCours = true; uabeaDiagnostic = ""; uabeaStatut = "⏳ Lecture du fichier Unity…"; page = "uabea"; afficher()
                 thread {
+                    val debut = System.currentTimeMillis(); var nom = "data.unity3d"; var taille = 0L
                     try {
-                        val nom = uri.lastPathSegment?.substringAfterLast('/') ?: "data.unity3d"
-                        val octets = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                            ?: throw UabeaErreur("lecture impossible")
-                        if (octets.size > 400 * 1024 * 1024) throw UabeaErreur("fichier trop gros pour le téléphone (${octets.size / 1048576} Mo)")
-                        val modele = uOuvrir(nom, octets)
+                        nom = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "data.unity3d"
+                        UChargement.demarrer(120) { msg -> runOnUiThread { uabeaStatut = msg; statut.text = msg } }
+                        val sortie = java.io.ByteArrayOutputStream()
+                        contentResolver.openInputStream(uri)?.use { entree ->
+                            val tampon = ByteArray(1024 * 1024)
+                            while (true) {
+                                UChargement.verifier()
+                                val n = entree.read(tampon); if (n < 0) break
+                                taille += n
+                                if (taille > 400L * 1024 * 1024) throw UabeaErreur("fichier trop gros pour le téléphone (${taille / 1048576} Mo, max 400 Mo)")
+                                sortie.write(tampon, 0, n)
+                                UChargement.dire("⏳ Lecture de $nom : ${taille / 1048576} Mo…")
+                            }
+                        } ?: throw UabeaErreur("lecture impossible (accès refusé par Android ?)")
+                        if (taille == 0L) throw UabeaErreur("fichier vide")
+                        val octetsLus = sortie.toByteArray()
+                        val diagOuverture = uabeaDiagnosticOuverture(nom, octetsLus, "sélecteur Android (SAF)")
+                        val modele = uOuvrir(nom, octetsLus)
                         runOnUiThread {
                             uabeaModele = modele
                             uabeaFichier = modele.fichiers.keys.firstOrNull { it.lowercase().startsWith("level") }
                                 ?: modele.fichiers.keys.firstOrNull() ?: ""
                             uabeaSelection = null; uabeaOuverts.clear(); uabeaLimite = 200
                             val sf = uabeaSf()
-                            uabeaStatut = "✅ $nom ouvert · ${modele.nomsFichiers().size} fichier(s) interne(s)" +
-                                if (sf != null) " · ${sf.objets.size} assets dans $uabeaFichier" else ""
+                            val erreurPremier = modele.erreurs.values.firstOrNull()
+                            uabeaStatut = when {
+                                sf != null -> "✅ $nom ouvert · ${modele.nomsFichiers().size} fichier(s) interne(s) · ${sf.objets.size} assets dans $uabeaFichier"
+                                erreurPremier != null -> "⛔ $nom indexé mais level illisible : $erreurPremier"
+                                else -> "✅ $nom indexé · ${modele.nomsFichiers().size} fichier(s) interne(s) · touche un level"
+                            }
+                            uabeaDiagnostic = diagOuverture +
+                                if (erreurPremier != null) "\nErreurs : " +
+                                    modele.erreurs.entries.joinToString("\n") { "${it.key} : ${it.value}" } else ""
                             uabeaEnCours = false; statut.text = uabeaStatut; afficher()
                         }
+                    } catch (e: OutOfMemoryError) {
+                        runOnUiThread { uabeaEnCours = false
+                            uabeaDiagnostic = "UABEA $nom (${taille / 1048576} Mo)\nMémoire insuffisante après ${(System.currentTimeMillis() - debut) / 1000} s"
+                            uabeaStatut = "⛔ Mémoire insuffisante pour ouvrir $nom (${taille / 1048576} Mo). Ferme les autres apps ou essaie un level seul."
+                            statut.text = uabeaStatut; afficher() }
                     } catch (e: Exception) {
-                        runOnUiThread {
-                            uabeaEnCours = false
-                            uabeaStatut = "⛔ Impossible d'ouvrir : ${e.message}"
-                            statut.text = uabeaStatut; afficher()
-                        }
-                    }
+                        runOnUiThread { uabeaEnCours = false
+                            uabeaDiagnostic = "UABEA $nom (${taille / 1048576} Mo)\n${e.javaClass.simpleName} : ${e.message}\nAprès ${(System.currentTimeMillis() - debut) / 1000} s"
+                            uabeaStatut = "⛔ Impossible d'ouvrir $nom : ${e.message}"
+                            statut.text = uabeaStatut; afficher() }
+                    } finally { UChargement.terminer() }
                 }
             }
             4302 -> {
@@ -4616,6 +4702,14 @@ class MainActivity : Activity() {
             13f, "#c9c9d1").apply { setPadding(0, dp(6), 0, dp(12)) })
         c.addView(texteMono(uabeaStatut, 13f, if (uabeaStatut.startsWith("⛔")) "#ff8a1e" else accentClairHex(), true)
             .apply { setPadding(0, 0, 0, dp(12)) })
+        if (uabeaEnCours) c.addView(uabeaBouton("✖ Annuler la lecture") {
+            UChargement.annule = true; uabeaStatut = "⏳ Annulation…"; afficher()
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) } })
+        if (uabeaDiagnostic.isNotEmpty()) c.addView(uabeaBouton("⧉ Copier le diagnostic") {
+            val presse = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            presse.setPrimaryClip(ClipData.newPlainText("Diagnostic UABEA ColaNet", uabeaDiagnostic))
+            Toast.makeText(this, "Diagnostic copié", Toast.LENGTH_SHORT).show()
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) } })
         val ligneBtn = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         ligneBtn.addView(uabeaBouton("📂 Ouvrir", true) { uabeaOuvrirChoix() }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(64), 1f).apply { rightMargin = dp(6) } })
@@ -4656,7 +4750,9 @@ class MainActivity : Activity() {
                         if (erreur != null) { uabeaStatut = "■ $nom illisible : $erreur"; afficher(); return@setOnClickListener }
                         uabeaEnCours = true; uabeaStatut = "⏳ Chargement de $nom…"; afficher()
                         thread {
-                            val sf = modele.charger(nom); modele.annoterScripts()
+                            UChargement.demarrer(120) { msg -> runOnUiThread { uabeaStatut = msg; statut.text = msg } }
+                            val sf = try { modele.charger(nom).also { if (it != null) modele.annoterScripts() } }
+                                finally { UChargement.terminer() }
                             runOnUiThread {
                                 uabeaEnCours = false
                                 if (sf != null) { uabeaFichier = nom; uabeaSelection = null; uabeaLimite = 200
@@ -4673,7 +4769,10 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) } }
             ligne2.addView(uabeaBouton("Load all") {
                 uabeaEnCours = true; uabeaStatut = "⏳ Chargement de tous les levels…"; afficher()
-                thread { modele.chargerTout(); runOnUiThread { uabeaEnCours = false
+                thread { UChargement.demarrer(300) { msg -> runOnUiThread { uabeaStatut = msg; statut.text = msg } }
+                    try { modele.chargerTout() } catch (e: Exception) { modele.erreurs["Load all"] = e.message ?: "annulé" }
+                    finally { UChargement.terminer() }
+                    runOnUiThread { uabeaEnCours = false
                     uabeaStatut = "✅ ${modele.fichiers.size} fichier(s) chargé(s)"; afficher() } }
             }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(6) } })
             ligne2.addView(uabeaBouton("🧊 Créer un objet") { uabeaDialogueCreer() }
@@ -4800,7 +4899,7 @@ class MainActivity : Activity() {
         for (o in filtres.take(uabeaLimite)) {
             val icone = when (o.classId) { 1 -> "🧊"; 114 -> "📜"; 115 -> "📜"; 28, 213 -> "🖼️"; 83 -> "🔊"; 43 -> "🎮"; else -> "▫" }
             c.addView(uabeaLigne(icone, uNomAffiche(sf, o),
-                "${o.typeNom} · PathID ${o.pathId} · ${o.payload.size} octets" + if (o.modifie) " · ● modifié" else "",
+                "${o.typeNom} · PathID ${o.pathId} · ${o.taillePayload} octets" + if (o.modifie) " · ● modifié" else "",
                 uabeaSelection?.pathId == o.pathId) { uabeaSelectionner(o) })
         }
         if (filtres.size > uabeaLimite) c.addView(uabeaBouton("▼ Afficher plus (${filtres.size - uabeaLimite} restants)") {
@@ -4832,7 +4931,7 @@ class MainActivity : Activity() {
         val go = if (sel.classId == 1) sel else uComposants(sf, sel).firstOrNull()
             ?: sf.objets.firstOrNull { g -> g.classId == 1 && uComposants(sf, g).any { it.pathId == sel.pathId } }
         c.addView(texteMono(uNomAffiche(sf, sel), 20f, accentClairHex(), true).apply { setPadding(0, dp(8), 0, dp(2)) })
-        c.addView(texteMono("${sel.typeNom} · PathID ${sel.pathId} · ${sel.payload.size} octets · $uabeaFichier",
+        c.addView(texteMono("${sel.typeNom} · PathID ${sel.pathId} · ${sel.taillePayload} octets · $uabeaFichier",
             12f, "#a8a8b3").apply { setPadding(0, 0, 0, dp(12)) })
         // Actions objets / scripts, toujours visibles
         if (go != null) {
