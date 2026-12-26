@@ -2312,7 +2312,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.5.2 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.5.3 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3283,7 +3283,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.2 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.3 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3652,10 +3652,10 @@ class MainActivity : Activity() {
         apkLog = ("[$heure] $message\n" + apkLog).take(20000)
     }
     private fun apkChoisir(code: Int, titre: String) {
-        val intent = if (code == 4502) Intent(Intent.ACTION_CREATE_DOCUMENT)
+        val intent = if (code == 4502 || code == 4503) Intent(Intent.ACTION_CREATE_DOCUMENT)
             else Intent(Intent.ACTION_OPEN_DOCUMENT)
-        intent.addCategory(Intent.CATEGORY_OPENABLE); intent.type = "*/*"
-        if (code == 4502) intent.putExtra(Intent.EXTRA_TITLE, titre)
+        intent.addCategory(Intent.CATEGORY_OPENABLE); intent.type = when(code){4502->"application/vnd.android.package-archive";4503->"application/zip";else->"*/*"}
+        if (code == 4502 || code == 4503) intent.putExtra(Intent.EXTRA_TITLE, titre)
         startActivityForResult(intent, code)
     }
     private fun apkCleSignature(): Pair<java.security.PrivateKey, java.security.cert.X509Certificate> {
@@ -3748,8 +3748,28 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            4503 -> {
+                thread {
+                    try {
+                        val dossier = apkDossierDecompile?.takeIf { it.isDirectory }
+                            ?: apkDossier("1-Decompiled APKs").listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.lastModified() }
+                            ?: throw ApkErreur("décompile d'abord l'APK")
+                        contentResolver.openOutputStream(uri)?.use { sortie ->
+                            java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(sortie)).use { zip ->
+                                dossier.walkTopDown().forEach { f ->
+                                    if (f.isFile) {
+                                        zip.putNextEntry(java.util.zip.ZipEntry(f.relativeTo(dossier).path.replace(File.separatorChar, '/')))
+                                        f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+                                    }
+                                }
+                            }
+                        } ?: throw ApkErreur("écriture impossible")
+                        runOnUiThread { apkStatut = "✅ Décompilé exporté en zip : ${dossier.name}.zip"; apkJournal(apkStatut); Toast.makeText(this, apkStatut, Toast.LENGTH_LONG).show(); afficher() }
+                    } catch (e: Exception) { runOnUiThread { apkStatut = "⛔ Export impossible : ${e.message}"; afficher() } }
+                }
+            }
             4502 -> {
-                val final = apkFinal ?: return
+                val final = apkFinal ?: apkDossier("2-Compiled APKs").listFiles()?.filter { it.isFile && it.name.endsWith(".apk") }?.maxByOrNull { it.lastModified() }?.readBytes() ?: return
                 thread {
                     try {
                         contentResolver.openOutputStream(uri)?.use { it.write(final) }
@@ -3939,11 +3959,21 @@ class MainActivity : Activity() {
         }, "Check align" to {
             apkTache("Vérification alignement") { ApkEasy.verifierAlignement(apkOctets!!) }
         })
-        if (apkFinal != null) {
-            c.addView(bouton("💾 Enregistrer l'APK signée ($apkFinalNom)") {
-                apkChoisir(4502, apkFinalNom)
-            }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(10) } })
-        }
+        val decompileDispo = apkDossierDecompile?.isDirectory == true ||
+            (apkDossier("1-Decompiled APKs").listFiles()?.any { it.isDirectory } == true)
+        c.addView(bouton("📦 Exporter le décompilé (.zip)") {
+            if (!decompileDispo) { apkStatut = "Décompile d'abord l'APK, puis exporte le zip."; afficher() }
+            else apkChoisir(4503, apkNomBase() + "_decompile.zip")
+        }.apply { isEnabled = decompileDispo && !apkEnCours; alpha = if (isEnabled) 1f else 0.45f
+            layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(10) } })
+        val compileDispo = apkFinal != null ||
+            (apkDossier("2-Compiled APKs").listFiles()?.any { it.isFile && it.name.endsWith(".apk") } == true)
+        c.addView(bouton("💾 Enregistrer l'APK compilée/signée") {
+            if (!compileDispo) { apkStatut = "Compile ou signe d'abord l'APK, puis enregistre-la."; afficher() }
+            else apkChoisir(4502, apkFinalNom.ifEmpty { apkNomBase() + ".apk" })
+        }.apply { isEnabled = compileDispo && !apkEnCours; alpha = if (isEnabled) 1f else 0.45f
+            layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) } })
+        c.addView(texteMono("Le décompilé et l'APK compilée sont dans ColaNet : exporte-les avec les boutons ci-dessus pour les voir dans tes dossiers (Téléchargements, Documents…).", 12f, "#a8a8b3").apply { setPadding(0, dp(10), 0, 0) })
         if (apkEnCours) {
             c.addView(bouton("✖ Cancel") {
                 apkAnnuler = true; apkStatut = "Annulation demandée (fin de l'étape en cours)…"; afficher()
