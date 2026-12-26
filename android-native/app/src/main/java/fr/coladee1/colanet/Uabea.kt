@@ -95,7 +95,12 @@ fun uLz4(data: ByteArray, attendu: Int): ByteArray {
         match += 4
         if (ecrit + match > attendu) throw UabeaErreur("LZ4 plus grand que prévu")
         var debut = ecrit - offset
-        repeat(match) { out[ecrit++] = out[debut++] }
+        var resteMatch = match
+        while (resteMatch > 0) {
+            val n = minOf(resteMatch, offset, attendu - ecrit)
+            System.arraycopy(out, debut, out, ecrit, n)
+            debut += n; ecrit += n; resteMatch -= n
+        }
     }
     if (ecrit != attendu) throw UabeaErreur("LZ4 : $ecrit octets au lieu de $attendu")
     return out
@@ -159,7 +164,21 @@ class USf(val nom: String, val version: Int, val le: Boolean, val unityVersion: 
           val headerLen: Int, val typeCountPos: Int, val bigIdPos: Int, val objectCountPos: Int,
           val userPos: Int, val complet: Boolean, val bigId: Int) {
     var structureDirty = false
-    fun parPath(id: Long): UObjet? = objets.firstOrNull { it.pathId == id }
+    // Index PathID + caches Hierarchy : sans eux, chaque objet relançait un
+    // balayage linéaire de tout le level (gel infini sur un gros data.unity3d).
+    private var indexPath: Map<Long, UObjet>? = null
+    private var indexTaille = -1
+    val cacheComposants = mutableMapOf<Long, List<UObjet>>()
+    val cacheEnfants = mutableMapOf<Long, List<UObjet>>()
+    var cacheRacines: List<UObjet>? = null
+    private fun verifierIndex() {
+        if (indexPath == null || indexTaille != objets.size) {
+            indexPath = objets.associateBy { it.pathId }; indexTaille = objets.size
+            cacheComposants.clear(); cacheEnfants.clear(); cacheRacines = null
+        }
+    }
+    fun parPath(id: Long): UObjet? { verifierIndex(); return indexPath!![id] }
+    fun pathIds(): Set<Long> { verifierIndex(); return indexPath!!.keys }
     fun nouveauPath(): Long { var m = 0L; for (o in objets) if (o.pathId > m) m = o.pathId; return m + 1 }
 }
 
@@ -204,7 +223,10 @@ class UModele(val nomSource: String, val bundle: UBundle?, val sfUnique: USf?) {
         return try {
             UChargement.dire("⏳ Lecture de $nom (${b.noeuds[idx].taille / 1048576} Mo)…", true)
             val sf = uLireSerialized(b.noeudData(idx), nom)
-            fichiers[nom] = sf; sf
+            fichiers[nom] = sf
+            // Hierarchy préparée ici (thread de fond) : l'affichage ne gèle plus.
+            try { uRacines(sf) } catch (e: Exception) { if (e is UabeaErreur) throw e }
+            sf
         } catch (e: OutOfMemoryError) { erreurs[nom] = "mémoire insuffisante sur le téléphone pour $nom"; null }
         catch (e: Exception) { erreurs[nom] = e.message ?: "illisible"; null }
     }
@@ -220,7 +242,11 @@ class UModele(val nomSource: String, val bundle: UBundle?, val sfUnique: USf?) {
     fun annoterScripts() {
         // MonoScripts par fichier (PathID unique seulement dans son fichier)
         val scriptsParFichier = mutableMapOf<String, Map<Long, UObjet>>()
-        for ((nom, sf) in fichiers) scriptsParFichier[nom] = sf.objets.filter { it.classId == 115 }.associateBy { it.pathId }
+        val sfParScript = mutableMapOf<UObjet, USf>()
+        for ((nom, sf) in fichiers) {
+            scriptsParFichier[nom] = sf.objets.filter { it.classId == 115 }.associateBy { it.pathId }
+            for (script in scriptsParFichier[nom]!!.values) sfParScript[script] = sf
+        }
         var vus = 0
         for ((nom, sf) in fichiers) {
             for (o in sf.objets) if (o.classId == 114 && vus++ < 5000) {
@@ -242,7 +268,7 @@ class UModele(val nomSource: String, val bundle: UBundle?, val sfUnique: USf?) {
                     if (tous.size == 1) cible = tous[0]
                 }
                 if (cible != null) {
-                    val sfCible = fichiers.values.firstOrNull { it.objets.contains(cible) } ?: sf
+                    val sfCible = sfParScript[cible] ?: sf
                     uDecoderObjet(sfCible, cible, complet = true)
                     o.scriptNom = (cible.champs?.get("m_ClassName") as? String)?.ifEmpty { null }
                         ?: (cible.champs?.get("m_Name") as? String) ?: ""
@@ -481,6 +507,7 @@ fun uOuvrir(nom: String, data: ByteArray): UModele {
         return modele
     }
     val sf = uLireSerialized(data, nom)
+    try { uRacines(sf) } catch (e: Exception) { if (e is UabeaErreur) throw e }
     return UModele(nom, null, sf)
 }
 
@@ -511,7 +538,7 @@ fun uChampsHeuristiques(sf: USf, o: UObjet): LinkedHashMap<String, Any?> {
     val payload = o.payload; val le = sf.le
     val champs = linkedMapOf<String, Any?>(); val spans = mutableMapOf<String, USpan>()
     o.spans = spans
-    val pathIds = sf.objets.map { it.pathId }.toSet()
+    val pathIds = sf.pathIds()
     fun ptrOk(pos: Int): Long? { val p = uPptr(payload, pos, le) ?: return null; return if (p.first == 0 && p.second in pathIds) p.second else null }
     when {
         o.classId == 1 && payload.size >= 4 -> {
@@ -690,7 +717,7 @@ fun uDecoderScriptInfere(sf: USf, o: UObjet): LinkedHashMap<String, Any?> {
     val debutNom = spans["m_Name"] ?: return base
     var pos = debutNom.offset + debutNom.taille
     if (pos >= payload.size) return base
-    val pathIds = sf.objets.map { it.pathId }.toSet()
+    val pathIds = sf.pathIds()
     data class Tok(val type: String, val valeur: Any?, val fin: Int, val spanType: String)
     val memo = mutableMapOf<Int, List<Tok>?>()
     fun chaineOk(p: Int): Tok? {
@@ -809,21 +836,24 @@ fun uNomAffiche(sf: USf, o: UObjet): String {
 }
 
 fun uComposants(sf: USf, go: UObjet): List<UObjet> {
+    sf.cacheComposants[go.pathId]?.let { return it }
     uDecoderObjet(sf, go, complet = false)
-    val liste = go.champs?.get("m_Component") as? List<*> ?: return emptyList()
-    return liste.mapNotNull { item ->
+    val liste = go.champs?.get("m_Component") as? List<*> ?: return emptyList<UObjet>().also { sf.cacheComposants[go.pathId] = it }
+    val r = liste.mapNotNull { item ->
         val m = item as? Map<*, *> ?: return@mapNotNull null
         val path = (m["\$pptr"] as? Number)?.toLong() ?: return@mapNotNull null
         sf.parPath(path)
     }
+    sf.cacheComposants[go.pathId] = r; return r
 }
 fun uTransformDe(sf: USf, go: UObjet): UObjet? =
     uComposants(sf, go).firstOrNull { it.classId == 4 || it.classId == 224 }
 fun uEnfants(sf: USf, go: UObjet): List<UObjet> {
-    val tr = uTransformDe(sf, go) ?: return emptyList()
+    sf.cacheEnfants[go.pathId]?.let { return it }
+    val tr = uTransformDe(sf, go) ?: return emptyList<UObjet>().also { sf.cacheEnfants[go.pathId] = it }
     uDecoderObjet(sf, tr, complet = false)
-    val liste = tr.champs?.get("m_Children") as? List<*> ?: return emptyList()
-    return liste.mapNotNull { item ->
+    val liste = tr.champs?.get("m_Children") as? List<*> ?: return emptyList<UObjet>().also { sf.cacheEnfants[go.pathId] = it }
+    val r = liste.mapNotNull { item ->
         val m = item as? Map<*, *> ?: return@mapNotNull null
         val path = (m["\$pptr"] as? Number)?.toLong() ?: return@mapNotNull null
         val trEnfant = sf.parPath(path) ?: return@mapNotNull null
@@ -832,11 +862,18 @@ fun uEnfants(sf: USf, go: UObjet): List<UObjet> {
         val goPath = (goMap?.get("\$pptr") as? Number)?.toLong() ?: return@mapNotNull null
         sf.parPath(goPath)
     }
+    sf.cacheEnfants[go.pathId] = r; return r
 }
 fun uRacines(sf: USf): List<UObjet> {
+    sf.cacheRacines?.let { return it }
     val enfantsIds = mutableSetOf<Long>()
-    for (o in sf.objets) if (o.classId == 1) for (e in uEnfants(sf, o)) enfantsIds.add(e.pathId)
-    return sf.objets.filter { it.classId == 1 && it.pathId !in enfantsIds }
+    var vus = 0
+    for (o in sf.objets) if (o.classId == 1) {
+        if ((++vus and 511) == 0) UChargement.dire("⏳ Hierarchy de ${sf.nom} : $vus GameObjects…")
+        for (e in uEnfants(sf, o)) enfantsIds.add(e.pathId)
+    }
+    val r = sf.objets.filter { it.classId == 1 && it.pathId !in enfantsIds }
+    sf.cacheRacines = r; return r
 }
 
 // ── Édition ──
