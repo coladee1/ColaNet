@@ -12,7 +12,7 @@ ColaNet répond à tout ça, simplement, sans ligne de commande et sans jargon �
 
 [![Version](https://img.shields.io/badge/version-1.5.0-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0)
 [![PC](https://img.shields.io/badge/PC-1.5.0%20Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0)
-[![Android](https://img.shields.io/badge/Android-APK%201.4.0-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0)
+[![Android](https://img.shields.io/badge/Android-APK%201.5.0-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0)
 [![iPhone](https://img.shields.io/badge/iPhone-IPA%200.0.3%20exp%C3%A9rimental-111114?style=for-the-badge&logo=apple)](#-iphone--ipa-003-expérimental)
 [![Gratuit](https://img.shields.io/badge/Gratuit-sans%20compte-22c55e?style=for-the-badge)](https://github.com/coladee1/ColaNet)
 
@@ -43,12 +43,13 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 | | 🖥️ PC | 📱 Android | 🍎 iPhone |
 |---|---|---|---|
-| **Version** | **1.5.0** | **1.4.0** | **0.0.3** 🚧 expérimental |
+| **Version** | **1.5.0** | **1.5.0** | **0.0.3** 🚧 expérimental |
 | **Système** | Windows / Linux | Android | iOS 16+ (iPhone / iPad) |
 | **Installation** | `ColaNet.exe` ou Python | `ColaNetMobile.apk` directe | IPA à signer |
 | **Audit du réseau** | ✅ Complet | ✅ Appareils + carte bulles | ✅ Analyse locale |
 | **Scanner de site web** | ✅ Terminal, score /100, PDF magazine | 👀 Vérifier un site | 👀 Vérifier un site |
 | **UABEA Unity** | ✅ Éditeur Unity intégré | ✅ UABEA + Scene 3D | ❌ |
+| **MetadataStringEditor** | ✅ Strings global-metadata | ✅ Strings global-metadata | ❌ |
 | **Limiteur** | ✅ Limiter / bloquer (admin) | 👀 Débit + données par app | ❌ Interdit par iOS |
 | **Capture** | ✅ Sans admin (repli direct) | ✅ Intégrée, export `.pcap` | ❌ |
 | **Bureau VNC** | ✅ Chiffré VeNCrypt | ❌ | ❌ |
@@ -68,6 +69,11 @@ Conçu par **cola**, codé avec **Coca** 🥤
 - Bouton **🧩 Mettre en DLL** : Mono = injection dans `Assembly-CSharp.dll` avec backup ; **IL2CPP Quest = vraie DLL mod LemonLoader/MelonLoader** compilée automatiquement (Cpp2IL + Il2CppInterop + Roslyn), zip `Mods/` prêt, fichier du jeu inchangé
 - **EasyInputs/EasyHand intégrés** quand le jeu ne les a pas : trigger Quest lu via Unity XR
 - **Notification Windows + son** quand la DLL est prête ou en erreur, diagnostic copiable
+
+### 🔤 Nouveau : MetadataStringEditor
+- Édite les strings de `global-metadata.dat` : recherche avec propositions, Edit Form, export TXT/CSV, Ctrl+Z/Y
+- **Couleur Unity**, gras/italique/souligné/barré, taille par barre volume, caractères spéciaux Unity/TextMeshPro
+- Détection des caractères supportés depuis le `data.unity3d` du jeu (vert/rouge)
 
 ### 🛠️ Nouveaux onglets TOOLS
 - **🖥 Bureau distant RDP** : détection 3389, test NLA/TLS, connexion `mstsc`, favoris sans mot de passe
@@ -165,7 +171,7 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 ---
 
-## 📱 Android — 1.4.0
+## 📱 Android — 1.5.0
 
 Application **native**, interface **noir pur**, **logo canette en haut à gauche**, navigation **Accueil / Stats / Appareils / Réglages**. Quand tu changes de thème, **toute l'app change de couleur**, immédiatement.
 
@@ -176,6 +182,10 @@ Application **native**, interface **noir pur**, **logo canette en haut à gauche
 - **Recherche globale**, **import/export OBJ**, **JSON en lot**, **sons** à écouter et exporter
 - **Galerie textures** : export PNG et remplacement par PNG, **copier un composant**, **couleurs des matériaux**, **code des scripts**, **symétrie**, **étiquettes**, **TextMeshPro**
 - Sauvegarde en **copie** via le sélecteur Android : l'original n'est pas écrasé sur téléphone
+
+### 🔤 Nouveau : MetadataStringEditor sur mobile
+- Édite les strings de `global-metadata.dat` depuis le téléphone : recherche, Edit Form, export TXT/CSV
+- Couleur Unity, gras, taille par barre volume, caractères spéciaux, détection police depuis `data.unity3d`
 
 ### 🏠 Accueil
 - **Ping en temps réel** : valeur énorme, courbe lisse, Min / Moy. / Max, fréquence Wi-Fi
@@ -246,7 +256,7 @@ python colanet_clean.py
 ```
 
 ### 📱 Android
-1. Télécharge l'**APK Android 1.4.0** depuis la [release V1.5.0](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0).
+1. Télécharge l'**APK Android 1.5.0** depuis la [release V1.5.0](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0).
 2. Installe-la par-dessus l'ancienne version, ou désinstalle l'ancienne d'abord si Android le demande.
 3. Autorise l'accès à l'usage pour voir les données par application dans le Limiteur.
 
@@ -297,7 +307,7 @@ Projet personnel de **cola**, partagé gratuitement. Utilise-le sur ton réseau,
 
 🥤 **ColaNet — Ton réseau, en un coup d'œil.**
 
-PC 1.5.0 · Android 1.4.0 · iPhone 0.0.3 expérimental
+PC 1.5.0 · Android 1.5.0 · iPhone 0.0.3 expérimental
 
 Merci de tester, et bon audit !
 

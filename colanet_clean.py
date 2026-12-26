@@ -861,7 +861,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "1.5.0"  # UABEA DLL EasyInputs + onglets TOOLS
+VERSION = "1.5.0"  # MetadataStringEditor + DLL + onglets TOOLS
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -32232,6 +32232,902 @@ def _uabea_quaternion_produit(a, b):
             aw * bz + ax * by - ay * bx + az * bw,
             aw * bw - ax * bx - ay * by - az * bz)
 
+
+# ── MetadataStringEditor ────────────────────────────────────────────────
+# Réimplémentation du comportement de global-metadata-String-Editor
+# (0xLatte, aucun fichier LICENSE dans le dépôt : aucun code copié,
+# interface MainForm/EditForm et fonctions reproduites, thème ColaNet).
+class _MetadataErreur(Exception):
+    pass
+
+# Couleurs rich text Unity / TextMeshPro : <color=red>…</color>,
+# <color=#FF2D3F>…</color>. Menu dans EditForm.
+_METADATA_COULEURS_UNITY = (
+    ("red", "#FF0000"), ("green", "#00FF00"), ("blue", "#0000FF"),
+    ("yellow", "#FFFF00"), ("orange", "#FFA500"), ("purple", "#800080"),
+    ("pink", "#FFC0CB"), ("cyan", "#00FFFF"), ("magenta", "#FF00FF"),
+    ("white", "#FFFFFF"), ("black", "#000000"), ("gray", "#808080"),
+    ("grey", "#808080"), ("brown", "#A52A2A"), ("lime", "#00FF00"),
+    ("maroon", "#800000"), ("navy", "#000080"), ("olive", "#808000"),
+    ("silver", "#C0C0C0"), ("teal", "#008080"),
+)
+
+def _metadata_couleur_valide(couleur):
+    couleur = (couleur or "").strip()
+    if re.fullmatch(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", couleur):
+        return couleur.upper()
+    noms = {n for n, _h in _METADATA_COULEURS_UNITY}
+    return couleur.lower() if couleur.lower() in noms else ""
+
+def _metadata_couleur_appliquer(texte, debut, fin, couleur):
+    """Entoure la sélection (ou tout le texte si vide) de <color=…>."""
+    couleur = _metadata_couleur_valide(couleur)
+    if not couleur:
+        raise _MetadataErreur("Couleur Unity invalide : nom connu ou #RRGGBB.")
+    debut = max(0, min(debut, len(texte)))
+    fin = max(debut, min(fin, len(texte)))
+    if debut == fin:
+        debut, fin = 0, len(texte)
+    return (texte[:debut] + f"<color={couleur}>" + texte[debut:fin]
+            + "</color>" + texte[fin:])
+
+def _metadata_couleur_retirer(texte):
+    return re.sub(r"</?color(?:=[^>]*)?>", "", texte, flags=re.I)
+
+# Caractères spéciaux EditForm : symboles BMP typiques Unity/TextMeshPro.
+# Les emojis couleur (hors BMP, rendus par la police emoji du système et
+# souvent absents des atlas TMP) sont volontairement évités ; même en BMP,
+# un glyphe peut manquer selon la police du jeu (carré/blanc en jeu).
+def _meta_plage(debut, fin):
+    """Caractères assignés d'une plage Unicode, sans contrôles/invisibles."""
+    sortie = []
+    for code in range(debut, fin + 1):
+        c = chr(code)
+        if unicodedata.category(c) in ("Cn", "Cc", "Cf", "Co", "Cs",
+                                       "Zl", "Zp", "Zs", "Mn", "Me"):
+            continue
+        sortie.append(c)
+    return "".join(sortie)
+
+_METADATA_CARACTERES = (
+    ("Smileys", "☺☻☹☠☢☣☮☯☸♀♂⚥⚧⚪⚫⛔⛏⛑⛓⛔⛲⛳⛴⛵⛷⛸⛹⛺⛽"),
+    ("Kaomoji", ("(◕‿◕)", "(^_^)", "(¬_¬)", "(╯°□°)╯", "¯\\_(ツ)_/¯",
+                 "(•_•)", "(>_<)", "(T_T)", "(^o^)", "(o_o)", "(-_-)",
+                 "(♥_♥)", "(★_★)", "ʕ•ᴥ•ʔ", "(ง'̀-'́)ง", "ᕙ(⇀‸↼‶)ᕗ")),
+    ("Cœurs", "♥♡❤❥❣❦❧ღ"),
+    ("Étoiles", "★☆✦✧✩✪✫✬✭✮✯✰✱✲✳✴✵✶✷✸✹✺✻✼✽✾✿❀❁❂❃❄❅❆❇❈❉❊❋✡✢✣✤✥☀☁☂☃☄☇☈☉☊☋☌☍"),
+    ("Symboles", _meta_plage(0x2600, 0x26FF)),
+    ("Flèches", _meta_plage(0x2190, 0x21FF) + _meta_plage(0x27F0, 0x27FF)
+     + _meta_plage(0x2900, 0x297F) + "⬅⬆⬇⬈⬉⬊⬋⬌⬍⬎⬏⬐⬑⬒⬓⬔⬕⬖⬗⬘⬙⬚"),
+    ("Maths", _meta_plage(0x2200, 0x22FF) + "±×÷¼½¾¹²³√∞≠≤≥≈≡∑∏∫∂∇∈∉⊂⊃∪∩∧∨¬⇒⇔∀∃∅ℕℤℚℝℂ°′″‴"),
+    ("Monnaie", "$€£¥¢₹₽₩₪₫₭₮₯₰₱₲₳₴₵₶₷₸₺₻₼₾₿" + _meta_plage(0x20A0, 0x20BF)),
+    ("Ponctuation", "©®™«»‹›“”„‘’‚¡¿…–—‐‑‒―•·‣⁃※‼‽⁇⁈⁉、。〃〄々〆〇〈〉《》「」『』【】〔〕〖〗〘〙〚〛〜〝〞〟§¶†‡‰‱′″‴‵‶‷‹›"
+     + _meta_plage(0x2000, 0x206F)),
+    ("Lettres accentuées", _meta_plage(0x00C0, 0x00FF)
+     + _meta_plage(0x0100, 0x024F) + _meta_plage(0x0250, 0x02AF)
+     + _meta_plage(0x1E00, 0x1EFF)),
+    ("Grec", _meta_plage(0x0370, 0x03FF)),
+    ("Cyrillique", _meta_plage(0x0400, 0x04FF)),
+    ("Arménien", _meta_plage(0x0530, 0x058F)),
+    ("Hébreu", _meta_plage(0x0590, 0x05FF)),
+    ("Arabe", _meta_plage(0x0600, 0x06FF)),
+    ("Thaï", _meta_plage(0x0E00, 0x0E7F)),
+    ("Géorgien", _meta_plage(0x10A0, 0x10FF)),
+    ("Japonais kana", _meta_plage(0x3040, 0x30FF) + _meta_plage(0xFF66, 0xFF9D)),
+    ("Coréen", _meta_plage(0x3131, 0x3163)
+     + "안녕하세요감사합니다사랑게임플레이시작종료설정방만들기입장퇴장승리패배점수시간친구채팅음악소리화면언어한국어"),
+    ("Chinois courant",
+     "的一是不了人我在有他这为之大来以个中上们到说国和地也子时道出而要于就下得可你年生自会那后能对着事其里所去行过家十用发天如然作方成者多日都三小军二无同么经法当起与好看学进种将还分此心前面又定见只主没公从"
+     "游戏玩家开始结束设置房间创建加入退出胜利失败分数时间朋友聊天音乐声音画面语言中文谢谢你好再见没有可以请问怎么什么为什么哪里谁多少大小上下左右前后里外这里那里今天明天昨天现在以后以前"),
+    ("Dingbats", _meta_plage(0x2700, 0x27BF)),
+    ("Formes", _meta_plage(0x25A0, 0x25FF) + _meta_plage(0x2B00, 0x2BFF)),
+    ("Musique", "♩♪♫♬♭♮♯"),
+    ("Jeu", "♠♥♦♣♤♡♢♧♔♕♖♗♘♙♚♛♜♝♞♟⚀⚁⚂⚃⚄⚅⚑⚐⛳⛴⛵⛷⛸⛹⛺"),
+    ("Tech et clavier", _meta_plage(0x2300, 0x23FF) + "⌘⌥⇧⌃⏎⌫⌦⎋⏏⏻⚙✉☎⌨"),
+    ("Cadres et blocs", _meta_plage(0x2500, 0x259F)),
+    ("Braille", _meta_plage(0x2800, 0x28FF)),
+    ("Cerclés et encadrés", _meta_plage(0x2460, 0x24FF)),
+    ("Pleine largeur", _meta_plage(0xFF01, 0xFF5E)),
+    ("Unités et exposants", "°℃℉Ωµ‰‱²³¹¼½¾"
+     + _meta_plage(0x2070, 0x209F) + _meta_plage(0x2150, 0x215F)
+     + _meta_plage(0x02B0, 0x02FF) + _meta_plage(0x1D2C, 0x1D6A)
+     + "℀℁ℂ℄℅℆ℇ℈℉ℊℋℌℍℎℏℐℑℒℓ℔ℕ№℗℘ℙℚℛℜℝ℞℟℠℡™℣ℤ℥Ω℧ℨ℩KÅℬℭ℮ℯℰℱℲℳℴℵℶℷℸℹ℺℻ℼℽℾℿ"),
+)
+# Catégories dont le glyphe dépend fortement de la police du jeu.
+_METADATA_CARACTERES_RISQUE = frozenset((
+    "Smileys", "Kaomoji", "Cœurs", "Étoiles", "Symboles", "Dingbats",
+    "Formes", "Musique", "Jeu", "Tech et clavier", "Cadres et blocs",
+    "Braille", "Cerclés et encadrés", "Pleine largeur", "Arménien", "Hébreu", "Arabe", "Thaï", "Géorgien",
+    "Japonais kana", "Coréen", "Chinois courant"))
+_METADATA_CARACTERES_MOTS = {
+    "Smileys": "sourire visage smiley emoticon", "Kaomoji": "visage emoticon texte",
+    "Cœurs": "coeur heart amour", "Étoiles": "etoile star soleil lune meteo",
+    "Symboles": "symbole divers", "Flèches": "fleche arrow direction",
+    "Maths": "mathematiques calcul plus moins egal",
+    "Monnaie": "argent monnaie prix devise",
+    "Ponctuation": "ponctuation guillemet point",
+    "Lettres accentuées": "accent lettre latin",
+    "Grec": "grec hellenique", "Cyrillique": "russe cyrillique",
+    "Japonais kana": "japonais hiragana katakana",
+    "Coréen": "coreen hangul", "Chinois courant": "chinois hanzi",
+    "Dingbats": "dingbat coche croix ciseaux",
+    "Formes": "forme carre cercle triangle geometrie",
+    "Musique": "musique note",
+    "Jeu": "jeu carte de",
+    "Tech et clavier": "tech clavier touche ordinateur",
+    "Cadres et blocs": "cadre bloc dessin ascii",
+    "Braille": "braille aveugle",
+    "Cerclés et encadrés": "cercle encadre numero lettre",
+    "Pleine largeur": "pleine largeur fullwidth lettre chiffre",
+    "Unités et exposants": "unite degre exposant fraction",
+}
+
+def _meta_normaliser(texte):
+    return unicodedata.normalize("NFKD", texte or "").encode(
+        "ascii", "ignore").decode("ascii").lower()
+
+def _metadata_caracteres_entrees():
+    """[(caractère, catégorie, nom, recherche)] dédupliqué par catégorie
+    (un même glyphe peut vivre dans plusieurs catégories)."""
+    entrees = []
+    for categorie, contenu in _METADATA_CARACTERES:
+        vus = set()
+        morceaux = contenu if isinstance(contenu, tuple) else list(contenu)
+        for c in morceaux:
+            if c in vus or ord(c[0]) > 0xFFFF:
+                continue
+            vus.add(c)
+            if len(c) == 1:
+                nom = unicodedata.name(c, "")
+                code = f"u+{ord(c):04x} {ord(c):04x}"
+            else:
+                nom, code = "kaomoji", ""
+            extra = ""
+            for mot_en, mot_fr in (("CHESS", "echecs"), ("DICE", "de"),
+                                   ("SPADE", "pique"), ("CLUB", "trefle"),
+                                   ("DIAMOND", "carreau"),
+                                   ("COPYRIGHT", "copyright c"),
+                                   ("REGISTERED", "registered r")):
+                if mot_en in nom:
+                    extra += " " + mot_fr
+            recherche = _meta_normaliser(
+                f"{categorie} {_METADATA_CARACTERES_MOTS.get(categorie, '')} "
+                f"{nom} {code}{extra}")
+            entrees.append((c, categorie, nom.title(), recherche))
+    return entrees
+
+_METADATA_CARACTERES_ENTREES = _metadata_caracteres_entrees()
+
+_METADATA_LETTRE_BASE_MANUEL = {
+    "Æ": "ae", "æ": "ae", "Œ": "oe", "œ": "oe", "Ø": "o", "ø": "o",
+    "Ð": "d", "ð": "d", "Đ": "d", "đ": "d", "Þ": "t", "þ": "t",
+    "Ł": "l", "ł": "l", "ß": "s", "Ɔ": "co", "ɔ": "co",
+    "Ɛ": "e", "ɛ": "e", "Ə": "ae", "ə": "ae", "Ɩ": "i", "Ɨ": "i",
+    "Ɨ": "i", "ɨ": "i", "Ʊ": "u", "Ʋ": "v", "Ƴ": "y", "ƴ": "y",
+    "Ƶ": "z", "ƶ": "z", "Ŋ": "n", "ŋ": "n", "Ĳ": "ij", "ĳ": "ij",
+    "©": "c", "®": "r", "µ": "u",
+    "ƀ": "b", "Ƃ": "b", "ƃ": "b", "Ƈ": "c", "ƈ": "c", "Ɗ": "d",
+    "Ƌ": "d", "ƌ": "d", "Ƒ": "f", "ƒ": "f", "Ɠ": "g", "Ƙ": "k",
+    "ƙ": "k", "ƚ": "l", "Ɯ": "m", "Ɲ": "n", "ɲ": "n", "Ɵ": "o",
+    "Ƥ": "p", "ƥ": "p", "Ʀ": "r", "Ƨ": "s", "ƨ": "s", "Ʃ": "s",
+    "ʃ": "s", "Ƭ": "t", "ƭ": "t", "Ʈ": "t", "ʈ": "t", "Ʒ": "z", "ʒ": "z",
+}
+
+def _meta_lettre_base(caractere):
+    """Lettre(s) de base A-Z d'un caractère, via décomposition Unicode :
+    Ù/Ū/Ǖ/Ụ/Ｕ/ᵁ -> u, Ç -> c, Ñ -> n (insensible casse et accent)."""
+    if len(caractere) != 1:
+        return ""
+    manuel = _METADATA_LETTRE_BASE_MANUEL.get(caractere)
+    if manuel:
+        return manuel
+    decompose = unicodedata.normalize("NFKD", caractere)
+    base = "".join(c for c in decompose
+                   if unicodedata.category(c) not in ("Mn", "Me"))
+    if base and all("a" <= c.lower() <= "z" for c in base):
+        return base.lower()
+    return ""
+
+def _metadata_caracteres_rechercher(requete="", categorie=None):
+    """Recherche par caractère, nom Unicode, mot-clé FR ou code U+XXXX.
+    Une seule lettre A-Z (U, a, c, n…) propose toutes ses variantes
+    spéciales : Ù Ú Û Ü Ū Ŭ Ů Ű Ų Ư Ǔ Ǖ… et minuscules."""
+    requete = (requete or "").strip()
+    base = [e for e in _METADATA_CARACTERES_ENTREES
+            if categorie in (None, "Toutes") or e[1] == categorie]
+    if not requete:
+        vus, uniques = set(), []
+        for e in base:
+            if e[0] not in vus:
+                vus.add(e[0]); uniques.append(e)
+        return uniques
+    q = _meta_normaliser(requete)
+    if len(q) == 1 and "a" <= q <= "z":
+        variantes, vus = [], set()
+        for e in base:
+            if q in _meta_lettre_base(e[0]) and e[0] not in vus:
+                vus.add(e[0]); variantes.append(e)
+        if variantes:
+            return variantes
+    exacts = [e for e in base if e[0] == requete]
+    autres = [e for e in base if e[0] != requete and q
+              and all(mot in e[3] for mot in q.split())]
+    vus, uniques = set(), []
+    for e in exacts + autres:
+        if e[0] not in vus:
+            vus.add(e[0]); uniques.append(e)
+    return uniques
+
+def _metadata_format_appliquer(texte, debut, fin, balise):
+    debut=max(0,min(debut,len(texte))); fin=max(debut,min(fin,len(texte)))
+    if debut==fin: debut,fin=0,len(texte)
+    nom=balise.split("=")[0]
+    return texte[:debut]+f"<{balise}>"+texte[debut:fin]+f"</{nom}>"+texte[fin:]
+
+def _metadata_taille_appliquer(texte, debut, fin, taille):
+    """Entoure la sélection (ou tout le texte) de <size=N> Unity,
+    en retirant les anciennes balises size dans la zone."""
+    taille = max(1, min(300, int(taille)))
+    debut = max(0, min(debut, len(texte)))
+    fin = max(debut, min(fin, len(texte)))
+    if debut == fin:
+        debut, fin = 0, len(texte)
+    segment = re.sub(r"</?size(?:=[^>]*)?>", "", texte[debut:fin],
+                     flags=re.I)
+    return (texte[:debut] + f"<size={taille}>" + segment
+            + "</size>" + texte[fin:])
+
+def _metadata_style_segments(texte):
+    noms=dict(_METADATA_COULEURS_UNITY); segments=[]; pile=[]; pos=0
+    motif=r"<(/?)(color|b|i|u|s|size)(?:=([^>]+))?>"
+    for m in re.finditer(motif,texte,re.I):
+        if m.start()>pos:
+            st={}
+            for nom,val in pile:
+                if nom=="color":
+                    c=_metadata_couleur_valide(val or ""); st["color"]=c if c.startswith("#") else noms.get(c)
+                elif nom=="size":
+                    try: st["size"]=max(8,min(72,int(float(val))))
+                    except Exception: pass
+                else: st[nom]=True
+            segments.append((texte[pos:m.start()],st))
+        nom=m.group(2).lower()
+        if m.group(1):
+            for j in range(len(pile)-1,-1,-1):
+                if pile[j][0]==nom: del pile[j]; break
+        else: pile.append((nom,m.group(3)))
+        pos=m.end()
+    if pos<len(texte):
+        st={}
+        for nom,val in pile:
+            if nom=="color":
+                c=_metadata_couleur_valide(val or ""); st["color"]=c if c.startswith("#") else noms.get(c)
+            elif nom=="size":
+                try: st["size"]=max(8,min(72,int(float(val))))
+                except Exception: pass
+            else: st[nom]=True
+        segments.append((texte[pos:],st))
+    return segments or [("",{})]
+
+def _metadata_couleur_segments(texte):
+    """[(texte, couleur_hex_ou_None)] pour l'aperçu coloré."""
+    noms = dict(_METADATA_COULEURS_UNITY)
+    segments, pile, pos = [], [], 0
+    for m in re.finditer(r"<color=([^>]+)>|</color>", texte, re.I):
+        if m.start() > pos:
+            segments.append((texte[pos:m.start()], pile[-1] if pile else None))
+        if m.group(1):
+            c = _metadata_couleur_valide(m.group(1))
+            pile.append(c if c.startswith("#") else noms.get(c))
+        elif pile:
+            pile.pop()
+        pos = m.end()
+    if pos < len(texte):
+        segments.append((texte[pos:], pile[-1] if pile else None))
+    return segments or [("", None)]
+
+
+def _metadata_lire(chemin):
+    """Lit global-metadata.dat : header, table stringLiteral, données."""
+    with open(chemin, "rb") as f:
+        data = f.read()
+    if len(data) < 24:
+        raise _MetadataErreur("Fichier trop petit : header global-metadata illisible.")
+    magic, version, lit_off, lit_size, data_off, data_size = struct.unpack_from("<I i I I I I", data, 0)
+    if magic != 0xFAB11BAF:
+        raise _MetadataErreur(
+            f"Failed flag check : magie 0x{magic:08x} au lieu de 0xFAB11BAF "
+            "(metadata chiffré/obfusqué ou mauvais fichier).")
+    if lit_size % 8 or lit_off + lit_size > len(data):
+        raise _MetadataErreur("Table stringLiteral hors fichier ou taille invalide.")
+    if data_off + data_size > len(data):
+        raise _MetadataErreur("Zone stringLiteralData hors fichier.")
+    strings = []
+    for i in range(lit_size // 8):
+        longueur, offset = struct.unpack_from("<I I", data, lit_off + i * 8)
+        debut = data_off + offset
+        if debut + longueur > data_off + data_size:
+            raise _MetadataErreur(f"String #{i} hors zone de données.")
+        strings.append(data[debut:debut + longueur])
+    return {"chemin": chemin, "data": data, "version": version,
+            "lit_off": lit_off, "lit_size": lit_size,
+            "data_off": data_off, "data_size": data_size,
+            "originaux": list(strings), "strings": list(strings)}
+
+def _metadata_ecrire(meta, destination):
+    """Save as : table réécrite, données sur place si ça tient, sinon
+    déplacées en fin de fichier (header mis à jour). Backup obligatoire
+    de la destination si elle existe, écriture atomique."""
+    data = bytearray(meta["data"])
+    blob = b"".join(meta["strings"])
+    total = len(blob)
+    pad = (-(meta["data_off"] + total)) % 4
+    total_pad = total + pad
+    data_off, data_size = meta["data_off"], meta["data_size"]
+    if total_pad > data_size and data_off + data_size < len(data):
+        data_off = len(data)
+    besoin = data_off + total_pad
+    if besoin > len(data):
+        data.extend(b"\x00" * (besoin - len(data)))
+    data[data_off:data_off + total] = blob
+    if pad:
+        data[data_off + total:data_off + total_pad] = b"\x00" * pad
+    offset = 0
+    for i, brut in enumerate(meta["strings"]):
+        struct.pack_into("<I I", data, meta["lit_off"] + i * 8, len(brut), offset)
+        offset += len(brut)
+    struct.pack_into("<I I", data, 16, data_off, total_pad)
+    backup = ""
+    if os.path.exists(destination):
+        horo = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup = f"{destination}.{horo}.bak"
+        shutil.copy2(destination, backup)
+    dossier = os.path.dirname(os.path.abspath(destination))
+    fd, tmp = tempfile.mkstemp(prefix=".colanet_metadata_", dir=dossier)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, destination)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return backup
+
+def _metadata_exporter(meta, destination, csv_mode=False):
+    with open(destination, "w", encoding="utf-8", newline="") as f:
+        for brut in meta["strings"]:
+            texte = brut.decode("utf-8", "replace")
+            if csv_mode:
+                f.write('"' + texte.replace('"', '""') + '"\r\n')
+            else:
+                f.write(texte + "\n")
+
+
+# ── Police du jeu (data.unity3d) : caractères réellement supportés ─────
+# Le metadata ne contient pas la police. On lit les assets du jeu via le
+# moteur UABEA : Font (class 128) m_CharacterRects[].index et
+# TMP_FontAsset (MonoBehaviour) m_GlyphTable/m_CharacterTable[].m_Unicode.
+# Police dynamique / fallback : les glyphes peuvent être générés à la
+# volée ou venir d'une autre police, donc rouge = « absent des tables
+# lues », pas une certitude absolue en jeu.
+_METADATA_POLICE_CHAMPS = frozenset((
+    "m_CharacterRects", "characterRects", "m_GlyphTable", "glyphTable",
+    "m_CharacterTable", "characterTable", "m_Glyphs", "glyphs",
+    "m_Characters", "characters", "m_FallbackFontAssetTable",
+    "fallbackFontAssetTable", "m_FallbackFontAssets",
+    "fallbackFontAssets", "m_AtlasTextures", "atlasTextures",
+    "m_AtlasTexture", "atlas", "m_SourceFontFile", "sourceFontFile"))
+_METADATA_POLICE_UNICODE = frozenset((
+    "m_Unicode", "unicode", "m_UnicodeValue", "unicodeValue",
+    "m_CharCode", "charCode", "m_CodePoint", "codePoint"))
+_METADATA_POLICE_FALLBACK = frozenset((
+    "m_FallbackFontAssetTable", "fallbackFontAssetTable",
+    "m_FallbackFontAssets", "fallbackFontAssets", "m_FallbackFonts",
+    "fallbackFonts"))
+
+def _metadata_police_chercher_data(chemin_metadata):
+    """Cherche data.unity3d (ou .assets) près du metadata : même dossier,
+    parents (assets/bin/Data/Managed/Metadata -> assets/bin/Data),
+    sous-dossiers Data/assets/bin/Data (APK extrait)."""
+    if not chemin_metadata:
+        return ""
+    dossier = os.path.dirname(os.path.abspath(chemin_metadata))
+    candidats = []
+    courant = dossier
+    for _ in range(7):
+        candidats += [
+            os.path.join(courant, "data.unity3d"),
+            os.path.join(courant, "Data", "data.unity3d"),
+            os.path.join(courant, "assets", "bin", "Data", "data.unity3d"),
+            os.path.join(courant, "bin", "Data", "data.unity3d"),
+        ]
+        parent = os.path.dirname(courant)
+        if parent == courant:
+            break
+        courant = parent
+    for c in candidats:
+        if os.path.isfile(c):
+            return c
+    # Repli borné : un .unity3d/.assets voisin dans les dossiers proches.
+    courant = dossier
+    for _ in range(4):
+        try:
+            noms = sorted(os.listdir(courant))[:500]
+        except OSError:
+            noms = []
+        for nom in noms:
+            bas = nom.lower()
+            if bas.endswith((".unity3d", ".assets")) and \
+                    os.path.isfile(os.path.join(courant, nom)):
+                return os.path.join(courant, nom)
+        parent = os.path.dirname(courant)
+        if parent == courant:
+            break
+        courant = parent
+    return ""
+
+def _meta_police_lire_noeud(noeud, r, codes, infos, contexte="",
+                            profondeur=0):
+    """Parcourt un payload selon l'arbre de types en ne gardant que les
+    codes unicode des tables de glyphes (sans plafond de tableau, à la
+    différence du décodeur Inspector qui tronque à 2000 entrées)."""
+    if profondeur > 64:
+        raise _UabeaErreur("arbre de types trop profond")
+    type_nom = noeud["type"]; enfants = noeud["enfants"]
+    if type_nom in _UABEA_PRIMITIFS:
+        code_fmt, _taille = _UABEA_PRIMITIFS[type_nom]
+        valeur = r.fmt(code_fmt)
+        if isinstance(valeur, int) and not isinstance(valeur, bool):
+            if contexte in _METADATA_POLICE_UNICODE \
+                    or (contexte == "index"
+                        and infos.get("_dans_character_rects")):
+                if 0 < valeur <= 0x10FFFF:
+                    codes.add(valeur)
+            elif contexte in ("m_AtlasPopulationMode",
+                              "atlasPopulationMode"):
+                if valeur == 1:
+                    infos["dynamique"] = True
+        if noeud["meta"] & 0x4000:
+            r.aligner(4)
+        return
+    if type_nom == "string":
+        longueur = r.i32()
+        if longueur < 0 or longueur > 10_000_000:
+            raise _UabeaErreur("chaîne de taille invalide")
+        r.brut(longueur); r.aligner(4)
+    elif type_nom == "TypelessData":
+        longueur = r.i32()
+        if longueur < 0 or longueur > 100_000_000:
+            raise _UabeaErreur("TypelessData de taille invalide")
+        if contexte in ("m_FontData", "fontData") and longueur > 0:
+            infos["font_data"] = True
+        r.brut(longueur)
+    elif type_nom in ("vector", "staticvector", "set", "dynamic_array",
+                      "Array", "map") or (
+            enfants and enfants[0]["type"] == "Array"):
+        noeud_array = enfants[0] if enfants and \
+            enfants[0]["type"] == "Array" else noeud
+        fils = noeud_array["enfants"]
+        if len(fils) < 2:
+            raise _UabeaErreur("tableau sans élément")
+        compte = r.i32()
+        if compte < 0 or compte > 5_000_000:
+            raise _UabeaErreur("tableau de taille invalide")
+        if contexte in _METADATA_POLICE_FALLBACK and compte > 0:
+            infos["fallback"] = True
+        element = fils[1]
+        avant = infos.get("_dans_character_rects", False)
+        if contexte == "m_CharacterRects":
+            infos["_dans_character_rects"] = True
+        try:
+            if element["type"] in _UABEA_PRIMITIFS \
+                    and not element["enfants"]:
+                _code, taille = _UABEA_PRIMITIFS[element["type"]]
+                r.brut(compte * taille)
+            else:
+                for _i in range(compte):
+                    _meta_police_lire_noeud(
+                        element, r, codes, infos, contexte,
+                        profondeur + 1)
+        finally:
+            infos["_dans_character_rects"] = avant
+    elif type_nom.startswith("PPtr<") or type_nom == "PPtr":
+        if enfants:
+            for enfant in enfants:
+                _meta_police_lire_noeud(enfant, r, codes, infos,
+                                        enfant["nom"], profondeur + 1)
+        else:
+            r.brut(12)
+    elif enfants:
+        for enfant in enfants:
+            _meta_police_lire_noeud(enfant, r, codes, infos,
+                                    enfant["nom"], profondeur + 1)
+    elif noeud["taille"] > 0:
+        r.brut(noeud["taille"])
+    if noeud["meta"] & 0x4000:
+        r.aligner(4)
+
+def _meta_police_arbre_champs(noeud, trouves=None, profondeur=0):
+    if trouves is None:
+        trouves = set()
+    if profondeur > 64 or not isinstance(noeud, dict):
+        return trouves
+    if noeud.get("nom"):
+        trouves.add(noeud["nom"])
+    for enfant in noeud.get("enfants") or []:
+        _meta_police_arbre_champs(enfant, trouves, profondeur + 1)
+    return trouves
+
+def _metadata_police_codes_depuis_champs(champs):
+    """Codes depuis des champs déjà décodés (tests / repli) :
+    m_CharacterRects[].index, m_GlyphTable[].m_Unicode…"""
+    codes = set()
+    def marcher(valeur, contexte=""):
+        if isinstance(valeur, dict):
+            for cle, v in valeur.items():
+                if cle in _METADATA_POLICE_UNICODE \
+                        and isinstance(v, int) and 0 < v <= 0x10FFFF:
+                    codes.add(v)
+                elif cle == "index" and contexte == "m_CharacterRects" \
+                        and isinstance(v, int) and 0 < v <= 0x10FFFF:
+                    codes.add(v)
+                else:
+                    marcher(v, cle if cle in _METADATA_POLICE_CHAMPS
+                            else contexte)
+        elif isinstance(valeur, list):
+            for v in valeur:
+                marcher(v, contexte)
+    marcher(champs)
+    return codes
+
+def _meta_police_code_valide(code):
+    return isinstance(code, int) and 0 < code <= 0x10FFFF \
+        and not 0xD800 <= code <= 0xDFFF
+
+def _meta_police_scan_tmp_character_table(payload, endian="<"):
+    """Sans arbre de types (build joueur) : retrouve m_CharacterTable.
+    TMP_Character = m_ElementType(int,1), m_Unicode(uint),
+    m_GlyphIndex(uint), m_Scale(float) : 16 octets."""
+    meilleur = None
+    n = len(payload)
+    for off in range(0, max(0, n - 8), 4):
+        compte = struct.unpack_from(endian + "i", payload, off)[0]
+        if compte < 8 or compte > 60000:
+            continue
+        debut = off + 4
+        if debut + compte * 16 > n:
+            continue
+        codes, bons, ascii_lettres = set(), 0, 0
+        for i in range(compte):
+            etype, code, glyphe, echelle = struct.unpack_from(
+                endian + "iIIf", payload, debut + i * 16)
+            if etype in (0, 1, 2) and _meta_police_code_valide(code) \
+                    and glyphe < 200000 \
+                    and (echelle == 0 or 0.001 <= abs(echelle) <= 100):
+                bons += 1; codes.add(code)
+                if 65 <= code <= 122:
+                    ascii_lettres += 1
+        if bons >= max(8, compte * 0.92) and len(codes) >= compte * 0.7 \
+                and ascii_lettres >= 10:
+            score = (bons, len(codes))
+            if meilleur is None or score > meilleur[0]:
+                meilleur = (score, codes, compte)
+    return meilleur[1] if meilleur else set()
+
+def _meta_police_scan_font_character_rects(payload, endian="<"):
+    """Sans arbre : m_CharacterRects Font (CharacterInfo 52 octets,
+    variantes 48/44) : index, uv Rectf, vert Rectf, advance, size,
+    style, flipped."""
+    meilleur = None
+    n = len(payload)
+    for stride in (52, 48, 44):
+        for off in range(0, max(0, n - 8), 4):
+            compte = struct.unpack_from(endian + "i", payload, off)[0]
+            if compte < 8 or compte > 60000:
+                continue
+            debut = off + 4
+            if debut + compte * stride > n:
+                continue
+            codes, bons, ascii_lettres = set(), 0, 0
+            for i in range(compte):
+                base = debut + i * stride
+                code = struct.unpack_from(endian + "i", payload, base)[0]
+                uv = struct.unpack_from(endian + "4f", payload, base + 4)
+                if _meta_police_code_valide(code) and all(
+                        -0.2 <= v <= 1.2 for v in uv):
+                    bons += 1; codes.add(code)
+                    if 65 <= code <= 122:
+                        ascii_lettres += 1
+            if bons >= max(8, compte * 0.92) \
+                    and len(codes) >= compte * 0.7 and ascii_lettres >= 10:
+                score = (bons, len(codes))
+                if meilleur is None or score > meilleur[0]:
+                    meilleur = (score, codes, compte, stride)
+    return meilleur[1] if meilleur else set()
+
+def _meta_police_cmap_codes(font_data):
+    """Codes d'une police TTF/OTF embarquée (m_FontData) via cmap
+    formats 4, 6, 12 ; glyphe != 0 = présent."""
+    codes = set()
+    donnees = font_data
+    if donnees[:4] == b"ttcf" and len(donnees) >= 16:
+        donnees = donnees[struct.unpack_from(">I", donnees, 12)[0]:]
+    if len(donnees) < 12 or donnees[:4] not in (
+            b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1"):
+        return codes
+    try:
+        nb_tables = struct.unpack_from(">H", donnees, 4)[0]
+        cmap_off = cmap_len = None
+        for i in range(nb_tables):
+            pos = 12 + i * 16
+            if pos + 16 > len(donnees):
+                break
+            if donnees[pos:pos + 4] == b"cmap":
+                cmap_off, cmap_len = struct.unpack_from(">II", donnees, pos + 8)
+                break
+        if cmap_off is None:
+            return codes
+        cmap = donnees[cmap_off:cmap_off + cmap_len]
+        nb_sous = struct.unpack_from(">H", cmap, 2)[0]
+        sous_tables = []
+        for i in range(nb_sous):
+            plateforme, encodage, off = struct.unpack_from(
+                ">HHI", cmap, 4 + i * 8)
+            if 0 <= off < len(cmap) - 2:
+                fmt = struct.unpack_from(">H", cmap, off)[0]
+                priorite = {(3, 10): 0, (3, 1): 1}.get(
+                    (plateforme, encodage), 2 if plateforme == 0 else 3)
+                sous_tables.append((priorite, fmt, off))
+        for _prio, fmt, off in sorted(sous_tables):
+            avant = len(codes)
+            try:
+                if fmt == 12:
+                    nb = struct.unpack_from(">I", cmap, off + 12)[0]
+                    for i in range(min(nb, 200000)):
+                        debut, fin, glyphe = struct.unpack_from(
+                            ">III", cmap, off + 16 + i * 12)
+                        if fin - debut > 0x110000:
+                            continue
+                        for code in range(debut, fin + 1):
+                            if glyphe + (code - debut) != 0 \
+                                    and _meta_police_code_valide(code):
+                                codes.add(code)
+                elif fmt == 4:
+                    seg_x2 = struct.unpack_from(">H", cmap, off + 6)[0]
+                    seg = seg_x2 // 2
+                    fins = off + 14; debuts = fins + seg_x2 + 2
+                    deltas = debuts + seg_x2; ranges = deltas + seg_x2
+                    for i in range(seg):
+                        fin = struct.unpack_from(">H", cmap, fins + i * 2)[0]
+                        debut = struct.unpack_from(">H", cmap, debuts + i * 2)[0]
+                        delta = struct.unpack_from(">h", cmap, deltas + i * 2)[0]
+                        range_off = struct.unpack_from(">H", cmap, ranges + i * 2)[0]
+                        for code in range(debut, min(fin, 0xFFFE) + 1):
+                            if range_off == 0:
+                                glyphe = (code + delta) & 0xFFFF
+                            else:
+                                pos = ranges + i * 2 + range_off + (code - debut) * 2
+                                if pos + 2 > len(cmap):
+                                    continue
+                                glyphe = struct.unpack_from(">H", cmap, pos)[0]
+                                if glyphe:
+                                    glyphe = (glyphe + delta) & 0xFFFF
+                            if glyphe and _meta_police_code_valide(code):
+                                codes.add(code)
+                elif fmt == 6:
+                    premier, compte = struct.unpack_from(">HH", cmap, off + 6)
+                    for i in range(compte):
+                        glyphe = struct.unpack_from(
+                            ">H", cmap, off + 10 + i * 2)[0]
+                        if glyphe and _meta_police_code_valide(premier + i):
+                            codes.add(premier + i)
+            except (struct.error, IndexError):
+                pass
+            if len(codes) > avant and _prio <= 1:
+                break
+    except (struct.error, IndexError):
+        return codes
+    return codes
+
+def _meta_police_scan_font_data(payload):
+    codes = set()
+    for signature in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"ttcf"):
+        debut = 0
+        while True:
+            pos = payload.find(signature, debut)
+            if pos < 0:
+                break
+            trouves = _meta_police_cmap_codes(payload[pos:])
+            if len(trouves) > len(codes):
+                codes = trouves
+            debut = pos + 4
+            if len(codes) > 200:
+                return codes
+    return codes
+
+def _metadata_police_fichiers_voisins(chemin_data):
+    """data choisi + sharedassets/resources voisins (borné)."""
+    fichiers = [chemin_data]
+    dossier = os.path.dirname(os.path.abspath(chemin_data))
+    try:
+        noms = sorted(os.listdir(dossier))
+    except OSError:
+        noms = []
+    for nom in noms:
+        bas = nom.lower()
+        if bas == os.path.basename(chemin_data).lower():
+            continue
+        if (bas.startswith("sharedassets") and bas.endswith(".assets")) \
+                or bas in ("resources.assets", "globalgamemanagers.assets",
+                           "globalgamemanagers") \
+                or (bas.startswith("level") and "." not in bas):
+            chemin = os.path.join(dossier, nom)
+            try:
+                if os.path.isfile(chemin) \
+                        and os.path.getsize(chemin) <= 512 * 1024 * 1024:
+                    fichiers.append(chemin)
+            except OSError:
+                pass
+        if len(fichiers) >= 25:
+            break
+    return fichiers
+
+def _metadata_police_detecter(chemin_data):
+    """Lit data.unity3d/.assets (+ voisins) et retourne les codes.
+    Build joueur = arbre désactivé : TMP_FontAsset MonoBehaviour sans
+    arbre, donc m_CharacterTable par sa forme sérialisée, Font par
+    m_CharacterRects, police embarquée m_FontData par cmap TTF/OTF.
+    {codes, polices, dynamique, fallback, avertissements, diagnostic}"""
+    codes, polices, avertissements = set(), [], []
+    dynamique = fallback = False
+    diag = [f"Fichier choisi : {os.path.basename(chemin_data)}"]
+    fichiers = _metadata_police_fichiers_voisins(chemin_data)
+    diag.append(f"Fichiers scannés ({len(fichiers)}) : " + ", ".join(
+        os.path.basename(f) for f in fichiers))
+    for chemin in fichiers:
+        try:
+            with open(chemin, "rb") as f:
+                data = f.read()
+        except OSError as exc:
+            avertissements.append(f"{os.path.basename(chemin)} : {exc}")
+            diag.append(f"ERREUR lecture {os.path.basename(chemin)} : {exc}")
+            continue
+        serialized = []
+        if data[:8] == b"UnityFS\x00":
+            try:
+                bundle = _uabea_lire_bundle(data, lazy=True)
+            except Exception as exc:
+                avertissements.append(f"{os.path.basename(chemin)} : {exc}")
+                diag.append(f"ERREUR bundle {os.path.basename(chemin)} : {exc}")
+                continue
+            diag.append(
+                f"{os.path.basename(chemin)} : bundle UnityFS "
+                f"{bundle.get('engine') or '?'} · {len(bundle['noeuds'])} nœud(s)")
+            for index, noeud in enumerate(bundle["noeuds"][:500]):
+                if _uabea_est_ressource(noeud["nom"]):
+                    diag.append(f"  nœud {noeud['nom']} : ressource, ignoré")
+                    continue
+                try:
+                    serialized.append(_uabea_lire_serialized(
+                        _uabea_noeud_data(bundle, index), noeud["nom"],
+                        decoder=False))
+                except Exception as exc:
+                    diag.append(f"  nœud {noeud['nom']} : ERREUR {exc}")
+                    avertissements.append(f"{noeud['nom']} : {exc}")
+        else:
+            try:
+                serialized.append(_uabea_lire_serialized(
+                    data, os.path.basename(chemin), decoder=False))
+            except Exception as exc:
+                diag.append(f"{os.path.basename(chemin)} : ERREUR {exc}")
+                avertissements.append(f"{os.path.basename(chemin)} : {exc}")
+                continue
+        for sf in serialized:
+            objets = sf.get("objets") or []
+            types = sf.get("types") or []
+            compte_classes = {}
+            for objet in objets:
+                compte_classes[objet.get("class_id")] = \
+                    compte_classes.get(objet.get("class_id"), 0) + 1
+            diag.append(
+                f"  asset {objets[0].get('fichier') if objets else '?'} : "
+                f"Unity {sf.get('unity_version') or '?'} · arbre de types "
+                f"{'oui' if sf.get('enable_tree') else 'NON (build joueur)'}"
+                f" · {len(objets)} objets · Font(128)="
+                f"{compte_classes.get(128, 0)} MonoBehaviour(114)="
+                f"{compte_classes.get(114, 0)} MonoScript(115)="
+                f"{compte_classes.get(115, 0)} Texture2D(28)="
+                f"{compte_classes.get(28, 0)}")
+            for ext in sf.get("externals") or []:
+                diag.append(f"    external : {ext.get('chemin')}")
+            for objet in objets:
+                class_id = objet.get("class_id")
+                if class_id not in (114, 128):
+                    continue
+                payload = objet.get("payload") or b""
+                arbre = None
+                type_id = objet.get("type_id")
+                if isinstance(type_id, int) and 0 <= type_id < len(types):
+                    arbre = (types[type_id] or {}).get("arbre")
+                champs_arbre = _meta_police_arbre_champs(
+                    (arbre or {}).get("racine") or {})
+                infos, trouves, methodes = {}, set(), []
+                if arbre and arbre.get("racine") and (
+                        class_id == 128
+                        or champs_arbre & _METADATA_POLICE_CHAMPS):
+                    try:
+                        lecteur = _UabeaLecteur(
+                            payload, sf.get("endian") or "<")
+                        _meta_police_lire_noeud(
+                            arbre["racine"], lecteur, trouves, infos)
+                        if trouves:
+                            methodes.append("arbre de types")
+                    except Exception as exc:
+                        diag.append(
+                            f"    {objet.get('nom') or class_id} : "
+                            f"arbre illisible ({exc})")
+                if class_id == 114:
+                    tmp = _meta_police_scan_tmp_character_table(
+                        payload, sf.get("endian") or "<")
+                    if tmp:
+                        trouves |= tmp
+                        methodes.append("m_CharacterTable (forme TMP)")
+                if class_id == 128:
+                    rects = _meta_police_scan_font_character_rects(
+                        payload, sf.get("endian") or "<")
+                    if rects:
+                        trouves |= rects
+                        methodes.append("m_CharacterRects (forme Font)")
+                    cmap = _meta_police_scan_font_data(payload)
+                    if cmap:
+                        trouves |= cmap
+                        methodes.append("m_FontData cmap TTF/OTF")
+                        dynamique = True
+                if not trouves and not infos:
+                    continue
+                dynamique = dynamique or bool(infos.get("dynamique")) or (
+                    bool(infos.get("font_data")) and not trouves)
+                fallback = fallback or bool(infos.get("fallback"))
+                avant = len(codes)
+                codes |= trouves
+                nom = objet.get("nom") or (
+                    "Font" if class_id == 128 else "TMP Font")
+                polices.append(f"{nom} ({len(trouves)} glyphes)")
+                diag.append(
+                    f"    police {nom} [class {class_id}, "
+                    f"{len(payload)} octets] : {len(trouves)} glyphes "
+                    f"via {', '.join(methodes) or 'infos'} · "
+                    f"+{len(codes) - avant} nouveaux"
+                    + (" · dynamique" if infos.get("dynamique") else "")
+                    + (" · fallback" if infos.get("fallback") else ""))
+    if len(polices) > 1:
+        fallback = True
+    diag.append(f"TOTAL : {len(polices)} police(s), "
+                f"{len(codes)} caractères supportés, "
+                f"dynamique={dynamique}, fallback={fallback}")
+    if not polices:
+        avertissements.append(
+            "aucune police Font/TMP trouvée (essaie le data.unity3d "
+            "complet ou sharedassets/resources du jeu)")
+        diag.append("AUCUNE police trouvée : envoie ce diagnostic.")
+    if dynamique:
+        avertissements.append(
+            "police dynamique : des glyphes peuvent être générés en "
+            "jeu même s'ils sont rouges ici")
+    if fallback:
+        avertissements.append(
+            "plusieurs polices/fallback : un caractère rouge peut "
+            "venir d'une police de secours en jeu")
+    for avertissement in avertissements:
+        diag.append(f"AVERTISSEMENT : {avertissement}")
+    return {"codes": codes, "polices": polices,
+            "dynamique": dynamique, "fallback": fallback,
+            "avertissements": avertissements,
+            "diagnostic": "\n".join(diag)}
+
 # Fenêtres multiples façon Windows : chaque page peut s'ouvrir dans sa
 # propre fenêtre (processus séparé, comme une application Windows :
 # déplaçable, redimensionnable, minimisable, fermable par la barre de
@@ -32254,6 +33150,7 @@ FENETRES_PAGES = {
     "rdp": ("Bureau distant", "ColaNet · Bureau distant · fenêtre"),
     "localiser": ("Localiser", "ColaNet · Localiser · fenêtre"),
     "nettoyage": ("Nettoyage", "ColaNet · Nettoyage · fenêtre"),
+    "metadata": ("MetadataStringEditor", "ColaNet · MetadataStringEditor · fenêtre"),
     "capture": ("Capture", "ColaNet · Capture · fenêtre"),
     "bluetooth": ("Bluetooth", "ColaNet · Bluetooth · fenêtre"),
     "limiteur": ("Limiteur", "ColaNet · Limiteur · fenêtre"),
@@ -32846,8 +33743,9 @@ class App(ctk.CTk):
                      font=(FONT, 11, "bold"), padx=18, pady=11).pack()
             self._toast_frame = cadre
             debut = time.monotonic()
+            duree = max(120, self._duree_anim(420))
             def tick():
-                t = min(1.0, (time.monotonic() - debut) * 1000 / 420)
+                t = min(1.0, (time.monotonic() - debut) * 1000 / duree)
                 e = self._ease_out_back(t, 1.2)
                 try:
                     cadre.place(relx=1.0, rely=1.0, x=-24, y=round(-24 - 54 * (1 - e)), anchor="se")
@@ -32857,7 +33755,23 @@ class App(ctk.CTk):
                 if t < 1.0:
                     self.after(16, tick)
             tick()
-            self.after(3400, lambda: cadre.destroy() if cadre.winfo_exists() else None)
+            def fondre(debut_f=None):
+                if not cadre.winfo_exists():
+                    return
+                if debut_f is None:
+                    debut_f = time.monotonic()
+                t = min(1.0, (time.monotonic() - debut_f) * 1000 /
+                        max(100, self._duree_anim(260)))
+                try:
+                    cadre.place(relx=1.0, rely=1.0, x=-24,
+                                y=round(-24 + 18 * t), anchor="se")
+                except tk.TclError:
+                    return
+                if t < 1.0:
+                    self.after(16, fondre, debut_f)
+                else:
+                    cadre.destroy()
+            self.after(3200, fondre)
         except Exception:
             pass
 
@@ -33297,7 +34211,7 @@ class App(ctk.CTk):
         icones_nav = {
             "analyse": "▦", "appareils": "▣", "vulns": "△", "fiche": "▤",
             "facade": "◎", "plan": "⌘", "monde": "◉", "wifi": "◔",
-            "terminal": "▱", "vnc": "▭", "rdp": "🖥", "localiser": "📍", "nettoyage": "🧹", "reseau": "⌂", "json": "{}", "csv": "▥",
+            "terminal": "▱", "vnc": "▭", "rdp": "🖥", "localiser": "📍", "nettoyage": "🧹", "metadata": "🔤", "reseau": "⌂", "json": "{}", "csv": "▥",
             "capture": "◈", "bluetooth": "ᛒ", "limiteur": "🚦", "securite": "🛡", "reglages": "⚙", "historique": "◷", "site": "🌐", "uabea": "🧊",
         }
         groupes = (
@@ -33312,7 +34226,8 @@ class App(ctk.CTk):
              ("nettoyage", "Nettoyage"),
              ("capture", "Capture"), ("bluetooth", "Bluetooth"),
              ("limiteur", "Limiteur (NetLimiter)"),
-             ("site", "Scanner site web"), ("uabea", "UABEA Unity"))),
+             ("site", "Scanner site web"), ("uabea", "UABEA Unity"),
+             ("metadata", "MetadataStringEditor"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORT", (("json", "Exporter JSON"), ("csv", "Exporter CSV"))),
             ("PREFERENCES", (("reglages", "Apparence"),)),
@@ -33323,7 +34238,7 @@ class App(ctk.CTk):
             for cle, libelle in items:
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "capture", "bluetooth", "limiteur", "site", "uabea",
+                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "metadata", "capture", "bluetooth", "limiteur", "site", "uabea", "metadata",
                            "reglages",
                            "historique"):
                     commande = lambda k=cle: self._nav(k)
@@ -33351,7 +34266,7 @@ class App(ctk.CTk):
                 b.bind("<ButtonRelease-1>", lambda e, btn=b: self._bouton_presse(btn, 42, False), add="+")
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "capture", "bluetooth", "limiteur", "site", "uabea",
+                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "metadata", "capture", "bluetooth", "limiteur", "site", "uabea", "metadata",
                            "reglages",
                            "historique"):
                     self.nav_btns[cle] = b
@@ -33408,6 +34323,7 @@ class App(ctk.CTk):
         self.page_rdp = _page_scrollable()
         self.page_localiser = _page_scrollable()
         self.page_nettoyage = _page_scrollable()
+        self.page_metadata = _page_scrollable()
         self.page_capture = _page_scrollable()
         self.page_bluetooth = _page_scrollable()
         self.page_limiteur = _page_scrollable()
@@ -33457,6 +34373,7 @@ class App(ctk.CTk):
             "vnc": self._build_vnc, "rdp": self._build_rdp,
             "localiser": self._build_localiser,
             "nettoyage": self._build_nettoyage,
+            "metadata": self._build_metadata,
             "capture": self._build_capture,
             "bluetooth": self._build_bluetooth,
             "limiteur": self._build_limiteur,
@@ -51505,6 +52422,1403 @@ class App(ctk.CTk):
     # n'enregistre et ne journalise jamais le mot de passe : il est tapé
     # dans la fenêtre Windows, comme avec l'application officielle.
 
+
+    # ── MetadataStringEditor (MainForm/EditForm adaptés au thème) ──────
+
+    # ── MetadataStringEditor : petites animations légères ─────────────
+    def _metadata_anim_ms(self, base):
+        """Durée selon réglage Animations (Éco court, Ultra plus doux)."""
+        return max(60, self._duree_anim(base))
+
+    def _metadata_animer_bouton(self, bouton):
+        """Hover qui gonfle doucement, press qui s'écrase, retour ressort.
+        Padding ttk animé par petits pas (16 ms), aucun timer au repos."""
+        if getattr(bouton, "_meta_anim", False):
+            return bouton
+        bouton._meta_anim = True
+        etat = {"id": None, "pad": (11.0, 7.0)}
+        def aller(cible, duree=130):
+            if etat["id"]:
+                try: self.after_cancel(etat["id"])
+                except Exception: pass
+            depart = etat["pad"]; debut = time.monotonic()
+            def pas():
+                if not bouton.winfo_exists():
+                    return
+                t = min(1.0, (time.monotonic() - debut) * 1000 /
+                        self._metadata_anim_ms(duree))
+                e = self._ease_out_back(t, 1.1)
+                pad = (depart[0] + (cible[0] - depart[0]) * e,
+                       depart[1] + (cible[1] - depart[1]) * e)
+                etat["pad"] = pad
+                try:
+                    bouton.configure(padding=(round(pad[0]), round(pad[1])))
+                except tk.TclError:
+                    return
+                etat["id"] = self.after(16, pas) if t < 1.0 else None
+            pas()
+        def actif():
+            try: return str(bouton.cget("state")) != "disabled"
+            except Exception: return True
+        bouton.bind("<Enter>", lambda e: aller((14, 8)) if actif() else None,
+                    add="+")
+        bouton.bind("<Leave>", lambda e: aller((11, 7)), add="+")
+        bouton.bind("<ButtonPress-1>",
+                    lambda e: aller((9, 5), 70) if actif() else None, add="+")
+        bouton.bind("<ButtonRelease-1>",
+                    lambda e: aller((14, 8), 160) if actif() else None, add="+")
+        bouton.configure(cursor="hand2")
+        return bouton
+
+    def _metadata_flash_ligne(self, iid):
+        """Sélection : flash accent qui fond vers la sélection normale."""
+        if not iid or not hasattr(self, "meta_liste"):
+            return
+        if getattr(self, "_meta_flash_id", None):
+            try: self.after_cancel(self._meta_flash_id)
+            except Exception: pass
+        debut = time.monotonic()
+        def pas():
+            if not self.meta_liste.winfo_exists() or \
+                    not self.meta_liste.exists(str(iid)):
+                return
+            t = min(1.0, (time.monotonic() - debut) * 1000 /
+                    self._metadata_anim_ms(420))
+            fond = _melange_hex(ACCENT, ACCENT_DIM, self._ease_out_cubic(t))
+            self.meta_liste.tag_configure(
+                "meta_flash", background=fond,
+                foreground=texte_sur_couleur(fond))
+            tags = tuple(x for x in self.meta_liste.item(str(iid), "tags")
+                         if x != "meta_flash") + ("meta_flash",)
+            self.meta_liste.item(str(iid), tags=tags)
+            if t < 1.0:
+                self._meta_flash_id = self.after(24, pas)
+            else:
+                self._meta_flash_id = None
+                tags = tuple(x for x in self.meta_liste.item(str(iid), "tags")
+                             if x != "meta_flash")
+                self.meta_liste.item(str(iid), tags=tags)
+        pas()
+
+    def _metadata_animer_fenetre(self, fen, largeur=760, hauteur=560):
+        """EditForm : fondu + montée douce, centrée sur ColaNet."""
+        self._centrer_fenetre(fen, largeur, hauteur)
+        fen.update_idletasks()
+        x, y = fen.winfo_x(), fen.winfo_y()
+        try: fen.attributes("-alpha", 0.0)
+        except Exception: pass
+        debut = time.monotonic()
+        def pas():
+            if not fen.winfo_exists():
+                return
+            t = min(1.0, (time.monotonic() - debut) * 1000 /
+                    self._metadata_anim_ms(240))
+            e = self._ease_out_cubic(t)
+            try:
+                fen.attributes("-alpha", e)
+                fen.geometry(f"{largeur}x{hauteur}+{x}+{round(y + 22 * (1 - e))}")
+            except Exception:
+                return
+            if t < 1.0:
+                fen.after(16, pas)
+            else:
+                try: fen.attributes("-alpha", 1.0)
+                except Exception: pass
+        pas()
+
+    def _build_metadata(self):
+        self.meta_fichier = None
+        self.meta_dialogue_police = None
+        self.meta_file_ui = queue.Queue()
+        self.meta_attentes_ui = 0
+        self.meta_poll_ui_actif = False
+        self.meta_police_codes = None
+        self.meta_police_info = None
+        self.meta_statut = tk.StringVar(value="[Info] Log area")
+        cadre = ctk.CTkFrame(self.page_metadata, fg_color=PANEL,
+                             corner_radius=24, border_width=1,
+                             border_color=BORDER)
+        cadre.pack(fill="both", expand=True)
+        # Menu bar : Load / Save as / Close file / Save as text / CSV
+        menu = tk.Frame(cadre, bg=PANEL)
+        menu.pack(fill="x", padx=12, pady=(12, 4))
+        for texte, commande in (
+                ("Load", self._metadata_load),
+                ("Save as", self._metadata_save_as),
+                ("Close file", self._metadata_close),
+                ("Save as text file", lambda: self._metadata_export(False)),
+                ("Save as CSV file", lambda: self._metadata_export(True))):
+            self._metadata_animer_bouton(ttk.Button(
+                menu, text=texte, style="Petit.TButton",
+                command=commande)).pack(side="left", padx=(0, 6))
+        self.meta_historique = []   # [(index, avant, après)]
+        self.meta_refaire = []
+        self.meta_btn_annuler = ttk.Button(
+            menu, text="↩ Annuler", style="Petit.TButton",
+            command=self._metadata_annuler, state="disabled")
+        self.meta_btn_annuler.pack(side="left", padx=(12, 6))
+        self.meta_btn_refaire = ttk.Button(
+            menu, text="↪ Refaire", style="Petit.TButton",
+            command=self._metadata_refaire, state="disabled")
+        self.meta_btn_refaire.pack(side="left", padx=(0, 6))
+        self._metadata_animer_bouton(self.meta_btn_annuler)
+        self._metadata_animer_bouton(self.meta_btn_refaire)
+        self.meta_btn_police = ttk.Button(
+            menu, text="🎨 Police du jeu", style="Petit.TButton",
+            command=self._metadata_police_choisir)
+        self.meta_btn_police.pack(side="left", padx=(12, 6))
+        self._metadata_animer_bouton(self.meta_btn_police)
+        self.meta_btn_police_diag = ttk.Button(
+            menu, text="Diagnostic police", style="Petit.TButton",
+            command=self._metadata_police_diagnostic)
+        self.meta_btn_police_diag.pack(side="left", padx=(0, 6))
+        self._metadata_animer_bouton(self.meta_btn_police_diag)
+        self.meta_titre = tk.StringVar(value="global-metadata String Editor")
+        tk.Label(menu, textvariable=self.meta_titre, bg=PANEL, fg=MUTED,
+                 font=(FONT, 10)).pack(side="right")
+        # Search row
+        recherche = tk.Frame(cadre, bg=PANEL)
+        recherche.pack(fill="x", padx=12, pady=4)
+        self.meta_recherche = tk.StringVar()
+        entree = ttk.Entry(recherche, textvariable=self.meta_recherche,
+                           font=(FONT, 11))
+        entree.pack(side="left", fill="x", expand=True)
+        self.meta_entree_recherche = entree
+        self.meta_suggestions = []
+        self.meta_suggestion_index = -1
+        self.meta_suggestion_after = None
+        self.meta_suggestion_liste = tk.Listbox(
+            cadre, height=10, bg=PANEL, fg=FG, font=(FONT, 11),
+            selectbackground=ACCENT, selectforeground="#ffffff",
+            highlightthickness=1, highlightbackground=BORDER,
+            activestyle="none")
+        self.meta_suggestion_liste.bind(
+            "<ButtonRelease-1>", self._metadata_suggestion_clic)
+        self.meta_recherche.trace_add(
+            "write", lambda *_a: self._metadata_suggestions_planifier())
+        entree.bind("<Down>", self._metadata_suggestion_deplacer)
+        entree.bind("<Up>", self._metadata_suggestion_deplacer)
+        entree.bind("<Escape>", lambda e: (self._metadata_suggestions_fermer(), "break")[1])
+        entree.bind("<FocusOut>", lambda e: self.after(150, self._metadata_suggestions_fermer))
+        entree.bind("<Return>", self._metadata_recherche_entree)
+        self._metadata_animer_bouton(ttk.Button(
+            recherche, text="Search next", style="PetitAccent.TButton",
+            command=self._metadata_search_next)).pack(
+                side="left", padx=(8, 0))
+        # ListView : Original string / New string / Modified
+        zone = tk.Frame(cadre, bg=PANEL)
+        zone.pack(fill="both", expand=True, padx=12, pady=6)
+        self.meta_liste = ttk.Treeview(
+            zone, columns=("original", "new", "modified"),
+            show="headings", selectmode="browse")
+        self.meta_liste.heading("original", text="Original string")
+        self.meta_liste.heading("new", text="New string")
+        self.meta_liste.heading("modified", text="Modified")
+        self.meta_liste.column("original", width=520, stretch=True)
+        self.meta_liste.column("new", width=520, stretch=True)
+        self.meta_liste.column("modified", width=110, anchor="center",
+                               stretch=False)
+        defilement = ttk.Scrollbar(zone, orient="vertical",
+                                   command=self.meta_liste.yview)
+        self.meta_liste.configure(yscrollcommand=defilement.set)
+        self.meta_liste.pack(side="left", fill="both", expand=True)
+        defilement.pack(side="right", fill="y")
+        self.meta_liste.bind("<Double-Button-1>",
+                             lambda e: self._metadata_edit())
+        self.meta_liste.bind("<Button-3>", self._metadata_menu_contextuel)
+        self.meta_liste.bind(
+            "<<TreeviewSelect>>",
+            lambda e: self._metadata_flash_ligne(
+                (self.meta_liste.selection() or [None])[0]))
+        for sequence, commande in (
+                ("<Control-z>", self._metadata_annuler),
+                ("<Control-Z>", self._metadata_annuler),
+                ("<Control-y>", self._metadata_refaire),
+                ("<Control-Y>", self._metadata_refaire),
+                ("<Control-Shift-Z>", self._metadata_refaire)):
+            self.meta_liste.bind(sequence, lambda e, c=commande: (c(), "break")[1])
+            cadre.bind(sequence, lambda e, c=commande: (c(), "break")[1])
+        # Status strip : progress + log
+        bas = tk.Frame(cadre, bg=PANEL)
+        bas.pack(fill="x", padx=12, pady=(2, 12))
+        self.meta_police_statut = tk.StringVar(
+            value="Police du jeu : non chargée")
+        tk.Label(bas, textvariable=self.meta_police_statut, bg=PANEL,
+                 fg=MUTED, font=(FONT, 10)).pack(side="left", padx=(0, 10))
+        self.meta_progress = ttk.Progressbar(bas, mode="determinate",
+                                             length=220)
+        self.meta_progress.pack(side="left")
+        tk.Label(bas, textvariable=self.meta_statut, bg=PANEL, fg=MUTED,
+                 font=(FONT, 10), anchor="w").pack(
+                     side="left", fill="x", expand=True, padx=(10, 0))
+        self._metadata_animer_bouton(ttk.Button(
+            bas, text="⧉ Copier", style="Petit.TButton",
+                   command=lambda: (self.clipboard_clear(),
+                                    self.clipboard_append(
+                                        self.meta_statut.get())))).pack(
+                                            side="right")
+
+    def _metadata_maj_boutons_historique(self):
+        if hasattr(self, "meta_btn_annuler"):
+            self.meta_btn_annuler.configure(
+                state="normal" if self.meta_historique else "disabled")
+            self.meta_btn_refaire.configure(
+                state="normal" if self.meta_refaire else "disabled")
+
+    def _metadata_appliquer_string(self, i, brut):
+        meta = self.meta_fichier
+        meta["strings"][i] = brut
+        modifie = brut != meta["originaux"][i]
+        if self.meta_liste.exists(str(i)):
+            self.meta_liste.item(
+                str(i), values=(
+                    meta["originaux"][i].decode("utf-8", "replace"),
+                    brut.decode("utf-8", "replace") if modifie else "",
+                    "*" if modifie else ""))
+            self.meta_liste.selection_set(str(i))
+            self.meta_liste.see(str(i))
+
+    def _metadata_annuler(self):
+        if not self.meta_fichier or not self.meta_historique:
+            return
+        i, avant, apres = self.meta_historique.pop()
+        self.meta_refaire.append((i, avant, apres))
+        self._metadata_appliquer_string(i, avant)
+        self._metadata_maj_boutons_historique()
+        self._metadata_log("Info", "Modification annulée (Ctrl+Z)")
+
+    def _metadata_refaire(self):
+        if not self.meta_fichier or not self.meta_refaire:
+            return
+        i, avant, apres = self.meta_refaire.pop()
+        self.meta_historique.append((i, avant, apres))
+        self._metadata_appliquer_string(i, apres)
+        self._metadata_maj_boutons_historique()
+        self._metadata_log("Info", "Modification refaite (Ctrl+Y)")
+
+    def _metadata_log(self, niveau, message):
+        self.meta_statut.set(f"[{niveau}] {message}")
+
+    def _metadata_erreur(self, exc):
+        detail = "".join(traceback.format_exception(
+            type(exc), exc, exc.__traceback__))
+        self._metadata_log("Error", str(exc))
+        fen = ctk.CTkToplevel(self)
+        fen.title("MetadataStringEditor — erreur")
+        fen.geometry("720x420")
+        fen.transient(self)
+        zone = tk.Text(fen, wrap="word", bg=PANEL, fg=FG,
+                       font=("Consolas", 10))
+        zone.insert("1.0", detail)
+        zone.configure(state="disabled")
+        zone.pack(fill="both", expand=True, padx=12, pady=12)
+        ttk.Button(fen, text="⧉ Copier l'erreur",
+                   style="PetitAccent.TButton",
+                   command=lambda: (self.clipboard_clear(),
+                                    self.clipboard_append(detail))).pack(
+                                        pady=(0, 12))
+
+    def _metadata_en_fond(self, travail, succes, erreur):
+        """Travail de fond Metadata sans jamais appeler Tk hors thread UI.
+
+        L'ancien self.after() depuis le thread de lecture pouvait ne pas
+        revenir (dialogue data.unity3d jamais affiché) : le résultat passe
+        par une file relevée dans le thread principal, comme le reste de
+        ColaNet."""
+        if not hasattr(self, "meta_file_ui"):
+            self.meta_file_ui = queue.Queue()
+            self.meta_attentes_ui = 0
+            self.meta_poll_ui_actif = False
+        self.meta_attentes_ui += 1
+        if not self.meta_poll_ui_actif:
+            self.meta_poll_ui_actif = True
+            self.after(40, self._metadata_poll_ui)
+        def lancer():
+            try:
+                resultat = travail()
+            except Exception as exc:
+                self.meta_file_ui.put((erreur, exc))
+            else:
+                self.meta_file_ui.put((succes, resultat))
+        threading.Thread(target=lancer, daemon=True).start()
+
+    def _metadata_poll_ui(self):
+        try:
+            while True:
+                fonction, valeur = self.meta_file_ui.get_nowait()
+                self.meta_attentes_ui = max(0, self.meta_attentes_ui - 1)
+                fonction(valeur)
+        except queue.Empty:
+            pass
+        if self.meta_attentes_ui > 0:
+            self.after(40, self._metadata_poll_ui)
+        else:
+            self.meta_poll_ui_actif = False
+
+    def _metadata_load(self):
+        chemin = filedialog.askopenfilename(
+            title="Load global-metadata.dat",
+            filetypes=[("global-metadata.dat", "*.dat"),
+                       ("Tous les fichiers", "*.*")],
+            parent=self)
+        if not chemin:
+            return
+        self._metadata_log("Info", "Read header")
+        # La proposition data.unity3d part seulement après une lecture
+        # réussie, dans un dialogue ColaNet modal au premier plan.
+        # L'ancien messagebox natif, lancé avant la lecture, pouvait
+        # rester derrière la fenêtre principale sous Windows.
+        self._metadata_en_fond(
+            lambda: _metadata_lire(chemin),
+            self._metadata_charge, self._metadata_erreur)
+
+    def _metadata_pastille(self, parent, couleur, fond=None):
+        """Pastille couleur dessinée (pas emoji : Windows les rend gris)."""
+        toile = tk.Canvas(parent, width=16, height=16,
+                          bg=fond or PANEL, highlightthickness=0, bd=0)
+        toile.create_oval(2, 2, 14, 14, fill=couleur, outline=couleur)
+        return toile
+
+    def _metadata_legende_police(self, parent, fond=None):
+        ligne = tk.Frame(parent, bg=fond or PANEL)
+        self._metadata_pastille(ligne, "#22c55e", fond).pack(side="left")
+        tk.Label(ligne, text=" vert = supporté   ", bg=fond or PANEL,
+                 fg=FG, font=(FONT, 11)).pack(side="left")
+        self._metadata_pastille(ligne, "#ef4444", fond).pack(side="left")
+        tk.Label(ligne, text=" rouge = absent", bg=fond or PANEL,
+                 fg=FG, font=(FONT, 11)).pack(side="left")
+        return ligne
+
+    def _metadata_police_diagnostic(self):
+        info = getattr(self, "meta_police_info", None) or {}
+        texte = info.get("diagnostic") or (
+            "Aucune police lue pour l'instant.\n"
+            "Charge le data.unity3d avec le bouton Police du jeu, "
+            "puis rouvre ce diagnostic.")
+        fen = ctk.CTkToplevel(self)
+        fen.title("Diagnostic police du jeu")
+        fen.geometry("760x520")
+        fen.transient(self)
+        zone = tk.Text(fen, wrap="word", bg=PANEL, fg=FG,
+                       font=("Consolas", 10))
+        zone.insert("1.0", texte)
+        zone.configure(state="disabled")
+        zone.pack(fill="both", expand=True, padx=12, pady=12)
+        ttk.Button(
+            fen, text="⧉ Copier le diagnostic",
+            style="PetitAccent.TButton",
+            command=lambda: (self.clipboard_clear(),
+                             self.clipboard_append(texte))).pack(
+                                 pady=(0, 12))
+        fen.lift(); fen.focus_force()
+        return fen
+
+    def _metadata_police_proposer(self, chemin_metadata):
+        """Après chaque Load réussi : demander visiblement le data.unity3d.
+
+        Dialogue maison (pas messagebox natif) : transient + grab + lift +
+        topmost temporaire, donc impossible à rater derrière ColaNet.
+        Si un data.unity3d est trouvé près du metadata, proposer celui-là
+        ou en choisir un autre ; sinon Oui ouvre directement le sélecteur.
+        """
+        ancien = getattr(self, "meta_dialogue_police", None)
+        if ancien is not None:
+            try:
+                if ancien.winfo_exists():
+                    ancien.destroy()
+            except Exception:
+                pass
+        auto = _metadata_police_chercher_data(chemin_metadata)
+        fen = ctk.CTkToplevel(self)
+        self.meta_dialogue_police = fen
+        fen.title("Police du jeu — data.unity3d")
+        fen.configure(fg_color=PANEL)
+        fen.resizable(False, False)
+        fen.transient(self)
+        cadre = ctk.CTkFrame(fen, fg_color=PANEL, corner_radius=18,
+                             border_width=1, border_color=BORDER)
+        cadre.pack(fill="both", expand=True, padx=14, pady=14)
+        tk.Label(cadre, text="🎨 Police du jeu", bg=PANEL, fg=FG,
+                 font=(FONT, 17, "bold"), anchor="w").pack(
+                     fill="x", padx=18, pady=(16, 6))
+        if auto:
+            texte = (
+                "Metadata chargé ✅\n\n"
+                f"ColaNet a trouvé « {os.path.basename(auto)} » près "
+                "du metadata.\nL'utiliser pour détecter les caractères "
+                "supportés par la police du jeu ?")
+        else:
+            texte = (
+                "Metadata chargé ✅\n\n"
+                "Veux-tu choisir le data.unity3d du jeu pour détecter "
+                "les caractères supportés par sa police ?")
+        tk.Label(cadre, text=texte, bg=PANEL, fg=FG, font=(FONT, 12),
+                 justify="left", anchor="w", wraplength=520).pack(
+                     fill="x", padx=18, pady=(0, 14))
+        self._metadata_legende_police(cadre).pack(
+            fill="x", padx=18, pady=(0, 14))
+        boutons = tk.Frame(cadre, bg=PANEL)
+        boutons.pack(fill="x", padx=18, pady=(0, 16))
+
+        def fermer():
+            try:
+                fen.grab_release()
+            except Exception:
+                pass
+            if getattr(self, "meta_dialogue_police", None) is fen:
+                self.meta_dialogue_police = None
+            try:
+                fen.destroy()
+            except Exception:
+                pass
+
+        def choisir_autre():
+            fermer()
+            self.update_idletasks()
+            chemin = filedialog.askopenfilename(
+                title="data.unity3d du jeu",
+                initialdir=os.path.dirname(
+                    os.path.abspath(chemin_metadata)),
+                filetypes=[("Unity data", "*.unity3d *.assets"),
+                           ("Tous les fichiers", "*.*")],
+                parent=self)
+            if chemin:
+                self._metadata_police_lancer(chemin)
+            else:
+                self._metadata_log(
+                    "Info", "Police du jeu non chargée "
+                            "(bouton 🎨 Police du jeu pour réessayer)")
+
+        def utiliser_auto():
+            fermer()
+            self._metadata_police_lancer(auto)
+
+        def refuser():
+            fermer()
+            self._metadata_log(
+                "Info", "Police du jeu non chargée "
+                        "(bouton 🎨 Police du jeu pour la charger)")
+
+        if auto:
+            principal = ttk.Button(
+                boutons, text="Oui, utiliser celui trouvé",
+                style="PetitAccent.TButton", command=utiliser_auto)
+            principal.pack(side="left", padx=(0, 8))
+            ttk.Button(boutons, text="Choisir un autre fichier…",
+                       style="Petit.TButton",
+                       command=choisir_autre).pack(side="left", padx=(0, 8))
+        else:
+            principal = ttk.Button(
+                boutons, text="Oui, choisir data.unity3d…",
+                style="PetitAccent.TButton", command=choisir_autre)
+            principal.pack(side="left", padx=(0, 8))
+        ttk.Button(boutons, text="Non", style="Petit.TButton",
+                   command=refuser).pack(side="left")
+        fen.protocol("WM_DELETE_WINDOW", refuser)
+        fen.bind("<Escape>", lambda _e: refuser())
+        self._centrer_fenetre(fen, 600, 330)
+        fen.update_idletasks()
+        try:
+            fen.attributes("-topmost", True)
+        except Exception:
+            pass
+        fen.lift()
+        fen.focus_force()
+        principal.focus_set()
+        try:
+            fen.grab_set()
+        except Exception:
+            pass
+        # Topmost seulement le temps d'arriver au premier plan : ensuite
+        # le grab modal suffit et ColaNet reste utilisable normalement.
+        fen.after(600, lambda: fen.winfo_exists() and
+                  fen.attributes("-topmost", False))
+        fen.after(80, fen.lift)
+        return fen
+
+    def _metadata_police_choisir(self):
+        initial = ""
+        if getattr(self, "meta_fichier", None):
+            initial = os.path.dirname(os.path.abspath(
+                self.meta_fichier["chemin"]))
+        chemin = filedialog.askopenfilename(
+            title="data.unity3d du jeu",
+            initialdir=initial or None,
+            filetypes=[("Unity data", "*.unity3d *.assets"),
+                       ("Tous les fichiers", "*.*")],
+            parent=self)
+        if chemin:
+            self._metadata_police_lancer(chemin)
+
+    def _metadata_police_lancer(self, chemin_data):
+        self.meta_police_statut.set("Police du jeu : lecture…")
+        self._metadata_log("Info", "Lecture des polices du jeu…")
+        def erreur(exc):
+            self.meta_police_statut.set("Police du jeu : erreur de lecture")
+            self.meta_police_info = {"diagnostic":
+                f"Fichier choisi : {os.path.basename(chemin_data)}\n"
+                f"ERREUR : {exc}"}
+            self._metadata_erreur(exc)
+        self._metadata_en_fond(
+            lambda: _metadata_police_detecter(chemin_data),
+            self._metadata_police_appliquer, erreur)
+
+    def _metadata_police_appliquer(self, resultat):
+        self.meta_police_codes = resultat["codes"]
+        self.meta_police_info = resultat
+        noms = ", ".join(resultat["polices"][:3]) or "aucune police"
+        texte = (f"Police du jeu : {noms} · "
+                 f"{len(resultat['codes'])} caractères supportés")
+        if resultat["dynamique"]:
+            texte += " · dynamique"
+        if resultat["fallback"]:
+            texte += " · fallback"
+        self.meta_police_statut.set(texte)
+        self._metadata_log("Info", texte + (
+            " · " + " · ".join(resultat["avertissements"])
+            if resultat["avertissements"] else ""))
+
+    def _metadata_charge(self, meta):
+        self.meta_historique = []
+        self.meta_refaire = []
+        self._metadata_maj_boutons_historique()
+        self.meta_fichier = meta
+        self.meta_titre.set(meta["chemin"])
+        self.meta_liste.delete(*self.meta_liste.get_children())
+        total = len(meta["strings"])
+        self.meta_progress.configure(maximum=max(1, total), value=0)
+        def remplir(debut=0):
+            if self.meta_fichier is not meta:
+                return
+            fin = min(total, debut + 2000)
+            for i in range(debut, fin):
+                texte = meta["originaux"][i].decode("utf-8", "replace")
+                self.meta_liste.insert("", "end", iid=str(i),
+                                       values=(texte, "", ""))
+            self.meta_progress.configure(value=fin)
+            if fin < total:
+                self.after(1, remplir, fin)
+            else:
+                self._metadata_log(
+                    "Info", f"Loading complete · {total} strings · "
+                            f"metadata v{meta['version']}")
+        remplir()
+        # À chaque Load réussi, proposer le data.unity3d dans un dialogue
+        # visible au premier plan (léger délai pour laisser la page se
+        # peindre avant l'ouverture modale).
+        self.after(60, self._metadata_police_proposer, meta["chemin"])
+
+    def _metadata_close(self):
+        self.meta_historique = []
+        self.meta_refaire = []
+        self._metadata_maj_boutons_historique()
+        self.meta_fichier = None
+        self.meta_police_codes = None
+        self.meta_police_info = None
+        self.meta_police_statut.set("Police du jeu : non chargée")
+        self.meta_liste.delete(*self.meta_liste.get_children())
+        self.meta_titre.set("global-metadata String Editor")
+        self.meta_progress.configure(value=0)
+        self._metadata_log("Info", "Log area")
+
+    def _metadata_suggestions_planifier(self):
+        if self.meta_suggestion_after:
+            try: self.after_cancel(self.meta_suggestion_after)
+            except Exception: pass
+        self.meta_suggestion_after = self.after(
+            180, self._metadata_suggestions_afficher)
+
+    def _metadata_suggestions_fermer(self):
+        if getattr(self, "_meta_sugg_anim_id", None):
+            try: self.after_cancel(self._meta_sugg_anim_id)
+            except Exception: pass
+            self._meta_sugg_anim_id = None
+        if hasattr(self, "meta_suggestion_liste"):
+            self.meta_suggestion_liste.place_forget()
+        self.meta_suggestion_index = -1
+
+    def _metadata_suggestions_afficher(self):
+        self.meta_suggestion_after = None
+        mot = self.meta_recherche.get().strip()
+        if not mot or not self.meta_fichier:
+            self._metadata_suggestions_fermer(); return
+        bas = mot.lower(); trouvees = []
+        for i, brut in enumerate(self.meta_fichier["originaux"]):
+            texte = brut.decode("utf-8", "replace")
+            nouveau = self.meta_fichier["strings"][i].decode("utf-8", "replace")
+            if bas in texte.lower() or bas in nouveau.lower():
+                trouvees.append((i, texte))
+                if len(trouvees) >= 10: break
+        self.meta_suggestions = trouvees
+        liste = self.meta_suggestion_liste
+        liste.delete(0, "end")
+        if not trouvees:
+            self._metadata_suggestions_fermer(); return
+        for _i, texte in trouvees:
+            liste.insert("end", texte.replace("\n", " ")[:140])
+        self.meta_suggestion_index = -1
+        entree = self.meta_entree_recherche
+        entree.update_idletasks()
+        largeur = max(320, entree.winfo_width())
+        hauteur = min(10, len(trouvees)) * 26 + 4
+        y_final = entree.winfo_height() + 2
+        if getattr(self, "_meta_sugg_anim_id", None):
+            try: self.after_cancel(self._meta_sugg_anim_id)
+            except Exception: pass
+        debut = time.monotonic()
+        def glisser():
+            if not liste.winfo_exists():
+                return
+            t = min(1.0, (time.monotonic() - debut) * 1000 /
+                    self._metadata_anim_ms(190))
+            e = self._ease_out_cubic(t)
+            liste.configure(
+                bg=_melange_hex(PANEL, PANEL2, e),
+                fg=_melange_hex(MUTED, FG, e))
+            liste.place(in_=entree, x=0,
+                        y=round(y_final - 12 * (1 - e)),
+                        width=largeur,
+                        height=max(8, round(hauteur * (0.35 + 0.65 * e))))
+            liste.lift()
+            self._meta_sugg_anim_id = \
+                self.after(16, glisser) if t < 1.0 else None
+        glisser()
+
+    def _metadata_suggestion_deplacer(self, evenement):
+        if not self.meta_suggestions:
+            return None
+        pas = 1 if evenement.keysym == "Down" else -1
+        self.meta_suggestion_index = max(
+            0, min(len(self.meta_suggestions) - 1,
+                   self.meta_suggestion_index + pas))
+        liste = self.meta_suggestion_liste
+        liste.selection_clear(0, "end")
+        liste.selection_set(self.meta_suggestion_index)
+        liste.see(self.meta_suggestion_index)
+        return "break"
+
+    def _metadata_suggestion_choisir(self, rang):
+        if rang < 0 or rang >= len(self.meta_suggestions):
+            return
+        i, texte = self.meta_suggestions[rang]
+        self._metadata_suggestions_fermer()
+        if self.meta_liste.exists(str(i)):
+            self.meta_liste.selection_set(str(i))
+            self.meta_liste.focus(str(i))
+            self.meta_liste.see(str(i))
+            self._metadata_log("Info", f"Suggestion sélectionnée : {texte[:80]}")
+
+    def _metadata_suggestion_clic(self, evenement):
+        rang = self.meta_suggestion_liste.nearest(evenement.y)
+        self._metadata_suggestion_choisir(rang)
+        self.meta_entree_recherche.focus_set()
+
+    def _metadata_recherche_entree(self, _evenement=None):
+        if self.meta_suggestion_index >= 0:
+            self._metadata_suggestion_choisir(self.meta_suggestion_index)
+        else:
+            self._metadata_suggestions_fermer()
+            self._metadata_search_next()
+        return "break"
+
+    def _metadata_search_next(self):
+        mot = self.meta_recherche.get()
+        if not mot or not self.meta_fichier:
+            return
+        enfants = self.meta_liste.get_children()
+        if not enfants:
+            return
+        selection = self.meta_liste.selection()
+        depart = enfants.index(selection[0]) if selection else -1
+        mot_bas = mot.lower()
+        for pas in range(1, len(enfants) + 1):
+            iid = enfants[(depart + pas) % len(enfants)]
+            valeurs = self.meta_liste.item(iid, "values")
+            if mot_bas in str(valeurs[0]).lower() or \
+                    mot_bas in str(valeurs[1]).lower():
+                self.meta_liste.selection_set(iid)
+                self.meta_liste.focus(iid)
+                self.meta_liste.see(iid)
+                return
+        self._metadata_log("Info", "Search string not found")
+
+    def _metadata_menu_contextuel(self, evenement):
+        iid = self.meta_liste.identify_row(evenement.y)
+        if not iid:
+            return
+        self.meta_liste.selection_set(iid)
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(label="Edit", command=self._metadata_edit)
+        menu.tk_popup(evenement.x_root, evenement.y_root)
+
+    def _metadata_edit(self):
+        """EditForm : textbox + Restore / Discard / Save + Couleur Unity."""
+        if not self.meta_fichier:
+            return
+        selection = self.meta_liste.selection()
+        if not selection:
+            return
+        i = int(selection[0])
+        meta = self.meta_fichier
+        fen = ctk.CTkToplevel(self)
+        fen.title("Edit Form")
+        fen.transient(self)
+        self._metadata_animer_fenetre(fen, 960, 600)
+        fen.grab_set()
+        barre = tk.Frame(fen, bg=BG)
+        barre.pack(fill="x", padx=13, pady=(13, 0))
+        zone = tk.Text(fen, wrap="word", bg=PANEL, fg=FG,
+                       font=(FONT, 12), height=10)
+        zone.insert("1.0", meta["strings"][i].decode("utf-8", "replace"))
+        zone.pack(fill="both", expand=True, padx=13, pady=(8, 6))
+        tk.Label(fen, text="Aperçu Unity", bg=BG, fg=MUTED,
+                 font=(FONT, 10, "bold")).pack(anchor="w", padx=13)
+        apercu = tk.Text(fen, wrap="word", bg="#000000", fg=FG,
+                         font=(FONT, 14), height=4)
+        apercu.pack(fill="x", padx=13, pady=(2, 8))
+        # Historique local EditForm : Ctrl+Z / Ctrl+Y (texte, couleur,
+        # gras, emoji, taille). Snapshots, frappe regroupée par debounce.
+        _hist = [zone.get("1.0", "end-1c")]
+        _hist_i = [0]
+        _hist_after = [None]
+        _boutons_hist = []
+        def _hist_maj_boutons():
+            if len(_boutons_hist) == 2:
+                _boutons_hist[0].configure(
+                    state="normal" if _hist_i[0] > 0 else "disabled")
+                _boutons_hist[1].configure(
+                    state="normal" if _hist_i[0] < len(_hist) - 1
+                    else "disabled")
+        def _hist_enregistrer(_e=None):
+            if _hist_after[0]:
+                try: fen.after_cancel(_hist_after[0])
+                except Exception: pass
+                _hist_after[0] = None
+            texte = zone.get("1.0", "end-1c")
+            if texte != _hist[_hist_i[0]]:
+                del _hist[_hist_i[0] + 1:]
+                _hist.append(texte)
+                if len(_hist) > 100:
+                    _hist.pop(0)
+                _hist_i[0] = len(_hist) - 1
+            _hist_maj_boutons()
+        def _hist_planifier(_e=None):
+            if _hist_after[0]:
+                try: fen.after_cancel(_hist_after[0])
+                except Exception: pass
+            _hist_after[0] = fen.after(450, _hist_enregistrer)
+        def _hist_restaurer():
+            curseur = zone.index("insert")
+            zone.delete("1.0", "end")
+            zone.insert("1.0", _hist[_hist_i[0]])
+            try: zone.mark_set("insert", curseur)
+            except Exception: pass
+            maj_apercu(); _hist_maj_boutons(); zone.focus_set()
+            _sync = getattr(fen, "_meta_taille_sync", None)
+            if _sync:
+                _sync()
+        def _hist_annuler(_e=None):
+            _fin = getattr(fen, "_meta_taille_finaliser_geste", None)
+            if _fin:
+                _fin()
+            _hist_enregistrer()
+            if _hist_i[0] > 0:
+                _hist_i[0] -= 1; _hist_restaurer()
+            return "break"
+        def _hist_refaire(_e=None):
+            _fin = getattr(fen, "_meta_taille_finaliser_geste", None)
+            if _fin:
+                _fin()
+            _hist_enregistrer()
+            if _hist_i[0] < len(_hist) - 1:
+                _hist_i[0] += 1; _hist_restaurer()
+            return "break"
+        def maj_apercu(_e=None):
+            texte = zone.get("1.0", "end-1c")
+            apercu.configure(state="normal")
+            apercu.delete("1.0", "end")
+            for n, (morceau, st) in enumerate(
+                    _metadata_style_segments(texte)):
+                tag = f"c{n}"
+                style = []
+                if st.get("b"): style.append("bold")
+                if st.get("i"): style.append("italic")
+                apercu.tag_configure(
+                    tag, foreground=st.get("color") or FG,
+                    font=(FONT, st.get("size", 14), " ".join(style)),
+                    underline=bool(st.get("u")),
+                    overstrike=bool(st.get("s")))
+                apercu.insert("end", morceau, tag)
+            apercu.configure(state="disabled")
+        def appliquer_couleur(couleur):
+            try:
+                debut = zone.index("sel.first")
+                fin = zone.index("sel.last")
+            except tk.TclError:
+                debut = fin = zone.index("insert")
+            texte = zone.get("1.0", "end-1c")
+            d = len(zone.get("1.0", debut))
+            f = len(zone.get("1.0", fin))
+            try:
+                nouveau = _metadata_couleur_appliquer(texte, d, f, couleur)
+            except _MetadataErreur as exc:
+                messagebox.showerror("Couleur Unity", str(exc), parent=fen)
+                return
+            zone.delete("1.0", "end")
+            zone.insert("1.0", nouveau)
+            maj_apercu(); _hist_enregistrer()
+            zone.focus_set()
+        def couleur_perso():
+            _rgb, hexa = colorchooser.askcolor(
+                title="Couleur Unity personnalisée", parent=fen)
+            if hexa:
+                appliquer_couleur(hexa)
+            else:
+                saisie = simpledialog.askstring(
+                    "Couleur Unity", "Hex Unity (#RRGGBB) :",
+                    parent=fen)
+                if saisie:
+                    appliquer_couleur(saisie.strip())
+        def retirer_couleurs():
+            texte = _metadata_couleur_retirer(zone.get("1.0", "end-1c"))
+            zone.delete("1.0", "end")
+            zone.insert("1.0", texte)
+            maj_apercu(); _hist_enregistrer()
+        menu_couleur = tk.Menu(fen, tearoff=0)
+        for nom, hexa in _METADATA_COULEURS_UNITY:
+            menu_couleur.add_command(
+                label=f"● {nom}  <color={nom}>",
+                foreground=hexa if nom not in ("white", "yellow") else "#333333",
+                command=lambda n=nom: appliquer_couleur(n))
+        menu_couleur.add_separator()
+        menu_couleur.add_command(label="🎨 Hex personnalisé…",
+                                 command=couleur_perso)
+        menu_couleur.add_command(label="✕ Retirer les balises couleur",
+                                 command=retirer_couleurs)
+        bouton_couleur = ttk.Button(barre, text="🎨 Couleur Unity ▾",
+                                    style="PetitAccent.TButton")
+        bouton_couleur.configure(
+            command=lambda: menu_couleur.tk_popup(
+                bouton_couleur.winfo_rootx(),
+                bouton_couleur.winfo_rooty() + bouton_couleur.winfo_height()))
+        self._metadata_animer_bouton(bouton_couleur).pack(side="left")
+        def appliquer_format(balise):
+            try:
+                debut = zone.index("sel.first"); fin = zone.index("sel.last")
+            except tk.TclError:
+                debut = fin = zone.index("insert")
+            texte = zone.get("1.0", "end-1c")
+            nouveau = _metadata_format_appliquer(
+                texte, len(zone.get("1.0", debut)),
+                len(zone.get("1.0", fin)), balise)
+            zone.delete("1.0", "end"); zone.insert("1.0", nouveau)
+            maj_apercu(); _hist_enregistrer(); zone.focus_set()
+        for texte_btn, balise in (("B","b"),("I","i"),("U","u"),("S","s")):
+            self._metadata_animer_bouton(ttk.Button(
+                barre, text=texte_btn, style="Petit.TButton", width=3,
+                command=lambda b=balise: appliquer_format(b))).pack(
+                    side="left", padx=(6, 0))
+        # Taille Unity : barre genre volume + numéro à côté.
+        # Double-clic sur le numéro = écrire la taille voulue, Entrée valide.
+        _m_taille = re.search(r"<size=([0-9]+)>",
+                              zone.get("1.0", "end-1c"), re.I)
+        _taille_defaut = (max(8, min(120, int(_m_taille.group(1))))
+                          if _m_taille else 24)
+        taille_var = tk.IntVar(value=_taille_defaut)
+        cadre_taille = tk.Frame(barre, bg=BG)
+        cadre_taille.pack(side="left", padx=(10, 0))
+        tk.Label(cadre_taille, text="Taille", bg=BG, fg=MUTED,
+                 font=(FONT, 10, "bold")).pack(side="left")
+        _taille_base = [None]     # (texte, debut, fin) au début du geste
+        _taille_drag = [False]
+        _taille_prog = [False]    # set() programmatique : ne pas appliquer
+        _taille_finaliser = [None]
+        def _taille_capture():
+            try:
+                debut = zone.index("sel.first"); fin = zone.index("sel.last")
+            except tk.TclError:
+                debut = fin = zone.index("insert")
+            texte = zone.get("1.0", "end-1c")
+            return (texte, len(zone.get("1.0", debut)),
+                    len(zone.get("1.0", fin)))
+        def appliquer_taille(taille, base=None, enregistrer=True):
+            taille = max(1, min(300, int(taille)))
+            texte, debut, fin = base if base else _taille_capture()
+            nouveau = _metadata_taille_appliquer(texte, debut, fin, taille)
+            zone.delete("1.0", "end"); zone.insert("1.0", nouveau)
+            d = debut if debut != fin else 0
+            f = d + (len(nouveau) - (len(texte) - (fin - debut)
+                                     if debut != fin else 0))
+            try:
+                zone.tag_remove("sel", "1.0", "end")
+                zone.tag_add("sel", f"1.0+{d}c", f"1.0+{f}c")
+                zone.mark_set("insert", f"1.0+{f}c")
+            except tk.TclError:
+                pass
+            maj_apercu()
+            if enregistrer:
+                _hist_enregistrer()
+        def _taille_sync():
+            # Après Ctrl+Z/Y : resynchroniser slider + numéro avec le
+            # texte restauré, y compris quand <size> a disparu
+            # (retour à la taille par défaut de l'ouverture).
+            m = re.search(r"<size=([0-9]+)>",
+                          zone.get("1.0", "end-1c"), re.I)
+            n = int(m.group(1)) if m else _taille_defaut
+            _taille_prog[0] = True
+            try:
+                taille_var.set(max(8, min(120, n)))
+            finally:
+                _taille_prog[0] = False
+            numero_taille.configure(text=str(n))
+        def _taille_slider_change(valeur):
+            if _taille_prog[0]:
+                return
+            n = int(float(valeur))
+            numero_taille.configure(text=str(n))
+            if _taille_base[0] is None:
+                _taille_base[0] = _taille_capture()
+            appliquer_taille(n, base=_taille_base[0], enregistrer=False)
+            if not _taille_drag[0]:
+                # Flèches clavier : finaliser après une pause.
+                if _taille_finaliser[0]:
+                    try: fen.after_cancel(_taille_finaliser[0])
+                    except Exception: pass
+                def _fin():
+                    _taille_finaliser[0] = None
+                    _taille_base[0] = None
+                    _hist_enregistrer()
+                _taille_finaliser[0] = fen.after(500, _fin)
+        slider_taille = tk.Scale(
+            cadre_taille, from_=8, to=120, orient="horizontal",
+            variable=taille_var, command=_taille_slider_change,
+            length=120, width=14, showvalue=False, bg=BORDER, fg=FG,
+            troughcolor=PANEL, activebackground=ACCENT,
+            highlightthickness=0, bd=0, sliderrelief="flat",
+            cursor="hand2")
+        slider_taille.pack(side="left", padx=(6, 4))
+        def _taille_debut_geste(_e=None):
+            _taille_drag[0] = True
+            _taille_base[0] = _taille_capture()
+        def _taille_fin_geste(_e=None):
+            _taille_drag[0] = False
+            _taille_base[0] = None
+            _hist_enregistrer()
+        slider_taille.bind("<ButtonPress-1>", _taille_debut_geste)
+        slider_taille.bind("<ButtonRelease-1>", _taille_fin_geste)
+        def _taille_finaliser_geste():
+            # Geste slider/clavier pas encore finalisé (relâchement hors
+            # du slider, pause clavier) : l'enregistrer avant Ctrl+Z/Y
+            # pour que l'annulation porte sur ce geste.
+            if _taille_finaliser[0]:
+                try: fen.after_cancel(_taille_finaliser[0])
+                except Exception: pass
+                _taille_finaliser[0] = None
+            if _taille_drag[0] or _taille_base[0] is not None:
+                _taille_drag[0] = False
+                _taille_base[0] = None
+                _hist_enregistrer()
+        fen._meta_taille_finaliser_geste = _taille_finaliser_geste
+        fen.bind("<ButtonRelease-1>",
+                 lambda _e: _taille_fin_geste() if _taille_drag[0] else None,
+                 add="+")
+        numero_taille = tk.Label(
+            cadre_taille, text=str(taille_var.get()), bg=PANEL, fg=FG,
+            font=(FONT, 12, "bold"), width=4, cursor="hand2",
+            highlightthickness=1, highlightbackground=BORDER)
+        numero_taille.pack(side="left")
+        entree_taille = tk.Entry(
+            cadre_taille, width=5, bg=PANEL, fg=FG, justify="center",
+            font=(FONT, 12, "bold"), insertbackground=ACCENT,
+            highlightthickness=1, highlightbackground=ACCENT, bd=0)
+        _taille_edition = [False]
+        def _taille_fermer_edition():
+            _taille_edition[0] = False
+            entree_taille.pack_forget()
+            numero_taille.pack(side="left")
+        def _taille_valider(_e=None):
+            if not _taille_edition[0]:
+                return "break"
+            saisie = entree_taille.get().strip()
+            _taille_fermer_edition()
+            try:
+                n = max(1, min(300, int(float(saisie))))
+            except ValueError:
+                zone.focus_set()
+                return "break"
+            _taille_prog[0] = True
+            taille_var.set(max(8, min(120, n)))
+            _taille_prog[0] = False
+            numero_taille.configure(text=str(n))
+            appliquer_taille(n)
+            zone.focus_set()
+            return "break"
+        def _taille_annuler_edition(_e=None):
+            if _taille_edition[0]:
+                _taille_fermer_edition()
+                zone.focus_set()
+            return "break"
+        def _taille_editer(_e=None):
+            if _taille_edition[0]:
+                return
+            _taille_edition[0] = True
+            entree_taille.delete(0, "end")
+            entree_taille.insert(0, numero_taille.cget("text"))
+            numero_taille.pack_forget()
+            entree_taille.pack(side="left")
+            entree_taille.focus_set()
+            entree_taille.select_range(0, "end")
+        numero_taille.bind("<Double-Button-1>", _taille_editer)
+        entree_taille.bind("<Return>", _taille_valider)
+        entree_taille.bind("<KP_Enter>", _taille_valider)
+        entree_taille.bind("<Escape>", _taille_annuler_edition)
+        entree_taille.bind("<FocusOut>", _taille_valider)
+        fen._meta_taille_sync = _taille_sync
+        fen._meta_taille_slider = slider_taille
+        fen._meta_taille_numero = numero_taille
+        fen._meta_taille_entree = entree_taille
+        fen._meta_zone = zone
+        def inserer_caractere(caractere):
+            try:
+                zone.delete("sel.first", "sel.last")
+            except tk.TclError:
+                pass
+            zone.insert("insert", caractere); maj_apercu()
+            _hist_enregistrer()
+        def ouvrir_caracteres():
+            if getattr(fen, "_meta_caracteres_fen", None) is not None:
+                try:
+                    fen._meta_caracteres_fen.lift()
+                    fen._meta_caracteres_fen.focus_force()
+                    return
+                except tk.TclError:
+                    fen._meta_caracteres_fen = None
+            pick = tk.Toplevel(fen)
+            fen._meta_caracteres_fen = pick
+            pick.title("Emoji et caractères spéciaux — Unity / TextMeshPro")
+            pick.configure(bg=BG)
+            pick.transient(fen)
+            pick.geometry("880x640")
+            pick.minsize(640, 460)
+            if self.meta_police_codes is not None:
+                legende = tk.Frame(pick, bg=BG)
+                legende.pack(fill="x", padx=13, pady=(11, 6))
+                self._metadata_legende_police(legende, fond=BG).pack(
+                    side="left")
+                tk.Label(
+                    legende, bg=BG, fg=MUTED, font=(FONT, 10),
+                    text=("  (police dynamique/fallback : rouge peut "
+                          "quand même s'afficher en jeu)"
+                          if (self.meta_police_info or {}).get("dynamique")
+                          or (self.meta_police_info or {}).get("fallback")
+                          else "  (selon les tables de la police du jeu)")
+                    ).pack(side="left")
+            else:
+                tk.Label(
+                    pick, bg=BG, fg=MUTED, font=(FONT, 10),
+                    justify="left", wraplength=840,
+                    text=("Unity / TextMeshPro : symboles BMP privilégiés, "
+                          "emojis couleur évités (souvent absents des atlas "
+                          "TMP). Charge le data.unity3d du jeu (bouton "
+                          "Police du jeu) pour voir en vert/rouge ce que "
+                          "sa police supporte vraiment.")).pack(
+                             fill="x", padx=13, pady=(11, 6))
+            haut = tk.Frame(pick, bg=BG)
+            haut.pack(fill="x", padx=13)
+            tk.Label(haut, text="🔍", bg=BG, fg=FG,
+                     font=(FONT, 13)).pack(side="left")
+            recherche_var = tk.StringVar()
+            recherche = tk.Entry(
+                haut, textvariable=recherche_var, bg=PANEL, fg=FG,
+                font=(FONT, 12), insertbackground=ACCENT, bd=0,
+                highlightthickness=1, highlightbackground=BORDER,
+                highlightcolor=ACCENT)
+            recherche.pack(side="left", fill="x", expand=True,
+                           padx=(6, 8), ipady=5)
+            tk.Label(haut, text="Tape U, a, c… = variantes",
+                     bg=BG, fg=MUTED, font=(FONT, 9)).pack(side="left",
+                                                            padx=(0, 8))
+            compte = tk.Label(haut, text="", bg=BG, fg=MUTED,
+                              font=(FONT, 10, "bold"))
+            compte.pack(side="right")
+            filtre_var = tk.BooleanVar(value=False)
+            filtre_btn = tk.Checkbutton(
+                haut, text="Supportés seulement", variable=filtre_var,
+                bg=BG, fg=FG, selectcolor=PANEL, font=(FONT, 10),
+                activebackground=BG, activeforeground=FG,
+                state="normal" if self.meta_police_codes is not None
+                else "disabled",
+                command=lambda: rafraichir())
+            filtre_btn.pack(side="right", padx=(0, 8))
+            corps = tk.Frame(pick, bg=BG)
+            corps.pack(fill="both", expand=True, padx=13, pady=8)
+            categories = ["Toutes"] + [c for c, _ in _METADATA_CARACTERES]
+            liste_cat = tk.Listbox(
+                corps, width=24, bg=PANEL, fg=FG, font=(FONT, 11),
+                selectbackground=ACCENT, selectforeground="#ffffff",
+                activestyle="none", bd=0, highlightthickness=1,
+                highlightbackground=BORDER, exportselection=False)
+            for c in categories:
+                n = len(_metadata_caracteres_rechercher("", c))
+                liste_cat.insert("end", f"{c}  ({n})")
+            liste_cat.selection_set(1)
+            defile_cat = ttk.Scrollbar(corps, orient="vertical",
+                                       command=liste_cat.yview)
+            liste_cat.configure(yscrollcommand=defile_cat.set)
+            liste_cat.pack(side="left", fill="y")
+            defile_cat.pack(side="left", fill="y")
+            cadre_grille = tk.Frame(corps, bg=PANEL, highlightthickness=1,
+                                    highlightbackground=BORDER)
+            cadre_grille.pack(side="left", fill="both", expand=True,
+                              padx=(8, 0))
+            grille = tk.Canvas(cadre_grille, bg=PANEL, highlightthickness=0)
+            defile = ttk.Scrollbar(cadre_grille, orient="vertical",
+                                   command=grille.yview)
+            grille.configure(yscrollcommand=defile.set)
+            defile.pack(side="right", fill="y")
+            grille.pack(side="left", fill="both", expand=True)
+            bas = tk.Frame(pick, bg=BG)
+            bas.pack(fill="x", padx=13, pady=(0, 11))
+            statut = tk.Label(bas, text="Clique un caractère pour l'insérer "
+                                        "au curseur. Ctrl+Z pour annuler.",
+                              bg=BG, fg=MUTED, font=(FONT, 10),
+                              anchor="w")
+            statut.pack(side="left", fill="x", expand=True)
+            etat = {"entrees": [], "cellule": 56, "colonnes": 10,
+                    "survol": None, "after": None}
+            def fermer(_e=None):
+                fen._meta_caracteres_fen = None
+                try:
+                    pick.grab_release()
+                except tk.TclError:
+                    pass
+                pick.destroy()
+                try:
+                    fen.grab_set(); zone.focus_set()
+                except tk.TclError:
+                    pass
+                return "break"
+            self._metadata_animer_bouton(ttk.Button(
+                bas, text="Fermer", style="Petit.TButton",
+                command=fermer)).pack(side="right")
+            def categorie_choisie():
+                sel = liste_cat.curselection()
+                return categories[sel[0]] if sel else "Toutes"
+            def dessiner():
+                grille.delete("all")
+                entrees = etat["entrees"]
+                largeur = max(grille.winfo_width(), 200)
+                cellule = etat["cellule"]
+                colonnes = max(1, largeur // cellule)
+                etat["colonnes"] = colonnes
+                for idx, (c, _cat, _nom, _r) in enumerate(entrees):
+                    x = (idx % colonnes) * cellule
+                    y = (idx // colonnes) * cellule
+                    codes = self.meta_police_codes
+                    if codes is None:
+                        fond, bord, encre = BG, BORDER, FG
+                    elif all(ord(ch) in codes for ch in c):
+                        fond, bord, encre = "#0d2818", "#22c55e", "#4ade80"
+                    else:
+                        fond, bord, encre = "#2b0d12", "#ef4444", "#f87171"
+                    grille.create_rectangle(
+                        x + 2, y + 2, x + cellule - 2, y + cellule - 2,
+                        fill=fond, outline=bord, tags=(f"case{idx}",))
+                    taille = 20 if len(c) == 1 else 10
+                    grille.create_text(
+                        x + cellule / 2, y + cellule / 2, text=c,
+                        fill=encre,
+                        font=(FONT, taille), tags=(f"case{idx}",))
+                lignes = (len(entrees) + colonnes - 1) // colonnes
+                grille.configure(scrollregion=(
+                    0, 0, colonnes * cellule, max(lignes * cellule, 1)))
+                compte.configure(text=f"{len(entrees)} caractère(s)")
+            def rafraichir(_e=None):
+                requete = recherche_var.get().strip()
+                # Recherche globale dès qu'on tape (ex. U -> toutes les
+                # variantes), sinon la catégorie choisie à gauche.
+                entrees = _metadata_caracteres_rechercher(
+                    requete, None if requete else categorie_choisie())
+                if filtre_var.get() and self.meta_police_codes is not None:
+                    codes = self.meta_police_codes
+                    entrees = [e for e in entrees
+                               if all(ord(ch) in codes for ch in e[0])]
+                etat["entrees"] = entrees
+                grille.yview_moveto(0)
+                dessiner()
+            def planifier(_e=None):
+                if etat["after"]:
+                    try: pick.after_cancel(etat["after"])
+                    except tk.TclError: pass
+                etat["after"] = pick.after(150, rafraichir)
+            def entree_au_point(evenement):
+                cellule = etat["cellule"]
+                x = grille.canvasx(evenement.x)
+                y = grille.canvasy(evenement.y)
+                colonne, ligne = int(x // cellule), int(y // cellule)
+                if colonne < 0 or colonne >= etat["colonnes"] or ligne < 0:
+                    return None
+                idx = ligne * etat["colonnes"] + colonne
+                return etat["entrees"][idx] if idx < len(etat["entrees"]) else None
+            def survol(evenement):
+                entree = entree_au_point(evenement)
+                if entree == etat["survol"]:
+                    return
+                etat["survol"] = entree
+                if entree is None:
+                    return
+                c, cat, nom, _r = entree
+                code = f"U+{ord(c):04X}" if len(c) == 1 else "kaomoji"
+                if self.meta_police_codes is not None:
+                    note = ("SUPPORTÉ par la police du jeu"
+                            if all(ord(ch) in self.meta_police_codes
+                                   for ch in c)
+                            else "ABSENT des tables de la police du jeu")
+                else:
+                    note = ("peut manquer selon la police du jeu"
+                            if cat in _METADATA_CARACTERES_RISQUE
+                            else "BMP courant, vérifier la police du jeu")
+                statut.configure(text=f"{c}  {nom} · {code} · {cat} · {note}")
+            def clic(evenement):
+                entree = entree_au_point(evenement)
+                if entree is None:
+                    return
+                inserer_caractere(entree[0])
+                statut.configure(
+                    text=f"Inséré : {entree[0]}  (Ctrl+Z pour annuler, "
+                         "Échap pour fermer)")
+            def molette(evenement):
+                pas = -1 if (getattr(evenement, "delta", 0) > 0
+                             or evenement.num == 4) else 1
+                grille.yview_scroll(pas * 3, "units")
+            def annuler_pick(_e=None):
+                _hist_annuler(); recherche.focus_set(); return "break"
+            def refaire_pick(_e=None):
+                _hist_refaire(); recherche.focus_set(); return "break"
+            liste_cat.bind("<<ListboxSelect>>", rafraichir)
+            recherche_var.trace_add("write", lambda *_a: planifier())
+            grille.bind("<Motion>", survol)
+            grille.bind("<Button-1>", clic)
+            grille.bind("<MouseWheel>", molette)
+            grille.bind("<Button-4>", molette)
+            grille.bind("<Button-5>", molette)
+            grille.bind("<Configure>", lambda _e: dessiner())
+            pick.bind("<Escape>", fermer)
+            pick.protocol("WM_DELETE_WINDOW", fermer)
+            for _seq, _cmd in (("<Control-z>", annuler_pick),
+                               ("<Control-Z>", annuler_pick),
+                               ("<Control-y>", refaire_pick),
+                               ("<Control-Y>", refaire_pick),
+                               ("<Control-Shift-Z>", refaire_pick)):
+                for _w in (pick, recherche, liste_cat, grille):
+                    _w.bind(_seq, _cmd)
+            fen._meta_caracteres_recherche = recherche
+            fen._meta_caracteres_var = recherche_var
+            fen._meta_caracteres_categories = liste_cat
+            fen._meta_caracteres_grille = grille
+            fen._meta_caracteres_statut = statut
+            fen._meta_caracteres_etat = etat
+            fen._meta_caracteres_rafraichir = rafraichir
+            fen._meta_caracteres_filtre_var = filtre_var
+            fen._meta_caracteres_filtre_btn = filtre_btn
+            fen._meta_caracteres_fermer = fermer
+            pick.grab_set()
+            pick.update_idletasks()
+            rafraichir()
+            recherche.focus_set()
+        bouton_emoji = ttk.Button(barre, text="😀 Emoji Ω ▾",
+                                  style="Petit.TButton",
+                                  command=ouvrir_caracteres)
+        self._metadata_animer_bouton(bouton_emoji).pack(side="left", padx=(6, 0))
+        for _txt, _cmd in (("↩", _hist_annuler), ("↪", _hist_refaire)):
+            _b = self._metadata_animer_bouton(ttk.Button(
+                barre, text=_txt, style="Petit.TButton", width=3,
+                command=_cmd, state="disabled"))
+            _b.pack(side="left", padx=(6, 0)); _boutons_hist.append(_b)
+        zone.bind("<KeyRelease>", lambda e: (maj_apercu(),
+                                             _hist_planifier()))
+        for _seq, _cmd in (("<Control-z>", _hist_annuler),
+                           ("<Control-Z>", _hist_annuler),
+                           ("<Control-y>", _hist_refaire),
+                           ("<Control-Y>", _hist_refaire),
+                           ("<Control-Shift-Z>", _hist_refaire)):
+            # Explicite sur chaque widget pouvant garder le focus après
+            # un geste taille (slider, numéro, entrée) : sous Windows,
+            # le binding toplevel seul ne suffit pas toujours.
+            for _w in (zone, fen, slider_taille, numero_taille,
+                       entree_taille, apercu, cadre_taille, barre):
+                _w.bind(_seq, _cmd)
+        maj_apercu()
+        zone.focus_set()
+        boutons = tk.Frame(fen, bg=BG)
+        boutons.pack(fill="x", padx=13, pady=(0, 13))
+        def appliquer(brut):
+            avant = meta["strings"][i]
+            if brut != avant:
+                self.meta_historique.append((i, avant, brut))
+                self.meta_refaire = []
+                self._metadata_appliquer_string(i, brut)
+                self._metadata_maj_boutons_historique()
+                self._toast("String modifiée", "✎")
+            fen.destroy()
+        self._metadata_animer_bouton(ttk.Button(
+            boutons, text="Restore", style="Petit.TButton",
+            command=lambda: appliquer(meta["originaux"][i]))).pack(
+                side="left")
+        self._metadata_animer_bouton(ttk.Button(
+            boutons, text="Discard", style="Petit.TButton",
+            command=fen.destroy)).pack(side="right", padx=(6, 0))
+        self._metadata_animer_bouton(ttk.Button(
+            boutons, text="Save", style="PetitAccent.TButton",
+            command=lambda: appliquer(
+                zone.get("1.0", "end-1c").replace("\r", "")
+                .encode("utf-8")))).pack(side="right")
+
+    def _metadata_save_as(self):
+        if not self.meta_fichier:
+            self._metadata_log("Error", "Status error")
+            return
+        destination = filedialog.asksaveasfilename(
+            title="Save as", defaultextension=".dat",
+            initialfile="global-metadata.dat",
+            filetypes=[("global-metadata.dat", "*.dat"),
+                       ("Tous les fichiers", "*.*")])
+        if not destination:
+            return
+        meta = self.meta_fichier
+        self._metadata_log("Info", "Update literal")
+        def travail():
+            try:
+                backup = _metadata_ecrire(meta, destination)
+            except Exception as exc:
+                self.after(0, self._metadata_erreur, exc)
+                return
+            message = f"Update complete · {destination}"
+            if backup:
+                message += f" · backup {backup}"
+            self.after(0, self._metadata_log, "Info", message)
+            self.after(0, self._toast, "global-metadata enregistré", "🔤")
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _metadata_export(self, csv_mode):
+        if not self.meta_fichier:
+            return
+        destination = filedialog.asksaveasfilename(
+            title="Save as CSV file" if csv_mode else "Save as text file",
+            defaultextension=".csv" if csv_mode else ".txt",
+            filetypes=[("CSV Files (*.csv)", "*.csv")] if csv_mode
+            else [("Text Files (*.txt)", "*.txt")])
+        if not destination:
+            return
+        try:
+            _metadata_exporter(self.meta_fichier, destination, csv_mode)
+        except Exception as exc:
+            self._metadata_erreur(exc)
+            return
+        messagebox.showinfo(
+            "MetadataStringEditor",
+            "Saved as CSV file" if csv_mode else "Saved as textfile")
+
     def _build_rdp(self):
         pw = tk.PanedWindow(self.page_rdp, orient="horizontal",
                             bg=VERRE_FOND, bd=0, sashwidth=10, sashrelief="flat")
@@ -57118,7 +59432,7 @@ class App(ctk.CTk):
         pages = []
         for nom in ("analyse", "appareils", "vulns", "fiche", "facade",
                     "site", "uabea", "plan", "monde", "wifi",
-                    "terminal", "vnc", "rdp", "localiser", "nettoyage", "capture", "bluetooth",
+                    "terminal", "vnc", "rdp", "localiser", "nettoyage", "metadata", "capture", "bluetooth",
                     "limiteur", "securite", "reglages", "historique"):
             page = getattr(self, "page_" + nom, None)
             if page is not None:
@@ -57407,6 +59721,7 @@ class App(ctk.CTk):
             "rdp": ("Bureau distant", "Bureau Windows distant (RDP, port 3389)"),
             "localiser": ("Localiser", "Retrouver un appareil par IP, MAC ou nom"),
             "nettoyage": ("Nettoyage", "Temporaires et caches, en toute sécurité"),
+            "metadata": ("MetadataStringEditor", "global-metadata String Editor"),
             "capture": ("Capture", "Observation du trafic réseau"),
             "bluetooth": ("Bluetooth", "Appareils Bluetooth à proximité"),
             "limiteur": ("Limiteur", "Débit en direct, limites et blocage par application"),
@@ -57421,6 +59736,7 @@ class App(ctk.CTk):
             "monde": self.page_monde, "wifi": self.page_wifi,
             "terminal": self.page_terminal, "vnc": self.page_vnc, "rdp": self.page_rdp,
             "localiser": self.page_localiser, "nettoyage": self.page_nettoyage,
+            "metadata": self.page_metadata,
             "capture": self.page_capture, "bluetooth": self.page_bluetooth,
             "limiteur": self.page_limiteur,
             "securite": self.page_securite,
