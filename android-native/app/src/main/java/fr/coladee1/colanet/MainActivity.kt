@@ -698,6 +698,19 @@ class MainActivity : Activity() {
     private var metaPolice: MetaPolice? = null
     private val metaAnnuler = mutableListOf<Triple<Int, String, String>>()
     private val metaRefaire = mutableListOf<Triple<Int, String, String>>()
+    // Décompilateur APK mobile
+    private var apkNom = ""
+    private var apkOctets: ByteArray? = null
+    private var apkInfos: ApkInfos? = null
+    private var apkStatut = "Sélectionne un APK de ton jeu."
+    private var apkLog = ""
+    private var apkOnglet = "main"
+    private var apkEnCours = false
+    private var apkAnnuler = false
+    private var apkFinal: ByteArray? = null
+    private var apkFinalNom = ""
+    private var apkZipalignApres = true
+    private var apkSignerApres = true
 
 
     fun accent() = accents[accentIndex]
@@ -1001,6 +1014,7 @@ class MainActivity : Activity() {
             "scanner" to ("Scanner site web" to "En ligne, DNS, SSL, ports et sécurité d'un site"),
             "uabea" to ("UABEA Unity" to "Éditeur Unity intégré : bundles, levels, scripts"),
             "metadata" to ("MetadataStringEditor" to "Textes du jeu : global-metadata.dat, couleurs, caractères"),
+            "apk" to ("Décompilateur APK" to "Comme APK Easy Tool : décompile, compile, signe"),
             "stats" to ("Statistiques" to "Suivez les performances de votre réseau."),
             "historique" to ("Historique" to "Consommation et présence, jour par jour"),
             "plus" to ("Réglages" to "Thèmes, Wi-Fi et réglages"))
@@ -1048,7 +1062,7 @@ class MainActivity : Activity() {
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
             "carte" -> pageCarte(); "securite" -> pageSecurite()
-            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "scanner" -> pageScannerSite(); "uabea" -> pageUabea(); "metadata" -> pageMetadata(); "stats" -> pageStats(); "historique" -> pageHistorique(); else -> pagePlus()
+            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "scanner" -> pageScannerSite(); "uabea" -> pageUabea(); "metadata" -> pageMetadata(); "apk" -> pageApkEasy(); "stats" -> pageStats(); "historique" -> pageHistorique(); else -> pagePlus()
         }
         appliquerPression(contenu)
         if (changementPage) animerEntreePage(sens)
@@ -1078,7 +1092,8 @@ class MainActivity : Activity() {
             arrayOf("📱", "Appareils", "Qui est connecté", "appareils"),
             arrayOf("🌐", "Scanner site", "Ports, SSL, DNS, score", "scanner"),
             arrayOf("🧊", "UABEA Unity", "data.unity3d, levels, scripts", "uabea"),
-            arrayOf("🔤", "MetadataStringEditor", "global-metadata.dat, textes du jeu", "metadata"))
+            arrayOf("🔤", "MetadataStringEditor", "global-metadata.dat, textes du jeu", "metadata"),
+            arrayOf("📦", "Décompilateur APK", "Décompile, compile, signe un APK", "apk"))
         fonctions.chunked(2).forEach { paire ->
             val ligne = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1208,7 +1223,9 @@ class MainActivity : Activity() {
             arrayOf("🧊", "UABEA Unity", "Ouvrir data.unity3d, levels et scripts",
                 if (uabeaModele != null) "Ouvert" else "Ouvrir", "1", "uabea"),
             arrayOf("🔤", "MetadataStringEditor", "Textes du jeu, couleurs, caractères spéciaux",
-                if (metaDoc != null) "Ouvert" else "Ouvrir", "1", "metadata"))
+                if (metaDoc != null) "Ouvert" else "Ouvrir", "1", "metadata"),
+            arrayOf("📦", "Décompilateur APK", "Comme APK Easy Tool, sur téléphone",
+                if (apkNom.isNotEmpty()) "Ouvert" else "Ouvrir", "1", "apk"))
         fonctions.chunked(2).forEach { paire ->
             val rang = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) } }
@@ -2147,6 +2164,7 @@ class MainActivity : Activity() {
         }
         if (requestCode in 4301..4312) { uabeaResultatFichier(requestCode, resultCode, data); return }
         if (requestCode in 4401..4405) { metaResultatFichier(requestCode, resultCode, data); return }
+        if (requestCode in 4501..4503) { apkResultatFichier(requestCode, resultCode, data); return }
         if (requestCode != 4242 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         captureFichier = uri.lastPathSegment ?: "capture.pcap"
@@ -2293,7 +2311,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.5.0 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.5.1 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3264,7 +3282,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.0 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.1 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3626,6 +3644,283 @@ class MainActivity : Activity() {
         }
         return texte("", 18f, "#ffffff").apply { text = ss; maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END }
     }
+    // ── Décompilateur APK mobile (comme APK Easy Tool, natif sans Java) ──
+    private fun apkDossier(nom: String) = File(File(filesDir, "apk-easy"), nom).apply { mkdirs() }
+    private fun apkJournal(message: String) {
+        val heure = SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date())
+        apkLog = ("[$heure] $message\n" + apkLog).take(20000)
+    }
+    private fun apkChoisir(code: Int, titre: String) {
+        val intent = if (code == 4502) Intent(Intent.ACTION_CREATE_DOCUMENT)
+            else Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE); intent.type = "*/*"
+        if (code == 4502) intent.putExtra(Intent.EXTRA_TITLE, titre)
+        startActivityForResult(intent, code)
+    }
+    private fun apkCleSignature(): Pair<java.security.PrivateKey, java.security.cert.X509Certificate> {
+        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (!ks.containsAlias("colanet_apk_signer")) {
+            val generateur = java.security.KeyPairGenerator.getInstance(
+                android.security.keystore.KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore")
+            generateur.initialize(android.security.keystore.KeyGenParameterSpec.Builder(
+                "colanet_apk_signer",
+                android.security.keystore.KeyProperties.PURPOSE_SIGN or
+                    android.security.keystore.KeyProperties.PURPOSE_VERIFY)
+                .setKeySize(2048)
+                .setDigests(android.security.keystore.KeyProperties.DIGEST_SHA256)
+                .setSignaturePaddings(android.security.keystore.KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
+                .setCertificateSubject(javax.security.auth.x500.X500Principal("CN=ColaNet"))
+                .setCertificateSerialNumber(java.math.BigInteger.ONE)
+                .build())
+            generateur.generateKeyPair()
+        }
+        val cle = ks.getKey("colanet_apk_signer", null) as java.security.PrivateKey
+        val cert = ks.getCertificate("colanet_apk_signer") as java.security.cert.X509Certificate
+        return cle to cert
+    }
+    private fun apkTache(titre: String, travail: () -> String) {
+        if (apkEnCours) return
+        apkEnCours = true; apkAnnuler = false; apkStatut = "⏳ $titre…"; apkJournal(titre)
+        afficher()
+        thread {
+            try {
+                val resultat = travail()
+                runOnUiThread {
+                    apkEnCours = false; apkStatut = "✅ $resultat"; apkJournal(resultat)
+                    Toast.makeText(this, apkStatut, Toast.LENGTH_LONG).show(); afficher()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    apkEnCours = false; apkStatut = "⛔ $titre : ${e.message}"
+                    apkJournal(apkStatut); afficher()
+                }
+            }
+        }
+    }
+    private fun apkResultatFichier(code: Int, resultat: Int, data: Intent?) {
+        if (resultat != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (code) {
+            4501 -> {
+                apkEnCours = true; apkStatut = "⏳ Lecture de l'APK…"; page = "apk"; afficher()
+                thread {
+                    try {
+                        val nom = uri.lastPathSegment?.substringAfterLast('/') ?: "app.apk"
+                        val octets = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw ApkErreur("lecture impossible")
+                        if (octets.size > 1024 * 1024 * 1024) throw ApkErreur("APK trop gros pour le téléphone")
+                        var infos = ApkEasy.infos(nom, octets)
+                        // Infos officielles Android si lisibles
+                        try {
+                            val tmp = File(cacheDir, "apk_infos.apk"); tmp.writeBytes(octets)
+                            val pi = packageManager.getPackageArchiveInfo(tmp.path, 0)
+                            if (pi != null) {
+                                val app = pi.applicationInfo
+                                infos = infos.copy(
+                                    packageName = pi.packageName ?: infos.packageName,
+                                    versionName = pi.versionName ?: infos.versionName,
+                                    versionCode = if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode
+                                        else pi.versionCode.toLong(),
+                                    minSdk = if (Build.VERSION.SDK_INT >= 24 && app != null) app.minSdkVersion else infos.minSdk,
+                                    targetSdk = app?.targetSdkVersion ?: infos.targetSdk,
+                                    label = app?.let { packageManager.getApplicationLabel(it).toString() } ?: infos.label)
+                            }
+                            tmp.delete()
+                        } catch (e: Exception) { }
+                        runOnUiThread {
+                            apkNom = nom; apkOctets = octets; apkInfos = infos
+                            apkFinal = null; apkFinalNom = ""; apkEnCours = false
+                            apkStatut = "✅ $nom chargé (${octets.size / 1024 / 1024} Mo)"
+                            apkJournal(apkStatut); afficher()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            apkEnCours = false; apkStatut = "⛔ Impossible d'ouvrir : ${e.message}"
+                            apkJournal(apkStatut); afficher()
+                        }
+                    }
+                }
+            }
+            4502 -> {
+                val final = apkFinal ?: return
+                thread {
+                    try {
+                        contentResolver.openOutputStream(uri)?.use { it.write(final) }
+                            ?: throw ApkErreur("écriture impossible")
+                        runOnUiThread {
+                            apkStatut = "✅ APK signée enregistrée : $apkFinalNom"
+                            apkJournal(apkStatut)
+                            Toast.makeText(this, apkStatut, Toast.LENGTH_LONG).show(); afficher()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { apkStatut = "⛔ Enregistrement impossible : ${e.message}"; afficher() }
+                    }
+                }
+            }
+        }
+    }
+    private fun apkNomBase() = apkNom.removeSuffix(".apk").removeSuffix(".APK")
+        .removeSuffix("-signed").removeSuffix("-aligned").ifEmpty { "app" }
+    private fun pageApkEasy() {
+        contenu.addView(accesFonctions())
+        val c = carteTerminal("")
+        c.addView(texteMono("📦 DÉCOMPILATEUR APK", 24f, accentClairHex(), true))
+        c.addView(texteMono("Comme APK Easy Tool, natif sur téléphone (sans Java).\nLimite : pas de smali complet comme apktool PC.",
+            13f, "#c9c9d1").apply { setPadding(0, dp(6), 0, dp(12)) })
+        // Onglets Main / Options / Log
+        val onglets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((cle, libelle) in listOf("main" to "Main", "options" to "Options", "log" to "Log")) {
+            onglets.addView(bouton(libelle) { apkOnglet = cle; afficher() }.apply {
+                if (apkOnglet == cle) {
+                    background = GradientDrawable().apply { setColor(accentInt()); cornerRadius = 999f }
+                    setTextColor(texteSurAccent())
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+                    leftMargin = dp(3); rightMargin = dp(3) }
+            })
+        }
+        c.addView(onglets)
+        c.addView(texteMono(apkStatut, 13f,
+            if (apkStatut.startsWith("⛔")) "#ff8a1e" else accentClairHex(), true)
+            .apply { setPadding(0, dp(12), 0, dp(12)) })
+        if (apkOnglet == "log") {
+            c.addView(texteMono(apkLog.ifEmpty { "Aucun log pour l'instant." }, 12f, "#c9c9d1"))
+            c.addView(bouton("⧉ Copier le log") {
+                val presse = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                presse.setPrimaryClip(ClipData.newPlainText("Log ColaNet APK", apkLog))
+                Toast.makeText(this, "Log copié ✅", Toast.LENGTH_SHORT).show()
+            }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(10) } })
+            contenu.addView(c); return
+        }
+        if (apkOnglet == "options") {
+            c.addView(texteMono("Quick options", 16f, "#ffffff", true))
+            fun option(libelle: String, actif: Boolean, basculer: () -> Unit) {
+                c.addView(bouton((if (actif) "☑ " else "☐ ") + libelle) { basculer(); afficher() }
+                    .apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) } })
+            }
+            option("Zipalign après compile", apkZipalignApres) { apkZipalignApres = !apkZipalignApres }
+            option("Sign après compile (signature v2 native)", apkSignerApres) { apkSignerApres = !apkSignerApres }
+            c.addView(texteMono("\nDossiers de travail (dans ColaNet) :\n1-Decompiled APKs · 2-Compiled APKs\n3-Extracted APKs · 4-Zipped APKs\n\nSeule l'APK signée finale est gardée, au nom normal sans -signed.\nClé de signature : générée sur le téléphone (AndroidKeyStore), jamais envoyée.",
+                13f, "#c9c9d1").apply { setPadding(0, dp(14), 0, 0) })
+            contenu.addView(c); return
+        }
+        // Main
+        c.addView(bouton("📂 Select APK") { apkChoisir(4501, "app.apk") }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(64)) })
+        apkInfos?.let { infos ->
+            c.addView(texteMono(
+                "APK Information\n" +
+                "Nom : ${infos.label.ifEmpty { infos.nom }}\n" +
+                "Package : ${infos.packageName.ifEmpty { "?" }}\n" +
+                "Version : ${infos.versionName.ifEmpty { "?" }} (${infos.versionCode})\n" +
+                "SDK min/target : ${infos.minSdk}/${infos.targetSdk}\n" +
+                "Taille : ${infos.taille / 1024 / 1024} Mo · ${infos.entrees} fichiers · ${infos.dex} DEX · ${infos.libs} libs\n" +
+                "Signé : ${if (infos.signeV2) "v2" else if (infos.signeV1) "v1" else "non"}",
+                13f, "#ffffff").apply { setPadding(0, dp(14), 0, dp(6)) })
+        }
+        fun ligneBoutons(vararg boutons: Pair<String, () -> Unit>) {
+            val ligne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } }
+            boutons.forEachIndexed { i, (libelle, action) ->
+                ligne.addView(bouton(libelle) {
+                    if (apkOctets == null && !libelle.startsWith("Compile") && !libelle.startsWith("Zip APK"))
+                        { apkStatut = "Sélectionne d'abord un APK."; afficher() }
+                    else action()
+                }.apply {
+                    isEnabled = !apkEnCours; alpha = if (apkEnCours) 0.5f else 1f
+                    textSize = 15f
+                    layoutParams = LinearLayout.LayoutParams(0, dp(64), 1f).apply {
+                        if (i > 0) leftMargin = dp(6) }
+                })
+            }
+            c.addView(ligne)
+        }
+        ligneBoutons("Decompile APK" to {
+            apkTache("Décompilation") {
+                val dossier = File(apkDossier("1-Decompiled APKs"), apkNomBase())
+                dossier.deleteRecursively()
+                val notes = ApkEasy.decompiler(apkOctets!!, dossier) { }
+                "Décompilé dans 1-Decompiled APKs/${apkNomBase()}\n$notes"
+            }
+        }, "Compile APK" to {
+            apkTache("Compilation") {
+                val dossier = File(apkDossier("1-Decompiled APKs"), apkNomBase())
+                if (!dossier.exists()) throw ApkErreur("décompile d'abord l'APK")
+                var apk = ApkEasy.rezipper(dossier)
+                if (apkSignerApres) {
+                    val (cle, cert) = apkCleSignature()
+                    apk = ApkEasy.signerV2(apk, cle, cert)
+                }
+                // Seule la finale, nom normal
+                val sortie = apkDossier("2-Compiled APKs")
+                sortie.listFiles()?.forEach { it.delete() }
+                apkFinalNom = apkNomBase() + ".apk"; apkFinal = apk
+                File(sortie, apkFinalNom).writeBytes(apk)
+                "APK ${if (apkSignerApres) "signée" else "compilée"} : $apkFinalNom (${apk.size / 1024 / 1024} Mo). Touche Enregistrer l'APK."
+            }
+        })
+        ligneBoutons("Sign APK" to {
+            apkTache("Signature v2") {
+                var apk = ApkEasy.zipAligne(
+                    // rezip aligné depuis l'APK source sans anciennes signatures
+                    run {
+                        val tmp = File(apkDossier("3-Extracted APKs"), apkNomBase() + "_sign")
+                        tmp.deleteRecursively(); ApkEasy.extraire(apkOctets!!, tmp); 
+                        val entrees = mutableListOf<Pair<String, ByteArray>>()
+                        tmp.walkTopDown().forEach { f ->
+                            if (f.isFile) {
+                                val nom = f.relativeTo(tmp).path.replace(File.separatorChar, '/')
+                                if (!nom.startsWith("META-INF/") || !(nom.endsWith(".SF") || nom.endsWith(".RSA") || nom.endsWith(".MF")))
+                                    entrees += nom to f.readBytes()
+                            }
+                        }
+                        entrees.sortedBy { it.first }
+                    })
+                val (cle, cert) = apkCleSignature()
+                apk = ApkEasy.signerV2(apk, cle, cert)
+                val sortie = apkDossier("2-Compiled APKs")
+                sortie.listFiles()?.forEach { it.delete() }
+                apkFinalNom = apkNomBase() + ".apk"; apkFinal = apk
+                File(sortie, apkFinalNom).writeBytes(apk)
+                "APK signée v2 : $apkFinalNom. Touche Enregistrer l'APK."
+            }
+        }, "Zipalign APK" to {
+            apkTache("Zipalign") {
+                val tmp = File(apkDossier("3-Extracted APKs"), apkNomBase() + "_align")
+                tmp.deleteRecursively(); ApkEasy.extraire(apkOctets!!, tmp)
+                val apk = ApkEasy.rezipper(tmp)
+                val sortie = apkDossier("2-Compiled APKs")
+                sortie.listFiles()?.forEach { it.delete() }
+                apkFinalNom = apkNomBase() + ".apk"; apkFinal = apk
+                File(sortie, apkFinalNom).writeBytes(apk)
+                ApkEasy.verifierAlignement(apk) + " — non signée, signe-la avant installation."
+            }
+        })
+        ligneBoutons("Extract APK" to {
+            apkTache("Extraction") {
+                val dossier = File(apkDossier("3-Extracted APKs"), apkNomBase())
+                dossier.deleteRecursively()
+                val nb = ApkEasy.extraire(apkOctets!!, dossier)
+                "Extrait : $nb fichiers dans 3-Extracted APKs/${apkNomBase()}"
+            }
+        }, "Check align" to {
+            apkTache("Vérification alignement") { ApkEasy.verifierAlignement(apkOctets!!) }
+        })
+        if (apkFinal != null) {
+            c.addView(bouton("💾 Enregistrer l'APK signée ($apkFinalNom)") {
+                apkChoisir(4502, apkFinalNom)
+            }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(10) } })
+        }
+        if (apkEnCours) {
+            c.addView(bouton("✖ Cancel") {
+                apkAnnuler = true; apkStatut = "Annulation demandée (fin de l'étape en cours)…"; afficher()
+            }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) } })
+        }
+        c.addView(texteMono("\nFramework : non nécessaire en natif (pas d'apktool).\nDécompile = extraction + manifest décodé + classes/méthodes/chaînes DEX.\nPour smali complet : Décompilateur APK du PC.",
+            12f, "#a8a8b3").apply { setPadding(0, dp(12), 0, 0) })
+        contenu.addView(c)
+    }
+
     private fun pageMetadata() {
         contenu.addView(accesFonctions())
         val doc = metaDoc
