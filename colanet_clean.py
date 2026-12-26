@@ -861,7 +861,7 @@ Cette version :
 Lancer : python colanet.py
 """
 
-VERSION = "1.5.0"  # MetadataStringEditor + DLL + onglets TOOLS
+VERSION = "1.6.0"  # Décompilateur APK + MetadataStringEditor + DLL
 
 # Dépôt source utilisé pour la vérification de mise à jour (voir
 # App._verifier_maj_arriere_plan plus bas) : on compare le numéro de version
@@ -33128,6 +33128,306 @@ def _metadata_police_detecter(chemin_data):
             "avertissements": avertissements,
             "diagnostic": "\n".join(diag)}
 
+
+# ── Décompilateur APK (façon APK Easy Tool, moteur officiel) ───────────
+# Interface Main/Options/Log recréée dans ColaNet. APK Easy Tool n'est
+# jamais embarqué ni téléchargé : au clic seulement, ColaNet récupère
+# apktool (iBotPeaches), Android Build-Tools (Google) et, si Java est
+# absent, Temurin JRE (Adoptium), chacun épinglé par SHA-256, hors
+# AppData (~/ColaNet/apk-easy/tools par défaut).
+APK_OUTILS = {
+    "apktool": {
+        "version": "3.0.3",
+        "url": "https://github.com/iBotPeaches/Apktool/releases/download/"
+               "v3.0.3/apktool_3.0.3.jar",
+        "sha256": "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423",
+        "fichier": "apktool_3.0.3.jar",
+    },
+    "build_tools": {
+        "version": "34.0.0",
+        "url": "https://dl.google.com/android/repository/"
+               "build-tools_r34-windows.zip",
+        "sha256": "9be665ad74ef22bf0e489b37db465074484df79b95f26d759945d5c25a47b326",
+        "fichier": "build-tools_r34-windows.zip",
+    },
+    "jre": {
+        "version": "21.0.13.1+2",
+        "url": "https://github.com/adoptium/temurin21-binaries/releases/"
+               "download/jdk-21.0.13.1%2B2/"
+               "OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip",
+        "sha256": "e15ee1e54a5a3b38027a09cedfa87bc3348d7dd3ce50866dd3d9671d7fffc6c1",
+        "fichier": "OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip",
+    },
+}
+
+
+def _apk_sha256(chemin):
+    h = hashlib.sha256()
+    with open(chemin, "rb") as f:
+        for bloc in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloc)
+    return h.hexdigest()
+
+
+def _apk_telecharger(cle, dossier, log):
+    """Télécharge un outil épinglé, vérifie SHA-256, retourne le chemin."""
+    outil = APK_OUTILS[cle]
+    os.makedirs(dossier, exist_ok=True)
+    dest = os.path.join(dossier, outil["fichier"])
+    if os.path.isfile(dest) and _apk_sha256(dest) == outil["sha256"]:
+        log(f"[Info] {cle} {outil['version']} déjà présent (SHA-256 OK).")
+        return dest
+    log(f"[Info] Téléchargement {cle} {outil['version']}…")
+    tmp = dest + ".part"
+    req = urllib.request.Request(
+        outil["url"], headers={"User-Agent": f"ColaNet/{VERSION}"})
+    with urllib.request.urlopen(req, timeout=120) as rep, \
+            open(tmp, "wb") as f:
+        shutil.copyfileobj(rep, f, 1 << 20)
+    obtenu = _apk_sha256(tmp)
+    if obtenu != outil["sha256"]:
+        os.remove(tmp)
+        raise RuntimeError(
+            f"SHA-256 {cle} incorrect : {obtenu} ≠ {outil['sha256']}")
+    os.replace(tmp, dest)
+    log(f"[Info] {cle} {outil['version']} téléchargé, SHA-256 vérifié.")
+    return dest
+
+
+def _apk_extraire_zip(archive, dossier, log=None, membres=None):
+    """Extraction zip protégée contre les chemins ../ (zip-slip)."""
+    racine = os.path.realpath(dossier)
+    os.makedirs(racine, exist_ok=True)
+    extraits = []
+    with zipfile.ZipFile(archive) as z:
+        for info in z.infolist():
+            nom = info.filename.replace("\\", "/")
+            if membres is not None and not any(
+                    nom == m or nom.startswith(m) for m in membres):
+                continue
+            cible = os.path.realpath(os.path.join(racine, nom))
+            if cible != racine and not cible.startswith(racine + os.sep):
+                raise RuntimeError(f"Chemin dangereux dans le zip : {nom}")
+            if info.is_dir():
+                os.makedirs(cible, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(cible), exist_ok=True)
+            with z.open(info) as src, open(cible, "wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+            extraits.append(cible)
+    if log:
+        log(f"[Info] {len(extraits)} fichier(s) extrait(s) dans {dossier}")
+    return extraits
+
+
+def _apk_zip_dossier(dossier, dest, niveau=6, log=None):
+    """Zippe un dossier (Zip APK), niveau de compression 0-9."""
+    niveau = max(0, min(9, int(niveau)))
+    os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
+    compte = 0
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED,
+                         compresslevel=niveau) as z:
+        for racine, _dirs, fichiers in os.walk(dossier):
+            for nom in sorted(fichiers):
+                plein = os.path.join(racine, nom)
+                z.write(plein, os.path.relpath(plein, dossier))
+                compte += 1
+    if log:
+        log(f"[Info] {compte} fichier(s) zippé(s) → {dest}")
+    return dest
+
+
+def _apk_nom_final(nom):
+    """Nom final propre : Foo-aligned-signed.apk → Foo.apk."""
+    base = os.path.basename(str(nom))
+    tige, ext = os.path.splitext(base)
+    while True:
+        propre = re.sub(r"-(?:aligned|signed)$", "", tige,
+                        flags=re.IGNORECASE)
+        if propre == tige:
+            break
+        tige = propre
+    return (tige or "app") + (ext or ".apk")
+
+
+def _apk_anciens_intermediaires(destination):
+    """Anciens -aligned/-signed du même APK dans le dossier de sortie."""
+    dossier = os.path.dirname(os.path.abspath(destination))
+    tige, ext = os.path.splitext(os.path.basename(destination))
+    return [os.path.join(dossier, tige + suffixe + ext)
+            for suffixe in ("-aligned", "-signed", "-aligned-signed")]
+
+
+def _apk_supprimer_generes(chemins, proteges=()):
+    """Supprime uniquement les intermédiaires générés par l'opération.
+
+    Les chemins protégés (notamment le fichier source choisi par
+    l'utilisateur) ne sont jamais supprimés, même s'ils apparaissent
+    par erreur dans la liste des intermédiaires.
+    """
+    proteges_abs = {os.path.abspath(str(p)) for p in proteges if p}
+    supprimes = []
+    for chemin in chemins or ():
+        if not chemin:
+            continue
+        for candidat in (str(chemin), str(chemin) + ".idsig"):
+            absolu = os.path.abspath(candidat)
+            if absolu in proteges_abs:
+                continue
+            try:
+                if os.path.isfile(candidat) or os.path.islink(candidat):
+                    os.remove(candidat)
+                    supprimes.append(candidat)
+            except FileNotFoundError:
+                pass
+    return supprimes
+
+
+def _apk_finaliser(source, destination, intermediaires=(), proteges=()):
+    """Place le résultat final au nom propre et nettoie les étapes.
+
+    ``source`` est le dernier fichier généré (signé si la signature a
+    été demandée), ``destination`` porte le nom original sans
+    -aligned/-signed. Les intermédiaires explicitement générés et
+    leurs .idsig sont supprimés ; les chemins protégés sont conservés.
+    """
+    source_abs = os.path.abspath(source)
+    destination_abs = os.path.abspath(destination)
+    os.makedirs(os.path.dirname(destination_abs), exist_ok=True)
+    if source_abs != destination_abs:
+        os.replace(source, destination)
+    a_supprimer = [p for p in intermediaires
+                   if os.path.abspath(str(p)) != destination_abs]
+    # Le .idsig du fichier signé temporaire et un éventuel .idsig
+    # devenu obsolète à côté du final remplacé ne doivent pas rester.
+    # _apk_supprimer_generes ajoute lui-même le suffixe .idsig.
+    if source_abs != destination_abs:
+        a_supprimer.append(source)
+    a_supprimer.append(destination)
+    _apk_supprimer_generes(
+        a_supprimer,
+        proteges=tuple(proteges) + (destination,))
+    return destination
+
+
+def _axml_chaines(data, debut, taille):
+    """String pool d'un AndroidManifest binaire (UTF-8 ou UTF-16)."""
+    if debut + 28 > len(data):
+        return []
+    _type, _hsize, _size, count, _styles, flags, strings_start, _ss = \
+        struct.unpack_from("<HHIIIIII", data, debut)
+    offsets = [struct.unpack_from("<I", data, debut + 28 + 4 * i)[0]
+               for i in range(count)]
+    base = debut + strings_start
+    chaines = []
+    for off in offsets:
+        pos = base + off
+        try:
+            if flags & 0x100:  # UTF-8
+                for _ in range(2):  # longueurs u16 puis octets, varint 1-2 o
+                    b = data[pos]; pos += 1
+                    if b & 0x80:
+                        pos += 1
+                fin = data.index(b"\x00", pos)
+                chaines.append(data[pos:fin].decode("utf-8", "replace"))
+            else:  # UTF-16LE
+                longueur = struct.unpack_from("<H", data, pos)[0]; pos += 2
+                if longueur & 0x8000:
+                    longueur = ((longueur & 0x7FFF) << 16) | \
+                        struct.unpack_from("<H", data, pos)[0]
+                    pos += 2
+                chaines.append(data[pos:pos + longueur * 2].decode(
+                    "utf-16-le", "replace"))
+        except Exception:
+            chaines.append("")
+    return chaines
+
+
+def _apk_info(chemin):
+    """Infos APK sans outil externe : manifest binaire + contenu zip."""
+    info = {"fichier": os.path.basename(chemin),
+            "taille": os.path.getsize(chemin), "package": "",
+            "version_name": "", "version_code": "", "min_sdk": "",
+            "target_sdk": "", "label": "", "icon": "", "icon_data": None,
+            "dex": 0, "entrees": 0, "signe": False}
+    with zipfile.ZipFile(chemin) as z:
+        noms = z.namelist()
+        info["entrees"] = len(noms)
+        info["dex"] = sum(1 for n in noms
+                          if re.fullmatch(r"classes\d*\.dex", n))
+        info["signe"] = any(n.startswith("META-INF/") and
+                            n.upper().endswith((".RSA", ".DSA", ".EC"))
+                            for n in noms) or "META-INF/MANIFEST.MF" in noms
+        if "AndroidManifest.xml" in noms:
+            data = z.read("AndroidManifest.xml")
+            if len(data) >= 8 and \
+                    struct.unpack_from("<H", data, 0)[0] == 0x0003:
+                chaines, pos = [], 8
+                while pos + 8 <= len(data):
+                    ctype, _hsize, csize = struct.unpack_from(
+                        "<HHI", data, pos)
+                    if csize < 8 or pos + csize > len(data) + 8:
+                        break
+                    if ctype == 0x0001:
+                        chaines = _axml_chaines(data, pos, csize)
+                    elif ctype == 0x0102 and chaines:  # start element
+                        try:
+                            _l, _c, _ns, nom_i, astart, asize, acount = \
+                                struct.unpack_from("<IIIIHHH", data, pos + 8)
+                            element = chaines[nom_i] \
+                                if nom_i < len(chaines) else ""
+                            for i in range(acount):
+                                a = pos + 16 + astart + i * asize
+                                _ans, anom_i, raw_i = struct.unpack_from(
+                                    "<III", data, a)
+                                dtype = data[a + 15]
+                                valeur = struct.unpack_from(
+                                    "<I", data, a + 16)[0]
+                                anom = chaines[anom_i] \
+                                    if anom_i < len(chaines) else ""
+                                if raw_i != 0xFFFFFFFF and \
+                                        raw_i < len(chaines):
+                                    texte = chaines[raw_i]
+                                elif dtype == 0x03 and valeur < len(chaines):
+                                    texte = chaines[valeur]
+                                elif dtype == 0x01:
+                                    texte = f"@0x{valeur:08x}"
+                                else:
+                                    texte = str(valeur)
+                                if element == "manifest":
+                                    if anom == "package":
+                                        info["package"] = texte
+                                    elif anom == "versionCode":
+                                        info["version_code"] = texte
+                                    elif anom == "versionName":
+                                        info["version_name"] = texte
+                                elif element == "uses-sdk":
+                                    if anom == "minSdkVersion":
+                                        info["min_sdk"] = texte
+                                    elif anom == "targetSdkVersion":
+                                        info["target_sdk"] = texte
+                                elif element == "application":
+                                    if anom == "label":
+                                        info["label"] = texte
+                                    elif anom == "icon":
+                                        info["icon"] = texte
+                        except Exception:
+                            pass
+                    pos += csize
+        # Icône : plus grand PNG ic_launcher/icon raisonnable.
+        candidats = [n for n in noms if n.lower().endswith(".png") and
+                     ("ic_launcher" in n.lower() or
+                      "/icon" in n.lower())]
+        if candidats:
+            meilleur = max(candidats,
+                           key=lambda n: z.getinfo(n).file_size)
+            if z.getinfo(meilleur).file_size <= 2_000_000:
+                info["icon_data"] = z.read(meilleur)
+                if not info["icon"] or info["icon"].startswith("@"):
+                    info["icon"] = meilleur
+    return info
+
+
 # Fenêtres multiples façon Windows : chaque page peut s'ouvrir dans sa
 # propre fenêtre (processus séparé, comme une application Windows :
 # déplaçable, redimensionnable, minimisable, fermable par la barre de
@@ -33151,6 +33451,7 @@ FENETRES_PAGES = {
     "localiser": ("Localiser", "ColaNet · Localiser · fenêtre"),
     "nettoyage": ("Nettoyage", "ColaNet · Nettoyage · fenêtre"),
     "metadata": ("MetadataStringEditor", "ColaNet · MetadataStringEditor · fenêtre"),
+    "apk": ("Décompilateur APK", "ColaNet · Décompilateur APK · fenêtre"),
     "capture": ("Capture", "ColaNet · Capture · fenêtre"),
     "bluetooth": ("Bluetooth", "ColaNet · Bluetooth · fenêtre"),
     "limiteur": ("Limiteur", "ColaNet · Limiteur · fenêtre"),
@@ -34211,7 +34512,7 @@ class App(ctk.CTk):
         icones_nav = {
             "analyse": "▦", "appareils": "▣", "vulns": "△", "fiche": "▤",
             "facade": "◎", "plan": "⌘", "monde": "◉", "wifi": "◔",
-            "terminal": "▱", "vnc": "▭", "rdp": "🖥", "localiser": "📍", "nettoyage": "🧹", "metadata": "🔤", "reseau": "⌂", "json": "{}", "csv": "▥",
+            "terminal": "▱", "vnc": "▭", "rdp": "🖥", "localiser": "📍", "nettoyage": "🧹", "metadata": "🔤", "apk": "📦", "reseau": "⌂", "json": "{}", "csv": "▥",
             "capture": "◈", "bluetooth": "ᛒ", "limiteur": "🚦", "securite": "🛡", "reglages": "⚙", "historique": "◷", "site": "🌐", "uabea": "🧊",
         }
         groupes = (
@@ -34227,7 +34528,8 @@ class App(ctk.CTk):
              ("capture", "Capture"), ("bluetooth", "Bluetooth"),
              ("limiteur", "Limiteur (NetLimiter)"),
              ("site", "Scanner site web"), ("uabea", "UABEA Unity"),
-             ("metadata", "MetadataStringEditor"))),
+             ("metadata", "MetadataStringEditor"),
+             ("apk", "Décompilateur APK"))),
             ("ACTIONS", (("reseau", "Mon réseau"),)),
             ("EXPORT", (("json", "Exporter JSON"), ("csv", "Exporter CSV"))),
             ("PREFERENCES", (("reglages", "Apparence"),)),
@@ -34238,7 +34540,7 @@ class App(ctk.CTk):
             for cle, libelle in items:
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "metadata", "capture", "bluetooth", "limiteur", "site", "uabea", "metadata",
+                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "metadata", "apk", "capture", "bluetooth", "limiteur", "site", "uabea", "metadata",
                            "reglages",
                            "historique"):
                     commande = lambda k=cle: self._nav(k)
@@ -34266,7 +34568,7 @@ class App(ctk.CTk):
                 b.bind("<ButtonRelease-1>", lambda e, btn=b: self._bouton_presse(btn, 42, False), add="+")
                 if cle in ("analyse", "appareils", "vulns", "securite", "fiche", "facade",
                            "plan",
-                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "metadata", "capture", "bluetooth", "limiteur", "site", "uabea", "metadata",
+                           "monde", "wifi", "terminal", "vnc", "rdp", "localiser", "nettoyage", "metadata", "apk", "capture", "bluetooth", "limiteur", "site", "uabea", "metadata",
                            "reglages",
                            "historique"):
                     self.nav_btns[cle] = b
@@ -34324,6 +34626,7 @@ class App(ctk.CTk):
         self.page_localiser = _page_scrollable()
         self.page_nettoyage = _page_scrollable()
         self.page_metadata = _page_scrollable()
+        self.page_apk = _page_scrollable()
         self.page_capture = _page_scrollable()
         self.page_bluetooth = _page_scrollable()
         self.page_limiteur = _page_scrollable()
@@ -34374,6 +34677,7 @@ class App(ctk.CTk):
             "localiser": self._build_localiser,
             "nettoyage": self._build_nettoyage,
             "metadata": self._build_metadata,
+            "apk": self._build_apk,
             "capture": self._build_capture,
             "bluetooth": self._build_bluetooth,
             "limiteur": self._build_limiteur,
@@ -52526,6 +52830,663 @@ class App(ctk.CTk):
                 except Exception: pass
         pas()
 
+
+    # ── Décompilateur APK (Main / Options / Log, façon APK Easy Tool) ──
+    def _apk_racine(self):
+        return os.path.join(os.path.expanduser("~"), "ColaNet", "apk-easy")
+
+    def _apk_dirs(self):
+        racine = self.apk_racine_var.get().strip() or self._apk_racine()
+        return {
+            "racine": racine,
+            "decompile": os.path.join(racine, "1-Decompiled APKs"),
+            "compile": os.path.join(racine, "2-Compiled APKs"),
+            "extract": os.path.join(racine, "3-Extracted APKs"),
+            "zip": os.path.join(racine, "4-Zipped APKs"),
+            "tools": os.path.join(racine, "tools"),
+            "framework": os.path.join(racine, "framework"),
+            "logs": os.path.join(racine, "logs"),
+        }
+
+    def _apk_log(self, texte):
+        self.apk_file_log.put(str(texte))
+
+    def _apk_poll(self):
+        try:
+            while True:
+                ligne = self.apk_file_log.get_nowait()
+                horo = datetime.datetime.now().strftime("%H:%M:%S")
+                self.apk_log_texte.configure(state="normal")
+                self.apk_log_texte.insert("end", f"[{horo}] {ligne}\n")
+                self.apk_log_texte.see("end")
+                self.apk_log_texte.configure(state="disabled")
+                self.apk_statut.set(ligne[:140])
+        except queue.Empty:
+            pass
+        if self.page_apk.winfo_exists():
+            self.after(120, self._apk_poll)
+
+    def _build_apk(self):
+        self.apk_file_log = queue.Queue()
+        self.apk_proc = None
+        self.apk_annuler_flag = threading.Event()
+        self.apk_fichier = ""
+        self.apk_projet = ""
+        self.apk_statut = tk.StringVar(value="Prêt. Sélectionne un APK.")
+        self.apk_racine_var = tk.StringVar(value=self._apk_racine())
+        self.apk_heap = tk.StringVar(value="512m")
+        self.apk_java = tk.StringVar()
+        self.apk_jar = tk.StringVar()
+        self.apk_keystore = tk.StringVar()
+        self.apk_ks_pass = tk.StringVar()
+        self.apk_ks_alias = tk.StringVar(value="androiddebugkey")
+        self.apk_compression = tk.StringVar(value="6")
+        self.apk_opt = {cle: tk.BooleanVar(value=val) for cle, val in (
+            ("no_res", False), ("no_src", False), ("copy_original", False),
+            ("sign_after", True), ("zipalign_after", True),
+            ("force", True))}
+        self._apk_config_charger()
+        cadre = ctk.CTkFrame(self.page_apk, fg_color=PANEL, corner_radius=24,
+                             border_width=1, border_color=BORDER)
+        cadre.pack(fill="both", expand=True)
+        nb = ttk.Notebook(cadre, style="Liquid.TNotebook")
+        nb.pack(fill="both", expand=True, padx=10, pady=10)
+        main = tk.Frame(nb, bg=PANEL); options = tk.Frame(nb, bg=PANEL)
+        logf = tk.Frame(nb, bg=PANEL)
+        nb.add(main, text="Main"); nb.add(options, text="Options")
+        nb.add(logf, text="Log")
+        # ── Main : Select APK + info ──
+        haut = tk.Frame(main, bg=PANEL)
+        haut.pack(fill="x", padx=12, pady=(12, 6))
+        tk.Label(haut, text="Select APK / DEX / JAR / dossier décompilé :",
+                 bg=PANEL, fg=FG, font=(FONT, 11, "bold")).pack(anchor="w")
+        ligne = tk.Frame(haut, bg=PANEL); ligne.pack(fill="x", pady=4)
+        self.apk_chemin_var = tk.StringVar()
+        entree = ttk.Entry(ligne, textvariable=self.apk_chemin_var,
+                           font=(FONT, 11))
+        entree.pack(side="left", fill="x", expand=True)
+        entree.bind("<Return>", lambda e: self._apk_set_file(
+            self.apk_chemin_var.get().strip().strip('"')))
+        ttk.Button(ligne, text="Select APK", style="PetitAccent.TButton",
+                   command=self._apk_select).pack(side="left", padx=6)
+        ttk.Button(ligne, text="Dossier…", style="Petit.TButton",
+                   command=self._apk_select_dir).pack(side="left")
+        tk.Label(haut, text="Glisser-déposer si disponible, ou colle le "
+                 "chemin puis Entrée.", bg=PANEL, fg=MUTED,
+                 font=(FONT, 9)).pack(anchor="w")
+        try:  # drag-drop si tkinterdnd2 est présent
+            entree.drop_target_register("DND_Files")
+            entree.dnd_bind("<<Drop>>", lambda e: self._apk_set_file(
+                e.data.strip().strip("{}").strip('"')))
+        except Exception:
+            pass
+        info_cadre = tk.Frame(main, bg=PANEL2)
+        info_cadre.pack(fill="x", padx=12, pady=6)
+        self.apk_icon_label = tk.Label(info_cadre, text="📦", bg=PANEL2,
+                                       fg=FG, font=(FONT, 34))
+        self.apk_icon_label.pack(side="left", padx=14, pady=4)
+        self.apk_info_var = tk.StringVar(
+            value="APK Information\nAucun fichier sélectionné.")
+        tk.Label(info_cadre, textvariable=self.apk_info_var, bg=PANEL2,
+                 fg=FG, font=(FONT, 11), justify="left").pack(
+                     side="left", pady=8)
+        # Quick options
+        rapide = tk.Frame(main, bg=PANEL)
+        rapide.pack(fill="x", padx=12, pady=4)
+        for cle, texte in (("no_res", "No resources"), ("no_src", "No source"),
+                           ("copy_original", "Copy original files"),
+                           ("zipalign_after", "Zipalign after compile"),
+                           ("sign_after", "Sign after compile")):
+            ttk.Checkbutton(rapide, text=texte,
+                            variable=self.apk_opt[cle]).pack(
+                                side="left", padx=(0, 12))
+        # Boutons principaux façon APK Easy Tool
+        actions = tk.Frame(main, bg=PANEL)
+        actions.pack(fill="x", padx=12, pady=8)
+        boutons = (
+            ("Decompile APK", lambda: self._apk_lancer("Decompile",
+                                                      self._apk_decompile)),
+            ("Compile APK", lambda: self._apk_lancer("Compile",
+                                                    self._apk_compile)),
+            ("Sign APK", lambda: self._apk_lancer("Sign", self._apk_sign)),
+            ("Zipalign APK", lambda: self._apk_lancer("Zipalign",
+                                                      self._apk_zipalign)),
+            ("Extract APK", lambda: self._apk_lancer("Extract",
+                                                     self._apk_extract)),
+            ("Zip APK", lambda: self._apk_lancer("Zip", self._apk_zip)),
+            ("Framework", lambda: self._apk_lancer("Framework",
+                                                   self._apk_framework)),
+            ("Check align", lambda: self._apk_lancer("Check align",
+                                                     self._apk_check_align)),
+        )
+        for i, (texte, commande) in enumerate(boutons):
+            b = ttk.Button(actions, text=texte,
+                           style="Accent.TButton" if i < 2
+                           else "Petit.TButton", command=commande)
+            b.grid(row=i // 4, column=i % 4, sticky="ew", padx=4, pady=3,
+                   ipady=5)
+            actions.grid_columnconfigure(i % 4, weight=1)
+        # Dossiers de travail
+        dirs = tk.Frame(main, bg=PANEL)
+        dirs.pack(fill="x", padx=12, pady=4)
+        for cle, texte in (("decompile", "Decompiled"), ("compile", "Compiled"),
+                           ("extract", "Extracted"), ("zip", "Zipped")):
+            ttk.Button(dirs, text=f"📂 {texte}", style="Petit.TButton",
+                       command=lambda c=cle: self._apk_ouvrir_dir(c)).pack(
+                           side="left", padx=(0, 6))
+        bas = tk.Frame(main, bg=PANEL)
+        bas.pack(fill="x", padx=12, pady=(8, 12))
+        self.apk_progress = ttk.Progressbar(bas, mode="indeterminate")
+        self.apk_progress.pack(side="left", fill="x", expand=True)
+        self.apk_btn_cancel = ttk.Button(
+            bas, text="Cancel", style="Petit.TButton",
+            command=self._apk_cancel, state="disabled")
+        self.apk_btn_cancel.pack(side="left", padx=8)
+        tk.Label(main, textvariable=self.apk_statut, bg=PANEL, fg=MUTED,
+                 font=(FONT, 10)).pack(anchor="w", padx=12, pady=(0, 10))
+        # ── Options ──
+        champs = (
+            ("Java heap (-Xmx)", self.apk_heap),
+            ("Java path (vide = auto / portable)", self.apk_java),
+            ("Apktool jar (vide = 3.0.3 épinglé)", self.apk_jar),
+            ("Work directory", self.apk_racine_var),
+            ("Keystore (vide = debug auto)", self.apk_keystore),
+            ("Keystore alias", self.apk_ks_alias),
+            ("Zip compression level (0-9)", self.apk_compression),
+        )
+        for i, (texte, var) in enumerate(champs):
+            tk.Label(options, text=texte, bg=PANEL, fg=FG,
+                     font=(FONT, 11)).grid(row=i, column=0, sticky="w",
+                                           padx=14, pady=6)
+            ttk.Entry(options, textvariable=var, font=(FONT, 11),
+                      width=58).grid(row=i, column=1, sticky="ew",
+                                     padx=8, pady=6)
+        options.grid_columnconfigure(1, weight=1)
+        tk.Label(options, text="Keystore password (non enregistré)",
+                 bg=PANEL, fg=FG, font=(FONT, 11)).grid(
+                     row=len(champs), column=0, sticky="w", padx=14, pady=6)
+        ttk.Entry(options, textvariable=self.apk_ks_pass, show="•",
+                  font=(FONT, 11), width=58).grid(
+                      row=len(champs), column=1, sticky="ew", padx=8, pady=6)
+        tk.Label(options, text="Apktool version : 3.0.3 · apksigner / "
+                 "zipalign / aapt2 : Build-Tools 34.0.0 · Java portable : "
+                 "Temurin JRE 21 si absent. Téléchargés au clic, SHA-256 "
+                 "vérifié, hors AppData.", bg=PANEL, fg=MUTED,
+                 font=(FONT, 10), wraplength=760, justify="left").grid(
+                     row=len(champs) + 1, column=0, columnspan=2,
+                     sticky="w", padx=14, pady=10)
+        ttk.Button(options, text="Enregistrer les options",
+                   style="PetitAccent.TButton",
+                   command=self._apk_config_sauver).grid(
+                       row=len(champs) + 2, column=0, padx=14, pady=8,
+                       sticky="w")
+        # ── Log ──
+        self.apk_log_texte = tk.Text(logf, bg="#0a0a0c", fg=FG,
+                                     font=(MONO, 10), state="disabled",
+                                     wrap="word")
+        self.apk_log_texte.pack(fill="both", expand=True, padx=10, pady=10)
+        log_bas = tk.Frame(logf, bg=PANEL); log_bas.pack(fill="x", padx=10,
+                                                         pady=(0, 10))
+        for texte, commande in (("Copier le log", self._apk_log_copier),
+                                ("Enregistrer le log", self._apk_log_sauver),
+                                ("Effacer", self._apk_log_effacer)):
+            ttk.Button(log_bas, text=texte, style="Petit.TButton",
+                       command=commande).pack(side="left", padx=(0, 6))
+        self._apk_log("[Info] Décompilateur APK prêt (moteur apktool "
+                      "officiel, téléchargé au premier clic).")
+        self.after(120, self._apk_poll)
+
+    def _apk_config_fichier(self):
+        return os.path.join(self._apk_racine(), "config.json")
+
+    def _apk_config_charger(self):
+        try:
+            with open(self._apk_config_fichier(), encoding="utf-8") as f:
+                cfg = json.load(f)
+            self.apk_heap.set(cfg.get("heap", "512m"))
+            self.apk_java.set(cfg.get("java", ""))
+            self.apk_jar.set(cfg.get("jar", ""))
+            if cfg.get("racine"):
+                self.apk_racine_var.set(cfg["racine"])
+            self.apk_keystore.set(cfg.get("keystore", ""))
+            self.apk_ks_alias.set(cfg.get("alias", "androiddebugkey"))
+            self.apk_compression.set(str(cfg.get("compression", "6")))
+            for cle, val in cfg.get("options", {}).items():
+                if cle in self.apk_opt:
+                    self.apk_opt[cle].set(bool(val))
+        except Exception:
+            pass
+
+    def _apk_config_sauver(self):
+        cfg = {"heap": self.apk_heap.get(), "java": self.apk_java.get(),
+               "jar": self.apk_jar.get(), "racine": self.apk_racine_var.get(),
+               "keystore": self.apk_keystore.get(),
+               "alias": self.apk_ks_alias.get(),
+               "compression": self.apk_compression.get(),
+               "options": {c: v.get() for c, v in self.apk_opt.items()}}
+        os.makedirs(self._apk_racine(), exist_ok=True)
+        with open(self._apk_config_fichier(), "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2, ensure_ascii=False)
+        self._apk_log("[Info] Options enregistrées (config.json).")
+        self._toast("Options Décompilateur APK enregistrées.")
+
+    def _apk_select(self):
+        chemin = filedialog.askopenfilename(
+            title="Select APK / DEX / JAR",
+            filetypes=[("APK/DEX/JAR", "*.apk *.dex *.jar"),
+                       ("Tous", "*.*")])
+        if chemin:
+            self._apk_set_file(chemin)
+
+    def _apk_select_dir(self):
+        chemin = filedialog.askdirectory(
+            title="Dossier décompilé (projet)")
+        if chemin:
+            self._apk_set_file(chemin)
+
+    def _apk_set_file(self, chemin):
+        if not chemin or not os.path.exists(chemin):
+            self._apk_log(f"[Error] Introuvable : {chemin}")
+            return
+        self.apk_chemin_var.set(chemin)
+        if os.path.isdir(chemin):
+            self.apk_projet = chemin
+            self.apk_fichier = ""
+            self.apk_info_var.set(
+                f"Projet décompilé\n{os.path.basename(chemin)}\n"
+                "Compile APK reconstruira ce dossier.")
+            self._apk_log(f"[Info] Projet : {chemin}")
+            return
+        self.apk_fichier = chemin
+        nom = os.path.splitext(os.path.basename(chemin))[0]
+        self.apk_projet = os.path.join(self._apk_dirs()["decompile"], nom)
+        if chemin.lower().endswith(".apk"):
+            try:
+                info = _apk_info(chemin)
+                self.apk_info_var.set(
+                    f"APK Information\n"
+                    f"Name : {info['label'] or info['fichier']}\n"
+                    f"Package : {info['package'] or '?'}\n"
+                    f"Version : {info['version_name'] or '?'} "
+                    f"(code {info['version_code'] or '?'})\n"
+                    f"Min SDK : {info['min_sdk'] or '?'} · "
+                    f"Target SDK : {info['target_sdk'] or '?'}\n"
+                    f"Taille : {info['taille'] / 1048576:.2f} Mo · "
+                    f"DEX : {info['dex']} · Entrées : {info['entrees']} · "
+                    f"Signé : {'oui' if info['signe'] else 'non'}")
+                if info["icon_data"]:
+                    img = tk.PhotoImage(
+                        data=base64.b64encode(info["icon_data"]))
+                    facteur = max(1, img.width() // 72)
+                    if facteur > 1:
+                        img = img.subsample(facteur, facteur)
+                    self._apk_icon_img = img
+                    self.apk_icon_label.configure(image=img, text="")
+                self._apk_log(f"[Info] APK : {info['package']} "
+                              f"{info['version_name']}")
+            except Exception as exc:
+                self.apk_info_var.set(f"APK Information\n{chemin}\n"
+                                      f"Lecture info impossible : {exc}")
+                self._apk_log(f"[Error] Info APK : {exc}")
+        else:
+            self.apk_info_var.set(f"Fichier\n{os.path.basename(chemin)}\n"
+                                  f"{os.path.getsize(chemin)} octets")
+            self._apk_log(f"[Info] Fichier : {chemin}")
+
+    def _apk_ouvrir_dir(self, cle):
+        dossier = self._apk_dirs()[cle]
+        os.makedirs(dossier, exist_ok=True)
+        if sys.platform == "win32":
+            os.startfile(dossier)  # noqa: S606
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", dossier])
+        else:
+            subprocess.Popen(["xdg-open", dossier])
+
+    def _apk_log_copier(self):
+        self.clipboard_clear()
+        self.clipboard_append(self.apk_log_texte.get("1.0", "end"))
+        self._toast("Log copié.")
+
+    def _apk_log_sauver(self):
+        dirs = self._apk_dirs(); os.makedirs(dirs["logs"], exist_ok=True)
+        nom = datetime.datetime.now().strftime("log_%Y-%m-%d_%H%M%S.txt")
+        chemin = os.path.join(dirs["logs"], nom)
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write(self.apk_log_texte.get("1.0", "end"))
+        self._apk_log(f"[Info] Log enregistré : {chemin}")
+
+    def _apk_log_effacer(self):
+        self.apk_log_texte.configure(state="normal")
+        self.apk_log_texte.delete("1.0", "end")
+        self.apk_log_texte.configure(state="disabled")
+
+    def _apk_cancel(self):
+        self.apk_annuler_flag.set()
+        proc = self.apk_proc
+        if proc and proc.poll() is None:
+            try:
+                if sys.platform == "win32":
+                    subprocess.run(["taskkill", "/F", "/T", "/PID",
+                                    str(proc.pid)], capture_output=True)
+                else:
+                    proc.kill()
+            except Exception:
+                pass
+            self._apk_log("[Info] Annulation demandée…")
+
+    def _apk_lancer(self, nom, fonction):
+        if getattr(self, "_apk_thread", None) and \
+                self._apk_thread.is_alive():
+            self._apk_log("[Error] Une opération est déjà en cours.")
+            return
+        self.apk_annuler_flag.clear()
+        self.apk_progress.start(12)
+        self.apk_btn_cancel.configure(state="normal")
+        self._apk_log(f"[Info] {nom}…")
+        def travail():
+            try:
+                fonction()
+                if self.apk_annuler_flag.is_set():
+                    self._apk_log(f"[Info] {nom} annulé.")
+                else:
+                    self._apk_log(f"[Info] {nom} terminé ✅")
+            except Exception as exc:
+                self._apk_log(f"[Error] {nom} : {exc}")
+            finally:
+                self.after(0, lambda: (self.apk_progress.stop(),
+                                       self.apk_btn_cancel.configure(
+                                           state="disabled")))
+        self._apk_thread = threading.Thread(target=travail, daemon=True)
+        self._apk_thread.start()
+
+    def _apk_exec(self, commande):
+        self._apk_log("> " + " ".join(str(c) for c in commande))
+        creation = subprocess.CREATE_NO_WINDOW \
+            if sys.platform == "win32" else 0
+        self.apk_proc = subprocess.Popen(
+            [str(c) for c in commande], stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+            errors="replace", creationflags=creation)
+        for ligne in self.apk_proc.stdout:
+            self._apk_log(ligne.rstrip())
+            if self.apk_annuler_flag.is_set():
+                break
+        code = self.apk_proc.wait()
+        self.apk_proc = None
+        if self.apk_annuler_flag.is_set():
+            raise RuntimeError("annulé par l'utilisateur")
+        if code != 0:
+            raise RuntimeError(f"code de sortie {code} (voir log)")
+        return code
+
+    def _apk_outils(self):
+        """Assure Java + apktool + build-tools, retourne leurs chemins."""
+        dirs = self._apk_dirs()
+        for d in dirs.values():
+            os.makedirs(d, exist_ok=True)
+        tools = dirs["tools"]
+        # Java : custom, PATH, portable déjà là, sinon téléchargement.
+        java = self.apk_java.get().strip()
+        if java and os.path.isdir(java):
+            java = os.path.join(java, "bin",
+                                "java.exe" if sys.platform == "win32"
+                                else "java")
+        if not java or not os.path.isfile(java):
+            java = shutil.which("java") or ""
+        if not java:
+            for racine, _d, fichiers in os.walk(tools):
+                if "java.exe" in fichiers:
+                    java = os.path.join(racine, "java.exe"); break
+        if not java:
+            if sys.platform != "win32":
+                raise RuntimeError("Java introuvable : installe Java ou "
+                                   "renseigne Java path dans Options.")
+            archive = _apk_telecharger("jre", tools, self._apk_log)
+            _apk_extraire_zip(archive, os.path.join(tools, "jre"),
+                              self._apk_log)
+            for racine, _d, fichiers in os.walk(os.path.join(tools, "jre")):
+                if "java.exe" in fichiers:
+                    java = os.path.join(racine, "java.exe"); break
+            if not java:
+                raise RuntimeError("Java portable extrait mais java.exe "
+                                   "introuvable.")
+        # Apktool
+        jar = self.apk_jar.get().strip()
+        if not jar or not os.path.isfile(jar):
+            jar = _apk_telecharger("apktool", tools, self._apk_log)
+        # Build-Tools (apksigner.jar, zipalign, aapt2)
+        bt = os.path.join(tools, "build-tools", "android-14")
+        if not os.path.isfile(os.path.join(bt, "lib", "apksigner.jar")):
+            if sys.platform != "win32" and not shutil.which("zipalign"):
+                self._apk_log("[Info] Build-Tools Windows non utilisable "
+                              "ici ; zipalign/apksigner système requis.")
+            else:
+                archive = _apk_telecharger("build_tools", tools,
+                                           self._apk_log)
+                _apk_extraire_zip(
+                    archive, os.path.join(tools, "build-tools"),
+                    self._apk_log,
+                    membres=("android-14/lib/apksigner.jar",
+                             "android-14/zipalign.exe",
+                             "android-14/aapt2.exe",
+                             "android-14/libwinpthread-1.dll",
+                             "android-14/NOTICE.txt"))
+        return {"java": java, "jar": jar, "bt": bt, "dirs": dirs}
+
+    def _apk_java_cmd(self, outils, jar, args):
+        heap = self.apk_heap.get().strip() or "512m"
+        return [outils["java"], f"-Xmx{heap}", "-jar", jar] + list(args)
+
+    def _apk_decompile(self):
+        if not self.apk_fichier:
+            raise RuntimeError("Select APK d'abord.")
+        outils = self._apk_outils()
+        dest = self.apk_projet
+        args = ["d", self.apk_fichier, "-o", dest,
+                "-p", outils["dirs"]["framework"]]
+        if self.apk_opt["force"].get():
+            args.append("-f")
+        if self.apk_opt["no_res"].get():
+            args.append("--no-res")
+        if self.apk_opt["no_src"].get():
+            args.append("--no-src")
+        self._apk_exec(self._apk_java_cmd(outils, outils["jar"], args))
+        self._apk_log(f"[Info] Décompilé dans {dest}")
+
+    def _apk_temp_compile(self, outils, etape):
+        """Chemin temporaire d'étape dans 2-Compiled APKs.
+
+        Les étapes compile/zipalign/sign travaillent sur ces fichiers
+        cachés puis seul le résultat final, au nom original sans
+        -aligned/-signed, est conservé.
+        """
+        dossier = outils["dirs"]["compile"]
+        os.makedirs(dossier, exist_ok=True)
+        fd, chemin = tempfile.mkstemp(
+            prefix=f".colanet-{etape}-", suffix=".apk", dir=dossier)
+        os.close(fd)
+        os.remove(chemin)
+        return chemin
+
+    def _apk_compile(self):
+        projet = self.apk_projet
+        if not projet or not os.path.isdir(projet):
+            raise RuntimeError("Aucun dossier décompilé : Decompile "
+                               "d'abord ou sélectionne le dossier.")
+        outils = self._apk_outils()
+        nom = os.path.basename(os.path.normpath(projet))
+        destination = os.path.join(
+            outils["dirs"]["compile"], _apk_nom_final(nom + ".apk"))
+        zipalign = self.apk_opt["zipalign_after"].get()
+        signer = self.apk_opt["sign_after"].get()
+        intermediaires = []
+        try:
+            if zipalign or signer:
+                courant = self._apk_temp_compile(outils, "compile")
+                intermediaires.append(courant)
+            else:
+                courant = destination
+            args = ["b", projet, "-o", courant,
+                    "-p", outils["dirs"]["framework"]]
+            if self.apk_opt["copy_original"].get():
+                args.append("--copy-original")
+            self._apk_exec(self._apk_java_cmd(outils, outils["jar"], args))
+            if zipalign:
+                aligne = self._apk_temp_compile(outils, "aligned")
+                intermediaires.append(aligne)
+                courant = self._apk_zipalign_fichier(
+                    outils, courant, aligne)
+            if signer:
+                signe = self._apk_temp_compile(outils, "signed")
+                intermediaires.append(signe)
+                courant = self._apk_sign_fichier(outils, courant, signe)
+            final = _apk_finaliser(
+                courant, destination,
+                intermediaires + _apk_anciens_intermediaires(destination))
+        except Exception:
+            _apk_supprimer_generes(intermediaires)
+            raise
+        etat = "signé" if signer else "compilé"
+        self._apk_log(f"[Info] APK {etat} final (seule version "
+                      f"conservée) : {final}")
+
+    def _apk_zipalign_fichier(self, outils, source, sortie=None):
+        zipalign = os.path.join(outils["bt"], "zipalign.exe")
+        if not os.path.isfile(zipalign):
+            zipalign = shutil.which("zipalign") or zipalign
+        if sortie is None:
+            sortie = self._apk_temp_compile(outils, "aligned")
+        self._apk_exec([zipalign, "-f", "-p", "4", source, sortie])
+        return sortie
+
+    def _apk_keystore_auto(self, outils):
+        ks = self.apk_keystore.get().strip()
+        if ks:
+            return ks, self.apk_ks_pass.get(), self.apk_ks_alias.get()
+        ks = os.path.join(outils["dirs"]["tools"], "debug.keystore")
+        if not os.path.isfile(ks):
+            java_dir = os.path.dirname(outils["java"])
+            keytool = os.path.join(
+                java_dir, "keytool.exe" if sys.platform == "win32"
+                else "keytool")
+            if not os.path.isfile(keytool):
+                keytool = shutil.which("keytool") or keytool
+            self._apk_exec([keytool, "-genkeypair", "-v", "-keystore", ks,
+                            "-storepass", "android", "-alias",
+                            "androiddebugkey", "-keypass", "android",
+                            "-keyalg", "RSA", "-keysize", "2048",
+                            "-validity", "10000", "-dname",
+                            "CN=Android Debug,O=ColaNet,C=FR"])
+        return ks, "android", "androiddebugkey"
+
+    def _apk_sign_fichier(self, outils, source, sortie=None):
+        ks, mot_de_passe, alias = self._apk_keystore_auto(outils)
+        apksigner = os.path.join(outils["bt"], "lib", "apksigner.jar")
+        if sortie is None:
+            sortie = self._apk_temp_compile(outils, "signed")
+        args = ["sign", "--ks", ks, "--ks-key-alias", alias,
+                "--out", sortie, source]
+        if mot_de_passe:
+            args[3:3] = ["--ks-pass", f"pass:{mot_de_passe}"]
+        self._apk_exec(self._apk_java_cmd(outils, apksigner, args))
+        self._apk_exec(self._apk_java_cmd(
+            outils, apksigner, ["verify", "--verbose", sortie]))
+        return sortie
+
+    def _apk_sign(self):
+        if not self.apk_fichier:
+            raise RuntimeError("Select APK d'abord.")
+        outils = self._apk_outils()
+        source = self.apk_fichier
+        destination = os.path.join(
+            outils["dirs"]["compile"],
+            _apk_nom_final(os.path.basename(source)))
+        intermediaires = []
+        try:
+            aligne = self._apk_temp_compile(outils, "aligned")
+            intermediaires.append(aligne)
+            self._apk_zipalign_fichier(outils, source, aligne)
+            signe = self._apk_temp_compile(outils, "signed")
+            intermediaires.append(signe)
+            self._apk_sign_fichier(outils, aligne, signe)
+            final = _apk_finaliser(
+                signe, destination,
+                intermediaires + _apk_anciens_intermediaires(destination),
+                proteges=(source,))
+        except Exception:
+            _apk_supprimer_generes(intermediaires, proteges=(source,))
+            raise
+        self._apk_log(f"[Info] APK signé final (seule version "
+                      f"conservée) : {final}")
+
+    def _apk_zipalign(self):
+        if not self.apk_fichier:
+            raise RuntimeError("Select APK d'abord.")
+        outils = self._apk_outils()
+        source = self.apk_fichier
+        destination = os.path.join(
+            outils["dirs"]["compile"],
+            _apk_nom_final(os.path.basename(source)))
+        intermediaires = []
+        try:
+            aligne = self._apk_temp_compile(outils, "aligned")
+            intermediaires.append(aligne)
+            self._apk_zipalign_fichier(outils, source, aligne)
+            final = _apk_finaliser(
+                aligne, destination,
+                intermediaires + _apk_anciens_intermediaires(destination),
+                proteges=(source,))
+        except Exception:
+            _apk_supprimer_generes(intermediaires, proteges=(source,))
+            raise
+        self._apk_log(f"[Info] Zipalign OK, seule version conservée : "
+                      f"{final}")
+
+    def _apk_check_align(self):
+        if not self.apk_fichier:
+            raise RuntimeError("Select APK d'abord.")
+        outils = self._apk_outils()
+        zipalign = os.path.join(outils["bt"], "zipalign.exe")
+        if not os.path.isfile(zipalign):
+            zipalign = shutil.which("zipalign") or zipalign
+        self._apk_exec([zipalign, "-c", "-v", "4", self.apk_fichier])
+        self._apk_log("[Info] Alignement correct ✅")
+
+    def _apk_extract(self):
+        if not self.apk_fichier:
+            raise RuntimeError("Select APK d'abord.")
+        dirs = self._apk_dirs()
+        nom = os.path.splitext(os.path.basename(self.apk_fichier))[0]
+        dest = os.path.join(dirs["extract"], nom)
+        _apk_extraire_zip(self.apk_fichier, dest, self._apk_log)
+        self.apk_projet = dest
+        self._apk_log(f"[Info] Extrait dans {dest}")
+
+    def _apk_zip(self):
+        dossier = self.apk_projet
+        if not dossier or not os.path.isdir(dossier):
+            raise RuntimeError("Sélectionne un dossier extrait/décompilé.")
+        dirs = self._apk_dirs()
+        nom = os.path.basename(os.path.normpath(dossier))
+        dest = os.path.join(dirs["zip"], nom + ".apk")
+        _apk_zip_dossier(dossier, dest, self.apk_compression.get(),
+                         self._apk_log)
+        self._apk_log(f"[Info] Zippé : {dest} (non signé : Sign APK "
+                      "ensuite si besoin)")
+
+    def _apk_framework(self):
+        if not self.apk_fichier:
+            raise RuntimeError("Select le framework APK d'abord.")
+        outils = self._apk_outils()
+        self._apk_exec(self._apk_java_cmd(
+            outils, outils["jar"],
+            ["if", self.apk_fichier, "-p",
+             outils["dirs"]["framework"]]))
+        self._apk_log("[Info] Framework installé dans "
+                      + outils["dirs"]["framework"])
+
+
     def _build_metadata(self):
         self.meta_fichier = None
         self.meta_dialogue_police = None
@@ -59432,7 +60393,7 @@ class App(ctk.CTk):
         pages = []
         for nom in ("analyse", "appareils", "vulns", "fiche", "facade",
                     "site", "uabea", "plan", "monde", "wifi",
-                    "terminal", "vnc", "rdp", "localiser", "nettoyage", "metadata", "capture", "bluetooth",
+                    "terminal", "vnc", "rdp", "localiser", "nettoyage", "metadata", "apk", "capture", "bluetooth",
                     "limiteur", "securite", "reglages", "historique"):
             page = getattr(self, "page_" + nom, None)
             if page is not None:
@@ -59722,6 +60683,7 @@ class App(ctk.CTk):
             "localiser": ("Localiser", "Retrouver un appareil par IP, MAC ou nom"),
             "nettoyage": ("Nettoyage", "Temporaires et caches, en toute sécurité"),
             "metadata": ("MetadataStringEditor", "global-metadata String Editor"),
+            "apk": ("Décompilateur APK", "Decompile / Compile / Sign / Zipalign — façon APK Easy Tool"),
             "capture": ("Capture", "Observation du trafic réseau"),
             "bluetooth": ("Bluetooth", "Appareils Bluetooth à proximité"),
             "limiteur": ("Limiteur", "Débit en direct, limites et blocage par application"),
@@ -59736,7 +60698,7 @@ class App(ctk.CTk):
             "monde": self.page_monde, "wifi": self.page_wifi,
             "terminal": self.page_terminal, "vnc": self.page_vnc, "rdp": self.page_rdp,
             "localiser": self.page_localiser, "nettoyage": self.page_nettoyage,
-            "metadata": self.page_metadata,
+            "metadata": self.page_metadata, "apk": self.page_apk,
             "capture": self.page_capture, "bluetooth": self.page_bluetooth,
             "limiteur": self.page_limiteur,
             "securite": self.page_securite,

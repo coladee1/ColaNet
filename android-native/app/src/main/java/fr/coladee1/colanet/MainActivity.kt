@@ -2313,7 +2313,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.5.8 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.6.0 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3284,7 +3284,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.8 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.6.0 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
