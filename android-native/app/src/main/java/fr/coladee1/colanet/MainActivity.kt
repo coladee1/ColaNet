@@ -2312,7 +2312,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.5.5 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.5.6 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3283,7 +3283,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.5 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.6 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3758,7 +3758,7 @@ class MainActivity : Activity() {
                         // copie vers le dossier choisi : data.unity3d exact.
                         val tmpZip = File(cacheDir, "decompile_export.zip")
                         val notes = ApkEasy.exporterZip(dossier, tmpZip)
-                        contentResolver.openOutputStream(uri)?.use { sortie ->
+                        contentResolver.openOutputStream(uri, "wt")?.use { sortie ->
                             tmpZip.inputStream().buffered().use { it.copyTo(sortie, 128 * 1024) }
                         } ?: throw ApkErreur("écriture impossible")
                         tmpZip.delete()
@@ -3770,7 +3770,7 @@ class MainActivity : Activity() {
                 val final = apkFinal ?: apkDossier("2-Compiled APKs").listFiles()?.filter { it.isFile && it.name.endsWith(".apk") }?.maxByOrNull { it.lastModified() }?.readBytes() ?: return
                 thread {
                     try {
-                        contentResolver.openOutputStream(uri)?.use { it.write(final) }
+                        contentResolver.openOutputStream(uri, "wt")?.use { it.write(final) }
                             ?: throw ApkErreur("écriture impossible")
                         runOnUiThread {
                             apkStatut = "✅ APK signée enregistrée : $apkFinalNom"
@@ -3888,8 +3888,10 @@ class MainActivity : Activity() {
             apkTache("Décompilation") {
                 val dossier = apkDossierUnique("1-Decompiled APKs")
                 apkDossierDecompile = dossier
-                val notes = ApkEasy.decompiler(apkOctets!!, dossier) { }
-                "Décompilé dans 1-Decompiled APKs/${dossier.name}\n$notes"
+                val progres = mutableListOf<String>()
+                val notes = ApkEasy.decompiler(apkOctets!!, dossier) { progres += it }
+                "Décompilé dans 1-Decompiled APKs/${dossier.name}\n" +
+                    progres.joinToString("\n") + "\n$notes"
             }
         }, "Compile APK" to {
             apkTache("Compilation") {

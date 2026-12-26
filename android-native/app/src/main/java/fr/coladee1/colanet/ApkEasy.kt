@@ -37,12 +37,14 @@ object ApkEasy {
     }
     private fun copierVerifie(entree: InputStream, cible: File): Pair<Long, String> {
         val md = MessageDigest.getInstance("SHA-256"); var total = 0L
-        cible.outputStream().buffered().use { sortie ->
+        FileOutputStream(cible).use { brut ->
+            val sortie = BufferedOutputStream(brut)
             val tampon = ByteArray(128 * 1024)
             while (true) {
                 val n = entree.read(tampon); if (n < 0) break
                 sortie.write(tampon, 0, n); md.update(tampon, 0, n); total += n
             }
+            sortie.flush(); brut.fd.sync()
         }
         return total to md.digest().joinToString("") { "%02x".format(it) }
     }
@@ -92,7 +94,101 @@ object ApkEasy {
         return false
     }
 
-    /** Extraction protégée zip-slip et conflits fichier/dossier. */
+    private data class EntreeCD(val nom: String, val methode: Int, val crc: Long,
+        val compresse: Long, val taille: Long, val offsetLocal: Long)
+
+    private fun le64(b: ByteArray, o: Int): Long {
+        var v = 0L; for (i in 7 downTo 0) v = (v shl 8) or (b[o + i].toLong() and 255); return v
+    }
+
+    /** Répertoire central lu directement : chaque entrée garde SON offset
+     * local. ZipFile.getInputStream(entrée) peut relire la première entrée
+     * du même nom sur Android : avec un doublon data.unity3d, on extrayait
+     * alors le mauvais (petit/tronqué) binaire. Ici, impossible. */
+    private fun repertoireCentral(octets: ByteArray): List<EntreeCD> {
+        var eocd = -1
+        val debut = maxOf(0, octets.size - 22 - 65536)
+        for (i in octets.size - 22 downTo debut) {
+            if (le32(octets, i) == 0x06054b50L && i + 22 + le16(octets, i + 20) == octets.size) { eocd = i; break }
+        }
+        if (eocd < 0) throw ApkErreur("APK/ZIP illisible : fin de répertoire central introuvable (fichier tronqué ?)")
+        var nb = le16(octets, eocd + 10).toLong()
+        var tailleCD = le32(octets, eocd + 12)
+        var offsetCD = le32(octets, eocd + 16)
+        if (nb == 0xFFFFL || tailleCD == 0xFFFFFFFFL || offsetCD == 0xFFFFFFFFL) {
+            // ZIP64 : locator juste avant l'EOCD, puis enregistrement ZIP64
+            val loc = eocd - 20
+            if (loc < 0 || le32(octets, loc) != 0x07064b50L) throw ApkErreur("ZIP64 illisible (locator absent)")
+            val rec = le64(octets, loc + 8)
+            if (rec < 0 || rec + 56 > octets.size || le32(octets, rec.toInt()) != 0x06064b50L)
+                throw ApkErreur("ZIP64 illisible (enregistrement absent)")
+            nb = le64(octets, rec.toInt() + 32)
+            tailleCD = le64(octets, rec.toInt() + 40)
+            offsetCD = le64(octets, rec.toInt() + 48)
+        }
+        if (offsetCD < 0 || tailleCD < 0 || offsetCD + tailleCD > octets.size)
+            throw ApkErreur("répertoire central hors fichier (APK tronqué ?)")
+        val entrees = mutableListOf<EntreeCD>()
+        var o = offsetCD.toInt()
+        val fin = (offsetCD + tailleCD).toInt()
+        while (o + 46 <= fin && entrees.size.toLong() < nb) {
+            if (le32(octets, o) != 0x02014b50L) throw ApkErreur("répertoire central corrompu à l'entrée ${entrees.size + 1}")
+            val methode = le16(octets, o + 10)
+            val crc = le32(octets, o + 16)
+            var compresse = le32(octets, o + 20)
+            var taille = le32(octets, o + 24)
+            val nNom = le16(octets, o + 28); val nExtra = le16(octets, o + 30); val nComment = le16(octets, o + 32)
+            var offsetLocal = le32(octets, o + 42)
+            if (o + 46 + nNom + nExtra + nComment > fin) throw ApkErreur("répertoire central tronqué")
+            val nom = String(octets, o + 46, nNom, Charsets.UTF_8)
+            // Extra ZIP64 (0x0001) : valeurs dans l'ordre taille, compressé, offset
+            var x = o + 46 + nNom; val finExtra = x + nExtra
+            while (x + 4 <= finExtra) {
+                val tag = le16(octets, x); val len = le16(octets, x + 2); var q = x + 4
+                if (tag == 0x0001) {
+                    if (taille == 0xFFFFFFFFL) { taille = le64(octets, q); q += 8 }
+                    if (compresse == 0xFFFFFFFFL) { compresse = le64(octets, q); q += 8 }
+                    if (offsetLocal == 0xFFFFFFFFL) { offsetLocal = le64(octets, q); q += 8 }
+                }
+                x += 4 + len
+            }
+            entrees += EntreeCD(nom, methode, crc, compresse, taille, offsetLocal)
+            o += 46 + nNom + nExtra + nComment
+        }
+        if (entrees.isEmpty()) throw ApkErreur("Aucune entrée ZIP : ce n'est pas un APK.")
+        return entrees
+    }
+
+    /** En-tête UnityFS : signature + taille totale déclarée. Un data.unity3d
+     * tronqué ou issu d'un doublon est refusé ici, pas découvert dans UABEA. */
+    private fun verifierUnityFS(fichier: File, nom: String): String {
+        val tete = ByteArray(128)
+        val lu = fichier.inputStream().buffered().use { it.read(tete) }
+        if (lu <= 0) throw ApkErreur("« $nom » vide après extraction")
+        val zero = tete.indexOf(0)
+        val signature = if (zero > 0) String(tete, 0, zero, Charsets.US_ASCII) else ""
+        if (signature !in listOf("UnityFS", "UnityWeb", "UnityRaw"))
+            throw ApkErreur("« $nom » illisible : en-tête « $signature » au lieu de UnityFS (binaire corrompu/doublon ?)")
+        if (signature == "UnityFS") {
+            // UnityFS : sig\0, version u32 BE, version Unity\0, révision\0, taille totale i64 BE
+            var q = zero + 1 + 4
+            fun chaine(): String {
+                val z = (q until lu).firstOrNull { tete[it].toInt() == 0 }
+                    ?: throw ApkErreur("« $nom » : en-tête UnityFS tronqué")
+                val v = String(tete, q, z - q, Charsets.US_ASCII); q = z + 1; return v
+            }
+            val versionUnity = chaine(); chaine()
+            if (q + 8 > lu) throw ApkErreur("« $nom » : en-tête UnityFS tronqué")
+            var declaree = 0L; for (i in 0 until 8) declaree = (declaree shl 8) or (tete[q + i].toLong() and 255)
+            if (declaree != fichier.length())
+                throw ApkErreur("« $nom » tronqué : en-tête UnityFS déclare $declaree octets, fichier ${fichier.length()} octets")
+            return "UnityFS $versionUnity, taille déclarée = fichier ✅"
+        }
+        return "$signature ✅"
+    }
+
+    /** Extraction protégée zip-slip et conflits fichier/dossier, binaire
+     * exact par offsets du répertoire central (jamais par nom). */
     fun extraire(octets: ByteArray, dossier: File, progression: (String) -> Unit = {}): Int {
         if (dossier.exists() && !dossier.isDirectory)
             throw ApkErreur("la sortie « ${dossier.name} » est un fichier, pas un dossier")
@@ -101,85 +197,74 @@ object ApkEasy {
             throw ApkErreur("dossier de sortie impossible à créer : ${dossier.name}")
         val racine = dossier.canonicalFile
         var nb = 0
-        fun cibleUnique(cible: File): File {
-            if (!cible.exists()) return cible
-            var n = 2
-            while (true) {
-                val candidat = File(cible.parentFile, cible.name + " (fichier $n)")
-                if (!candidat.exists()) return candidat
-                n++
-            }
-        }
         fun preparerParents(cible: File) {
             val parents = mutableListOf<File>()
             var p = cible.parentFile
             while (p != null && p != racine && p.path.startsWith(racine.path)) { parents += p; p = p.parentFile }
             for (parent in parents.asReversed()) {
-                if (parent.exists() && !parent.isDirectory) {
-                    // Un fichier porte le nom d'un dossier nécessaire : le garder à côté.
-                    val deplace = cibleUnique(File(parent.parentFile, parent.name + " (fichier)"))
-                    if (!parent.renameTo(deplace))
-                        throw ApkErreur("conflit fichier/dossier impossible à résoudre : ${parent.name}")
-                }
+                if (parent.exists() && !parent.isDirectory)
+                    throw ApkErreur("conflit fichier/dossier sur « ${parent.name} » : extraction arrêtée sans renommer.")
                 if (!parent.mkdirs() && !parent.isDirectory)
                     throw ApkErreur("dossier impossible à créer : ${parent.name}")
             }
         }
-        // Extraction par accès aléatoire (ZipFile) : chaque entrée est lue
-        // en binaire exact, taille + CRC + SHA-256 vérifiés. Les doublons
-        // d'un même chemin ne s'écrasent plus en silence : on garde la plus
-        // grosse entrée au chemin exact (ex. assets/bin/Data/data.unity3d)
-        // et on le dit dans le log, sans renommer le fichier gardé.
-        val tmpApk = File.createTempFile("colanet-apk-", ".zip", dossier.parentFile)
-        try {
-            tmpApk.writeBytes(octets)
-            ZipFile(tmpApk).use { zip ->
-                val parChemin = LinkedHashMap<String, MutableList<ZipEntry>>()
-                for (e in zip.entries().toList()) {
-                    val nom = e.name.replace('\\', '/').trimStart('/').removePrefix("./")
-                    if (nom.isBlank() || nom == ".") continue
-                    parChemin.getOrPut(nom) { mutableListOf() } += e
-                }
-                for ((nom, entrees) in parChemin) {
-                    val demandee = File(racine, nom).canonicalFile
-                    if (!demandee.path.startsWith(racine.path + File.separator))
-                        throw ApkErreur("Entrée dangereuse refusée : $nom")
-                    val e = entrees.maxByOrNull { it.size } ?: continue
-                    if (entrees.size > 1)
-                        progression("⚠ ${entrees.size} entrées « $nom » dans l'APK : gardée la plus grosse (${e.size} octets) au chemin exact, autres ignorées.")
-                    if (e.isDirectory || nom.endsWith("/")) {
-                        preparerParents(File(demandee, ".colanet-dossier"))
-                        if (demandee.exists() && !demandee.isDirectory)
-                            throw ApkErreur("conflit fichier/dossier sur « $nom » : extraction arrêtée sans renommer.")
-                        if (!demandee.mkdirs() && !demandee.isDirectory)
-                            throw ApkErreur("dossier impossible à créer : ${demandee.name}")
-                    } else {
-                        preparerParents(demandee)
-                        if (demandee.isDirectory)
-                            throw ApkErreur("conflit dossier/fichier sur « $nom » : extraction arrêtée sans renommer.")
-                        val (total, hash) = zip.getInputStream(e).use { copierVerifie(it, demandee) }
-                        if (e.size >= 0 && total != e.size)
-                            throw ApkErreur("« $nom » tronqué : $total/${e.size} octets. Réessaie l'extraction.")
-                        if (e.crc >= 0) {
-                            val crc = CRC32()
-                            demandee.inputStream().buffered().use { f ->
-                                val tampon = ByteArray(128 * 1024)
-                                while (true) { val n = f.read(tampon); if (n < 0) break; crc.update(tampon, 0, n) }
-                            }
-                            if (crc.value != e.crc)
-                                throw ApkErreur("« $nom » corrompu à l'extraction (CRC différent). Réessaie.")
-                        }
-                        if (nom.endsWith(".unity3d", true))
-                            progression("🔎 $nom : $total octets · SHA-256 $hash (binaire exact, vérifié CRC)")
-                        nb++
-                        if (nb % 200 == 0) progression("Extraction : $nb fichiers…")
-                    }
-                }
+        fun normaliser(brut: String): String =
+            brut.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/")
+        val parChemin = LinkedHashMap<String, MutableList<EntreeCD>>()
+        for (e in repertoireCentral(octets)) {
+            val nom = normaliser(e.nom)
+            if (nom.isBlank()) continue
+            if (nom.split('/').any { it == ".." }) throw ApkErreur("Entrée dangereuse refusée : ${e.nom}")
+            parChemin.getOrPut(nom) { mutableListOf() } += e
+        }
+        for ((nom, entrees) in parChemin) {
+            val demandee = File(racine, nom).canonicalFile
+            if (!demandee.path.startsWith(racine.path + File.separator))
+                throw ApkErreur("Entrée dangereuse refusée : $nom")
+            // Doublons : la plus grosse entrée, lue à SON offset local exact.
+            val e = entrees.maxByOrNull { it.taille } ?: continue
+            if (entrees.size > 1)
+                progression("⚠ ${entrees.size} entrées « $nom » : tailles ${entrees.map { it.taille }} · gardée ${e.taille} octets à l'offset ${e.offsetLocal}, au chemin exact.")
+            if (e.nom.endsWith("/") || e.nom.endsWith("\\")) {
+                preparerParents(File(demandee, ".colanet-dossier"))
+                if (demandee.exists() && !demandee.isDirectory)
+                    throw ApkErreur("conflit fichier/dossier sur « $nom » : extraction arrêtée sans renommer.")
+                if (!demandee.mkdirs() && !demandee.isDirectory)
+                    throw ApkErreur("dossier impossible à créer : ${demandee.name}")
+                continue
             }
-        } catch (e: ApkErreur) { throw e }
-        catch (e: Exception) {
-            throw ApkErreur("extraction interrompue après $nb fichiers : ${e.message ?: e.javaClass.simpleName}")
-        } finally { tmpApk.delete() }
+            preparerParents(demandee)
+            if (demandee.isDirectory)
+                throw ApkErreur("conflit dossier/fichier sur « $nom » : extraction arrêtée sans renommer.")
+            val o = e.offsetLocal
+            if (o < 0 || o + 30 > octets.size || le32(octets, o.toInt()) != 0x04034b50L)
+                throw ApkErreur("« $nom » : en-tête local introuvable à l'offset $o (APK tronqué ?)")
+            val debutDonnees = o.toInt() + 30 + le16(octets, o.toInt() + 26) + le16(octets, o.toInt() + 28)
+            if (debutDonnees < 0 || debutDonnees + e.compresse > octets.size)
+                throw ApkErreur("« $nom » tronqué dans l'APK : données hors fichier")
+            val brut = ByteArrayInputStream(octets, debutDonnees, e.compresse.toInt())
+            val flux: InputStream = when (e.methode) {
+                0 -> brut
+                8 -> InflaterInputStream(brut, Inflater(true))
+                else -> throw ApkErreur("« $nom » : méthode ZIP ${e.methode} non supportée")
+            }
+            val (total, hash) = flux.use { copierVerifie(it, demandee) }
+            if (total != e.taille)
+                throw ApkErreur("« $nom » tronqué : $total/${e.taille} octets. Réessaie l'extraction.")
+            val crc = CRC32()
+            demandee.inputStream().buffered().use { f ->
+                val tampon = ByteArray(128 * 1024)
+                while (true) { val n = f.read(tampon); if (n < 0) break; crc.update(tampon, 0, n) }
+            }
+            if (crc.value != e.crc)
+                throw ApkErreur("« $nom » corrompu à l'extraction (CRC différent). Réessaie.")
+            if (nom.endsWith(".unity3d", true)) {
+                val entete = verifierUnityFS(demandee, nom)
+                progression("🔎 $nom : $total octets · SHA-256 $hash · $entete (binaire exact, CRC vérifié)")
+            }
+            nb++
+            if (nb % 200 == 0) progression("Extraction : $nb fichiers…")
+        }
         return nb
     }
 
@@ -300,8 +385,10 @@ object ApkEasy {
                 val hashApres = md.digest().joinToString("") { "%02x".format(it) }
                 if (hashApres != hashAvant)
                     throw ApkErreur("export corrompu : « $nom » a changé pendant la création du zip")
-                if (nom.endsWith("data.unity3d", true))
-                    notes.append("🔎 $nom : $total octets · SHA-256 avant $hashAvant · après $hashApres ✅ identique\n")
+                if (nom.endsWith("data.unity3d", true)) {
+                    val entete = verifierUnityFS(File(racine, nom.substringAfter('/').ifEmpty { nom }), nom)
+                    notes.append("🔎 $nom : $total octets · SHA-256 avant $hashAvant · après $hashApres ✅ identique · $entete\n")
+                }
             }
         }
         progression("Export vérifié : ${hashes.size} fichiers, hashes identiques.")
