@@ -70,25 +70,74 @@ object ApkEasy {
         return false
     }
 
-    /** Extraction protégée zip-slip. Retourne le nombre de fichiers. */
+    /** Extraction protégée zip-slip et conflits fichier/dossier. */
     fun extraire(octets: ByteArray, dossier: File, progression: (String) -> Unit = {}): Int {
-        dossier.mkdirs()
+        if (dossier.exists() && !dossier.isDirectory)
+            throw ApkErreur("la sortie « ${dossier.name} » est un fichier, pas un dossier")
+        dossier.parentFile?.mkdirs()
+        if (!dossier.mkdirs() && !dossier.isDirectory)
+            throw ApkErreur("dossier de sortie impossible à créer : ${dossier.name}")
         val racine = dossier.canonicalFile
         var nb = 0
-        ZipInputStream(ByteArrayInputStream(octets)).use { zip ->
-            var e = zip.nextEntry
-            while (e != null) {
-                val cible = File(racine, e.name).canonicalFile
-                if (!cible.path.startsWith(racine.path + File.separator) && cible != racine)
-                    throw ApkErreur("Entrée dangereuse refusée : ${e.name}")
-                if (e.isDirectory) cible.mkdirs() else {
-                    cible.parentFile?.mkdirs()
-                    cible.outputStream().use { zip.copyTo(it) }
-                    nb++
-                    if (nb % 200 == 0) progression("Extraction : $nb fichiers…")
-                }
-                e = zip.nextEntry
+        fun cibleUnique(cible: File): File {
+            if (!cible.exists()) return cible
+            var n = 2
+            while (true) {
+                val candidat = File(cible.parentFile, cible.name + " (fichier $n)")
+                if (!candidat.exists()) return candidat
+                n++
             }
+        }
+        fun preparerParents(cible: File) {
+            val parents = mutableListOf<File>()
+            var p = cible.parentFile
+            while (p != null && p != racine && p.path.startsWith(racine.path)) { parents += p; p = p.parentFile }
+            for (parent in parents.asReversed()) {
+                if (parent.exists() && !parent.isDirectory) {
+                    // Un fichier porte le nom d'un dossier nécessaire : le garder à côté.
+                    val deplace = cibleUnique(File(parent.parentFile, parent.name + " (fichier)"))
+                    if (!parent.renameTo(deplace))
+                        throw ApkErreur("conflit fichier/dossier impossible à résoudre : ${parent.name}")
+                }
+                if (!parent.mkdirs() && !parent.isDirectory)
+                    throw ApkErreur("dossier impossible à créer : ${parent.name}")
+            }
+        }
+        try {
+            ZipInputStream(ByteArrayInputStream(octets)).use { zip ->
+                var e = zip.nextEntry
+                while (e != null) {
+                    val nom = e.name.replace('\\', '/').trimStart('/')
+                    if (nom.isBlank() || nom == "." || nom == "./") { e = zip.nextEntry; continue }
+                    val demandee = File(racine, nom).canonicalFile
+                    if (!demandee.path.startsWith(racine.path + File.separator))
+                        throw ApkErreur("Entrée dangereuse refusée : ${e.name}")
+                    if (e.isDirectory || nom.endsWith("/")) {
+                        preparerParents(File(demandee, ".colanet-dossier"))
+                        if (demandee.exists() && !demandee.isDirectory) {
+                            val deplace = cibleUnique(File(demandee.parentFile, demandee.name + " (fichier)"))
+                            if (!demandee.renameTo(deplace))
+                                throw ApkErreur("conflit fichier/dossier impossible à résoudre : ${demandee.name}")
+                        }
+                        if (!demandee.mkdirs() && !demandee.isDirectory)
+                            throw ApkErreur("dossier impossible à créer : ${demandee.name}")
+                    } else {
+                        preparerParents(demandee)
+                        // Jamais écrire un fichier sur un dossier existant.
+                        val cible = if (demandee.isDirectory)
+                            cibleUnique(File(demandee.parentFile, demandee.name + " (fichier)"))
+                        else demandee
+                        cible.parentFile?.mkdirs()
+                        cible.outputStream().use { zip.copyTo(it) }
+                        nb++
+                        if (nb % 200 == 0) progression("Extraction : $nb fichiers…")
+                    }
+                    e = zip.nextEntry
+                }
+            }
+        } catch (e: ApkErreur) { throw e }
+        catch (e: Exception) {
+            throw ApkErreur("extraction interrompue après $nb fichiers : ${e.message ?: e.javaClass.simpleName}")
         }
         return nb
     }
@@ -99,6 +148,14 @@ object ApkEasy {
      * Limite honnête : pas de smali complet ni ressources XML décodées comme
      * apktool (il faudrait Java/apktool, impossibles dans l'APK).
      */
+    private fun ecrireTexteSur(dossier: File, nom: String, texte: String) {
+        dossier.mkdirs()
+        var cible = File(dossier, nom)
+        if (cible.isDirectory) cible = File(dossier, "$nom (fichier)")
+        cible.parentFile?.mkdirs()
+        cible.writeText(texte)
+    }
+
     fun decompiler(octets: ByteArray, dossier: File, progression: (String) -> Unit = {}): String {
         val nb = extraire(octets, dossier, progression)
         val notes = StringBuilder()
@@ -107,7 +164,7 @@ object ApkEasy {
         if (manifest.exists()) {
             try {
                 val xml = Axml.decoder(manifest.readBytes())
-                File(dossier, "AndroidManifest.decode.xml").writeText(xml)
+                ecrireTexteSur(dossier, "AndroidManifest.decode.xml", xml)
                 notes.append("AndroidManifest décodé → AndroidManifest.decode.xml\n")
             } catch (e: Exception) { notes.append("Manifest non décodé : ${e.message}\n") }
         }
@@ -115,7 +172,7 @@ object ApkEasy {
         if (arsc.exists()) {
             try {
                 val chaines = Axml.chainesArsc(arsc.readBytes())
-                File(dossier, "resources_chaines.txt").writeText(chaines.joinToString("\n"))
+                ecrireTexteSur(dossier, "resources_chaines.txt", chaines.joinToString("\n"))
                 notes.append("resources.arsc : ${chaines.size} chaînes → resources_chaines.txt\n")
             } catch (e: Exception) { notes.append("resources.arsc non lu : ${e.message}\n") }
         }
@@ -123,9 +180,9 @@ object ApkEasy {
             try {
                 val analyse = Dex.analyser(dex.readBytes())
                 val base = dex.name.removeSuffix(".dex")
-                File(dossier, base + "_classes.txt").writeText(analyse.classes.joinToString("\n"))
-                File(dossier, base + "_methodes.txt").writeText(analyse.methodes.joinToString("\n"))
-                File(dossier, base + "_chaines.txt").writeText(analyse.chaines.joinToString("\n"))
+                ecrireTexteSur(dossier, base + "_classes.txt", analyse.classes.joinToString("\n"))
+                ecrireTexteSur(dossier, base + "_methodes.txt", analyse.methodes.joinToString("\n"))
+                ecrireTexteSur(dossier, base + "_chaines.txt", analyse.chaines.joinToString("\n"))
                 notes.append("${dex.name} : ${analyse.classes.size} classes, ${analyse.methodes.size} méthodes, ${analyse.chaines.size} chaînes\n")
             } catch (e: Exception) { notes.append("${dex.name} non analysé : ${e.message}\n") }
         }

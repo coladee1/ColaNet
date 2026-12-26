@@ -711,6 +711,7 @@ class MainActivity : Activity() {
     private var apkFinalNom = ""
     private var apkZipalignApres = true
     private var apkSignerApres = true
+    private var apkDossierDecompile: File? = null
 
 
     fun accent() = accents[accentIndex]
@@ -2311,7 +2312,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.5.1 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.5.2 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3282,7 +3283,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.1 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.2 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3691,7 +3692,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    apkEnCours = false; apkStatut = "⛔ $titre : ${e.message}"
+                    apkEnCours = false; apkStatut = "⛔ $titre impossible : ${e.message ?: e.javaClass.simpleName}. Réessaie, ou copie le log."
                     apkJournal(apkStatut); afficher()
                 }
             }
@@ -3705,7 +3706,13 @@ class MainActivity : Activity() {
                 apkEnCours = true; apkStatut = "⏳ Lecture de l'APK…"; page = "apk"; afficher()
                 thread {
                     try {
-                        val nom = uri.lastPathSegment?.substringAfterLast('/') ?: "app.apk"
+                        var nom = uri.lastPathSegment?.substringAfterLast('/') ?: "app.apk"
+                        try {
+                            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                                null, null, null)?.use { curseur ->
+                                if (curseur.moveToFirst()) curseur.getString(0)?.takeIf { it.isNotBlank() }?.let { nom = it }
+                            }
+                        } catch (e: Exception) { /* nom de secours ci-dessous */ }
                         val octets = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                             ?: throw ApkErreur("lecture impossible")
                         if (octets.size > 1024 * 1024 * 1024) throw ApkErreur("APK trop gros pour le téléphone")
@@ -3759,8 +3766,32 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun apkNomBase() = apkNom.removeSuffix(".apk").removeSuffix(".APK")
-        .removeSuffix("-signed").removeSuffix("-aligned").ifEmpty { "app" }
+    private fun apkNomBase(): String {
+        fun propre(v: String) = v.substringAfterLast('/').substringAfterLast('\\')
+            .removeSuffix(".apk").removeSuffix(".APK")
+            .removeSuffix("-signed").removeSuffix("-aligned")
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_").trim(' ', '.', '_')
+        val depuisFichier = propre(apkNom)
+        // Certains sélecteurs Android donnent un identifiant ("6", "12345")
+        // au lieu du vrai nom : utiliser alors le nom/package de l'APK.
+        val candidat = if (depuisFichier.length < 3 || depuisFichier.all { it.isDigit() })
+            listOf(apkInfos?.label.orEmpty(), apkInfos?.packageName.orEmpty(), depuisFichier)
+                .map { propre(it) }.firstOrNull { it.length >= 3 && !it.startsWith("@") } ?: "app"
+            else depuisFichier
+        return candidat.take(80).ifEmpty { "app" }
+    }
+    /** Dossier de sortie unique, jamais un fichier existant. */
+    private fun apkDossierUnique(parentNom: String, suffixe: String = ""): File {
+        val parent = apkDossier(parentNom)
+        if (!parent.isDirectory) throw ApkErreur("dossier de travail impossible à créer : $parentNom")
+        val base = apkNomBase() + suffixe
+        var candidat = File(parent, base)
+        var n = 2
+        while (candidat.exists()) candidat = File(parent, "$base ($n)").also { n++ }
+        if (!candidat.mkdirs() && !candidat.isDirectory)
+            throw ApkErreur("dossier de sortie impossible à créer : ${candidat.name}")
+        return candidat
+    }
     private fun pageApkEasy() {
         contenu.addView(accesFonctions())
         val c = carteTerminal("")
@@ -3837,15 +3868,18 @@ class MainActivity : Activity() {
         }
         ligneBoutons("Decompile APK" to {
             apkTache("Décompilation") {
-                val dossier = File(apkDossier("1-Decompiled APKs"), apkNomBase())
-                dossier.deleteRecursively()
+                val dossier = apkDossierUnique("1-Decompiled APKs")
+                apkDossierDecompile = dossier
                 val notes = ApkEasy.decompiler(apkOctets!!, dossier) { }
-                "Décompilé dans 1-Decompiled APKs/${apkNomBase()}\n$notes"
+                "Décompilé dans 1-Decompiled APKs/${dossier.name}\n$notes"
             }
         }, "Compile APK" to {
             apkTache("Compilation") {
-                val dossier = File(apkDossier("1-Decompiled APKs"), apkNomBase())
-                if (!dossier.exists()) throw ApkErreur("décompile d'abord l'APK")
+                val dossier = apkDossierDecompile?.takeIf { it.isDirectory }
+                    ?: apkDossier("1-Decompiled APKs").listFiles()
+                        ?.filter { it.isDirectory && it.name.startsWith(apkNomBase()) }
+                        ?.maxByOrNull { it.lastModified() }
+                    ?: throw ApkErreur("décompile d'abord l'APK (aucun dossier décompilé trouvé)")
                 var apk = ApkEasy.rezipper(dossier)
                 if (apkSignerApres) {
                     val (cle, cert) = apkCleSignature()
@@ -3864,8 +3898,8 @@ class MainActivity : Activity() {
                 var apk = ApkEasy.zipAligne(
                     // rezip aligné depuis l'APK source sans anciennes signatures
                     run {
-                        val tmp = File(apkDossier("3-Extracted APKs"), apkNomBase() + "_sign")
-                        tmp.deleteRecursively(); ApkEasy.extraire(apkOctets!!, tmp); 
+                        val tmp = apkDossierUnique("3-Extracted APKs", "_sign")
+                        ApkEasy.extraire(apkOctets!!, tmp)
                         val entrees = mutableListOf<Pair<String, ByteArray>>()
                         tmp.walkTopDown().forEach { f ->
                             if (f.isFile) {
@@ -3886,8 +3920,8 @@ class MainActivity : Activity() {
             }
         }, "Zipalign APK" to {
             apkTache("Zipalign") {
-                val tmp = File(apkDossier("3-Extracted APKs"), apkNomBase() + "_align")
-                tmp.deleteRecursively(); ApkEasy.extraire(apkOctets!!, tmp)
+                val tmp = apkDossierUnique("3-Extracted APKs", "_align")
+                ApkEasy.extraire(apkOctets!!, tmp)
                 val apk = ApkEasy.rezipper(tmp)
                 val sortie = apkDossier("2-Compiled APKs")
                 sortie.listFiles()?.forEach { it.delete() }
@@ -3898,10 +3932,9 @@ class MainActivity : Activity() {
         })
         ligneBoutons("Extract APK" to {
             apkTache("Extraction") {
-                val dossier = File(apkDossier("3-Extracted APKs"), apkNomBase())
-                dossier.deleteRecursively()
+                val dossier = apkDossierUnique("3-Extracted APKs")
                 val nb = ApkEasy.extraire(apkOctets!!, dossier)
-                "Extrait : $nb fichiers dans 3-Extracted APKs/${apkNomBase()}"
+                "Extrait : $nb fichiers dans 3-Extracted APKs/${dossier.name}"
             }
         }, "Check align" to {
             apkTache("Vérification alignement") { ApkEasy.verifierAlignement(apkOctets!!) }
