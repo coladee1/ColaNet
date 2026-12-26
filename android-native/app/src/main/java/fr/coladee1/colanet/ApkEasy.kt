@@ -25,6 +25,28 @@ object ApkEasy {
         (b[o].toLong() and 255) or ((b[o + 1].toLong() and 255) shl 8) or
         ((b[o + 2].toLong() and 255) shl 16) or ((b[o + 3].toLong() and 255) shl 24)
 
+    fun sha256(octets: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(octets).joinToString("") { "%02x".format(it) }
+    fun sha256(fichier: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        fichier.inputStream().buffered().use { entree ->
+            val tampon = ByteArray(128 * 1024)
+            while (true) { val n = entree.read(tampon); if (n < 0) break; md.update(tampon, 0, n) }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+    private fun copierVerifie(entree: InputStream, cible: File): Pair<Long, String> {
+        val md = MessageDigest.getInstance("SHA-256"); var total = 0L
+        cible.outputStream().buffered().use { sortie ->
+            val tampon = ByteArray(128 * 1024)
+            while (true) {
+                val n = entree.read(tampon); if (n < 0) break
+                sortie.write(tampon, 0, n); md.update(tampon, 0, n); total += n
+            }
+        }
+        return total to md.digest().joinToString("") { "%02x".format(it) }
+    }
+
     fun infos(nom: String, octets: ByteArray): ApkInfos {
         val noms = mutableListOf<String>()
         var manifest: ByteArray? = null
@@ -103,42 +125,61 @@ object ApkEasy {
                     throw ApkErreur("dossier impossible à créer : ${parent.name}")
             }
         }
+        // Extraction par accès aléatoire (ZipFile) : chaque entrée est lue
+        // en binaire exact, taille + CRC + SHA-256 vérifiés. Les doublons
+        // d'un même chemin ne s'écrasent plus en silence : on garde la plus
+        // grosse entrée au chemin exact (ex. assets/bin/Data/data.unity3d)
+        // et on le dit dans le log, sans renommer le fichier gardé.
+        val tmpApk = File.createTempFile("colanet-apk-", ".zip", dossier.parentFile)
         try {
-            ZipInputStream(ByteArrayInputStream(octets)).use { zip ->
-                var e = zip.nextEntry
-                while (e != null) {
-                    val nom = e.name.replace('\\', '/').trimStart('/')
-                    if (nom.isBlank() || nom == "." || nom == "./") { e = zip.nextEntry; continue }
+            tmpApk.writeBytes(octets)
+            ZipFile(tmpApk).use { zip ->
+                val parChemin = LinkedHashMap<String, MutableList<ZipEntry>>()
+                for (e in zip.entries().toList()) {
+                    val nom = e.name.replace('\\', '/').trimStart('/').removePrefix("./")
+                    if (nom.isBlank() || nom == ".") continue
+                    parChemin.getOrPut(nom) { mutableListOf() } += e
+                }
+                for ((nom, entrees) in parChemin) {
                     val demandee = File(racine, nom).canonicalFile
                     if (!demandee.path.startsWith(racine.path + File.separator))
-                        throw ApkErreur("Entrée dangereuse refusée : ${e.name}")
+                        throw ApkErreur("Entrée dangereuse refusée : $nom")
+                    val e = entrees.maxByOrNull { it.size } ?: continue
+                    if (entrees.size > 1)
+                        progression("⚠ ${entrees.size} entrées « $nom » dans l'APK : gardée la plus grosse (${e.size} octets) au chemin exact, autres ignorées.")
                     if (e.isDirectory || nom.endsWith("/")) {
                         preparerParents(File(demandee, ".colanet-dossier"))
-                        if (demandee.exists() && !demandee.isDirectory) {
-                            val deplace = cibleUnique(File(demandee.parentFile, demandee.name + " (fichier)"))
-                            if (!demandee.renameTo(deplace))
-                                throw ApkErreur("conflit fichier/dossier impossible à résoudre : ${demandee.name}")
-                        }
+                        if (demandee.exists() && !demandee.isDirectory)
+                            throw ApkErreur("conflit fichier/dossier sur « $nom » : extraction arrêtée sans renommer.")
                         if (!demandee.mkdirs() && !demandee.isDirectory)
                             throw ApkErreur("dossier impossible à créer : ${demandee.name}")
                     } else {
                         preparerParents(demandee)
-                        // Jamais écrire un fichier sur un dossier existant.
-                        val cible = if (demandee.isDirectory)
-                            cibleUnique(File(demandee.parentFile, demandee.name + " (fichier)"))
-                        else demandee
-                        cible.parentFile?.mkdirs()
-                        cible.outputStream().use { zip.copyTo(it) }
+                        if (demandee.isDirectory)
+                            throw ApkErreur("conflit dossier/fichier sur « $nom » : extraction arrêtée sans renommer.")
+                        val (total, hash) = zip.getInputStream(e).use { copierVerifie(it, demandee) }
+                        if (e.size >= 0 && total != e.size)
+                            throw ApkErreur("« $nom » tronqué : $total/${e.size} octets. Réessaie l'extraction.")
+                        if (e.crc >= 0) {
+                            val crc = CRC32()
+                            demandee.inputStream().buffered().use { f ->
+                                val tampon = ByteArray(128 * 1024)
+                                while (true) { val n = f.read(tampon); if (n < 0) break; crc.update(tampon, 0, n) }
+                            }
+                            if (crc.value != e.crc)
+                                throw ApkErreur("« $nom » corrompu à l'extraction (CRC différent). Réessaie.")
+                        }
+                        if (nom.endsWith(".unity3d", true))
+                            progression("🔎 $nom : $total octets · SHA-256 $hash (binaire exact, vérifié CRC)")
                         nb++
                         if (nb % 200 == 0) progression("Extraction : $nb fichiers…")
                     }
-                    e = zip.nextEntry
                 }
             }
         } catch (e: ApkErreur) { throw e }
         catch (e: Exception) {
             throw ApkErreur("extraction interrompue après $nb fichiers : ${e.message ?: e.javaClass.simpleName}")
-        }
+        } finally { tmpApk.delete() }
         return nb
     }
 
@@ -186,7 +227,63 @@ object ApkEasy {
                 notes.append("${dex.name} : ${analyse.classes.size} classes, ${analyse.methodes.size} méthodes, ${analyse.chaines.size} chaînes\n")
             } catch (e: Exception) { notes.append("${dex.name} non analysé : ${e.message}\n") }
         }
+        dossier.walkTopDown().filter { it.isFile && it.name.equals("data.unity3d", true) }.forEach { f ->
+            val relatif = f.relativeTo(dossier).path.replace(File.separatorChar, '/')
+            notes.append("🔎 $relatif : ${f.length()} octets · SHA-256 ${sha256(f)}\n")
+        }
         notes.append("Limite Android : pas de smali complet ni res/ XML comme apktool (Java impossible dans l'APK). Utilise le PC pour ça.")
+        return notes.toString()
+    }
+
+    /**
+     * Export zip du décompilé, vérifié : gros binaires stockés sans
+     * recompression, zip rouvert et chaque fichier comparé en SHA-256.
+     */
+    fun exporterZip(dossier: File, cible: File, progression: (String) -> Unit = {}): String {
+        val racine = dossier.canonicalFile
+        val fichiers = dossier.walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
+        if (fichiers.isEmpty()) throw ApkErreur("dossier décompilé vide : rien à exporter")
+        val hashes = LinkedHashMap<String, String>()
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(cible))).use { zip ->
+            for (f in fichiers) {
+                val nom = f.relativeTo(racine).path.replace(File.separatorChar, '/')
+                hashes[nom] = sha256(f)
+                val entree = ZipEntry(nom)
+                val binaire = listOf(".unity3d", ".so", ".dex", ".arsc", ".dat", ".resS", ".resource")
+                    .any { nom.endsWith(it, true) } || f.length() > 8L * 1024 * 1024
+                if (binaire) {
+                    entree.method = ZipEntry.STORED
+                    entree.size = f.length(); entree.compressedSize = f.length()
+                    val crc = CRC32()
+                    f.inputStream().buffered().use { flux ->
+                        val tampon = ByteArray(128 * 1024)
+                        while (true) { val n = flux.read(tampon); if (n < 0) break; crc.update(tampon, 0, n) }
+                    }
+                    entree.crc = crc.value
+                }
+                zip.putNextEntry(entree)
+                f.inputStream().buffered().use { it.copyTo(zip, 128 * 1024) }
+                zip.closeEntry()
+            }
+        }
+        val notes = StringBuilder()
+        ZipFile(cible).use { zip ->
+            for ((nom, hashAvant) in hashes) {
+                val e = zip.getEntry(nom) ?: throw ApkErreur("export incomplet : « $nom » absent du zip")
+                val md = MessageDigest.getInstance("SHA-256"); var total = 0L
+                zip.getInputStream(e).use { flux ->
+                    val tampon = ByteArray(128 * 1024)
+                    while (true) { val n = flux.read(tampon); if (n < 0) break; md.update(tampon, 0, n); total += n }
+                }
+                val hashApres = md.digest().joinToString("") { "%02x".format(it) }
+                if (hashApres != hashAvant)
+                    throw ApkErreur("export corrompu : « $nom » a changé pendant la création du zip")
+                if (nom.endsWith("data.unity3d", true))
+                    notes.append("🔎 $nom : $total octets · SHA-256 avant $hashAvant · après $hashApres ✅ identique\n")
+            }
+        }
+        progression("Export vérifié : ${hashes.size} fichiers, hashes identiques.")
+        notes.append("Export zip vérifié : ${hashes.size} fichiers, binaires exacts (SHA-256).")
         return notes.toString()
     }
 

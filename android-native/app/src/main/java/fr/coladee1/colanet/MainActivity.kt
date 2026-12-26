@@ -2312,7 +2312,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.5.3 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.5.4 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3283,7 +3283,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.3 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.4 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3754,17 +3754,15 @@ class MainActivity : Activity() {
                         val dossier = apkDossierDecompile?.takeIf { it.isDirectory }
                             ?: apkDossier("1-Decompiled APKs").listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.lastModified() }
                             ?: throw ApkErreur("décompile d'abord l'APK")
+                        // Zip construit puis vérifié en local (hashes) avant
+                        // copie vers le dossier choisi : data.unity3d exact.
+                        val tmpZip = File(cacheDir, "decompile_export.zip")
+                        val notes = ApkEasy.exporterZip(dossier, tmpZip)
                         contentResolver.openOutputStream(uri)?.use { sortie ->
-                            java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(sortie)).use { zip ->
-                                dossier.walkTopDown().forEach { f ->
-                                    if (f.isFile) {
-                                        zip.putNextEntry(java.util.zip.ZipEntry(f.relativeTo(dossier).path.replace(File.separatorChar, '/')))
-                                        f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
-                                    }
-                                }
-                            }
+                            tmpZip.inputStream().buffered().use { it.copyTo(sortie, 128 * 1024) }
                         } ?: throw ApkErreur("écriture impossible")
-                        runOnUiThread { apkStatut = "✅ Décompilé exporté en zip : ${dossier.name}.zip"; apkJournal(apkStatut); Toast.makeText(this, apkStatut, Toast.LENGTH_LONG).show(); afficher() }
+                        tmpZip.delete()
+                        runOnUiThread { apkStatut = "✅ Décompilé exporté en zip : ${dossier.name}.zip\n$notes"; apkJournal(apkStatut); Toast.makeText(this, "Décompilé exporté en zip ✅", Toast.LENGTH_LONG).show(); afficher() }
                     } catch (e: Exception) { runOnUiThread { apkStatut = "⛔ Export impossible : ${e.message}"; afficher() } }
                 }
             }
