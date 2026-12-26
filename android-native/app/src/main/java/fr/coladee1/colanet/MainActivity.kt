@@ -688,6 +688,16 @@ class MainActivity : Activity() {
     private var uabeaPreviewCle = ""
     private var uabeaPreviewPrete = false
     private var uabeaPreviewChargement = false
+    // MetadataStringEditor mobile
+    private var metaDoc: MetaDoc? = null
+    private var metaStatut = "Ouvre le global-metadata.dat de ton jeu."
+    private var metaRecherche = ""
+    private var metaSelection = -1
+    private var metaLimite = 200
+    private var metaEnCours = false
+    private var metaPolice: MetaPolice? = null
+    private val metaAnnuler = mutableListOf<Triple<Int, String, String>>()
+    private val metaRefaire = mutableListOf<Triple<Int, String, String>>()
 
 
     fun accent() = accents[accentIndex]
@@ -990,6 +1000,7 @@ class MainActivity : Activity() {
             "internet" to ("Internet" to "Vitesse, ping, Wi-Fi, qui consomme"),
             "scanner" to ("Scanner site web" to "En ligne, DNS, SSL, ports et sécurité d'un site"),
             "uabea" to ("UABEA Unity" to "Éditeur Unity intégré : bundles, levels, scripts"),
+            "metadata" to ("MetadataStringEditor" to "Textes du jeu : global-metadata.dat, couleurs, caractères"),
             "stats" to ("Statistiques" to "Suivez les performances de votre réseau."),
             "historique" to ("Historique" to "Consommation et présence, jour par jour"),
             "plus" to ("Réglages" to "Thèmes, Wi-Fi et réglages"))
@@ -1037,7 +1048,7 @@ class MainActivity : Activity() {
         when (page) {
             "dashboard" -> pageDashboard(); "appareils" -> pageAppareils()
             "carte" -> pageCarte(); "securite" -> pageSecurite()
-            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "scanner" -> pageScannerSite(); "uabea" -> pageUabea(); "stats" -> pageStats(); "historique" -> pageHistorique(); else -> pagePlus()
+            "bluetooth" -> pageBluetooth(); "limiteur" -> pageLimiteur(); "capture" -> pageCapture(); "internet" -> pageInternet(); "scanner" -> pageScannerSite(); "uabea" -> pageUabea(); "metadata" -> pageMetadata(); "stats" -> pageStats(); "historique" -> pageHistorique(); else -> pagePlus()
         }
         appliquerPression(contenu)
         if (changementPage) animerEntreePage(sens)
@@ -1066,7 +1077,8 @@ class MainActivity : Activity() {
             arrayOf("🌐", "Internet", "Vitesse, ping, Wi-Fi", "internet"),
             arrayOf("📱", "Appareils", "Qui est connecté", "appareils"),
             arrayOf("🌐", "Scanner site", "Ports, SSL, DNS, score", "scanner"),
-            arrayOf("🧊", "UABEA Unity", "data.unity3d, levels, scripts", "uabea"))
+            arrayOf("🧊", "UABEA Unity", "data.unity3d, levels, scripts", "uabea"),
+            arrayOf("🔤", "MetadataStringEditor", "global-metadata.dat, textes du jeu", "metadata"))
         fonctions.chunked(2).forEach { paire ->
             val ligne = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1194,7 +1206,9 @@ class MainActivity : Activity() {
                 scannerResultat?.let { "${it.score}/100" } ?: "Scanner",
                 if (scannerResultat != null) "1" else "0", "scanner"),
             arrayOf("🧊", "UABEA Unity", "Ouvrir data.unity3d, levels et scripts",
-                if (uabeaModele != null) "Ouvert" else "Ouvrir", "1", "uabea"))
+                if (uabeaModele != null) "Ouvert" else "Ouvrir", "1", "uabea"),
+            arrayOf("🔤", "MetadataStringEditor", "Textes du jeu, couleurs, caractères spéciaux",
+                if (metaDoc != null) "Ouvert" else "Ouvrir", "1", "metadata"))
         fonctions.chunked(2).forEach { paire ->
             val rang = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) } }
@@ -2132,6 +2146,7 @@ class MainActivity : Activity() {
             return
         }
         if (requestCode in 4301..4312) { uabeaResultatFichier(requestCode, resultCode, data); return }
+        if (requestCode in 4401..4405) { metaResultatFichier(requestCode, resultCode, data); return }
         if (requestCode != 4242 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         captureFichier = uri.lastPathSegment ?: "capture.pcap"
@@ -2278,7 +2293,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.4.0 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.5.0 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3249,7 +3264,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.4.0 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.5.0 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
@@ -3471,6 +3486,564 @@ class MainActivity : Activity() {
             runOnUiThread { debitTexte = texte; statut.text = texte; afficher() }
         }
     }
+    // ── MetadataStringEditor mobile (comme PC 1.6.1, tactile) ──
+    private fun metaChoisir(code: Int, titre: String, mime: String = "*/*") {
+        val intent = if (code in 4402..4404) Intent(Intent.ACTION_CREATE_DOCUMENT)
+            else Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE); intent.type = mime
+        if (code in 4402..4404) intent.putExtra(Intent.EXTRA_TITLE, titre)
+        startActivityForResult(intent, code)
+    }
+    private fun metaResultatFichier(code: Int, resultat: Int, data: Intent?) {
+        if (resultat != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (code) {
+            4401 -> {
+                metaEnCours = true; metaStatut = "⏳ Lecture du metadata…"; page = "metadata"; afficher()
+                thread {
+                    try {
+                        val nom = uri.lastPathSegment?.substringAfterLast('/') ?: "global-metadata.dat"
+                        val octets = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw MetaErreur("lecture impossible")
+                        if (octets.size > 256 * 1024 * 1024) throw MetaErreur("fichier trop gros pour le téléphone")
+                        val doc = metaLire(nom, octets)
+                        runOnUiThread {
+                            metaDoc = doc; metaSelection = -1; metaLimite = 200
+                            metaAnnuler.clear(); metaRefaire.clear(); metaPolice = null
+                            metaEnCours = false
+                            metaStatut = "✅ $nom · metadata v${doc.version} · ${doc.strings.size} strings"
+                            statut.text = metaStatut; afficher(); metaProposerPolice()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            metaEnCours = false
+                            metaStatut = "⛔ Impossible d'ouvrir : ${e.message}"
+                            statut.text = metaStatut; afficher()
+                        }
+                    }
+                }
+            }
+            4402, 4403, 4404 -> {
+                val doc = metaDoc ?: return
+                metaEnCours = true; metaStatut = "⏳ Écriture…"; afficher()
+                thread {
+                    try {
+                        val octets = when (code) {
+                            4402 -> metaEcrire(doc)
+                            4403 -> metaExporter(doc, csv = false)
+                            else -> metaExporter(doc, csv = true)
+                        }
+                        contentResolver.openOutputStream(uri)?.use { it.write(octets) }
+                            ?: throw MetaErreur("écriture impossible")
+                        runOnUiThread {
+                            metaEnCours = false
+                            metaStatut = when (code) {
+                                4402 -> "✅ Copie sauvegardée (${octets.size / 1024} Ko). Original non touché."
+                                4403 -> "✅ Texte exporté (${doc.strings.size} strings)."
+                                else -> "✅ CSV exporté (${doc.strings.size} strings)."
+                            }
+                            statut.text = metaStatut
+                            Toast.makeText(this, metaStatut, Toast.LENGTH_LONG).show(); afficher()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { metaEnCours = false; metaStatut = "⛔ Écriture impossible : ${e.message}"; afficher() }
+                    }
+                }
+            }
+            4405 -> {
+                metaEnCours = true; metaStatut = "⏳ Détection de la police du jeu…"; page = "metadata"; afficher()
+                thread {
+                    try {
+                        val nom = uri.lastPathSegment?.substringAfterLast('/') ?: "data.unity3d"
+                        val octets = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw MetaErreur("lecture impossible")
+                        if (octets.size > 512 * 1024 * 1024) throw MetaErreur("fichier trop gros pour le téléphone")
+                        val police = metaPoliceDetecter(nom, octets)
+                        runOnUiThread {
+                            metaPolice = police; metaEnCours = false
+                            metaStatut = if (police.codes.isEmpty())
+                                "⛔ Aucune police détectée — bouton Diagnostic police pour le détail."
+                            else "🎨 Police du jeu : ${police.polices.joinToString(", ")} · ${police.codes.size} caractères supportés"
+                            statut.text = metaStatut; afficher()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            metaEnCours = false
+                            metaStatut = "⛔ Police illisible : ${e.message}"; afficher()
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private fun metaProposerPolice() {
+        AlertDialog.Builder(this)
+            .setTitle("🎨 Police du jeu")
+            .setMessage("Metadata chargé ✅\n\nUtiliser le data.unity3d du jeu pour détecter les caractères supportés par sa police ?\n\n● vert = supporté · ● rouge = absent")
+            .setPositiveButton("Oui, choisir data.unity3d…") { _, _ -> metaChoisir(4405, "data.unity3d") }
+            .setNegativeButton("Non", null)
+            .show()
+    }
+    private fun metaIndicesFiltres(): List<Int> {
+        val doc = metaDoc ?: return emptyList()
+        val q = metaRecherche.trim().lowercase()
+        if (q.isEmpty()) return doc.strings.indices.toList()
+        return doc.strings.indices.filter {
+            doc.texte(it).lowercase().contains(q) || doc.original(it).lowercase().contains(q)
+        }
+    }
+    private fun metaAppliquerModification(index: Int, nouveau: String) {
+        val doc = metaDoc ?: return
+        val ancien = doc.texte(index)
+        if (ancien == nouveau) return
+        metaAnnuler.add(Triple(index, ancien, nouveau)); metaRefaire.clear()
+        doc.strings[index] = nouveau.toByteArray(Charsets.UTF_8)
+    }
+    private fun metaAnnulerAction(refaire: Boolean) {
+        val doc = metaDoc ?: return
+        val source = if (refaire) metaRefaire else metaAnnuler
+        if (source.isEmpty()) return
+        val (index, ancien, nouveau) = source.removeAt(source.size - 1)
+        doc.strings[index] = (if (refaire) nouveau else ancien).toByteArray(Charsets.UTF_8)
+        (if (refaire) metaAnnuler else metaRefaire).add(Triple(index, ancien, nouveau))
+        metaSelection = index
+        metaStatut = if (refaire) "↪ Refaire : string #$index" else "↩ Annulé : string #$index"
+        afficher()
+    }
+    private fun metaApercu(texte: String): TextView {
+        val ss = android.text.SpannableStringBuilder()
+        for (seg in metaSegments(texte)) {
+            val debut = ss.length; ss.append(seg.texte); val fin = ss.length
+            if (fin == debut) continue
+            seg.couleur?.let { try {
+                ss.setSpan(android.text.style.ForegroundColorSpan(Color.parseColor(it)), debut, fin, 0)
+            } catch (e: Exception) { } }
+            if (seg.gras) ss.setSpan(android.text.style.StyleSpan(Typeface.BOLD), debut, fin, 0)
+            if (seg.italique) ss.setSpan(android.text.style.StyleSpan(Typeface.ITALIC), debut, fin, 0)
+            if (seg.souligne) ss.setSpan(android.text.style.UnderlineSpan(), debut, fin, 0)
+            if (seg.barre) ss.setSpan(android.text.style.StrikethroughSpan(), debut, fin, 0)
+            seg.taille?.let { ss.setSpan(android.text.style.AbsoluteSizeSpan(it, true), debut, fin, 0) }
+        }
+        return texte("", 18f, "#ffffff").apply { text = ss }
+    }
+    private fun pageMetadata() {
+        contenu.addView(accesFonctions())
+        val doc = metaDoc
+        val c = carteTerminal("")
+        c.addView(texteMono("🔤 METADATASTRINGEDITOR", 24f, accentClairHex(), true))
+        c.addView(texteMono("global-metadata.dat · Load · Save as copie · texte · CSV\nFichiers de ton jeu uniquement. Original jamais écrasé.",
+            13f, "#c9c9d1").apply { setPadding(0, dp(6), 0, dp(12)) })
+        c.addView(texteMono(metaStatut, 13f, if (metaStatut.startsWith("⛔")) "#ff8a1e" else accentClairHex(), true)
+            .apply { setPadding(0, 0, 0, dp(12)) })
+        val ligne1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        ligne1.addView(bouton("📂 Load") { metaChoisir(4401, "global-metadata.dat") }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(64), 1f).apply { rightMargin = dp(6) } })
+        ligne1.addView(bouton("💾 Save as copie") {
+            if (doc == null) { metaStatut = "Ouvre d'abord un global-metadata.dat."; afficher() }
+            else metaChoisir(4402, doc.nom.substringBeforeLast('.') + "_modifie.dat", "application/octet-stream")
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(64), 1.3f).apply { leftMargin = dp(6) } })
+        c.addView(ligne1)
+        val ligne2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } }
+        ligne2.addView(bouton("TXT") {
+            if (doc == null) { metaStatut = "Ouvre d'abord un global-metadata.dat."; afficher() }
+            else metaChoisir(4403, "metadata_strings.txt", "text/plain")
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(6) } })
+        ligne2.addView(bouton("CSV") {
+            if (doc == null) { metaStatut = "Ouvre d'abord un global-metadata.dat."; afficher() }
+            else metaChoisir(4404, "metadata_strings.csv", "text/csv")
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { leftMargin = dp(6); rightMargin = dp(6) } })
+        ligne2.addView(bouton("✖ Close") {
+            metaDoc = null; metaSelection = -1; metaPolice = null
+            metaAnnuler.clear(); metaRefaire.clear()
+            metaStatut = "Fichier fermé."; afficher()
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { leftMargin = dp(6) } })
+        c.addView(ligne2)
+        val ligne3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } }
+        ligne3.addView(bouton("↩ Annuler") { metaAnnulerAction(false) }.apply {
+            isEnabled = metaAnnuler.isNotEmpty(); alpha = if (isEnabled) 1f else 0.45f
+            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(6) } })
+        ligne3.addView(bouton("↪ Refaire") { metaAnnulerAction(true) }.apply {
+            isEnabled = metaRefaire.isNotEmpty(); alpha = if (isEnabled) 1f else 0.45f
+            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { leftMargin = dp(6); rightMargin = dp(6) } })
+        ligne3.addView(bouton("🎨 Police du jeu") { metaChoisir(4405, "data.unity3d") }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1.4f).apply { leftMargin = dp(6) } })
+        c.addView(ligne3)
+        if (metaPolice != null) {
+            c.addView(bouton("🩺 Diagnostic police (copier)") {
+                val diag = metaPolice!!.diagnostic +
+                    if (metaPolice!!.avertissements.isEmpty()) ""
+                    else "\n" + metaPolice!!.avertissements.joinToString("\n") { "⚠ $it" }
+                val presse = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                presse.setPrimaryClip(ClipData.newPlainText("Diagnostic police ColaNet", diag))
+                Toast.makeText(this, "Diagnostic police copié ✅", Toast.LENGTH_LONG).show()
+            }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) } })
+        }
+        if (doc == null) {
+            c.addView(texteMono("Touche Load et choisis le global-metadata.dat de ton jeu.", 14f, "#c9c9d1")
+                .apply { setPadding(0, dp(16), 0, 0) })
+            contenu.addView(c); return
+        }
+        c.addView(texteMono("📦 ${doc.nom} · v${doc.version} · ${doc.strings.size} strings · ${doc.nbModifiees} modifiée(s)",
+            13f, "#ffffff", true).apply { setPadding(0, dp(14), 0, dp(8)) })
+        // Recherche + propositions quand on écrit
+        val champ = EditText(this).apply {
+            setText(metaRecherche); hint = "Recherche… (ex : Play)"
+            textSize = 17f; setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8a8a94"))
+            background = verre("#1f1f24", 48f); setPadding(dp(18), dp(14), dp(18), dp(14))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        c.addView(champ)
+        val suggestions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        c.addView(suggestions)
+        fun remplirSuggestions() {
+            suggestions.removeAllViews()
+            val q = champ.text.toString().trim()
+            if (q.isEmpty()) return
+            val trouves = doc.strings.indices.filter {
+                doc.texte(it).lowercase().contains(q.lowercase()) ||
+                doc.original(it).lowercase().contains(q.lowercase())
+            }.take(10)
+            for (i in trouves) {
+                suggestions.addView(texte("🔍 ${doc.texte(i).take(60)}", 15f, "#ffffff").apply {
+                    background = verre("#111114", 36f); setPadding(dp(14), dp(12), dp(14), dp(12))
+                    isClickable = true
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+                    setOnClickListener {
+                        metaRecherche = q; metaSelection = i; metaLimite = 200; afficher()
+                    }
+                })
+            }
+        }
+        champ.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+            override fun afterTextChanged(s: Editable?) { remplirSuggestions() }
+        })
+        val ligneRecherche = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } }
+        ligneRecherche.addView(bouton("🔍 Search") {
+            metaRecherche = champ.text.toString(); metaLimite = 200; afficher()
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(6) } })
+        ligneRecherche.addView(bouton("Search next") {
+            val indices = metaIndicesFiltres()
+            if (indices.isEmpty()) { metaStatut = "Aucune string trouvée."; afficher() }
+            else {
+                val pos = indices.indexOf(metaSelection)
+                metaSelection = indices[(pos + 1) % indices.size]
+                metaStatut = "String #${metaSelection} (${indices.indexOf(metaSelection) + 1}/${indices.size})"
+                afficher()
+            }
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { leftMargin = dp(6) } })
+        c.addView(ligneRecherche)
+        contenu.addView(c)
+        // Liste Original / New / Modified
+        val indices = metaIndicesFiltres()
+        val liste = carte("")
+        liste.addView(texte("Original string → New string · * = modifiée · ${indices.size} résultat(s)",
+            13f, "#c9c9d1", true).apply { setPadding(0, 0, 0, dp(10)) })
+        if (indices.isEmpty()) liste.addView(texte("Aucune string.", 16f, "#ffffff"))
+        for (i in indices.take(metaLimite)) {
+            val actif = i == metaSelection
+            val ligne = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(if (actif) accentSombre() else Color.parseColor("#0a0a0c")); cornerRadius = 36f
+                    setStroke(dp(1), if (actif) accentInt() else Color.parseColor("#26262e")) }
+                setPadding(dp(14), dp(12), dp(14), dp(12)); isClickable = true
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                setOnClickListener { metaSelection = i; metaEditDialog(i) }
+            }
+            ligne.addView(texte("#$i  ${doc.original(i).take(90)}", 15f, "#ffffff", true))
+            if (doc.modifie(i))
+                ligne.addView(texte("→ ${doc.texte(i).take(90)}  *", 15f, accentClairHex(), true)
+                    .apply { setPadding(0, dp(4), 0, 0) })
+            liste.addView(ligne)
+        }
+        if (indices.size > metaLimite)
+            liste.addView(bouton("Afficher plus (${indices.size - metaLimite} restantes)") {
+                metaLimite += 200; afficher()
+            }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(60)) })
+        contenu.addView(liste)
+    }
+    private fun metaEditDialog(index: Int) {
+        val doc = metaDoc ?: return
+        val racine = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(8))
+            setBackgroundColor(Color.BLACK)
+        }
+        racine.addView(texte("Original : ${doc.original(index)}", 14f, "#a8a8b3")
+            .apply { setPadding(0, 0, 0, dp(10)) })
+        val champ = EditText(this).apply {
+            setText(doc.texte(index)); textSize = 18f; setTextColor(Color.WHITE)
+            background = verre("#1f1f24", 36f); setPadding(dp(16), dp(14), dp(16), dp(14))
+            minLines = 3; gravity = Gravity.TOP
+        }
+        racine.addView(champ)
+        // Historique local EditForm (couleur/gras/emoji/taille/texte)
+        val histoAnnuler = mutableListOf<String>(); val histoRefaire = mutableListOf<String>()
+        var dernierTexte = champ.text.toString(); var ignoreChangement = false
+        val apercuBoite = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, 0) }
+        fun majApercu() {
+            apercuBoite.removeAllViews()
+            apercuBoite.addView(texte("Aperçu Unity", 12f, "#a8a8b3", true))
+            apercuBoite.addView(metaApercu(champ.text.toString()))
+        }
+        fun pousserHisto() {
+            if (champ.text.toString() != dernierTexte) {
+                histoAnnuler.add(dernierTexte); histoRefaire.clear()
+                dernierTexte = champ.text.toString()
+            }
+        }
+        fun appliquerTexte(nouveau: String) {
+            pousserHisto()
+            ignoreChangement = true
+            champ.setText(nouveau); champ.setSelection(nouveau.length)
+            ignoreChangement = false
+            dernierTexte = nouveau; majApercu()
+        }
+        champ.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+            override fun afterTextChanged(s: Editable?) { if (!ignoreChangement) majApercu() }
+        })
+        fun selection(): Pair<Int, Int> {
+            val d = champ.selectionStart.coerceAtLeast(0); val f = champ.selectionEnd.coerceAtLeast(d)
+            return d to f
+        }
+        val barre1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
+        barre1.addView(bouton("🎨 Couleur Unity") { metaCouleurDialog(champ, ::appliquerTexte) }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1.6f).apply { rightMargin = dp(6) } })
+        for ((libelle, balise) in listOf("B" to "b", "I" to "i", "U" to "u", "S" to "s")) {
+            barre1.addView(bouton(libelle) {
+                val (d, f) = selection()
+                appliquerTexte(metaBalise(champ.text.toString(), d, f, balise))
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 0.6f).apply { rightMargin = dp(6) } })
+        }
+        racine.addView(barre1)
+        // Taille : barre genre volume + numéro double-tap éditable
+        val ligneTaille = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
+        ligneTaille.addView(texte("Taille", 16f, "#ffffff", true))
+        val slider = SeekBar(this).apply {
+            max = 112; progress = 16 // 8..120, départ 24
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10); rightMargin = dp(10) }
+        }
+        val numero = texte("24", 20f, "#ffffff", true).apply {
+            gravity = Gravity.CENTER; background = verre("#111114", 24f)
+            setPadding(dp(14), dp(10), dp(14), dp(10)); isClickable = true
+            layoutParams = LinearLayout.LayoutParams(dp(84), -2)
+        }
+        var tailleEnCours = false
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progres: Int, deUtilisateur: Boolean) {
+                if (!deUtilisateur) return
+                val taille = progres + 8; numero.text = taille.toString()
+                if (!tailleEnCours) { pousserHisto(); tailleEnCours = true }
+                val (d, f) = selection()
+                ignoreChangement = true
+                val nouveau = metaTaille(champ.text.toString(), d, f, taille)
+                champ.setText(nouveau); champ.setSelection(nouveau.length)
+                ignoreChangement = false; dernierTexte = nouveau; majApercu()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) { tailleEnCours = false }
+        })
+        numero.setOnClickListener {
+            val saisie = EditText(this).apply {
+                setText(numero.text); inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setSelection(text.length)
+            }
+            AlertDialog.Builder(this).setTitle("Taille Unity (1 à 300)")
+                .setView(saisie)
+                .setPositiveButton("Valider") { _, _ ->
+                    val taille = saisie.text.toString().toIntOrNull()?.coerceIn(1, 300)
+                    if (taille != null) {
+                        numero.text = taille.toString()
+                        slider.progress = (taille - 8).coerceIn(0, 112)
+                        val (d, f) = selection()
+                        appliquerTexte(metaTaille(champ.text.toString(), d, f, taille))
+                    }
+                }
+                .setNegativeButton("Annuler", null).show()
+        }
+        ligneTaille.addView(slider); ligneTaille.addView(numero)
+        racine.addView(ligneTaille)
+        racine.addView(texte("Touche le numéro pour écrire la taille voulue.", 12f, "#a8a8b3"))
+        val barre2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
+        barre2.addView(bouton("😀 Emoji / caractères") { metaCaracteresDialog(champ, ::appliquerTexte) }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1.8f).apply { rightMargin = dp(6) } })
+        barre2.addView(bouton("↩") {
+            pousserHisto()
+            if (histoAnnuler.isNotEmpty()) {
+                histoRefaire.add(champ.text.toString())
+                val t = histoAnnuler.removeAt(histoAnnuler.size - 1)
+                ignoreChangement = true; champ.setText(t); champ.setSelection(t.length)
+                ignoreChangement = false; dernierTexte = t; majApercu()
+            }
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 0.6f).apply { rightMargin = dp(6) } })
+        barre2.addView(bouton("↪") {
+            if (histoRefaire.isNotEmpty()) {
+                histoAnnuler.add(champ.text.toString())
+                val t = histoRefaire.removeAt(histoRefaire.size - 1)
+                ignoreChangement = true; champ.setText(t); champ.setSelection(t.length)
+                ignoreChangement = false; dernierTexte = t; majApercu()
+            }
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(56), 0.6f) })
+        racine.addView(barre2)
+        racine.addView(apercuBoite); majApercu()
+        val scroll = ScrollView(this).apply { addView(racine) }
+        AlertDialog.Builder(this)
+            .setTitle("Edit Form — string #$index")
+            .setView(scroll)
+            .setPositiveButton("Save") { _, _ ->
+                metaAppliquerModification(index, champ.text.toString())
+                metaSelection = index
+                metaStatut = "✅ String #$index modifiée (${doc.nbModifiees} au total) — Save as copie pour écrire."
+                afficher()
+            }
+            .setNeutralButton("Restore") { _, _ ->
+                metaAppliquerModification(index, doc.original(index))
+                metaStatut = "↩ String #$index restaurée."; afficher()
+            }
+            .setNegativeButton("Discard", null)
+            .show()
+    }
+    private fun metaCouleurDialog(champ: EditText, appliquer: (String) -> Unit) {
+        val racine = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(8))
+            setBackgroundColor(Color.BLACK)
+        }
+        fun appliquerCouleur(couleur: String) {
+            val d = champ.selectionStart.coerceAtLeast(0)
+            val f = champ.selectionEnd.coerceAtLeast(d)
+            appliquer(metaBalise(champ.text.toString(), d, f, "color=$couleur"))
+        }
+        META_COULEURS.chunked(4).forEach { rangee ->
+            val ligne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) } }
+            for ((nom, hexa) in rangee) {
+                ligne.addView(texte("● $nom", 15f, hexa, true).apply {
+                    gravity = Gravity.CENTER; isClickable = true
+                    background = verre("#111114", 36f); setPadding(dp(8), dp(14), dp(8), dp(14))
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) }
+                    setOnClickListener { appliquerCouleur(nom) }
+                })
+            }
+            racine.addView(ligne)
+        }
+        val hexSaisie = EditText(this).apply {
+            hint = "#RRGGBB"; textSize = 17f; setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#8a8a94"))
+            background = verre("#1f1f24", 36f); setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        racine.addView(hexSaisie)
+        racine.addView(bouton("Appliquer le hex") {
+            val v = hexSaisie.text.toString().trim()
+            if (v.matches(Regex("#[0-9A-Fa-f]{6}"))) appliquerCouleur(v.uppercase())
+            else Toast.makeText(this, "Hex invalide : #RRGGBB", Toast.LENGTH_SHORT).show()
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) } })
+        racine.addView(bouton("Retirer les balises couleur") {
+            appliquer(metaRetirerCouleurs(champ.text.toString()))
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) } })
+        AlertDialog.Builder(this).setTitle("🎨 Couleur Unity")
+            .setView(ScrollView(this).apply { addView(racine) })
+            .setNegativeButton("Fermer", null).show()
+    }
+    private fun metaCaracteresDialog(champ: EditText, appliquer: (String) -> Unit) {
+        val racine = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(8))
+            setBackgroundColor(Color.BLACK)
+        }
+        val police = metaPolice
+        racine.addView(texte(
+            if (police != null && police.codes.isNotEmpty())
+                "● vert = supporté par la police du jeu · ● rouge = absent"
+            else "Caractères Unity/TextMeshPro. Le glyphe dépend de la police du jeu : charge data.unity3d (🎨 Police du jeu) pour vert/rouge.",
+            13f, "#c9c9d1").apply { setPadding(0, 0, 0, dp(10)) })
+        var categorie = "Toutes"; var supportesSeulement = false
+        val recherche = EditText(this).apply {
+            hint = "Recherche : U, coeur, fleche, U+2605…"
+            textSize = 16f; setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8a8a94"))
+            background = verre("#1f1f24", 36f); setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        racine.addView(recherche)
+        val categories = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
+        val rangeeCat = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        categories.addView(rangeeCat); racine.addView(categories)
+        val grille = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
+        racine.addView(grille)
+        fun remplir() {
+            rangeeCat.removeAllViews()
+            for (cat in listOf("Toutes") + META_CARACTERES.map { it.first }) {
+                rangeeCat.addView(texte(cat, 14f,
+                    if (cat == categorie) hex(texteSurAccent()) else "#ffffff", true).apply {
+                    background = GradientDrawable().apply {
+                        setColor(if (cat == categorie) accentInt() else Color.parseColor("#111114"))
+                        cornerRadius = 999f; setStroke(dp(1), accentInt()) }
+                    setPadding(dp(14), dp(10), dp(14), dp(10)); isClickable = true
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
+                    setOnClickListener { categorie = cat; remplir() }
+                })
+            }
+            grille.removeAllViews()
+            var entrees = metaCaracteresChercher(recherche.text.toString(), categorie)
+            if (supportesSeulement && police != null)
+                entrees = entrees.filter { it.texte.length == 1 && it.texte[0].code in police.codes }
+            grille.addView(texte("${entrees.size} caractère(s)" +
+                if (entrees.size > 300) " · 300 affichés, précise la recherche" else "",
+                12f, "#a8a8b3").apply { setPadding(0, 0, 0, dp(8)) })
+            entrees.take(300).chunked(6).forEach { rangee ->
+                val ligne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) } }
+                for (e in rangee) {
+                    val supporte = police?.let {
+                        e.texte.length == 1 && e.texte[0].code in it.codes
+                    }
+                    ligne.addView(texte(e.texte, if (e.texte.length > 2) 13f else 22f,
+                        when (supporte) { true -> "#2ee66b"; false -> "#ff2d3f"; null -> "#ffffff" }, true).apply {
+                        gravity = Gravity.CENTER; isClickable = true
+                        background = verre("#111114", 24f); setPadding(dp(4), dp(14), dp(4), dp(14))
+                        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) }
+                        setOnClickListener {
+                            val d = champ.selectionStart.coerceAtLeast(0)
+                            val f = champ.selectionEnd.coerceAtLeast(d)
+                            val t = champ.text.toString()
+                            appliquer(t.substring(0, d) + e.texte + t.substring(f))
+                        }
+                    })
+                }
+                grille.addView(ligne)
+            }
+        }
+        recherche.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+            override fun afterTextChanged(s: Editable?) { remplir() }
+        })
+        if (police != null && police.codes.isNotEmpty()) {
+            lateinit var boutonSupportes: Button
+            boutonSupportes = bouton("Supportés seulement : non") {
+                supportesSeulement = !supportesSeulement
+                boutonSupportes.text = "Supportés seulement : ${if (supportesSeulement) "oui" else "non"}"
+                remplir()
+            }
+            racine.addView(boutonSupportes.apply {
+                layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(4) } })
+        }
+        remplir()
+        AlertDialog.Builder(this).setTitle("😀 Emoji / caractères spéciaux")
+            .setView(ScrollView(this).apply { addView(racine) })
+            .setNegativeButton("Fermer", null).show()
+    }
+
     // ── UABEA Unity mobile (comme PC, noir pur + thème) ──
     private fun uabeaSf(): USf? = uabeaModele?.fichiers?.get(uabeaFichier)
     private fun uabeaOuvrirChoix() {
