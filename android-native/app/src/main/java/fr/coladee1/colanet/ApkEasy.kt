@@ -241,12 +241,29 @@ object ApkEasy {
      */
     fun exporterZip(dossier: File, cible: File, progression: (String) -> Unit = {}): String {
         val racine = dossier.canonicalFile
-        val fichiers = dossier.walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
+        // Chemins canoniques des deux côtés : sur Android /data/data/... et
+        // /data/user/0/... désignent le même dossier, sinon relativeTo
+        // produit des ../.. partout dans le zip.
+        val fichiers = racine.walkTopDown().filter { it.isFile }
+            .map { it.canonicalFile }.sortedBy { it.path }.toList()
         if (fichiers.isEmpty()) throw ApkErreur("dossier décompilé vide : rien à exporter")
         val hashes = LinkedHashMap<String, String>()
         ZipOutputStream(BufferedOutputStream(FileOutputStream(cible))).use { zip ->
+            val prefixe = racine.name.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim(' ', '.').ifEmpty { "decompile" }
+            val dossiersVus = HashSet<String>()
+            fun entreeDossier(chemin: String) {
+                val propre = chemin.trim('/')
+                if (propre.isEmpty() || !dossiersVus.add(propre)) return
+                zip.putNextEntry(ZipEntry("$propre/")); zip.closeEntry()
+            }
+            entreeDossier(prefixe)
             for (f in fichiers) {
-                val nom = f.relativeTo(racine).path.replace(File.separatorChar, '/')
+                val relatif = f.relativeTo(racine).path.replace(File.separatorChar, '/')
+                if (relatif.isBlank() || relatif.split('/').any { it == ".." || it == "." })
+                    throw ApkErreur("chemin d'export invalide refusé : $relatif")
+                val nom = "$prefixe/$relatif"
+                val parties = nom.split('/')
+                for (i in 1 until parties.size) entreeDossier(parties.subList(0, i).joinToString("/"))
                 hashes[nom] = sha256(f)
                 val entree = ZipEntry(nom)
                 val binaire = listOf(".unity3d", ".so", ".dex", ".arsc", ".dat", ".resS", ".resource")
@@ -268,6 +285,11 @@ object ApkEasy {
         }
         val notes = StringBuilder()
         ZipFile(cible).use { zip ->
+            for (e in zip.entries().toList()) {
+                val n = e.name.replace('\\', '/')
+                if (n.startsWith("/") || n.split('/').any { it == ".." || it == "." })
+                    throw ApkErreur("export invalide : entrée « ${e.name} » refusée")
+            }
             for ((nom, hashAvant) in hashes) {
                 val e = zip.getEntry(nom) ?: throw ApkErreur("export incomplet : « $nom » absent du zip")
                 val md = MessageDigest.getInstance("SHA-256"); var total = 0L
@@ -293,14 +315,15 @@ object ApkEasy {
      * stocké. Les anciennes signatures META-INF sont retirées.
      */
     fun rezipper(dossier: File, progression: (String) -> Unit = {}): ByteArray {
-        val fichiers = mutableListOf<File>()
-        dossier.walkTopDown().forEach { if (it.isFile) fichiers += it }
         val racine = dossier.canonicalFile
+        val fichiers = mutableListOf<File>()
+        racine.walkTopDown().forEach { if (it.isFile) fichiers += it.canonicalFile }
         val entrees = fichiers.map { it.relativeTo(racine).path.replace(File.separatorChar, '/') to it }
             .filter { (nom, _) ->
                 !nom.startsWith("META-INF/") || !(nom.endsWith(".SF") || nom.endsWith(".RSA") ||
                     nom.endsWith(".DSA") || nom.endsWith(".EC") || nom == "META-INF/MANIFEST.MF")
             }
+            .filter { (nom, _) -> nom.isNotBlank() && nom.split('/').none { it == ".." || it == "." } }
             .filter { (nom, _) -> !nom.endsWith("_decode.xml") && !nom.endsWith("_classes.txt") &&
                 !nom.endsWith("_methodes.txt") && !nom.endsWith("_chaines.txt") && nom != "resources_chaines.txt" }
             .sortedBy { it.first }
