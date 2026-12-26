@@ -10,14 +10,14 @@
 
 ColaNet répond à tout ça, simplement, sans ligne de commande et sans jargon — sur **PC, Android et iPhone**.
 
-[![Version](https://img.shields.io/badge/version-1.4.0-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0)
-[![PC](https://img.shields.io/badge/PC-1.4.0%20Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0)
-[![Android](https://img.shields.io/badge/Android-APK%201.4.0-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0)
-[![iPhone](https://img.shields.io/badge/iPhone-IPA%200.0.2%20exp%C3%A9rimental-111114?style=for-the-badge&logo=apple)](#-iphone--ipa-002-expérimental)
+[![Version](https://img.shields.io/badge/version-1.5.0-ff2d3f?style=for-the-badge)](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0)
+[![PC](https://img.shields.io/badge/PC-1.5.0%20Windows%20%7C%20Linux-111114?style=for-the-badge&logo=windows)](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0)
+[![Android](https://img.shields.io/badge/Android-APK%201.4.0-111114?style=for-the-badge&logo=android)](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0)
+[![iPhone](https://img.shields.io/badge/iPhone-IPA%200.0.3%20exp%C3%A9rimental-111114?style=for-the-badge&logo=apple)](#-iphone--ipa-003-expérimental)
 [![Gratuit](https://img.shields.io/badge/Gratuit-sans%20compte-22c55e?style=for-the-badge)](https://github.com/coladee1/ColaNet)
 
-[⬇️ **Télécharger la V1.4.0**](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0) ·
-[🖥️ PC](#-pc--140) · [📱 Android](#-android--140) · [🍎 iPhone](#-iphone--ipa-002-expérimental) ·
+[⬇️ **Télécharger la V1.5.0**](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0) ·
+[🖥️ PC](#-pc--150) · [📱 Android](#-android--140) · [🍎 iPhone](#-iphone--ipa-003-expérimental) ·
 [⚖️ Comparer](#-pc-android-iphone--qui-fait-quoi) · [🔒 Sécurité](#-sécurité-et-bon-usage) · [❓ FAQ](#-questions-fréquentes)
 
 </div>
@@ -43,7 +43,7 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 | | 🖥️ PC | 📱 Android | 🍎 iPhone |
 |---|---|---|---|
-| **Version** | **1.4.0** | **1.4.0** | **0.0.2** 🚧 expérimental |
+| **Version** | **1.5.0** | **1.4.0** | **0.0.3** 🚧 expérimental |
 | **Système** | Windows / Linux | Android | iOS 16+ (iPhone / iPad) |
 | **Installation** | `ColaNet.exe` ou Python | `ColaNetMobile.apk` directe | IPA à signer |
 | **Audit du réseau** | ✅ Complet | ✅ Appareils + carte bulles | ✅ Analyse locale |
@@ -60,7 +60,20 @@ Conçu par **cola**, codé avec **Coca** 🥤
 
 ---
 
-## 🖥️ PC — 1.4.0
+## 🖥️ PC — 1.5.0
+
+### 🧩 Nouveau : ton script .cs en DLL
+- **Importer mon script.cs** dans UABEA, aperçu **Inspector façon Unity** (Header, Tooltip, Range, enums, champs cachés)
+- **Références de scène détectées automatiquement** : Rigidbody, main, Controller… avec chemin complet
+- Bouton **🧩 Mettre en DLL** : Mono = injection dans `Assembly-CSharp.dll` avec backup ; **IL2CPP Quest = vraie DLL mod LemonLoader/MelonLoader** compilée automatiquement (Cpp2IL + Il2CppInterop + Roslyn), zip `Mods/` prêt, fichier du jeu inchangé
+- **EasyInputs/EasyHand intégrés** quand le jeu ne les a pas : trigger Quest lu via Unity XR
+- **Notification Windows + son** quand la DLL est prête ou en erreur, diagnostic copiable
+
+### 🛠️ Nouveaux onglets TOOLS
+- **🖥 Bureau distant RDP** : détection 3389, test NLA/TLS, connexion `mstsc`, favoris sans mot de passe
+- **📍 Localiser** : recherche IP/MAC/nom, Ping, Wake-on-LAN, ouvrir RDP/VNC
+- **🧹 Nettoyage PC** : analyse puis suppression confirmée au total exact, documents/photos jamais touchés
+
 
 ### 🎮 Nouveau : Scene 3D temps réel façon Unity
 - **Scene Viewer** dans UABEA : mini-onglet et **plein écran**, Hierarchy / Scene / Inspector / Project comme Unity
@@ -223,7 +236,7 @@ L'IPA n'est **pas signée** : iOS refuse de l'installer telle quelle (« intégr
 ## ⬇️ Installation
 
 ### 🖥️ PC — Windows
-1. Télécharge **`ColaNet.exe`** depuis la [release V1.4.0](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0).
+1. Télécharge **`ColaNet.exe`** depuis la [release V1.5.0](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0).
 2. Lance-le. Pour limiter/bloquer dans le Limiteur, lance-le en **administrateur**.
 
 ### 🐍 PC — depuis le code
@@ -233,12 +246,12 @@ python colanet_clean.py
 ```
 
 ### 📱 Android
-1. Télécharge l'**APK Android 1.4.0** depuis la [release V1.4.0](https://github.com/coladee1/ColaNet/releases/tag/V1.4.0).
+1. Télécharge l'**APK Android 1.4.0** depuis la [release V1.5.0](https://github.com/coladee1/ColaNet/releases/tag/V1.5.0).
 2. Installe-la par-dessus l'ancienne version, ou désinstalle l'ancienne d'abord si Android le demande.
 3. Autorise l'accès à l'usage pour voir les données par application dans le Limiteur.
 
 ### 🍎 iPhone
-Voir la section [iPhone — IPA 0.0.2](#-iphone--ipa-002-expérimental) : téléchargement depuis Actions, signature Sideloadly/AltStore (7 jours) ou TestFlight.
+Voir la section [iPhone — IPA 0.0.2](#-iphone--ipa-003-expérimental) : téléchargement depuis Actions, signature Sideloadly/AltStore (7 jours) ou TestFlight.
 
 ### 🔄 Mise à jour automatique (PC)
 ColaNet vérifie la dernière release GitHub et télécharge le nouveau `colanet_clean.py` tout seul. Rien à faire.
@@ -284,7 +297,7 @@ Projet personnel de **cola**, partagé gratuitement. Utilise-le sur ton réseau,
 
 🥤 **ColaNet — Ton réseau, en un coup d'œil.**
 
-PC 1.4.0 · Android 1.4.0 · iPhone 0.0.2 expérimental
+PC 1.5.0 · Android 1.4.0 · iPhone 0.0.3 expérimental
 
 Merci de tester, et bon audit !
 
