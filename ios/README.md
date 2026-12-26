@@ -1,4 +1,4 @@
-# ColaNet iOS 0.0.2
+# ColaNet iOS 0.0.3
 
 Version iPhone/iPad (SwiftUI) de ColaNet : interface noir pur, Accueil ping
 temps réel + grille Fonctions, Statistiques jauge/ping/historique, Appareils
@@ -14,7 +14,7 @@ pas de débit par application, Bluetooth et scan Wi-Fi des voisins limités.
 ## Construire l'IPA
 
 Workflow GitHub Actions « IPA iOS » (macOS) : produit l'artefact
-`ColaNet-IPA` contenant `ColaNet-0.0.2.ipa` **non signée**.
+`ColaNet-IPA` contenant `ColaNet-0.0.3.ipa` **non signée**.
 
 ## Installer sur iPhone
 
@@ -24,4 +24,4 @@ Workflow GitHub Actions « IPA iOS » (macOS) : produit l'artefact
 - **TestFlight / App Store** : nécessite un compte développeur Apple
   (99 $/an), signature et envoi depuis Xcode ou App Store Connect.
 
-Non testé sur iPhone réel pour la 0.0.2 : premier build à valider.
+Non testé sur iPhone réel pour la 0.0.3 : premier build à valider.
