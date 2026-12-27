@@ -30,9 +30,26 @@ class CaptureVpnService : VpnService() {
         @Volatile var paquets = 0
         @Volatile var octets = 0L
         val paquetsPcap = mutableListOf<Pair<Long, ByteArray>>()
+        // Onglet API : requêtes/réponses HTTP clair + connexions HTTPS (SNI)
+        data class ApiEntree(
+            val id: Int, val quand: Long, val type: String, // HTTP ou HTTPS
+            val methode: String, val hote: String, val chemin: String,
+            @Volatile var statut: String, @Volatile var requete: String,
+            @Volatile var reponse: String, val json: Boolean
+        )
+        val apiEntrees = mutableListOf<ApiEntree>()
+        @Volatile var apiCompteur = 0
+        fun ajouterApi(e: ApiEntree) {
+            synchronized(apiEntrees) {
+                apiEntrees.add(e)
+                while (apiEntrees.size > 500) apiEntrees.removeAt(0)
+            }
+        }
         fun reinitialiser() {
             flux.clear(); domaines.clear(); entrees.clear(); paquets = 0; octets = 0
             synchronized(paquetsPcap) { paquetsPcap.clear() }
+            synchronized(apiEntrees) { apiEntrees.clear() }
+            apiCompteur = 0
         }
     }
 
@@ -41,6 +58,9 @@ class CaptureVpnService : VpnService() {
     private val verrouSortie = Any()
     private val udpSockets = ConcurrentHashMap<Int, DatagramSocket>()
     private val tcpFlux = ConcurrentHashMap<String, TcpFlux>()
+    private val tamponsApi = ConcurrentHashMap<String, StringBuilder>()
+    private val apiEnAttente = ConcurrentHashMap<String, MutableList<Companion.ApiEntree>>()
+    private val apiHttpsVus = ConcurrentHashMap.newKeySet<String>()
 
     private inner class TcpFlux(
         val srcIp: ByteArray, val srcPort: Int,
@@ -93,7 +113,7 @@ class CaptureVpnService : VpnService() {
             it.ferme = true
             try { it.socket?.close() } catch (e: Exception) { }
         }
-        tcpFlux.clear()
+        tcpFlux.clear(); tamponsApi.clear(); apiEnAttente.clear(); apiHttpsVus.clear()
         try { tun?.close() } catch (e: Exception) { }
         tun = null
         stopSelf()
@@ -183,6 +203,119 @@ class CaptureVpnService : VpnService() {
         return null
     }
 
+
+    // ---------- onglet API ----------
+    private fun joliJson(corps: String): Pair<String, Boolean> {
+        val t = corps.trim()
+        if (!t.startsWith("{") && !t.startsWith("[")) return corps to false
+        return try {
+            val joli = if (t.startsWith("{")) org.json.JSONObject(t).toString(2)
+                       else org.json.JSONArray(t).toString(2)
+            joli to true
+        } catch (e: Exception) { corps to false }
+    }
+
+    private fun formaterHttp(brut: String): Pair<String, Boolean> {
+        val sep = brut.indexOf("\r\n\r\n")
+        if (sep < 0) return brut.take(20000) to false
+        val entetes = brut.substring(0, sep)
+        var corps = brut.substring(sep + 4)
+        // chunked : retirer les tailles de chunks si présentes
+        if (entetes.contains("Transfer-Encoding: chunked", true)) {
+            val sb = StringBuilder(); var reste = corps
+            while (reste.isNotEmpty()) {
+                val finLigne = reste.indexOf("\r\n"); if (finLigne < 0) break
+                val taille = reste.substring(0, finLigne).trim()
+                    .substringBefore(";").toIntOrNull(16) ?: break
+                if (taille == 0) break
+                val debut = finLigne + 2
+                sb.append(reste.substring(debut, minOf(reste.length, debut + taille)))
+                reste = reste.substring(minOf(reste.length, debut + taille + 2))
+            }
+            if (sb.isNotEmpty()) corps = sb.toString()
+        }
+        val (joli, estJson) = joliJson(corps)
+        val json = estJson || entetes.contains("application/json", true)
+        return (entetes + "\n\n" + joli).take(20000) to json
+    }
+
+    /** Extrait les messages HTTP complets d'un tampon de flux. */
+    private fun extraireHttp(cle: String, donnees: ByteArray, requete: Boolean,
+                             dst: ByteArray, dstPort: Int) {
+        val tampon = tamponsApi.getOrPut(cle + if (requete) "|req" else "|rep") { StringBuilder() }
+        synchronized(tampon) {
+            tampon.append(String(donnees, Charsets.ISO_8859_1))
+            if (tampon.length > 262144) tampon.delete(0, tampon.length - 262144)
+            while (true) {
+                val texte = tampon.toString()
+                val sep = texte.indexOf("\r\n\r\n")
+                if (sep < 0) break
+                val entetes = texte.substring(0, sep)
+                val premiere = entetes.substringBefore("\r\n")
+                val estHttp = if (requete)
+                    listOf("GET ", "POST ", "PUT ", "PATCH ", "DELETE ", "HEAD ",
+                        "OPTIONS ").any { premiere.startsWith(it) }
+                else premiere.startsWith("HTTP/")
+                if (!estHttp) { tampon.setLength(0); break }
+                val longueur = Regex("(?im)^Content-Length:\\s*(\\d+)")
+                    .find(entetes)?.groupValues?.get(1)?.toIntOrNull()
+                val chunked = entetes.contains("Transfer-Encoding: chunked", true)
+                val total = when {
+                    longueur != null -> sep + 4 + longueur
+                    chunked -> {
+                        val fin = texte.indexOf("\r\n0\r\n\r\n", sep)
+                        if (fin < 0) -1 else fin + 7
+                    }
+                    else -> sep + 4
+                }
+                if (total < 0 || texte.length < total) break
+                val message = texte.substring(0, total)
+                tampon.delete(0, total)
+                if (requete) {
+                    val parties = premiere.split(" ")
+                    val methode = parties.getOrElse(0) { "?" }
+                    val chemin = parties.getOrElse(1) { "/" }
+                    val hote = entetes.lineSequence()
+                        .firstOrNull { it.startsWith("Host:", true) }
+                        ?.substring(5)?.trim() ?: ipTexte(dst)
+                    val (formate, json) = formaterHttp(message)
+                    val entree = Companion.ApiEntree(++apiCompteur,
+                        System.currentTimeMillis(), "HTTP", methode, hote,
+                        chemin, "…", formate, "", json)
+                    ajouterApi(entree)
+                    apiEnAttente.getOrPut(cle) { mutableListOf() }.add(entree)
+                } else {
+                    val statut = premiere.substringAfter(" ").trim()
+                    val (formate, _) = formaterHttp(message)
+                    val attente = apiEnAttente[cle]
+                    val entree = synchronized(attente ?: Any()) {
+                        attente?.firstOrNull { it.reponse.isEmpty() }
+                    }
+                    if (entree != null) {
+                        entree.statut = statut; entree.reponse = formate
+                    } else {
+                        ajouterApi(Companion.ApiEntree(++apiCompteur,
+                            System.currentTimeMillis(), "HTTP", "←",
+                            ipTexte(dst) + ":" + dstPort, "", statut, "", formate, false))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun noterHttps(cle: String, hote: String, dst: ByteArray, dstPort: Int) {
+        if (!apiHttpsVus.add(cle + "|" + hote)) return
+        ajouterApi(Companion.ApiEntree(++apiCompteur, System.currentTimeMillis(),
+            "HTTPS", "TLS", hote, "contenu chiffré", "🔒",
+            "Connexion HTTPS vers $hote:${dstPort} (${ipTexte(dst)}).\n\n" +
+            "Le VPN voit le domaine (SNI) mais pas le contenu : requêtes et " +
+            "réponses API sont chiffrées en TLS. Pour les lire, il faudrait " +
+            "un proxy MITM avec un certificat installé sur le téléphone — et " +
+            "si le jeu utilise le certificate pinning, même ça est bloqué " +
+            "sans patcher l'APK.",
+            "", false))
+    }
+
     private fun traiter(paquet: ByteArray) {
         if (paquet.size < 20) return
         val version = (paquet[0].toInt() shr 4) and 0x0f
@@ -241,8 +374,13 @@ class CaptureVpnService : VpnService() {
         val drapeaux = paquet[ihl + 13].toInt() and 0xff
         val donnees = if (paquet.size > ihl + decalage)
             paquet.copyOfRange(ihl + decalage, paquet.size) else ByteArray(0)
-        journaliser("TCP", src, srcPort, dst, dstPort, paquet, domaineTls(donnees) ?: domaineHttp(donnees))
+        val sni = domaineTls(donnees)
+        journaliser("TCP", src, srcPort, dst, dstPort, paquet, sni ?: domaineHttp(donnees))
         val cle = "${ipTexte(src)}:$srcPort-${ipTexte(dst)}:$dstPort"
+        if (donnees.isNotEmpty()) {
+            if (sni != null) noterHttps(cle, sni, dst, dstPort)
+            else extraireHttp(cle, donnees, true, dst, dstPort)
+        }
         val syn = drapeaux and 0x02 != 0
         val fin = drapeaux and 0x01 != 0
         val rst = drapeaux and 0x04 != 0
@@ -277,6 +415,7 @@ class CaptureVpnService : VpnService() {
                                 val lu = fluxEntree.read(buf)
                                 if (lu < 0) break
                                 val charge = buf.copyOf(lu)
+                                extraireHttp(cle, charge, false, dst, dstPort)
                                 val reponse = construireTcp(dst, dstPort, src, srcPort,
                                     fluxTcp.seqServeur, fluxTcp.ackClient, 0x18, charge)
                                 fluxTcp.seqServeur += lu

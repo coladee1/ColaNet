@@ -638,6 +638,9 @@ class MainActivity : Activity() {
     var statsPingLabels = false
     fun jaugeValeurMb(): Double = if (netDescMb > 0) netDescMb else debitDesc * 8 / 1e6
     private var captureResultat = ""
+    private var captureOnglet = "flux" // flux | api
+    private var apiFiltre = "Tout" // Tout | HTTP | HTTPS | JSON
+    private var apiRecherche = ""
     // Scanner site web (comme PC)
     private var scannerCible = "example.com"
     private var scannerEnCours = false
@@ -2066,6 +2069,131 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun exporterApiColanet() {
+        try {
+            val tableau = org.json.JSONArray()
+            synchronized(CaptureVpnService.apiEntrees) {
+                CaptureVpnService.apiEntrees.forEach { e ->
+                    tableau.put(org.json.JSONObject()
+                        .put("quand", e.quand).put("type", e.type)
+                        .put("methode", e.methode).put("hote", e.hote)
+                        .put("chemin", e.chemin).put("statut", e.statut)
+                        .put("json", e.json).put("requete", e.requete)
+                        .put("reponse", e.reponse))
+                }
+            }
+            val fichier = java.io.File(getExternalFilesDir(null), "colanet-api.json")
+            fichier.writeText(tableau.toString(2))
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this, "$packageName.fileprovider", fichier)
+            val envoi = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(envoi, "Partager l'export API (.json)"))
+            statut.text = "Export API : ${fichier.absolutePath} (peut contenir des jetons, ne le partage pas n'importe où)"
+        } catch (e: Exception) {
+            statut.text = "Export API impossible : ${e.message}"
+        }
+    }
+
+    private fun detailApi(e: CaptureVpnService.Companion.ApiEntree) {
+        val heure = SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date(e.quand))
+        val contenuDetail = "$heure · ${e.type} ${e.methode} ${e.hote}${e.chemin}\n" +
+            "Statut : ${e.statut}\n\n— REQUÊTE —\n${e.requete.ifEmpty { "(aucune)" }}" +
+            if (e.reponse.isNotEmpty()) "\n\n— RÉPONSE —\n${e.reponse}" else ""
+        val vue = ScrollView(this)
+        vue.addView(texte(contenuDetail, 13f, "#f2f2f5").apply {
+            typeface = Typeface.MONOSPACE; setPadding(dp(18), dp(14), dp(18), dp(14))
+            setTextIsSelectable(true)
+        })
+        AlertDialog.Builder(this)
+            .setTitle("${e.methode} ${e.hote}")
+            .setView(vue)
+            .setPositiveButton("⧉ Copier") { _, _ ->
+                val presse = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                presse.setPrimaryClip(ClipData.newPlainText("API ColaNet", contenuDetail))
+                statut.text = "Requête/réponse copiée."
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun carteApiCapture(parent: LinearLayout) {
+        val carteApi = carte("🔌 API EN DIRECT — REQUÊTES ET RÉPONSES")
+        carteApi.addView(texte(
+            "Démarre la capture, puis joue : les appels API en HTTP clair " +
+            "s'affichent ici avec requête, réponse et JSON mis en forme. " +
+            "En HTTPS, le contenu est chiffré : tu vois le domaine (SNI) " +
+            "mais pas les données — certificate pinning ou non, un VPN " +
+            "seul ne peut pas les lire.", 15f, "#c9c9d1").apply {
+            setPadding(0, 8, 0, 14)
+        })
+        val ligneFiltres = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Tout", "HTTP", "HTTPS", "JSON").forEach { filtre ->
+            ligneFiltres.addView(bouton(
+                (if (apiFiltre == filtre) "● " else "") + filtre) {
+                apiFiltre = filtre; afficher()
+            }, LinearLayout.LayoutParams(0, 125, 1f).apply { rightMargin = 10 })
+        }
+        carteApi.addView(ligneFiltres)
+        val champ = EditText(this).apply {
+            hint = "Filtrer par domaine, chemin, méthode…"
+            setText(apiRecherche); setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#8f9ac7")); textSize = 16f
+            background = verre("#111114", 40f); setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = 14; bottomMargin = 10 }
+        }
+        carteApi.addView(champ)
+        carteApi.addView(bouton("🔎 Filtrer") {
+            apiRecherche = champ.text.toString().trim(); afficher()
+        }, LinearLayout.LayoutParams(-1, 125).apply { bottomMargin = 14 })
+        val toutes = synchronized(CaptureVpnService.apiEntrees) {
+            CaptureVpnService.apiEntrees.toList()
+        }
+        val affichees = toutes.filter { e ->
+            (apiFiltre == "Tout" || e.type == apiFiltre ||
+                (apiFiltre == "JSON" && e.json)) &&
+            (apiRecherche.isEmpty() ||
+                (e.hote + e.chemin + e.methode + e.statut)
+                    .contains(apiRecherche, true))
+        }.reversed()
+        carteApi.addView(texte(
+            "${affichees.size} appel(s) affiché(s) · ${toutes.size} capturé(s)" +
+            if (toutes.size >= 500) " (500 derniers gardés)" else "",
+            14f, accent(), true).apply { setPadding(0, 6, 0, 10) })
+        if (affichees.isEmpty()) {
+            carteApi.addView(texte(
+                "Aucun appel API pour l'instant : démarre la capture, " +
+                "lance ton jeu, puis reviens ici.", 15f, "#c9c9d1").apply {
+                setPadding(0, 8, 0, 8) })
+        }
+        affichees.take(60).forEach { e ->
+            val heure = SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date(e.quand))
+            val ligne = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; isClickable = true
+                background = verre("#0d0d10", 36f)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
+                setOnClickListener { detailApi(e) }
+            }
+            ligne.addView(texte(
+                "${if (e.type == "HTTPS") "🔒" else "🌐"} ${e.methode} ${e.hote}",
+                15f, "#f2f2f5", true))
+            ligne.addView(texte(
+                "$heure · ${e.chemin.take(70)} · ${e.statut}" +
+                if (e.json) " · JSON" else "", 13f, "#a8a8b3"))
+            carteApi.addView(ligne)
+        }
+        carteApi.addView(bouton("📤 Exporter les API (.json)") {
+            exporterApiColanet()
+        }, LinearLayout.LayoutParams(-1, 135).apply { topMargin = 8 })
+        parent.addView(carteApi)
+    }
+
     private fun pageCapture() {
         val c = carte("🦈 CAPTURE WIRESHARK (PCAPDROID)")
         c.addView(texte("Capture intégrée à ColaNet, sans PCAPdroid : un VPN local " +
@@ -2114,6 +2242,30 @@ class MainActivity : Activity() {
             startActivityForResult(intent, 4242)
         }, LinearLayout.LayoutParams(-1, 145))
         contenu.addView(c)
+        val ligneOnglets = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 16 }
+        }
+        val nbApi = synchronized(CaptureVpnService.apiEntrees) {
+            CaptureVpnService.apiEntrees.size }
+        ligneOnglets.addView(bouton(
+            (if (captureOnglet == "flux") "● " else "") + "🌐 Flux") {
+            captureOnglet = "flux"; afficher()
+        }, LinearLayout.LayoutParams(0, 135, 1f).apply { rightMargin = 12 })
+        ligneOnglets.addView(bouton(
+            (if (captureOnglet == "api") "● " else "") + "🔌 API ($nbApi)") {
+            captureOnglet = "api"; afficher()
+        }, LinearLayout.LayoutParams(0, 135, 1f))
+        contenu.addView(ligneOnglets)
+        if (captureOnglet == "api") {
+            carteApiCapture(contenu)
+            if (CaptureVpnService.actif) {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    if (page == "capture" && captureOnglet == "api") afficher()
+                }, 3000)
+            }
+            return
+        }
         val carteFlux = carte("🌐 EN DIRECT — DOMAINES ET CONNEXIONS")
         val contenuFlux = carteFlux
         if (CaptureVpnService.domaines.isNotEmpty()) {
@@ -2313,7 +2465,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.6.0 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.6.1 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
@@ -3284,7 +3436,7 @@ class MainActivity : Activity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 5000; conn.readTimeout = 5000
                     conn.instanceFollowRedirects = false
-                    conn.setRequestProperty("User-Agent", "ColaNet/1.6.0 (audit defensif)")
+                    conn.setRequestProperty("User-Agent", "ColaNet/1.6.1 (audit defensif)")
                     val code = conn.responseCode
                     codeHttp = code; urlFinale = url.toString()
                     entetesBrutes = conn.headerFields.filterKeys { it != null }
