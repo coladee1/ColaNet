@@ -2252,11 +2252,12 @@ class MainActivity : Activity() {
     private fun carteApiCapture(parent: LinearLayout) {
         val carteApi = carte("🔌 API EN DIRECT — REQUÊTES ET RÉPONSES")
         carteApi.addView(texte(
-            "Démarre la capture, puis joue : les appels API en HTTP clair " +
-            "s'affichent ici avec requête, réponse et JSON mis en forme. " +
-            "En HTTPS sans proxy, le contenu est chiffré : tu vois le domaine (SNI). " +
-            "Avec le proxy HTTPS local ci-dessous et le certificat installé, " +
-            "tu peux voir le contenu sur ton propre téléphone.", 15f, "#c9c9d1").apply {
+            "▶ Un seul bouton LANCER plus bas, puis lance ton jeu. " +
+            "Android impose une seule chose pour lire le HTTPS : accepter " +
+            "le certificat ColaNet une fois (le bouton l'exporte tout seul " +
+            "dans Téléchargements et ouvre l'installation). Sans ça, " +
+            "Android bloque le déchiffrement : tu verras les domaines, " +
+            "pas le contenu. Aucun autre truc à installer.", 15f, "#c9c9d1").apply {
             setPadding(0, 8, 0, 14)
         })
         carteApi.addView(texte("✏️ ENVOYER UNE API PERSONNALISÉE", 16f, accent(), true)
@@ -2332,7 +2333,7 @@ class MainActivity : Activity() {
             .apply { setPadding(0, 8, 0, 12) })
         carteApi.addView(bouton(
             if (demarrageProxyVpn) "⏳ Démarrage Proxy + VPN en cours…"
-            else "🚀 Démarrer Proxy + VPN (dans le bon ordre)") {
+            else "▶ LANCER") {
             if (demarrageProxyVpn) {
                 statut.text = "Démarrage déjà en cours, patiente…"
             } else if (MitmProxy.actif && CaptureVpnService.actif) {
@@ -2346,6 +2347,8 @@ class MainActivity : Activity() {
                 Thread {
                     var erreur: String? = null
                     try {
+                        MitmProxy.assurerCa(this)
+                        try { exporterCertificatVisible() } catch (e: Throwable) { }
                         if (!MitmProxy.actif && !MitmProxy.demarrer(this))
                             erreur = MitmProxy.statut
                     } catch (e: Throwable) {
@@ -2386,14 +2389,13 @@ class MainActivity : Activity() {
             }.start()
         }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
         carteApi.addView(texte(
-            "🔐 PROXY HTTPS LOCAL (ton téléphone uniquement)\n" +
-            "1. Crée le certificat : il est exporté dans Téléchargements sous le nom ColaNet-Certificat-CA.crt, puis installe-le via les réglages Android (certificat CA).\n" +
-            "2. Démarre le proxy.\n" +
-            "3. Démarre la Capture VPN ColaNet : le HTTPS part tout seul vers le proxy (aucun réglage Wi-Fi, marche sur BlueStacks).\n" +
-            "4. Lance ton jeu : les requêtes/réponses HTTPS et JSON apparaîtront ici.\n" +
-            "⚠️ Si le jeu utilise le certificate pinning, il refusera la connexion.\n" +
+            "▶ GUIDE MINIMAL\n" +
+            "1. Clique LANCER (certificat + proxy + VPN tout seuls).\n" +
+            "2. Si Android demande, accepte le VPN et le certificat ColaNet (une fois).\n" +
+            "3. Lance ton jeu : requêtes/réponses ici.\n" +
+            "⚠️ Limite Android : sans certificat accepté, HTTPS = domaine seulement, contenu chiffré. Pinning du jeu = bloqué aussi.\n" +
             "État : " + MitmProxy.statut, 15f, "#f2f2f5").apply { setPadding(0, 8, 0, 12) })
-        carteApi.addView(bouton("1️⃣ Créer / installer le certificat ColaNet") {
+        carteApi.addView(bouton("🔧 Avancé : réinstaller le certificat") {
             try {
                 MitmProxy.assurerCa(this)
                 val fichier = java.io.File(getExternalFilesDir(null), "ColaNet-Certificat-CA.crt")
@@ -2416,7 +2418,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) { statut.text = "Certificat impossible : ${e.message}" }
             afficher()
         }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
-        carteApi.addView(bouton("📥 Exporter le certificat dans Téléchargements") {
+        carteApi.addView(bouton("🔧 Avancé : exporter le certificat") {
             try {
                 val exporte = exporterCertificatVisible()
                 statut.text = "✅ Certificat visible dans tes fichiers : $exporte\n" +
@@ -2424,7 +2426,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) { statut.text = "Export certificat impossible : ${e.message}" }
             afficher()
         }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
-        carteApi.addView(bouton("⚙️ Ouvrir les réglages certificat Android") {
+        carteApi.addView(bouton("🔧 Avancé : réglages certificat Android") {
             ouvrirReglagesCertificat()
         }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
         carteApi.addView(bouton(
