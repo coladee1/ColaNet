@@ -2394,7 +2394,27 @@ class MainActivity : Activity() {
             "2. Si Android demande, accepte le VPN et le certificat ColaNet (une fois).\n" +
             "3. Lance ton jeu : requêtes/réponses ici.\n" +
             "⚠️ Limite Android : sans certificat accepté, HTTPS = domaine seulement, contenu chiffré. Pinning du jeu = bloqué aussi.\n" +
+            "🥽 Quest 3 : le certificat s'installe dans les réglages Android cachés, bouton ci-dessous.\n" +
             "État : " + MitmProxy.statut, 15f, "#f2f2f5").apply { setPadding(0, 8, 0, 12) })
+        carteApi.addView(bouton("🥽 Quest 3 : ouvrir réglages Android cachés (certificat)") {
+            ouvrirReglagesCachesQuest()
+        }, LinearLayout.LayoutParams(-1, 150).apply { bottomMargin = 12 })
+        carteApi.addView(bouton("📋 Copier le guide ADB Quest 3 (si le bouton ne marche pas)") {
+            val guide = "GUIDE CERTIFICAT QUEST 3 (ADB)\n" +
+                "1. Mode développeur Quest activé, casque branché en USB au PC.\n" +
+                "2. Sur le PC : adb shell am start -n com.android.settings/.Settings\$NetworkDashboardActivity\n" +
+                "3. Dans le casque : Sécurité et confidentialité → Plus de sécurité → Chiffrement et identifiants → Installer un certificat → Certificat CA.\n" +
+                "4. Choisis Téléchargements / ColaNet-Certificat-CA.crt (exporté par ColaNet).\n" +
+                "5. Reviens dans ColaNet → Capture → API → LANCER, puis lance ton jeu.\n" +
+                "⚠️ Apps Meta/jeux avec certificate pinning : contenu HTTPS bloqué malgré le certificat."
+            try {
+                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("ColaNet Quest 3", guide))
+                statut.text = "📋 Guide ADB Quest 3 copié.\n" + guide
+            } catch (e: Exception) { statut.text = guide }
+            afficher()
+        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
         carteApi.addView(bouton("🔧 Avancé : réinstaller le certificat") {
             try {
                 MitmProxy.assurerCa(this)
@@ -2790,6 +2810,51 @@ class MainActivity : Activity() {
             try { startActivity(i); return } catch (e: Exception) { }
         }
         statut.text = "Réglages Android introuvables : Paramètres → recherche « certificat » → Installer un certificat CA → Téléchargements / ColaNet-Certificat-CA.crt"
+    }
+
+    /** Quest 3 : ouvre les réglages Android cachés (absents des menus Meta)
+     *  pour installer le certificat CA. Exporte d'abord le certificat dans
+     *  Téléchargements, puis essaie les écrans AOSP connus, du plus précis
+     *  au plus général. Si tout échoue, affiche le guide ADB copiable. */
+    private fun ouvrirReglagesCachesQuest() {
+        var exporte = ""
+        try { exporte = exporterCertificatVisible() } catch (e: Exception) { }
+        val composants = listOf(
+            "com.android.settings.Settings\$NetworkDashboardActivity",
+            "com.android.settings.Settings\$SecurityDashboardActivity",
+            "com.android.settings.Settings\$PrivacyDashboardActivity",
+            "com.android.settings.Settings")
+        for (classe in composants) {
+            try {
+                startActivity(Intent().apply {
+                    component = android.content.ComponentName("com.android.settings", classe)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                statut.text = "🥽 Réglages Android cachés ouverts.\n" +
+                    "Va dans Sécurité et confidentialité → Plus de sécurité → " +
+                    "Chiffrement et identifiants → Installer un certificat → Certificat CA → " +
+                    (if (exporte.isNotEmpty()) exporte else "Téléchargements / ColaNet-Certificat-CA.crt") +
+                    "\nPuis reviens ici et clique LANCER."
+                afficher(); return
+            } catch (e: Exception) { }
+        }
+        // Repli : intents publics, puis guide ADB
+        for (i in listOf(Intent("android.credentials.INSTALL"),
+                Intent(Settings.ACTION_SECURITY_SETTINGS),
+                Intent(Settings.ACTION_SETTINGS))) {
+            try {
+                startActivity(i)
+                statut.text = "🥽 Réglages ouverts : cherche « certificat » → Installer un certificat CA → " +
+                    (if (exporte.isNotEmpty()) exporte else "Téléchargements / ColaNet-Certificat-CA.crt")
+                afficher(); return
+            } catch (e: Exception) { }
+        }
+        statut.text = "🥽 Réglages cachés inaccessibles depuis l'app sur ce Quest.\n" +
+            "Guide ADB (bouton « Copier le guide ADB Quest 3 ») :\n" +
+            "adb shell am start -n com.android.settings/.Settings\$NetworkDashboardActivity\n" +
+            "Puis Sécurité et confidentialité → Chiffrement et identifiants → " +
+            "Installer un certificat CA → Téléchargements / ColaNet-Certificat-CA.crt"
+        afficher()
     }
 
     /** Carte visible pour tout arrêter après usage : proxy, VPN, certificat. */
