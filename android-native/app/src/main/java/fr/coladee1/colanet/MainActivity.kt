@@ -2126,11 +2126,54 @@ class MainActivity : Activity() {
         carteApi.addView(texte(
             "Démarre la capture, puis joue : les appels API en HTTP clair " +
             "s'affichent ici avec requête, réponse et JSON mis en forme. " +
-            "En HTTPS, le contenu est chiffré : tu vois le domaine (SNI) " +
-            "mais pas les données — certificate pinning ou non, un VPN " +
-            "seul ne peut pas les lire.", 15f, "#c9c9d1").apply {
+            "En HTTPS sans proxy, le contenu est chiffré : tu vois le domaine (SNI). " +
+            "Avec le proxy HTTPS local ci-dessous et le certificat installé, " +
+            "tu peux voir le contenu sur ton propre téléphone.", 15f, "#c9c9d1").apply {
             setPadding(0, 8, 0, 14)
         })
+        carteApi.addView(texte(
+            "🔐 PROXY HTTPS LOCAL (ton téléphone uniquement)\n" +
+            "1. Crée puis installe le certificat ColaNet.\n" +
+            "2. Démarre le proxy.\n" +
+            "3. Wi-Fi → Modifier → Proxy manuel : 127.0.0.1, port 8888.\n" +
+            "4. Lance ton jeu : les requêtes/réponses HTTPS et JSON apparaîtront ici.\n" +
+            "⚠️ Si le jeu utilise le certificate pinning, il refusera la connexion.\n" +
+            "État : " + MitmProxy.statut, 15f, "#f2f2f5").apply { setPadding(0, 8, 0, 12) })
+        carteApi.addView(bouton("1️⃣ Créer / installer le certificat ColaNet") {
+            try {
+                MitmProxy.assurerCa(this)
+                val fichier = java.io.File(getExternalFilesDir(null), "ColaNet-CA.crt")
+                fichier.writeText(MitmProxy.pemCa(this))
+                try {
+                    val intent = android.security.KeyChain.createInstallIntent()
+                    intent.putExtra(android.security.KeyChain.EXTRA_CERTIFICATE,
+                        MitmProxy.pemCa(this).toByteArray())
+                    intent.putExtra(android.security.KeyChain.EXTRA_NAME, "ColaNet CA locale")
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        this, "$packageName.fileprovider", fichier)
+                    startActivity(Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/x-x509-ca-cert")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
+                }
+                statut.text = "Installe le certificat, puis règle le proxy Wi-Fi 127.0.0.1:8888."
+            } catch (e: Exception) { statut.text = "Certificat impossible : ${e.message}" }
+            afficher()
+        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
+        carteApi.addView(bouton(
+            if (MitmProxy.actif) "⏹ Arrêter le proxy HTTPS" else "2️⃣ Démarrer le proxy HTTPS 127.0.0.1:8888") {
+            try {
+                if (MitmProxy.actif) MitmProxy.arreter() else MitmProxy.demarrer(this)
+                statut.text = MitmProxy.statut
+            } catch (e: Exception) { statut.text = "Proxy impossible : ${e.message}" }
+            afficher()
+        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
+        carteApi.addView(bouton("🗑 Tout désactiver : arrêter + supprimer le certificat") {
+            MitmProxy.supprimerCa(this)
+            statut.text = MitmProxy.statut
+            afficher()
+        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 16 })
         val ligneFiltres = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Tout", "HTTP", "HTTPS", "JSON").forEach { filtre ->
             ligneFiltres.addView(bouton(
