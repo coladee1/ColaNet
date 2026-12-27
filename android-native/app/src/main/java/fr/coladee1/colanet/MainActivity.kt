@@ -721,7 +721,6 @@ class MainActivity : Activity() {
     private var apkAnnuler = false
     private var apkFinal: ByteArray? = null
     private var apkFinalNom = ""
-    private var apkDiagnosticPatch = ""
     private var apkZipalignApres = true
     private var apkSignerApres = true
     private var apkDossierDecompile: File? = null
@@ -2395,27 +2394,7 @@ class MainActivity : Activity() {
             "2. Si Android demande, accepte le VPN et le certificat ColaNet (une fois).\n" +
             "3. Lance ton jeu : requêtes/réponses ici.\n" +
             "⚠️ Limite Android : sans certificat accepté, HTTPS = domaine seulement, contenu chiffré. Pinning du jeu = bloqué aussi.\n" +
-            "🥽 Quest 3 : le certificat s'installe dans les réglages Android cachés, bouton ci-dessous.\n" +
             "État : " + MitmProxy.statut, 15f, "#f2f2f5").apply { setPadding(0, 8, 0, 12) })
-        carteApi.addView(bouton("🥽 Quest 3 : ouvrir réglages Android cachés (certificat)") {
-            ouvrirReglagesCachesQuest()
-        }, LinearLayout.LayoutParams(-1, 150).apply { bottomMargin = 12 })
-        carteApi.addView(bouton("📋 Copier le guide ADB Quest 3 (si le bouton ne marche pas)") {
-            val guide = "GUIDE CERTIFICAT QUEST 3 (ADB)\n" +
-                "1. Mode développeur Quest activé, casque branché en USB au PC.\n" +
-                "2. Sur le PC : adb shell am start -n com.android.settings/.Settings\$NetworkDashboardActivity\n" +
-                "3. Dans le casque : Sécurité et confidentialité → Plus de sécurité → Chiffrement et identifiants → Installer un certificat → Certificat CA.\n" +
-                "4. Choisis Téléchargements / ColaNet-Certificat-CA.crt (exporté par ColaNet).\n" +
-                "5. Reviens dans ColaNet → Capture → API → LANCER, puis lance ton jeu.\n" +
-                "⚠️ Apps Meta/jeux avec certificate pinning : contenu HTTPS bloqué malgré le certificat."
-            try {
-                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                    as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("ColaNet Quest 3", guide))
-                statut.text = "📋 Guide ADB Quest 3 copié.\n" + guide
-            } catch (e: Exception) { statut.text = guide }
-            afficher()
-        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
         carteApi.addView(bouton("🔧 Avancé : réinstaller le certificat") {
             try {
                 MitmProxy.assurerCa(this)
@@ -2811,51 +2790,6 @@ class MainActivity : Activity() {
             try { startActivity(i); return } catch (e: Exception) { }
         }
         statut.text = "Réglages Android introuvables : Paramètres → recherche « certificat » → Installer un certificat CA → Téléchargements / ColaNet-Certificat-CA.crt"
-    }
-
-    /** Quest 3 : ouvre les réglages Android cachés (absents des menus Meta)
-     *  pour installer le certificat CA. Exporte d'abord le certificat dans
-     *  Téléchargements, puis essaie les écrans AOSP connus, du plus précis
-     *  au plus général. Si tout échoue, affiche le guide ADB copiable. */
-    private fun ouvrirReglagesCachesQuest() {
-        var exporte = ""
-        try { exporte = exporterCertificatVisible() } catch (e: Exception) { }
-        val composants = listOf(
-            "com.android.settings.Settings\$NetworkDashboardActivity",
-            "com.android.settings.Settings\$SecurityDashboardActivity",
-            "com.android.settings.Settings\$PrivacyDashboardActivity",
-            "com.android.settings.Settings")
-        for (classe in composants) {
-            try {
-                startActivity(Intent().apply {
-                    component = android.content.ComponentName("com.android.settings", classe)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-                statut.text = "🥽 Réglages Android cachés ouverts.\n" +
-                    "Va dans Sécurité et confidentialité → Plus de sécurité → " +
-                    "Chiffrement et identifiants → Installer un certificat → Certificat CA → " +
-                    (if (exporte.isNotEmpty()) exporte else "Téléchargements / ColaNet-Certificat-CA.crt") +
-                    "\nPuis reviens ici et clique LANCER."
-                afficher(); return
-            } catch (e: Exception) { }
-        }
-        // Repli : intents publics, puis guide ADB
-        for (i in listOf(Intent("android.credentials.INSTALL"),
-                Intent(Settings.ACTION_SECURITY_SETTINGS),
-                Intent(Settings.ACTION_SETTINGS))) {
-            try {
-                startActivity(i)
-                statut.text = "🥽 Réglages ouverts : cherche « certificat » → Installer un certificat CA → " +
-                    (if (exporte.isNotEmpty()) exporte else "Téléchargements / ColaNet-Certificat-CA.crt")
-                afficher(); return
-            } catch (e: Exception) { }
-        }
-        statut.text = "🥽 Réglages cachés inaccessibles depuis l'app sur ce Quest.\n" +
-            "Guide ADB (bouton « Copier le guide ADB Quest 3 ») :\n" +
-            "adb shell am start -n com.android.settings/.Settings\$NetworkDashboardActivity\n" +
-            "Puis Sécurité et confidentialité → Chiffrement et identifiants → " +
-            "Installer un certificat CA → Téléchargements / ColaNet-Certificat-CA.crt"
-        afficher()
     }
 
     /** Carte visible pour tout arrêter après usage : proxy, VPN, certificat. */
@@ -4497,8 +4431,6 @@ class MainActivity : Activity() {
             }
             option("Zipalign après compile", apkZipalignApres) { apkZipalignApres = !apkZipalignApres }
             option("Sign après compile (signature v2 native)", apkSignerApres) { apkSignerApres = !apkSignerApres }
-            c.addView(texteMono("\n🥽 Patch Quest (onglet Main) : intègre le certificat ColaNet dans l'APK du jeu (networkSecurityConfig system + user + CA intégrée), recompile et signe. Pour Quest 3 sans option certificat.\n⚠ Signature différente : désinstalle l'original d'abord (données perdues). Certificate pinning = toujours bloquant.",
-                13f, "#ffb02e").apply { setPadding(0, dp(14), 0, 0) })
             c.addView(texteMono("\nDossiers de travail (dans ColaNet) :\n1-Decompiled APKs · 2-Compiled APKs\n3-Extracted APKs · 4-Zipped APKs\n\nSeule l'APK signée finale est gardée, au nom normal sans -signed.\nClé de signature : générée sur le téléphone (AndroidKeyStore), jamais envoyée.",
                 13f, "#c9c9d1").apply { setPadding(0, dp(14), 0, 0) })
             contenu.addView(c); return
@@ -4607,43 +4539,6 @@ class MainActivity : Activity() {
         }, "Check align" to {
             apkTache("Vérification alignement") { ApkEasy.verifierAlignement(apkOctets!!) }
         })
-        c.addView(bouton("🥽 Patch Quest : certificat intégré + recompile/sign") {
-            if (apkOctets == null) { apkStatut = "Sélectionne d'abord l'APK du jeu."; afficher() }
-            else apkTache("Patch Quest certificat") {
-                val tmp = apkDossierUnique("3-Extracted APKs", "_quest")
-                ApkEasy.extraire(apkOctets!!, tmp)
-                val notes = ApkEasy.patcherQuestCertificat(tmp, MitmProxy.pemCa(this))
-                var apk = ApkEasy.rezipper(tmp)
-                val (cle, cert) = apkCleSignature()
-                apk = ApkEasy.signerV2(apk, cle, cert)
-                val sortie = apkDossier("2-Compiled APKs")
-                sortie.listFiles()?.forEach { it.delete() }
-                apkFinalNom = apkNomBase() + "_quest_patch.apk"; apkFinal = apk
-                File(sortie, apkFinalNom).writeBytes(apk)
-                apkDiagnosticPatch = ApkEasy.diagnostiquerPatchQuest(apk, MitmProxy.pemCa(this))
-                "APK patchée Quest signée : $apkFinalNom (${apk.size / 1024 / 1024} Mo). Touche Enregistrer l'APK, installe sur Quest (désinstalle l'original d'abord), puis Capture → API → LANCER AVANT le jeu.\n⚠ Patche sur le MÊME appareil que le proxy (Quest) : sinon CA différente, rejetée.\n$notes\n\n🩺 DIAGNOSTIC PATCH (bouton copier ci-dessous) :\n$apkDiagnosticPatch"
-            }
-        }.apply { isEnabled = !apkEnCours; alpha = if (apkEnCours) 0.5f else 1f
-            layoutParams = LinearLayout.LayoutParams(-1, dp(72)).apply { topMargin = dp(10) } })
-        c.addView(bouton("🩺 Vérifier le patch Quest (APK sélectionnée)") {
-            if (apkOctets == null) { apkStatut = "Sélectionne d'abord l'APK patchée."; afficher() }
-            else apkTache("Diagnostic patch Quest") {
-                apkDiagnosticPatch = ApkEasy.diagnostiquerPatchQuest(apkOctets!!, MitmProxy.pemCa(this))
-                "Diagnostic patch Quest :\n$apkDiagnosticPatch"
-            }
-        }.apply { isEnabled = !apkEnCours; alpha = if (apkEnCours) 0.5f else 1f
-            layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) } })
-        if (apkDiagnosticPatch.isNotEmpty()) {
-            c.addView(texteMono("🩺 Diagnostic patch Quest :\n$apkDiagnosticPatch", 12f, "#c9c9d1")
-                .apply { setPadding(0, dp(10), 0, 0) })
-            c.addView(bouton("⧉ Copier le diagnostic patch") {
-                val presse = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                presse.setPrimaryClip(ClipData.newPlainText("Diagnostic patch Quest ColaNet", apkDiagnosticPatch))
-                Toast.makeText(this, "Diagnostic copié ✅", Toast.LENGTH_SHORT).show()
-            }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) } })
-        }
-        c.addView(texteMono("🥽 Quest 3 sans option certificat : ce patch met la CA ColaNet DANS l'APK du jeu (networkSecurityConfig : system + user + certificat intégré), puis recompile + signe.\n⚠ Signature différente de l'original : désinstalle le jeu d'abord, données perdues. ⚠ Si le jeu fait du certificate pinning, le HTTPS restera bloqué même patché. Ton jeu / ton autorisation uniquement.",
-            12f, "#ffb02e").apply { setPadding(0, dp(8), 0, 0) })
         val decompileDispo = apkDossierDecompile?.isDirectory == true ||
             (apkDossier("1-Decompiled APKs").listFiles()?.any { it.isDirectory } == true)
         c.addView(bouton("📦 Exporter le décompilé (.zip)") {
