@@ -780,6 +780,129 @@ object ApkEasy {
             "⚠ Certificate pinning du jeu = toujours bloquant, même patché."
     }
 
+
+    /** Empreinte SHA-256 courte d'un PEM CA (comparaison patch vs proxy). */
+    fun empreintePem(pem: String): String {
+        val b64 = pem.lines().filter { !it.startsWith("-----") }.joinToString("").trim()
+        val der = try { java.util.Base64.getDecoder().decode(b64) } catch (e: Exception) { return "illisible" }
+        return sha256(der).take(16)
+    }
+
+    /**
+     * Diagnostic Patch Quest sur l'APK final signé : manifest, config,
+     * CA intégrée vs CA du proxy de CET appareil, signature, Unity natif.
+     */
+    fun diagnostiquerPatchQuest(octets: ByteArray, pemCaProxy: String): String {
+        val sb = StringBuilder()
+        fun ligne(ok: Boolean?, texte: String) {
+            sb.append(when (ok) { true -> "✅ "; false -> "❌ "; null -> "⚠️ " }).append(texte).append("\n")
+        }
+        val entrees = mutableMapOf<String, ByteArray>()
+        var nbEntrees = 0
+        try {
+            ZipInputStream(ByteArrayInputStream(octets)).use { zip ->
+                var e = zip.nextEntry
+                while (e != null) {
+                    nbEntrees++
+                    if (e.name == "AndroidManifest.xml" || e.name == "resources.arsc" ||
+                        e.name.startsWith("res/")) entrees[e.name] = zip.readBytes()
+                    e = zip.nextEntry
+                }
+            }
+        } catch (ex: Exception) { return "❌ APK illisible : ${ex.javaClass.simpleName} ${ex.message ?: ""}" }
+        ligne(true, "APK lisible : $nbEntrees entrées, ${octets.size / 1024} Ko")
+        val infos = try { infos("patch.apk", octets) } catch (ex: Exception) { null }
+        if (infos != null) {
+            ligne(infos.packageName.isNotEmpty(), "Package : ${infos.packageName.ifEmpty { "?" }} ${infos.versionName} (code ${infos.versionCode})")
+            ligne(infos.signeV2, "Signature v2 : ${if (infos.signeV2) "présente" else "ABSENTE (installation Quest refusée)"}")
+        }
+        val unity = entrees.keys.any { it.contains("libil2cpp") || it.endsWith("data.unity3d") } ||
+            octets.let { false }
+        // libil2cpp est dans lib/, non chargé ci-dessus : recherche brute bornée
+        val unityBrut = String(octets, Charsets.ISO_8859_1).let {
+            it.contains("libil2cpp.so") || it.contains("assets/bin/Data/data.unity3d") }
+        if (unity || unityBrut) ligne(null,
+            "Jeu Unity IL2CPP détecté : UnityWebRequest natif peut IGNORER networkSecurityConfig et la CA intégrée (TLS natif mbedTLS). Si le HTTPS reste chiffré malgré un patch ✅, c'est cette limite, pas le patch.")
+        val manifest = entrees["AndroidManifest.xml"]
+        if (manifest == null) { ligne(false, "AndroidManifest.xml absent"); return sb.toString().trim() }
+        val morceaux = morceauxAxml(manifest)
+        val pool = morceaux.firstOrNull { it.first == 0x0001 }
+        if (pool == null) { ligne(false, "Manifest binaire illisible (pool absent)"); return sb.toString().trim() }
+        val chaines = poolChaines(manifest, pool.second)
+        var configId = -1; var appTrouvee = false
+        for ((type, debut, _) in morceaux) {
+            if (type != 0x0102) continue
+            val nomIdx = le32(manifest, debut + 20).toInt()
+            if (chaines.getOrNull(nomIdx) != "application") continue
+            appTrouvee = true
+            val attrStart = le16(manifest, debut + 24); val attrSize = le16(manifest, debut + 26)
+            val attrCount = le16(manifest, debut + 28)
+            val attrsDebut = debut + 16 + attrStart
+            for (i in 0 until attrCount) {
+                val a = attrsDebut + i * attrSize
+                if (a + 20 > manifest.size) break
+                if (chaines.getOrNull(le32(manifest, a + 4).toInt()) == "networkSecurityConfig") {
+                    val typeVal = manifest[a + 15].toInt() and 255
+                    configId = le32(manifest, a + 16).toInt()
+                    ligne(typeVal == 0x01, "Manifest <application> android:networkSecurityConfig = @${"%08x".format(configId)} (type ${if (typeVal == 0x01) "référence OK" else "0x%02x INVALIDE".format(typeVal)})")
+                }
+            }
+        }
+        ligne(appTrouvee, "Balise <application> ${if (appTrouvee) "trouvée" else "INTROUVABLE"}")
+        if (configId < 0) { ligne(false, "networkSecurityConfig ABSENT du manifest : APK non patchée"); return sb.toString().trim() }
+        val arsc = entrees["resources.arsc"]
+        if (arsc == null) { ligne(false, "resources.arsc absent"); return sb.toString().trim() }
+        val ressources = ressourcesFichiers(arsc)
+        val cheminsConfig = ressources[configId]
+        ligne(cheminsConfig != null, "Ressource config @${"%08x".format(configId)} → ${cheminsConfig?.joinToString(", ") ?: "INTROUVABLE dans resources.arsc"}")
+        val configBytes = cheminsConfig?.firstNotNullOfOrNull { entrees[it] }
+        if (configBytes == null) { ligne(false, "Fichier config absent de l'APK"); return sb.toString().trim() }
+        // Parser la config compilée
+        val mConfig = morceauxAxml(configBytes)
+        val poolConfig = mConfig.firstOrNull { it.first == 0x0001 }
+        val chainesConfig = if (poolConfig != null) poolChaines(configBytes, poolConfig.second) else emptyList()
+        var certId = -1; var system = false; var user = false; var racine = false
+        for ((type, debut, _) in mConfig) {
+            if (type != 0x0102) continue
+            val nom = chainesConfig.getOrNull(le32(configBytes, debut + 20).toInt()) ?: continue
+            if (nom == "network-security-config") racine = true
+            if (nom != "certificates") continue
+            val attrStart = le16(configBytes, debut + 24); val attrSize = le16(configBytes, debut + 26)
+            val attrCount = le16(configBytes, debut + 28)
+            val attrsDebut = debut + 16 + attrStart
+            for (i in 0 until attrCount) {
+                val a = attrsDebut + i * attrSize
+                if (a + 20 > configBytes.size) break
+                if (chainesConfig.getOrNull(le32(configBytes, a + 4).toInt()) != "src") continue
+                val typeVal = configBytes[a + 15].toInt() and 255
+                val data = le32(configBytes, a + 16).toInt()
+                when {
+                    typeVal == 0x03 && chainesConfig.getOrNull(data) == "system" -> system = true
+                    typeVal == 0x03 && chainesConfig.getOrNull(data) == "user" -> user = true
+                    typeVal == 0x01 -> certId = data
+                }
+            }
+        }
+        ligne(racine, "Config <network-security-config> ${if (racine) "valide" else "INVALIDE (racine absente)"}")
+        ligne(system, "Trust anchor system : ${if (system) "oui" else "NON"}")
+        ligne(user, "Trust anchor user : ${if (user) "oui" else "NON"}")
+        if (certId < 0) { ligne(false, "CA ColaNet intégrée ABSENTE de la config"); return sb.toString().trim() }
+        val cheminsCert = ressources[certId]
+        ligne(cheminsCert != null, "Ressource CA @${"%08x".format(certId)} → ${cheminsCert?.joinToString(", ") ?: "INTROUVABLE"}")
+        val certBytes = cheminsCert?.firstNotNullOfOrNull { entrees[it] }
+        if (certBytes == null) { ligne(false, "Fichier CA absent de l'APK"); return sb.toString().trim() }
+        val pemIntegre = String(certBytes, Charsets.UTF_8)
+        val empIntegre = empreintePem(pemIntegre)
+        val empProxy = empreintePem(pemCaProxy)
+        ligne(pemIntegre.contains("BEGIN CERTIFICATE"), "CA intégrée : PEM ${if (pemIntegre.contains("BEGIN CERTIFICATE")) "présent" else "INVALIDE"} (${certBytes.size} octets)")
+        ligne(empIntegre == empProxy,
+            "Empreinte CA intégrée $empIntegre vs CA proxy de CET appareil $empProxy : " +
+            if (empIntegre == empProxy) "IDENTIQUES ✅"
+            else "DIFFÉRENTES ❌ → patche sur le MÊME appareil que celui qui lance le proxy (Quest), ou le jeu rejettera le certificat du proxy")
+        ligne(null, "Rappel : désinstaller l'original avant d'installer le patché ; pinning du jeu = bloquant ; LANCER le proxy AVANT le jeu.")
+        return sb.toString().trim()
+    }
+
     /** Vérifie l'alignement des entrées stockées (check align). */
     fun verifierAlignement(octets: ByteArray): String {
         var pos = 0; var ok = 0; var ko = 0; val exemples = mutableListOf<String>()

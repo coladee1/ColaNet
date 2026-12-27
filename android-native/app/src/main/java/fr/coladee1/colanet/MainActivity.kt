@@ -721,6 +721,7 @@ class MainActivity : Activity() {
     private var apkAnnuler = false
     private var apkFinal: ByteArray? = null
     private var apkFinalNom = ""
+    private var apkDiagnosticPatch = ""
     private var apkZipalignApres = true
     private var apkSignerApres = true
     private var apkDossierDecompile: File? = null
@@ -4619,10 +4620,28 @@ class MainActivity : Activity() {
                 sortie.listFiles()?.forEach { it.delete() }
                 apkFinalNom = apkNomBase() + "_quest_patch.apk"; apkFinal = apk
                 File(sortie, apkFinalNom).writeBytes(apk)
-                "APK patchée Quest signée : $apkFinalNom (${apk.size / 1024 / 1024} Mo). Touche Enregistrer l'APK, installe sur Quest (désinstalle l'original d'abord), puis Capture → API → LANCER.\n$notes"
+                apkDiagnosticPatch = ApkEasy.diagnostiquerPatchQuest(apk, MitmProxy.pemCa(this))
+                "APK patchée Quest signée : $apkFinalNom (${apk.size / 1024 / 1024} Mo). Touche Enregistrer l'APK, installe sur Quest (désinstalle l'original d'abord), puis Capture → API → LANCER AVANT le jeu.\n⚠ Patche sur le MÊME appareil que le proxy (Quest) : sinon CA différente, rejetée.\n$notes\n\n🩺 DIAGNOSTIC PATCH (bouton copier ci-dessous) :\n$apkDiagnosticPatch"
             }
         }.apply { isEnabled = !apkEnCours; alpha = if (apkEnCours) 0.5f else 1f
             layoutParams = LinearLayout.LayoutParams(-1, dp(72)).apply { topMargin = dp(10) } })
+        c.addView(bouton("🩺 Vérifier le patch Quest (APK sélectionnée)") {
+            if (apkOctets == null) { apkStatut = "Sélectionne d'abord l'APK patchée."; afficher() }
+            else apkTache("Diagnostic patch Quest") {
+                apkDiagnosticPatch = ApkEasy.diagnostiquerPatchQuest(apkOctets!!, MitmProxy.pemCa(this))
+                "Diagnostic patch Quest :\n$apkDiagnosticPatch"
+            }
+        }.apply { isEnabled = !apkEnCours; alpha = if (apkEnCours) 0.5f else 1f
+            layoutParams = LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) } })
+        if (apkDiagnosticPatch.isNotEmpty()) {
+            c.addView(texteMono("🩺 Diagnostic patch Quest :\n$apkDiagnosticPatch", 12f, "#c9c9d1")
+                .apply { setPadding(0, dp(10), 0, 0) })
+            c.addView(bouton("⧉ Copier le diagnostic patch") {
+                val presse = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                presse.setPrimaryClip(ClipData.newPlainText("Diagnostic patch Quest ColaNet", apkDiagnosticPatch))
+                Toast.makeText(this, "Diagnostic copié ✅", Toast.LENGTH_SHORT).show()
+            }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) } })
+        }
         c.addView(texteMono("🥽 Quest 3 sans option certificat : ce patch met la CA ColaNet DANS l'APK du jeu (networkSecurityConfig : system + user + certificat intégré), puis recompile + signe.\n⚠ Signature différente de l'original : désinstalle le jeu d'abord, données perdues. ⚠ Si le jeu fait du certificate pinning, le HTTPS restera bloqué même patché. Ton jeu / ton autorisation uniquement.",
             12f, "#ffb02e").apply { setPadding(0, dp(8), 0, 0) })
         val decompileDispo = apkDossierDecompile?.isDirectory == true ||
