@@ -641,6 +641,13 @@ class MainActivity : Activity() {
     private var captureOnglet = "flux" // flux | api
     private var apiFiltre = "Tout" // Tout | HTTP | HTTPS | JSON
     private var apiRecherche = ""
+    // Éditeur API personnalisée
+    private var apiMethode = "GET"
+    private var apiUrl = ""
+    private var apiHeaders = "Content-Type: application/json"
+    private var apiBody = "{\n  \n}"
+    private var apiReponsePerso = ""
+    private var apiEnvoiEnCours = false
     // Scanner site web (comme PC)
     private var scannerCible = "example.com"
     private var scannerEnCours = false
@@ -2117,8 +2124,121 @@ class MainActivity : Activity() {
                 presse.setPrimaryClip(ClipData.newPlainText("API ColaNet", contenuDetail))
                 statut.text = "Requête/réponse copiée."
             }
+            .setNeutralButton("✏️ Modifier / rejouer") { _, _ -> rejouerDepuisCapture(e) }
             .setNegativeButton("Fermer", null)
             .show()
+    }
+
+    private fun champApi(indice: String, valeur: String, lignes: Int,
+                         maj: (String) -> Unit): EditText {
+        val champ = EditText(this).apply {
+            hint = indice; setText(valeur); setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#8f9ac7")); textSize = 15f
+            typeface = Typeface.MONOSPACE
+            background = verre("#111114", 40f); setPadding(dp(16), dp(12), dp(16), dp(12))
+            if (lignes > 1) { minLines = lignes; gravity = Gravity.TOP }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = 10; bottomMargin = 4 }
+        }
+        champ.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(t: Editable?) { maj(t?.toString() ?: "") }
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+        })
+        return champ
+    }
+
+    private fun historiqueApi(): MutableList<org.json.JSONObject> {
+        val brut = getSharedPreferences("colanet", Context.MODE_PRIVATE)
+            .getString("api_historique", "[]") ?: "[]"
+        val liste = mutableListOf<org.json.JSONObject>()
+        try {
+            val tableau = org.json.JSONArray(brut)
+            for (i in 0 until tableau.length()) liste.add(tableau.getJSONObject(i))
+        } catch (e: Exception) { }
+        return liste
+    }
+
+    private fun sauverHistoriqueApi(liste: List<org.json.JSONObject>) {
+        val tableau = org.json.JSONArray()
+        liste.take(30).forEach { tableau.put(it) }
+        getSharedPreferences("colanet", Context.MODE_PRIVATE).edit()
+            .putString("api_historique", tableau.toString()).apply()
+    }
+
+    private fun rejouerDepuisCapture(e: CaptureVpnService.Companion.ApiEntree) {
+        apiMethode = if (e.methode in listOf("GET","POST","PUT","PATCH","DELETE","HEAD"))
+            e.methode else "GET"
+        apiUrl = e.type.lowercase() + "://" + e.hote + e.chemin
+        val parties = e.requete.split("\r\n\r\n", "\n\n", limit = 2)
+        val lignes = parties[0].lines().drop(1)
+            .filter { it.contains(":") && !it.startsWith("Host:", true) &&
+                !it.startsWith("Content-Length:", true) }
+        if (lignes.isNotEmpty()) apiHeaders = lignes.joinToString("\n")
+        if (parties.size > 1 && parties[1].isNotBlank()) apiBody = parties[1].trim()
+        apiReponsePerso = ""
+        statut.text = "Requête capturée chargée dans l'éditeur : modifie puis Envoyer."
+        afficher()
+    }
+
+    private fun envoyerApiPerso() {
+        val urlTexte = apiUrl.trim()
+        if (urlTexte.isEmpty()) { statut.text = "Mets une URL d'abord."; return }
+        if (apiEnvoiEnCours) return
+        apiEnvoiEnCours = true
+        apiReponsePerso = "⏳ Envoi $apiMethode $urlTexte …"
+        afficher()
+        val methode = apiMethode; val headers = apiHeaders; val corps = apiBody
+        thread {
+            var resultat: String
+            var code = 0
+            try {
+                val connexion = URL(urlTexte).openConnection() as HttpURLConnection
+                connexion.requestMethod = methode
+                connexion.connectTimeout = 15000; connexion.readTimeout = 30000
+                connexion.instanceFollowRedirects = true
+                headers.lines().forEach { ligne ->
+                    val i = ligne.indexOf(':')
+                    if (i > 0) connexion.setRequestProperty(
+                        ligne.substring(0, i).trim(), ligne.substring(i + 1).trim())
+                }
+                if (methode !in listOf("GET", "HEAD") && corps.isNotBlank()) {
+                    connexion.doOutput = true
+                    connexion.outputStream.use { it.write(corps.toByteArray(Charsets.UTF_8)) }
+                }
+                code = connexion.responseCode
+                val flux = if (code in 200..399) connexion.inputStream
+                    else connexion.errorStream
+                var corpsReponse = flux?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() } ?: ""
+                try {
+                    corpsReponse = org.json.JSONObject(corpsReponse).toString(2)
+                } catch (e: Exception) {
+                    try { corpsReponse = org.json.JSONArray(corpsReponse).toString(2) }
+                    catch (e2: Exception) { }
+                }
+                val entetes = connexion.headerFields.entries
+                    .filter { it.key != null }
+                    .joinToString("\n") { "${it.key}: ${it.value.joinToString(", ")}" }
+                resultat = "HTTP $code ${connexion.responseMessage ?: ""}\n$entetes\n\n$corpsReponse"
+                connexion.disconnect()
+            } catch (e: Exception) {
+                resultat = "❌ Erreur : ${e.message}"
+            }
+            runOnUiThread {
+                apiEnvoiEnCours = false
+                apiReponsePerso = resultat
+                val histo = historiqueApi()
+                histo.add(0, org.json.JSONObject()
+                    .put("quand", System.currentTimeMillis())
+                    .put("methode", methode).put("url", urlTexte)
+                    .put("headers", headers).put("body", corps)
+                    .put("code", code))
+                sauverHistoriqueApi(histo)
+                statut.text = if (code > 0) "API envoyée : HTTP $code" else "Envoi API en erreur."
+                afficher()
+            }
+        }
     }
 
     private fun carteApiCapture(parent: LinearLayout) {
@@ -2131,6 +2251,68 @@ class MainActivity : Activity() {
             "tu peux voir le contenu sur ton propre téléphone.", 15f, "#c9c9d1").apply {
             setPadding(0, 8, 0, 14)
         })
+        carteApi.addView(texte("✏️ ENVOYER UNE API PERSONNALISÉE", 16f, accent(), true)
+            .apply { setPadding(0, 10, 0, 4) })
+        val ligneMethodes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("GET", "POST", "PUT", "PATCH", "DELETE").forEach { m ->
+            ligneMethodes.addView(bouton((if (apiMethode == m) "● " else "") + m) {
+                apiMethode = m; afficher()
+            }, LinearLayout.LayoutParams(0, 115, 1f).apply { rightMargin = 8 })
+        }
+        carteApi.addView(ligneMethodes)
+        carteApi.addView(champApi("URL : https://api.exemple.com/…", apiUrl, 1) { apiUrl = it })
+        carteApi.addView(texte("Headers (un par ligne, Nom: valeur)", 13f, "#a8a8b3")
+            .apply { setPadding(0, 8, 0, 0) })
+        carteApi.addView(champApi("Content-Type: application/json", apiHeaders, 3) { apiHeaders = it })
+        carteApi.addView(texte("Body JSON", 13f, "#a8a8b3").apply { setPadding(0, 8, 0, 0) })
+        carteApi.addView(champApi("{ \"cle\": \"valeur\" }", apiBody, 4) { apiBody = it })
+        carteApi.addView(bouton(
+            if (apiEnvoiEnCours) "⏳ Envoi en cours…" else "🚀 Envoyer l'API") {
+            envoyerApiPerso()
+        }, LinearLayout.LayoutParams(-1, 140).apply { topMargin = 14; bottomMargin = 12 })
+        if (apiReponsePerso.isNotEmpty()) {
+            carteApi.addView(texte("Réponse :", 14f, accent(), true))
+            carteApi.addView(texte(apiReponsePerso, 13f, "#f2f2f5").apply {
+                typeface = Typeface.MONOSPACE; setTextIsSelectable(true)
+                background = verre("#0d0d10", 36f)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 }
+            })
+            carteApi.addView(bouton("⧉ Copier la réponse") {
+                val presse = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                presse.setPrimaryClip(ClipData.newPlainText("Réponse API", apiReponsePerso))
+                statut.text = "Réponse copiée."
+            }, LinearLayout.LayoutParams(-1, 120).apply { bottomMargin = 12 })
+        }
+        val histo = historiqueApi()
+        if (histo.isNotEmpty()) {
+            carteApi.addView(texte("🕘 Historique (clic = recharger)", 14f, accent(), true)
+                .apply { setPadding(0, 6, 0, 8) })
+            histo.take(10).forEach { h ->
+                val heure = SimpleDateFormat("HH:mm:ss", Locale.FRANCE)
+                    .format(Date(h.optLong("quand")))
+                val ligne = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; isClickable = true
+                    background = verre("#0d0d10", 36f)
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }
+                    setOnClickListener {
+                        apiMethode = h.optString("methode", "GET")
+                        apiUrl = h.optString("url")
+                        apiHeaders = h.optString("headers")
+                        apiBody = h.optString("body")
+                        apiReponsePerso = ""
+                        statut.text = "Requête d'historique rechargée."
+                        afficher()
+                    }
+                }
+                ligne.addView(texte(
+                    "${h.optString("methode")} ${h.optString("url")}", 14f, "#f2f2f5", true))
+                ligne.addView(texte(
+                    "$heure · HTTP ${h.optInt("code")}", 12f, "#a8a8b3"))
+                carteApi.addView(ligne)
+            }
+        }
         carteApi.addView(texte(
             "🔐 PROXY HTTPS LOCAL (ton téléphone uniquement)\n" +
             "1. Crée puis installe le certificat ColaNet.\n" +
@@ -2304,7 +2486,7 @@ class MainActivity : Activity() {
             carteApiCapture(contenu)
             if (CaptureVpnService.actif) {
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    if (page == "capture" && captureOnglet == "api") afficher()
+                    if (page == "capture" && captureOnglet == "api" && currentFocus !is EditText) afficher()
                 }, 3000)
             }
             return
