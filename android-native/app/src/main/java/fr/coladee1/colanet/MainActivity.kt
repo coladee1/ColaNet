@@ -640,6 +640,7 @@ class MainActivity : Activity() {
     private var captureResultat = ""
     private var captureOnglet = "flux" // flux | api
     private var apiFiltre = "Tout" // Tout | HTTP | HTTPS | JSON
+    @Volatile private var demarrageProxyVpn = false
     private var apiRecherche = ""
     // Éditeur API personnalisée
     private var apiMethode = "GET"
@@ -2021,8 +2022,15 @@ class MainActivity : Activity() {
 
 
     private fun demarrerCaptureColanet() {
-        startService(Intent(this, CaptureVpnService::class.java))
-        statut.text = "Capture ColaNet démarrée : utilise ton téléphone, puis reviens arrêter."
+        try {
+            if (!CaptureVpnService.actif)
+                startService(Intent(this, CaptureVpnService::class.java))
+            statut.text = "Capture ColaNet démarrée : utilise ton téléphone, puis reviens arrêter."
+        } catch (e: Throwable) {
+            statut.text = "❌ VPN impossible : ${e.javaClass.simpleName} ${e.message ?: ""} (journal diagnostic copiable plus bas)"
+            CaptureVpnService.logDiag("❌ startService VPN : " +
+                e.stackTraceToString().lines().take(6).joinToString(" | "))
+        }
         afficher()
     }
 
@@ -2322,15 +2330,53 @@ class MainActivity : Activity() {
             " · erreurs : ${CaptureVpnService.proxyErreurs} · requêtes déchiffrées : ${MitmProxy.requetes}",
             15f, if (MitmProxy.actif && CaptureVpnService.actif) "#2ee66b" else "#ffb02e", true)
             .apply { setPadding(0, 8, 0, 12) })
-        carteApi.addView(bouton("🚀 Démarrer Proxy + VPN (dans le bon ordre)") {
-            try {
-                if (!MitmProxy.actif) MitmProxy.demarrer(this)
-                val prepare = VpnService.prepare(this)
-                if (prepare != null) startActivityForResult(prepare, 4245)
-                else demarrerCaptureColanet()
-                statut.text = "Proxy + VPN démarrés : lance ton jeu."
-            } catch (e: Exception) { statut.text = "Démarrage impossible : ${e.message}" }
-            afficher()
+        carteApi.addView(bouton(
+            if (demarrageProxyVpn) "⏳ Démarrage Proxy + VPN en cours…"
+            else "🚀 Démarrer Proxy + VPN (dans le bon ordre)") {
+            if (demarrageProxyVpn) {
+                statut.text = "Démarrage déjà en cours, patiente…"
+            } else if (MitmProxy.actif && CaptureVpnService.actif) {
+                statut.text = "Proxy + VPN déjà actifs ✅ lance ton jeu."
+            } else {
+                demarrageProxyVpn = true
+                statut.text = "Démarrage du proxy…"
+                afficher()
+                // Proxy (certificat RSA, bind port) HORS thread UI :
+                // sur l'UI ça gelait/crashait parfois sur BlueStacks.
+                Thread {
+                    var erreur: String? = null
+                    try {
+                        if (!MitmProxy.actif && !MitmProxy.demarrer(this))
+                            erreur = MitmProxy.statut
+                    } catch (e: Throwable) {
+                        erreur = "❌ Proxy : ${e.javaClass.simpleName} ${e.message ?: ""}"
+                        CaptureVpnService.logDiag("❌ Démarrage proxy : " +
+                            e.stackTraceToString().lines().take(6).joinToString(" | "))
+                    }
+                    runOnUiThread {
+                        demarrageProxyVpn = false
+                        try {
+                            if (erreur != null) {
+                                statut.text = erreur + " — journal diagnostic copiable plus bas."
+                            } else {
+                                val prepare = VpnService.prepare(this)
+                                if (prepare != null) {
+                                    statut.text = "Proxy prêt ✅ autorise le VPN Android…"
+                                    startActivityForResult(prepare, 4245)
+                                } else {
+                                    demarrerCaptureColanet()
+                                    statut.text = "Proxy + VPN démarrés ✅ lance ton jeu."
+                                }
+                            }
+                        } catch (e: Throwable) {
+                            statut.text = "❌ VPN : ${e.javaClass.simpleName} ${e.message ?: ""} — journal diagnostic copiable plus bas."
+                            CaptureVpnService.logDiag("❌ Démarrage VPN : " +
+                                e.stackTraceToString().lines().take(6).joinToString(" | "))
+                        }
+                        afficher()
+                    }
+                }.start()
+            }
         }, LinearLayout.LayoutParams(-1, 145).apply { bottomMargin = 12 })
         carteApi.addView(bouton("🧪 Tester le proxy (CONNECT + TLS + requête)") {
             statut.text = "Test du proxy en cours…"
@@ -2778,7 +2824,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.6.5 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.6.6 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)

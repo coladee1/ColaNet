@@ -110,14 +110,27 @@ class CaptureVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        try { return demarrerService(intent) } catch (e: Throwable) {
+            // Jamais de crash : erreur visible et copiable dans le journal.
+            actif = false
+            logDiag("❌ VPN NON démarré : " +
+                e.stackTraceToString().lines().take(8).joinToString(" | "))
+            try { tun?.close() } catch (i: Throwable) { }
+            tun = null
+            try { stopSelf() } catch (i: Throwable) { }
+            return START_NOT_STICKY
+        }
+    }
+
+    private fun demarrerService(intent: Intent?): Int {
         if (intent?.action == "ARRETER") {
             arreter(); return START_NOT_STICKY
         }
-        if (actif) return START_STICKY
+        if (actif && tun != null) return START_STICKY // idempotent
         // Si le processus a été relancé par Android/BlueStacks, le proxy
         // (objet mémoire) est arrêté alors que le VPN repart : on le
         // redémarre tout seul s'il était voulu. Cause du TLS chiffré 1.6.4.
-        try { MitmProxy.restaurerSiVoulu(this) } catch (e: Exception) {
+        try { MitmProxy.restaurerSiVoulu(this) } catch (e: Throwable) {
             logDiag("❌ Redémarrage proxy impossible : ${e.message}")
         }
         logDiag("▶ VPN démarré · proxy " + if (MitmProxy.actif) "ACTIF 127.0.0.1:${MitmProxy.PORT}" else "ARRÊTÉ (HTTPS restera chiffré !)")
@@ -130,17 +143,24 @@ class CaptureVpnService : VpnService() {
             .setMtu(1500)
         try { builder.addDisallowedApplication(packageName) } catch (e: Exception) { }
         tun = builder.establish()
-        if (tun == null) { stopSelf(); return START_NOT_STICKY }
+        if (tun == null) {
+            logDiag("❌ VPN refusé par Android (establish = null) : réessaie, ou arrête l'autre VPN actif")
+            stopSelf(); return START_NOT_STICKY
+        }
         actif = true
         val entree = FileInputStream(tun!!.fileDescriptor)
         sortie = FileOutputStream(tun!!.fileDescriptor)
         thread(name = "colanet-capture") {
             val tampon = ByteArray(32767)
             while (actif) {
-                val lu = try { entree.read(tampon) } catch (e: Exception) { -1 }
+                val lu = try { entree.read(tampon) } catch (e: Throwable) { -1 }
                 if (lu <= 0) { if (!actif) break else continue }
                 val paquet = tampon.copyOf(lu)
-                traiter(paquet)
+                try { traiter(paquet) } catch (e: Throwable) {
+                    // Un paquet bizarre ne doit jamais tuer l'app.
+                    if (proxyErreurs < 20) logDiag("⚠️ Paquet ignoré : ${e.javaClass.simpleName} ${e.message ?: ""}")
+                    proxyErreurs++
+                }
             }
         }
         return START_STICKY

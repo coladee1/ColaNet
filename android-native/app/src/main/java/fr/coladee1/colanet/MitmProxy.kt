@@ -118,22 +118,58 @@ object MitmProxy {
             "Pense aussi à retirer le proxy Wi-Fi et le certificat dans les réglages Android."
     }
 
-    @Synchronized fun demarrer(ctx: Context) {
-        if (actif) return
-        assurerCa(ctx)
-        val srv = ServerSocket(PORT, 50, InetAddress.getByName("127.0.0.1"))
-        serveur = srv; actif = true
+    @Synchronized fun demarrer(ctx: Context): Boolean {
+        if (actif && serveur?.isClosed == false) return true // idempotent
+        actif = false
+        try { serveur?.close() } catch (e: Throwable) { }
+        serveur = null
+        var derniere: Throwable? = null
+        for (essai in 1..5) {
+            try {
+                assurerCa(ctx)
+                val srv = ServerSocket()
+                srv.reuseAddress = true
+                srv.bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 50)
+                serveur = srv; actif = true
+                break
+            } catch (e: Throwable) {
+                derniere = e
+                CaptureVpnService.logDiag("⚠️ Proxy essai $essai/5 : ${e.javaClass.simpleName} ${e.message ?: ""}")
+                if (essai < 5) try { Thread.sleep(300L * essai) } catch (i: InterruptedException) { }
+            }
+        }
+        if (!actif) {
+            statut = "❌ Proxy impossible à démarrer : ${derniere?.javaClass?.simpleName} ${derniere?.message ?: ""} (voir journal diagnostic, copiable)"
+            CaptureVpnService.logDiag("❌ Proxy NON démarré : " +
+                (derniere?.stackTraceToString()?.lines()?.take(6)?.joinToString(" | ") ?: "?"))
+            return false
+        }
         prefs(ctx).edit().putBoolean("proxy_voulu", true).apply()
         statut = "Proxy HTTPS actif : 127.0.0.1:$PORT"
         CaptureVpnService.logDiag("▶ Proxy HTTPS démarré 127.0.0.1:$PORT")
         val purges = CaptureVpnService.purgerTlsChiffres()
         if (purges > 0) CaptureVpnService.logDiag("🧹 $purges entrée(s) TLS chiffrée(s) masquée(s), déchiffrées gardées")
+        val srvActif = serveur!!
         thread(name = "colanet-mitm") {
             while (actif) {
-                val client = try { srv.accept() } catch (e: Exception) { break }
-                thread(name = "colanet-mitm-client") { traiter(ctx, client) }
+                val client = try { srvActif.accept() } catch (e: Throwable) {
+                    if (actif) CaptureVpnService.logDiag("⚠️ Proxy accept : ${e.javaClass.simpleName} ${e.message ?: ""}")
+                    break
+                }
+                try {
+                    thread(name = "colanet-mitm-client") {
+                        try { traiter(ctx, client) } catch (e: Throwable) {
+                            CaptureVpnService.logDiag("⚠️ Proxy client : ${e.javaClass.simpleName} ${e.message ?: ""}")
+                            try { client.close() } catch (i: Throwable) { }
+                        }
+                    }
+                } catch (e: Throwable) { // trop de threads, etc.
+                    CaptureVpnService.logDiag("⚠️ Proxy thread refusé : ${e.javaClass.simpleName}")
+                    try { client.close() } catch (i: Throwable) { }
+                }
             }
         }
+        return true
     }
 
     @Synchronized fun arreter(ctx: Context? = null) {
@@ -289,7 +325,7 @@ object MitmProxy {
                 if (!relayer(ctx, m[0].uppercase(), hote, port, https, m[1], entetes, corps, out)) break
                 if (entete(entetes, "Connection")?.contains("close", true) == true) break
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             erreursTls++
             statut = "Proxy : connexion fermée ou refusée (${e.javaClass.simpleName}). " +
                 "Si le jeu refuse, c'est peut-être le certificate pinning."
