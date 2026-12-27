@@ -39,8 +39,38 @@ class CaptureVpnService : VpnService() {
         )
         val apiEntrees = mutableListOf<ApiEntree>()
         @Volatile var apiCompteur = 0
-        fun ajouterApi(e: ApiEntree) {
+        // Diagnostic proxy/VPN visible dans Capture -> API
+        val journalDiag = mutableListOf<String>()
+        @Volatile var routage443 = 0
+        @Volatile var proxyOk = 0
+        @Volatile var proxyErreurs = 0
+        fun logDiag(msg: String) {
+            val heure = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.FRANCE)
+                .format(java.util.Date())
+            synchronized(journalDiag) {
+                journalDiag.add("$heure $msg")
+                while (journalDiag.size > 200) journalDiag.removeAt(0)
+            }
+        }
+        fun estTlsChiffre(e: ApiEntree) = e.type == "HTTPS" && e.methode == "TLS"
+        /** Retire les entrées TLS chiffrées (doublons VPN) : les versions
+         *  déchiffrées par le proxy sont gardées. */
+        fun purgerTlsChiffres(hote: String? = null): Int {
             synchronized(apiEntrees) {
+                val avant = apiEntrees.size
+                apiEntrees.removeAll { estTlsChiffre(it) &&
+                    (hote == null || it.hote.equals(hote, true)) }
+                return avant - apiEntrees.size
+            }
+        }
+        fun ajouterApi(e: ApiEntree) {
+            // Proxy actif : ne jamais ajouter d'entrée TLS chiffrée,
+            // la requête déchiffrée du proxy arrive à la place.
+            if (estTlsChiffre(e) && MitmProxy.actif) return
+            synchronized(apiEntrees) {
+                // Entrée déchiffrée : fusionner, retirer le doublon TLS du même hôte
+                if (!estTlsChiffre(e))
+                    apiEntrees.removeAll { estTlsChiffre(it) && it.hote.equals(e.hote, true) }
                 apiEntrees.add(e)
                 while (apiEntrees.size > 500) apiEntrees.removeAt(0)
             }
@@ -73,7 +103,10 @@ class CaptureVpnService : VpnService() {
         val enAttente = java.io.ByteArrayOutputStream()
         @Volatile var pret = false
         @Volatile var connexionLancee = false
-        val proxyHttps = dstPort == 443 && MitmProxy.actif
+        @Volatile var proxyHttps = dstPort == 443 && MitmProxy.actif
+        var prochainSeqClient = -1L
+        val debutTls = java.io.ByteArrayOutputStream()
+        @Volatile var sni: String? = null
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -81,6 +114,13 @@ class CaptureVpnService : VpnService() {
             arreter(); return START_NOT_STICKY
         }
         if (actif) return START_STICKY
+        // Si le processus a été relancé par Android/BlueStacks, le proxy
+        // (objet mémoire) est arrêté alors que le VPN repart : on le
+        // redémarre tout seul s'il était voulu. Cause du TLS chiffré 1.6.4.
+        try { MitmProxy.restaurerSiVoulu(this) } catch (e: Exception) {
+            logDiag("❌ Redémarrage proxy impossible : ${e.message}")
+        }
+        logDiag("▶ VPN démarré · proxy " + if (MitmProxy.actif) "ACTIF 127.0.0.1:${MitmProxy.PORT}" else "ARRÊTÉ (HTTPS restera chiffré !)")
         reinitialiser()
         val builder = Builder()
             .setSession("ColaNet Capture")
@@ -308,15 +348,17 @@ class CaptureVpnService : VpnService() {
     }
 
     private fun noterHttps(cle: String, hote: String, dst: ByteArray, dstPort: Int) {
+        if (MitmProxy.actif) return
         if (!apiHttpsVus.add(cle + "|" + hote)) return
+        logDiag("🔒 $hote:$dstPort vu en direct SANS proxy (proxy arrêté) : contenu chiffré")
         ajouterApi(Companion.ApiEntree(++apiCompteur, System.currentTimeMillis(),
             "HTTPS", "TLS", hote, "contenu chiffré", "🔒",
             "Connexion HTTPS vers $hote:${dstPort} (${ipTexte(dst)}).\n\n" +
-            "Le VPN voit le domaine (SNI) mais pas le contenu : requêtes et " +
-            "réponses API sont chiffrées en TLS. Pour les lire, il faudrait " +
-            "un proxy MITM avec un certificat installé sur le téléphone — et " +
-            "si le jeu utilise le certificate pinning, même ça est bloqué " +
-            "sans patcher l'APK.",
+            "⚠️ Le proxy HTTPS ColaNet était ARRÊTÉ quand cette connexion " +
+            "est passée, donc le VPN l'a laissée partir en direct, chiffrée.\n\n" +
+            "Solution : bouton « 🚀 Démarrer Proxy + VPN » dans Capture → API, " +
+            "puis relance le jeu. Vérifie la ligne d'état Proxy/VPN et le " +
+            "journal diagnostic en bas de l'onglet API.",
             "", false))
     }
 
@@ -415,6 +457,8 @@ class CaptureVpnService : VpnService() {
                     if (reponse.length > 8192) throw java.io.IOException("réponse proxy trop longue")
                 }
                 if (!reponse.contains(" 200")) throw java.io.IOException("proxy: $reponse")
+                proxyOk++
+                logDiag("✅ CONNECT $hote:443 → proxy OK (routés=$routage443, ok=$proxyOk)")
                 fluxTcp.socket = socket
                 synchronized(fluxTcp.enAttente) {
                     out.write(fluxTcp.enAttente.toByteArray()); out.flush()
@@ -422,6 +466,8 @@ class CaptureVpnService : VpnService() {
                 }
                 demarrerRelais(cle, fluxTcp, socket)
             } catch (e: Exception) {
+                proxyErreurs++
+                logDiag("❌ CONNECT ${sni ?: ipTexte(fluxTcp.dstIp)}:443 échec : ${e.javaClass.simpleName} ${e.message ?: ""}")
                 ecrireTun(construireTcp(fluxTcp.dstIp, fluxTcp.dstPort, fluxTcp.srcIp, fluxTcp.srcPort,
                     fluxTcp.seqServeur, fluxTcp.ackClient, 0x14, ByteArray(0)))
                 tcpFlux.remove(cle)
@@ -455,9 +501,23 @@ class CaptureVpnService : VpnService() {
             return
         }
         if (syn) {
+            val existant = tcpFlux[cle]
+            if (existant != null && !existant.ferme) {
+                // Retransmission SYN : renvoyer le même SYN-ACK, ne pas
+                // écraser le flux (sinon double CONNECT / TLS cassé).
+                ecrireTun(construireTcp(dst, dstPort, src, srcPort,
+                    existant.seqServeur - 1, existant.ackClient, 0x12, ByteArray(0)))
+                return
+            }
             val fluxTcp = TcpFlux(src, srcPort, dst, dstPort)
             fluxTcp.ackClient = seq + 1
+            fluxTcp.prochainSeqClient = seq + 1
             tcpFlux[cle] = fluxTcp
+            if (dstPort == 443) {
+                if (fluxTcp.proxyHttps) { routage443++
+                    logDiag("↪ 443 ${ipTexte(dst)} routé vers proxy local (n°$routage443)")
+                } else logDiag("⚠️ 443 ${ipTexte(dst)} EN DIRECT : proxy arrêté")
+            }
             if (fluxTcp.proxyHttps) {
                 // Proxy+VPN intégré (BlueStacks sans réglage Wi-Fi) :
                 // SYN-ACK immédiat, connexion au proxy local au 1er paquet
@@ -496,16 +556,46 @@ class CaptureVpnService : VpnService() {
         }
         val fluxTcp = tcpFlux[cle] ?: return
         if (donnees.isNotEmpty()) {
-            fluxTcp.ackClient = seq + donnees.size
+            // Déduplication par numéro de séquence : une retransmission
+            // renvoyée au proxy casserait le TLS.
+            var charge = donnees
+            if (fluxTcp.prochainSeqClient >= 0) {
+                val dejaVu = (fluxTcp.prochainSeqClient - seq).toInt()
+                if (dejaVu >= charge.size) {
+                    ecrireTun(construireTcp(dst, dstPort, src, srcPort,
+                        fluxTcp.seqServeur, fluxTcp.ackClient, 0x10, ByteArray(0)))
+                    return
+                }
+                if (dejaVu > 0) charge = charge.copyOfRange(dejaVu, charge.size)
+            }
+            fluxTcp.prochainSeqClient = seq + donnees.size
+            fluxTcp.ackClient = fluxTcp.prochainSeqClient
+            // Proxy démarré après le SYN : basculer si rien n'est encore parti
+            if (!fluxTcp.proxyHttps && dstPort == 443 && MitmProxy.actif &&
+                !fluxTcp.pret && fluxTcp.socket == null && !fluxTcp.connexionLancee) {
+                fluxTcp.proxyHttps = true; routage443++
+                logDiag("↪ 443 ${ipTexte(dst)} basculé vers proxy (démarré après SYN)")
+            }
             synchronized(fluxTcp.enAttente) {
                 if (fluxTcp.pret && fluxTcp.socket != null) {
-                    try { fluxTcp.socket!!.getOutputStream().apply { write(donnees); flush() } }
-                    catch (e: Exception) { }
-                } else fluxTcp.enAttente.write(donnees)
+                    try { fluxTcp.socket!!.getOutputStream().apply { write(charge); flush() } }
+                    catch (e: Exception) { logDiag("❌ Envoi proxy : ${e.message}") }
+                } else fluxTcp.enAttente.write(charge)
             }
             if (fluxTcp.proxyHttps && !fluxTcp.connexionLancee) {
-                fluxTcp.connexionLancee = true
-                connecterProxy(cle, fluxTcp, sni)
+                // Attendre le SNI : le ClientHello peut être fragmenté en
+                // plusieurs segments, CONNECT avec l'IP casserait le certificat.
+                synchronized(fluxTcp.debutTls) {
+                    if (fluxTcp.debutTls.size() < 8192) fluxTcp.debutTls.write(charge)
+                }
+                val sniComplet = domaineTls(fluxTcp.debutTls.toByteArray()) ?: sni
+                if (sniComplet != null) fluxTcp.sni = sniComplet
+                if (fluxTcp.sni != null || fluxTcp.debutTls.size() >= 4096) {
+                    fluxTcp.connexionLancee = true
+                    if (fluxTcp.sni == null)
+                        logDiag("⚠️ SNI introuvable pour ${ipTexte(dst)}, CONNECT par IP")
+                    connecterProxy(cle, fluxTcp, fluxTcp.sni)
+                }
             }
             ecrireTun(construireTcp(dst, dstPort, src, srcPort,
                 fluxTcp.seqServeur, fluxTcp.ackClient, 0x10, ByteArray(0)))

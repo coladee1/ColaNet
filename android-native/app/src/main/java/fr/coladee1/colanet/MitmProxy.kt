@@ -24,6 +24,51 @@ object MitmProxy {
     const val PORT = 8888
     @Volatile var actif = false; private set
     @Volatile var statut = "Proxy HTTPS arrêté"; private set
+    @Volatile var connexions = 0; private set
+    @Volatile var requetes = 0; private set
+    @Volatile var erreursTls = 0; private set
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("colanet_mitm", Context.MODE_PRIVATE)
+    /** Redémarre le proxy s'il était voulu avant un redémarrage de processus. */
+    fun restaurerSiVoulu(ctx: Context) {
+        if (!actif && prefs(ctx).getBoolean("proxy_voulu", false)) {
+            demarrer(ctx)
+            CaptureVpnService.logDiag("♻️ Proxy redémarré automatiquement (était voulu)")
+        }
+    }
+    fun tester(ctx: Context): String {
+        if (!actif) return "❌ Proxy arrêté : démarre-le d'abord."
+        return try {
+            val s = Socket(); s.connect(java.net.InetSocketAddress("127.0.0.1", PORT), 5000)
+            s.soTimeout = 10000
+            s.getOutputStream().apply {
+                write("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n".toByteArray()); flush() }
+            val inp = BufferedInputStream(s.getInputStream())
+            val (ligne, _) = lireEntetes(inp)
+            if (!ligne.contains(" 200")) { s.close(); return "❌ CONNECT refusé : $ligne" }
+            val ca = assurerCa(ctx)
+            val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
+            ks.setCertificateEntry("colanet", ca)
+            val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            tmf.init(ks)
+            val sc = SSLContext.getInstance("TLS").apply { init(null, tmf.trustManagers, SecureRandom()) }
+            val ssl = sc.socketFactory.createSocket(s, "example.com", 443, true) as SSLSocket
+            ssl.sslParameters = ssl.sslParameters.apply {
+                serverNames = listOf(SNIHostName("example.com"))
+                endpointIdentificationAlgorithm = "HTTPS"
+                applicationProtocols = arrayOf("http/1.1")
+            }
+            ssl.startHandshake()
+            ssl.outputStream.apply { write("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n".toByteArray()); flush() }
+            val rep = BufferedReader(InputStreamReader(ssl.inputStream)).readLine() ?: "(vide)"
+            ssl.close()
+            val ok = "✅ Test proxy OK : CONNECT + TLS certificat ColaNet + réponse « $rep »"
+            CaptureVpnService.logDiag(ok); ok
+        } catch (e: Exception) {
+            val ko = "❌ Test proxy échec : ${e.javaClass.simpleName} ${e.message ?: ""}"
+            CaptureVpnService.logDiag(ko); ko
+        }
+    }
     private var serveur: ServerSocket? = null
     private var caKey: PrivateKey? = null
     private var caCert: X509Certificate? = null
@@ -66,7 +111,7 @@ object MitmProxy {
     }
 
     @Synchronized fun supprimerCa(ctx: Context) {
-        arreter()
+        arreter(ctx)
         fichierCle(ctx).delete(); fichierCert(ctx).delete()
         caKey = null; caCert = null; feuilles.clear()
         statut = "Proxy arrêté et certificat ColaNet supprimé de l'app. " +
@@ -78,7 +123,11 @@ object MitmProxy {
         assurerCa(ctx)
         val srv = ServerSocket(PORT, 50, InetAddress.getByName("127.0.0.1"))
         serveur = srv; actif = true
+        prefs(ctx).edit().putBoolean("proxy_voulu", true).apply()
         statut = "Proxy HTTPS actif : 127.0.0.1:$PORT"
+        CaptureVpnService.logDiag("▶ Proxy HTTPS démarré 127.0.0.1:$PORT")
+        val purges = CaptureVpnService.purgerTlsChiffres()
+        if (purges > 0) CaptureVpnService.logDiag("🧹 $purges entrée(s) TLS chiffrée(s) masquée(s), déchiffrées gardées")
         thread(name = "colanet-mitm") {
             while (actif) {
                 val client = try { srv.accept() } catch (e: Exception) { break }
@@ -87,8 +136,10 @@ object MitmProxy {
         }
     }
 
-    @Synchronized fun arreter() {
+    @Synchronized fun arreter(ctx: Context? = null) {
         actif = false
+        ctx?.let { prefs(it).edit().putBoolean("proxy_voulu", false).apply() }
+        CaptureVpnService.logDiag("⏹ Proxy HTTPS arrêté")
         try { serveur?.close() } catch (e: Exception) { }
         serveur = null
         if (!statut.startsWith("Proxy arrêté et")) statut = "Proxy HTTPS arrêté"
@@ -97,7 +148,10 @@ object MitmProxy {
     private fun contexteFeuille(ctx: Context, hote: String): SSLContext =
         feuilles.getOrPut(hote.lowercase()) {
             assurerCa(ctx)
-            val paire = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+            // Feuille EC : génération quasi instantanée (RSA 2048 par hôte
+            // faisait attendre/timeout le jeu sur BlueStacks).
+            val paire = KeyPairGenerator.getInstance("EC").apply {
+                initialize(java.security.spec.ECGenParameterSpec("secp256r1")) }.generateKeyPair()
             val der = fabriquerCertificat(hote, "ColaNet CA locale", paire.public, caKey!!, false, hote)
             val feuille = CertificateFactory.getInstance("X.509")
                 .generateCertificate(ByteArrayInputStream(der)) as X509Certificate
@@ -205,10 +259,15 @@ object MitmProxy {
                     write("HTTP/1.1 200 Connection Established\r\nProxy-Agent: ColaNet\r\n\r\n".toByteArray())
                     flush()
                 }
+                connexions++
+                CaptureVpnService.logDiag("🔌 CONNECT $hote:$port reçu par le proxy (n°$connexions)")
                 val ssl = contexteFeuille(ctx, hote).socketFactory
                     .createSocket(client, hote, port, true) as SSLSocket
                 ssl.useClientMode = false
+                ssl.sslParameters = ssl.sslParameters.apply {
+                    applicationProtocols = arrayOf("http/1.1") }
                 ssl.startHandshake()
+                CaptureVpnService.logDiag("🤝 TLS OK avec le jeu pour $hote (certificat accepté)")
                 client = ssl; inp = BufferedInputStream(ssl.inputStream); out = ssl.outputStream
             } else {
                 val url = morceaux[1]
@@ -231,8 +290,10 @@ object MitmProxy {
                 if (entete(entetes, "Connection")?.contains("close", true) == true) break
             }
         } catch (e: Exception) {
+            erreursTls++
             statut = "Proxy : connexion fermée ou refusée (${e.javaClass.simpleName}). " +
                 "Si le jeu refuse, c'est peut-être le certificate pinning."
+            CaptureVpnService.logDiag("❌ Proxy TLS/CONNECT : ${e.javaClass.simpleName} ${e.message ?: ""} (pinning ou certificat non accepté ?)")
         } finally {
             try { client.close() } catch (e: Exception) { }
             try { clientBrut.close() } catch (e: Exception) { }
@@ -256,11 +317,14 @@ object MitmProxy {
                     sslParameters = sslParameters.apply {
                         serverNames = listOf(SNIHostName(hote))
                         endpointIdentificationAlgorithm = "HTTPS"
+                        applicationProtocols = arrayOf("http/1.1")
                     }
                     startHandshake()
                 }
             } else Socket(hote, port)
             amont.soTimeout = 30000
+            requetes++
+            CaptureVpnService.logDiag("📨 $methode https://$hote$chemin (requête n°$requetes)")
             val outAmont = amont.getOutputStream()
             val requete = StringBuilder("$methode $chemin HTTP/1.1\r\n")
             var aHote = false

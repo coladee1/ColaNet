@@ -2313,6 +2313,32 @@ class MainActivity : Activity() {
                 carteApi.addView(ligne)
             }
         }
+        parent.addView(carteArretProxyVpn())
+        carteApi.addView(texte(
+            "État : Proxy " + (if (MitmProxy.actif) "✅ ACTIF" else "❌ ARRÊTÉ") +
+            " · VPN " + (if (CaptureVpnService.actif) "✅ ACTIF" else "❌ ARRÊTÉ") +
+            " · Certificat " + (if (MitmProxy.caExiste(this)) "✅ créé" else "❌ absent") +
+            "\n443 routés proxy : ${CaptureVpnService.routage443} · CONNECT OK : ${CaptureVpnService.proxyOk}" +
+            " · erreurs : ${CaptureVpnService.proxyErreurs} · requêtes déchiffrées : ${MitmProxy.requetes}",
+            15f, if (MitmProxy.actif && CaptureVpnService.actif) "#2ee66b" else "#ffb02e", true)
+            .apply { setPadding(0, 8, 0, 12) })
+        carteApi.addView(bouton("🚀 Démarrer Proxy + VPN (dans le bon ordre)") {
+            try {
+                if (!MitmProxy.actif) MitmProxy.demarrer(this)
+                val prepare = VpnService.prepare(this)
+                if (prepare != null) startActivityForResult(prepare, 4245)
+                else demarrerCaptureColanet()
+                statut.text = "Proxy + VPN démarrés : lance ton jeu."
+            } catch (e: Exception) { statut.text = "Démarrage impossible : ${e.message}" }
+            afficher()
+        }, LinearLayout.LayoutParams(-1, 145).apply { bottomMargin = 12 })
+        carteApi.addView(bouton("🧪 Tester le proxy (CONNECT + TLS + requête)") {
+            statut.text = "Test du proxy en cours…"
+            Thread {
+                val resultat = MitmProxy.tester(this)
+                runOnUiThread { statut.text = resultat; afficher() }
+            }.start()
+        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
         carteApi.addView(texte(
             "🔐 PROXY HTTPS LOCAL (ton téléphone uniquement)\n" +
             "1. Crée puis installe le certificat ColaNet.\n" +
@@ -2346,7 +2372,7 @@ class MainActivity : Activity() {
         carteApi.addView(bouton(
             if (MitmProxy.actif) "⏹ Arrêter le proxy HTTPS" else "2️⃣ Démarrer le proxy HTTPS 127.0.0.1:8888") {
             try {
-                if (MitmProxy.actif) MitmProxy.arreter() else MitmProxy.demarrer(this)
+                if (MitmProxy.actif) MitmProxy.arreter(this) else MitmProxy.demarrer(this)
                 statut.text = MitmProxy.statut
             } catch (e: Exception) { statut.text = "Proxy impossible : ${e.message}" }
             afficher()
@@ -2378,6 +2404,10 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, 125).apply { bottomMargin = 14 })
         val toutes = synchronized(CaptureVpnService.apiEntrees) {
             CaptureVpnService.apiEntrees.toList()
+        }.filter { e ->
+            // Proxy actif : masquer les doublons TLS chiffrés du VPN,
+            // ne garder que les requêtes déchiffrées par le proxy.
+            !(MitmProxy.actif && CaptureVpnService.estTlsChiffre(e))
         }
         val affichees = toutes.filter { e ->
             (apiFiltre == "Tout" || e.type == apiFiltre ||
@@ -2415,6 +2445,24 @@ class MainActivity : Activity() {
         }
         carteApi.addView(bouton("📤 Exporter les API (.json)") {
             exporterApiColanet()
+        }, LinearLayout.LayoutParams(-1, 135).apply { topMargin = 8 })
+        val journal = synchronized(CaptureVpnService.journalDiag) {
+            CaptureVpnService.journalDiag.toList() }
+        carteApi.addView(texte(
+            "🩺 JOURNAL DIAGNOSTIC PROXY/VPN\n" +
+            if (journal.isEmpty()) "(vide : démarre Proxy + VPN puis lance le jeu)"
+            else journal.takeLast(40).joinToString("\n"),
+            13f, "#c9c9d1").apply { setPadding(0, 16, 0, 10) })
+        carteApi.addView(bouton("⧉ Copier le journal diagnostic") {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "ColaNet diagnostic",
+                "Proxy=${MitmProxy.actif} VPN=${CaptureVpnService.actif} " +
+                "routés=${CaptureVpnService.routage443} ok=${CaptureVpnService.proxyOk} " +
+                "erreurs=${CaptureVpnService.proxyErreurs} requêtes=${MitmProxy.requetes}\n" +
+                journal.joinToString("\n")))
+            statut.text = "Journal diagnostic copié."
         }, LinearLayout.LayoutParams(-1, 135).apply { topMargin = 8 })
         parent.addView(carteApi)
     }
@@ -2628,7 +2676,47 @@ class MainActivity : Activity() {
         return sb.toString()
     }
 
+    /** Carte visible pour tout arrêter après usage : proxy, VPN, certificat. */
+    private fun carteArretProxyVpn(): LinearLayout {
+        val c = carte("🛑 ARRÊTER PROXY / VPN / CERTIFICAT")
+        c.addView(texte(
+            "État : Proxy " + (if (MitmProxy.actif) "✅ ACTIF 127.0.0.1:8888" else "❌ arrêté") +
+            " · VPN " + (if (CaptureVpnService.actif) "✅ ACTIF" else "❌ arrêté") +
+            " · Certificat ColaNet " + (if (MitmProxy.caExiste(this)) "✅ présent" else "❌ absent") +
+            "\nAprès ton test, arrête tout ici pour revenir à une connexion normale.",
+            15f, "#f2f2f5").apply { setPadding(0, 14, 0, 14) })
+        c.addView(bouton("⏹ Arrêter le proxy HTTPS") {
+            MitmProxy.arreter(this); statut.text = "Proxy HTTPS arrêté."; afficher()
+        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
+        c.addView(bouton("⏹ Arrêter le VPN Capture") {
+            startService(Intent(this, CaptureVpnService::class.java).setAction("ARRETER"))
+            statut.text = "VPN Capture arrêté."; afficher()
+        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
+        c.addView(bouton("🛑 TOUT ARRÊTER + supprimer le certificat ColaNet") {
+            MitmProxy.supprimerCa(this)
+            startService(Intent(this, CaptureVpnService::class.java).setAction("ARRETER"))
+            statut.text = "Tout arrêté, certificat supprimé de l'app. " +
+                "Retire aussi le certificat dans les réglages Android ci-dessous."
+            afficher()
+        }, LinearLayout.LayoutParams(-1, 145).apply { bottomMargin = 12 })
+        c.addView(bouton("⚙️ Ouvrir les réglages Android (certificats / VPN)") {
+            val intents = listOf(
+                Intent("android.credentials.INSTALL").setClassName(
+                    "com.android.settings", "com.android.settings.Settings"),
+                Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS),
+                Intent(android.provider.Settings.ACTION_VPN_SETTINGS),
+                Intent(android.provider.Settings.ACTION_SETTINGS))
+            var ouvert = false
+            for (i in intents) {
+                try { startActivity(i); ouvert = true; break } catch (e: Exception) { }
+            }
+            if (!ouvert) statut.text = "Réglages Android introuvables sur cet appareil."
+        }, LinearLayout.LayoutParams(-1, 135))
+        return c
+    }
+
     private fun pagePlus() {
+        contenu.addView(carteArretProxyVpn())
         val c = carte("🎨 THÈMES NOIR BLANC")
         c.addView(texte("Thème actuel : ${nomsThemes[accentIndex]}", 17f, "#ffffff").apply {
             setPadding(0, 16, 0, 20)
@@ -2690,7 +2778,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.6.1 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.6.5 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
