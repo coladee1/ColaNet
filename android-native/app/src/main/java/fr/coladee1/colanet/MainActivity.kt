@@ -2135,7 +2135,7 @@ class MainActivity : Activity() {
             "🔐 PROXY HTTPS LOCAL (ton téléphone uniquement)\n" +
             "1. Crée puis installe le certificat ColaNet.\n" +
             "2. Démarre le proxy.\n" +
-            "3. Wi-Fi → Modifier → Proxy manuel : 127.0.0.1, port 8888.\n" +
+            "3. Démarre la Capture VPN ColaNet : le HTTPS part tout seul vers le proxy (aucun réglage Wi-Fi, marche sur BlueStacks).\n" +
             "4. Lance ton jeu : les requêtes/réponses HTTPS et JSON apparaîtront ici.\n" +
             "⚠️ Si le jeu utilise le certificate pinning, il refusera la connexion.\n" +
             "État : " + MitmProxy.statut, 15f, "#f2f2f5").apply { setPadding(0, 8, 0, 12) })
@@ -2157,7 +2157,7 @@ class MainActivity : Activity() {
                         setDataAndType(uri, "application/x-x509-ca-cert")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
                 }
-                statut.text = "Installe le certificat, puis règle le proxy Wi-Fi 127.0.0.1:8888."
+                statut.text = "Installe le certificat, démarre le proxy puis la Capture VPN : aucun réglage Wi-Fi."
             } catch (e: Exception) { statut.text = "Certificat impossible : ${e.message}" }
             afficher()
         }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })

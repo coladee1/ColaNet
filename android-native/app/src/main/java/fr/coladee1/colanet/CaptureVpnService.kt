@@ -70,6 +70,10 @@ class CaptureVpnService : VpnService() {
         var ackClient = 0L
         var socket: Socket? = null
         @Volatile var ferme = false
+        val enAttente = java.io.ByteArrayOutputStream()
+        @Volatile var pret = false
+        @Volatile var connexionLancee = false
+        val proxyHttps = dstPort == 443 && MitmProxy.actif
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -366,6 +370,65 @@ class CaptureVpnService : VpnService() {
     }
 
     // ---------- TCP ----------
+    private fun demarrerRelais(cle: String, fluxTcp: TcpFlux, socket: Socket) {
+        thread(name = "colanet-tcp-relais") {
+            val buf = ByteArray(16384)
+            try {
+                val fluxEntree = socket.getInputStream()
+                while (actif && !fluxTcp.ferme) {
+                    val lu = fluxEntree.read(buf)
+                    if (lu < 0) break
+                    val charge = buf.copyOf(lu)
+                    if (!fluxTcp.proxyHttps) extraireHttp(cle, charge, false, fluxTcp.dstIp, fluxTcp.dstPort)
+                    val reponse = construireTcp(fluxTcp.dstIp, fluxTcp.dstPort, fluxTcp.srcIp, fluxTcp.srcPort,
+                        fluxTcp.seqServeur, fluxTcp.ackClient, 0x18, charge)
+                    fluxTcp.seqServeur += lu
+                    journaliser("TCP", fluxTcp.dstIp, fluxTcp.dstPort, fluxTcp.srcIp, fluxTcp.srcPort, reponse)
+                    ecrireTun(reponse)
+                }
+            } catch (e: Exception) { }
+            if (!fluxTcp.ferme) {
+                ecrireTun(construireTcp(fluxTcp.dstIp, fluxTcp.dstPort, fluxTcp.srcIp, fluxTcp.srcPort,
+                    fluxTcp.seqServeur, fluxTcp.ackClient, 0x11, ByteArray(0)))
+                fluxTcp.seqServeur += 1
+            }
+        }
+    }
+
+    private fun connecterProxy(cle: String, fluxTcp: TcpFlux, sni: String?) {
+        thread(name = "colanet-vpn-proxy") {
+            try {
+                val socket = Socket()
+                protect(socket)
+                socket.connect(InetSocketAddress("127.0.0.1", MitmProxy.PORT), 10000)
+                val hote = sni ?: ipTexte(fluxTcp.dstIp)
+                val out = socket.getOutputStream()
+                out.write(("CONNECT $hote:443 HTTP/1.1\r\nHost: $hote:443\r\n\r\n").toByteArray())
+                out.flush()
+                val inp = socket.getInputStream()
+                val reponse = StringBuilder(); var prec = -1; var prec2 = -1; var prec3 = -1
+                while (true) {
+                    val b = inp.read(); if (b < 0) throw java.io.IOException("proxy fermé")
+                    reponse.append(b.toChar())
+                    if (prec3 == '\r'.code && prec2 == '\n'.code && prec == '\r'.code && b == '\n'.code) break
+                    prec3 = prec2; prec2 = prec; prec = b
+                    if (reponse.length > 8192) throw java.io.IOException("réponse proxy trop longue")
+                }
+                if (!reponse.contains(" 200")) throw java.io.IOException("proxy: $reponse")
+                fluxTcp.socket = socket
+                synchronized(fluxTcp.enAttente) {
+                    out.write(fluxTcp.enAttente.toByteArray()); out.flush()
+                    fluxTcp.enAttente.reset(); fluxTcp.pret = true
+                }
+                demarrerRelais(cle, fluxTcp, socket)
+            } catch (e: Exception) {
+                ecrireTun(construireTcp(fluxTcp.dstIp, fluxTcp.dstPort, fluxTcp.srcIp, fluxTcp.srcPort,
+                    fluxTcp.seqServeur, fluxTcp.ackClient, 0x14, ByteArray(0)))
+                tcpFlux.remove(cle)
+            }
+        }
+    }
+
     private fun traiterTcp(paquet: ByteArray, ihl: Int, src: ByteArray, dst: ByteArray) {
         if (paquet.size < ihl + 20) return
         val srcPort = u16(paquet, ihl); val dstPort = u16(paquet, ihl + 2)
@@ -378,7 +441,7 @@ class CaptureVpnService : VpnService() {
         journaliser("TCP", src, srcPort, dst, dstPort, paquet, sni ?: domaineHttp(donnees))
         val cle = "${ipTexte(src)}:$srcPort-${ipTexte(dst)}:$dstPort"
         if (donnees.isNotEmpty()) {
-            if (sni != null) noterHttps(cle, sni, dst, dstPort)
+            if (sni != null && !(dstPort == 443 && MitmProxy.actif)) noterHttps(cle, sni, dst, dstPort)
             else extraireHttp(cle, donnees, true, dst, dstPort)
         }
         val syn = drapeaux and 0x02 != 0
@@ -395,6 +458,15 @@ class CaptureVpnService : VpnService() {
             val fluxTcp = TcpFlux(src, srcPort, dst, dstPort)
             fluxTcp.ackClient = seq + 1
             tcpFlux[cle] = fluxTcp
+            if (fluxTcp.proxyHttps) {
+                // Proxy+VPN intégré (BlueStacks sans réglage Wi-Fi) :
+                // SYN-ACK immédiat, connexion au proxy local au 1er paquet
+                // TLS quand le SNI est connu.
+                ecrireTun(construireTcp(dst, dstPort, src, srcPort,
+                    fluxTcp.seqServeur, fluxTcp.ackClient, 0x12, ByteArray(0)))
+                fluxTcp.seqServeur += 1
+                return
+            }
             thread(name = "colanet-tcp-connect") {
                 try {
                     val socket = Socket()
@@ -402,33 +474,18 @@ class CaptureVpnService : VpnService() {
                     socket.connect(InetSocketAddress(
                         InetAddress.getByAddress(dst), dstPort), 10000)
                     fluxTcp.socket = socket
-                    // SYN-ACK
                     ecrireTun(construireTcp(dst, dstPort, src, srcPort,
                         fluxTcp.seqServeur, fluxTcp.ackClient, 0x12, ByteArray(0)))
                     fluxTcp.seqServeur += 1
-                    // relais serveur -> téléphone
-                    thread(name = "colanet-tcp-relais") {
-                        val buf = ByteArray(16384)
-                        try {
-                            val fluxEntree = socket.getInputStream()
-                            while (actif && !fluxTcp.ferme) {
-                                val lu = fluxEntree.read(buf)
-                                if (lu < 0) break
-                                val charge = buf.copyOf(lu)
-                                extraireHttp(cle, charge, false, dst, dstPort)
-                                val reponse = construireTcp(dst, dstPort, src, srcPort,
-                                    fluxTcp.seqServeur, fluxTcp.ackClient, 0x18, charge)
-                                fluxTcp.seqServeur += lu
-                                journaliser("TCP", dst, dstPort, src, srcPort, reponse)
-                                ecrireTun(reponse)
-                            }
-                        } catch (e: Exception) { }
-                        if (!fluxTcp.ferme) {
-                            ecrireTun(construireTcp(dst, dstPort, src, srcPort,
-                                fluxTcp.seqServeur, fluxTcp.ackClient, 0x11, ByteArray(0)))
-                            fluxTcp.seqServeur += 1
+                    synchronized(fluxTcp.enAttente) {
+                        if (fluxTcp.enAttente.size() > 0) {
+                            socket.getOutputStream().apply {
+                                write(fluxTcp.enAttente.toByteArray()); flush() }
+                            fluxTcp.enAttente.reset()
                         }
+                        fluxTcp.pret = true
                     }
+                    demarrerRelais(cle, fluxTcp, socket)
                 } catch (e: Exception) {
                     ecrireTun(construireTcp(dst, dstPort, src, srcPort,
                         0, seq + 1, 0x14, ByteArray(0)))
@@ -440,11 +497,16 @@ class CaptureVpnService : VpnService() {
         val fluxTcp = tcpFlux[cle] ?: return
         if (donnees.isNotEmpty()) {
             fluxTcp.ackClient = seq + donnees.size
-            try {
-                fluxTcp.socket?.getOutputStream()?.apply {
-                    write(donnees); flush()
-                }
-            } catch (e: Exception) { }
+            synchronized(fluxTcp.enAttente) {
+                if (fluxTcp.pret && fluxTcp.socket != null) {
+                    try { fluxTcp.socket!!.getOutputStream().apply { write(donnees); flush() } }
+                    catch (e: Exception) { }
+                } else fluxTcp.enAttente.write(donnees)
+            }
+            if (fluxTcp.proxyHttps && !fluxTcp.connexionLancee) {
+                fluxTcp.connexionLancee = true
+                connecterProxy(cle, fluxTcp, sni)
+            }
             ecrireTun(construireTcp(dst, dstPort, src, srcPort,
                 fluxTcp.seqServeur, fluxTcp.ackClient, 0x10, ByteArray(0)))
         }
