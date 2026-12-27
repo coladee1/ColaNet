@@ -4496,6 +4496,8 @@ class MainActivity : Activity() {
             }
             option("Zipalign après compile", apkZipalignApres) { apkZipalignApres = !apkZipalignApres }
             option("Sign après compile (signature v2 native)", apkSignerApres) { apkSignerApres = !apkSignerApres }
+            c.addView(texteMono("\n🥽 Patch Quest (onglet Main) : intègre le certificat ColaNet dans l'APK du jeu (networkSecurityConfig system + user + CA intégrée), recompile et signe. Pour Quest 3 sans option certificat.\n⚠ Signature différente : désinstalle l'original d'abord (données perdues). Certificate pinning = toujours bloquant.",
+                13f, "#ffb02e").apply { setPadding(0, dp(14), 0, 0) })
             c.addView(texteMono("\nDossiers de travail (dans ColaNet) :\n1-Decompiled APKs · 2-Compiled APKs\n3-Extracted APKs · 4-Zipped APKs\n\nSeule l'APK signée finale est gardée, au nom normal sans -signed.\nClé de signature : générée sur le téléphone (AndroidKeyStore), jamais envoyée.",
                 13f, "#c9c9d1").apply { setPadding(0, dp(14), 0, 0) })
             contenu.addView(c); return
@@ -4604,6 +4606,25 @@ class MainActivity : Activity() {
         }, "Check align" to {
             apkTache("Vérification alignement") { ApkEasy.verifierAlignement(apkOctets!!) }
         })
+        c.addView(bouton("🥽 Patch Quest : certificat intégré + recompile/sign") {
+            if (apkOctets == null) { apkStatut = "Sélectionne d'abord l'APK du jeu."; afficher() }
+            else apkTache("Patch Quest certificat") {
+                val tmp = apkDossierUnique("3-Extracted APKs", "_quest")
+                ApkEasy.extraire(apkOctets!!, tmp)
+                val notes = ApkEasy.patcherQuestCertificat(tmp, MitmProxy.pemCa(this))
+                var apk = ApkEasy.rezipper(tmp)
+                val (cle, cert) = apkCleSignature()
+                apk = ApkEasy.signerV2(apk, cle, cert)
+                val sortie = apkDossier("2-Compiled APKs")
+                sortie.listFiles()?.forEach { it.delete() }
+                apkFinalNom = apkNomBase() + "_quest_patch.apk"; apkFinal = apk
+                File(sortie, apkFinalNom).writeBytes(apk)
+                "APK patchée Quest signée : $apkFinalNom (${apk.size / 1024 / 1024} Mo). Touche Enregistrer l'APK, installe sur Quest (désinstalle l'original d'abord), puis Capture → API → LANCER.\n$notes"
+            }
+        }.apply { isEnabled = !apkEnCours; alpha = if (apkEnCours) 0.5f else 1f
+            layoutParams = LinearLayout.LayoutParams(-1, dp(72)).apply { topMargin = dp(10) } })
+        c.addView(texteMono("🥽 Quest 3 sans option certificat : ce patch met la CA ColaNet DANS l'APK du jeu (networkSecurityConfig : system + user + certificat intégré), puis recompile + signe.\n⚠ Signature différente de l'original : désinstalle le jeu d'abord, données perdues. ⚠ Si le jeu fait du certificate pinning, le HTTPS restera bloqué même patché. Ton jeu / ton autorisation uniquement.",
+            12f, "#ffb02e").apply { setPadding(0, dp(8), 0, 0) })
         val decompileDispo = apkDossierDecompile?.isDirectory == true ||
             (apkDossier("1-Decompiled APKs").listFiles()?.any { it.isDirectory } == true)
         c.addView(bouton("📦 Exporter le décompilé (.zip)") {
