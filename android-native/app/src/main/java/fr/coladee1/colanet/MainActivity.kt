@@ -2387,7 +2387,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
         carteApi.addView(texte(
             "🔐 PROXY HTTPS LOCAL (ton téléphone uniquement)\n" +
-            "1. Crée puis installe le certificat ColaNet.\n" +
+            "1. Crée le certificat : il est exporté dans Téléchargements sous le nom ColaNet-Certificat-CA.crt, puis installe-le via les réglages Android (certificat CA).\n" +
             "2. Démarre le proxy.\n" +
             "3. Démarre la Capture VPN ColaNet : le HTTPS part tout seul vers le proxy (aucun réglage Wi-Fi, marche sur BlueStacks).\n" +
             "4. Lance ton jeu : les requêtes/réponses HTTPS et JSON apparaîtront ici.\n" +
@@ -2396,8 +2396,9 @@ class MainActivity : Activity() {
         carteApi.addView(bouton("1️⃣ Créer / installer le certificat ColaNet") {
             try {
                 MitmProxy.assurerCa(this)
-                val fichier = java.io.File(getExternalFilesDir(null), "ColaNet-CA.crt")
+                val fichier = java.io.File(getExternalFilesDir(null), "ColaNet-Certificat-CA.crt")
                 fichier.writeText(MitmProxy.pemCa(this))
+                val exporte = exporterCertificatVisible()
                 try {
                     val intent = android.security.KeyChain.createInstallIntent()
                     intent.putExtra(android.security.KeyChain.EXTRA_CERTIFICATE,
@@ -2411,9 +2412,20 @@ class MainActivity : Activity() {
                         setDataAndType(uri, "application/x-x509-ca-cert")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
                 }
-                statut.text = "Installe le certificat, démarre le proxy puis la Capture VPN : aucun réglage Wi-Fi."
+                statut.text = "✅ Certificat exporté : $exporte\nInstalle-le (certificat CA) via les réglages, puis démarre Proxy + VPN."
             } catch (e: Exception) { statut.text = "Certificat impossible : ${e.message}" }
             afficher()
+        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
+        carteApi.addView(bouton("📥 Exporter le certificat dans Téléchargements") {
+            try {
+                val exporte = exporterCertificatVisible()
+                statut.text = "✅ Certificat visible dans tes fichiers : $exporte\n" +
+                    "Dans les réglages Android, choisis ce fichier en certificat CA."
+            } catch (e: Exception) { statut.text = "Export certificat impossible : ${e.message}" }
+            afficher()
+        }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
+        carteApi.addView(bouton("⚙️ Ouvrir les réglages certificat Android") {
+            ouvrirReglagesCertificat()
         }, LinearLayout.LayoutParams(-1, 135).apply { bottomMargin = 12 })
         carteApi.addView(bouton(
             if (MitmProxy.actif) "⏹ Arrêter le proxy HTTPS" else "2️⃣ Démarrer le proxy HTTPS 127.0.0.1:8888") {
@@ -2722,6 +2734,62 @@ class MainActivity : Activity() {
         return sb.toString()
     }
 
+    /** Export VISIBLE du certificat CA dans Téléchargements (nom clair),
+     *  pour le retrouver dans Fichiers/Récents et le choisir dans les
+     *  réglages Android. Retourne l'emplacement à montrer à l'utilisateur. */
+    private fun exporterCertificatVisible(): String {
+        val nom = "ColaNet-Certificat-CA.crt"
+        val pem = MitmProxy.pemCa(this)
+        if (Build.VERSION.SDK_INT >= 29) {
+            val resolver = contentResolver
+            val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            // Supprime l'ancien export du même nom (évite les (1), (2)…)
+            try {
+                resolver.delete(collection,
+                    android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=?",
+                    arrayOf(nom))
+            } catch (e: Exception) { }
+            val valeurs = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, nom)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE,
+                    "application/x-x509-ca-cert")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_DOWNLOADS)
+                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(collection, valeurs)
+                ?: throw Exception("Téléchargements inaccessible")
+            resolver.openOutputStream(uri)?.use { it.write(pem.toByteArray()) }
+                ?: throw Exception("écriture impossible dans Téléchargements")
+            valeurs.clear()
+            valeurs.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, valeurs, null, null)
+            return "Téléchargements / $nom"
+        }
+        @Suppress("DEPRECATION")
+        val dossier = android.os.Environment.getExternalStoragePublicDirectory(
+            android.os.Environment.DIRECTORY_DOWNLOADS)
+        dossier.mkdirs()
+        val fichier = java.io.File(dossier, nom)
+        fichier.writeText(pem)
+        android.media.MediaScannerConnection.scanFile(
+            this, arrayOf(fichier.absolutePath),
+            arrayOf("application/x-x509-ca-cert"), null)
+        return "Téléchargements / $nom"
+    }
+
+    /** Ouvre directement les réglages Android des certificats. */
+    private fun ouvrirReglagesCertificat() {
+        val intents = listOf(
+            Intent("android.credentials.INSTALL"),
+            Intent(Settings.ACTION_SECURITY_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS))
+        for (i in intents) {
+            try { startActivity(i); return } catch (e: Exception) { }
+        }
+        statut.text = "Réglages Android introuvables : Paramètres → recherche « certificat » → Installer un certificat CA → Téléchargements / ColaNet-Certificat-CA.crt"
+    }
+
     /** Carte visible pour tout arrêter après usage : proxy, VPN, certificat. */
     private fun carteArretProxyVpn(): LinearLayout {
         val c = carte("🛑 ARRÊTER PROXY / VPN / CERTIFICAT")
@@ -2824,7 +2892,7 @@ class MainActivity : Activity() {
         contenu.addView(cHist)
         val c4 = carte("ℹ À PROPOS")
         c4.addView(texte(
-            "ColaNet Android 1.6.6 — inventaire et audit de ton réseau local.\n" +
+            "ColaNet Android 1.6.7 — inventaire et audit de ton réseau local.\n" +
             "Usage défensif : n'analyse que tes propres équipements, ou avec autorisation.",
             15f, "#c9c9d1").apply { setPadding(0, 16, 0, 0) })
         contenu.addView(c4)
